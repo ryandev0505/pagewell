@@ -112,9 +112,28 @@ function writeJsonSafe(path: string, json: string): boolean {
   }
 }
 
+/**
+ * Book ids and file names become paths (books/<fileName>, covers/<id>.jpg,
+ * data/<id>.json), and library.json may come from a shared sync folder: only
+ * plain ids (UUIDs) and bare file names are accepted, so a crafted record can't
+ * reach outside the library.
+ */
+const SAFE_BOOK_ID = /^[\w-]{1,64}$/
+
+function isSafeFileName(name: string): boolean {
+  return name === '' || (!/[\\/:]/.test(name) && name !== '.' && name !== '..')
+}
+
 function isBookRecord(value: unknown): value is BookRecord {
   const b = value as BookRecord
-  return !!b && typeof b === 'object' && typeof b.id === 'string' && typeof b.fileName === 'string'
+  return (
+    !!b &&
+    typeof b === 'object' &&
+    typeof b.id === 'string' &&
+    SAFE_BOOK_ID.test(b.id) &&
+    typeof b.fileName === 'string' &&
+    isSafeFileName(b.fileName)
+  )
 }
 
 function isCollection(value: unknown): value is Collection {

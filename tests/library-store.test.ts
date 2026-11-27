@@ -152,4 +152,25 @@ describe('LibraryStore upgrades', () => {
     const reopened = new LibraryStore(dir)
     expect(reopened.getState().books.map((b) => b.id)).toEqual([added[0].id])
   })
+
+  it('drops records whose id or file name would point outside the library', async () => {
+    const first = new LibraryStore(dir)
+    const { added } = await first.importFiles([file('Kept.epub', 'kept')])
+    first.flushAll()
+    const p = join(dir, 'library.json')
+    const json = JSON.parse(readFileSync(p, 'utf8'))
+    const base = json.books[0]
+    json.books.push(
+      { ...base, id: '../../outside', hash: 'a' },
+      { ...base, id: 'C:\\Windows\\evil', hash: 'b' },
+      { ...base, id: 'ok-id', fileName: '..\\..\\secret.epub', hash: 'c' },
+      { ...base, id: 'ok-id-2', fileName: '..', hash: 'd' }
+    )
+    writeFileSync(p, JSON.stringify(json))
+    const reopened = new LibraryStore(dir)
+    expect(reopened.getState().books.map((b) => b.id)).toEqual([added[0].id])
+    // removing books never touches files outside the library
+    await reopened.removeBooks(['../../outside', 'ok-id'])
+    expect(reopened.getState().books.map((b) => b.id)).toEqual([added[0].id])
+  })
 })
