@@ -1,0 +1,195 @@
+import ePub from 'epubjs'
+import type { BookRecord } from '@shared/types'
+import { openPdfDocument } from '../lib/pdfjs'
+import { isCjkText, decodeText } from '../lib/txt'
+import { readId3 } from '../lib/id3'
+
+const COVER_MAX_W = 480
+const COVER_MAX_H = 720
+
+async function canvasToJpeg(canvas: HTMLCanvasElement): Promise<Uint8Array> {
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.86))
+  if (!blob) throw new Error('Failed to encode cover')
+  return new Uint8Array(await blob.arrayBuffer())
+}
+
+async function imageUrlToJpeg(url: string, square = false): Promise<Uint8Array> {
+  const img = new Image()
+  img.decoding = 'async'
+  img.src = url
+  await img.decode()
+  const maxH = square ? COVER_MAX_W : COVER_MAX_H
+  const scale = Math.min(1, COVER_MAX_W / img.naturalWidth, maxH / img.naturalHeight)
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(img.naturalWidth * scale))
+  canvas.height = Math.max(1, Math.round(img.naturalHeight * scale))
+  const ctx = canvas.getContext('2d')!
+  ctx.fillStyle = '#fff'
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+  return canvasToJpeg(canvas)
+}
+
+function cleanText(value: unknown): string {
+  if (typeof value !== 'string') return ''
+  return value.replace(/\s+/g, ' ').trim()
+}
+
+/** PDF producers often store junk like "Microsoft Word - foo.docx" as the title. */
+function usablePdfTitle(title: string): boolean {
+  if (!title || title.length < 2) return false
+  if (/^(untitled|microsoft word|document\d*$|\.?pdf$)/i.test(title)) return false
+  if (/\.(docx?|pdf|indd|tex|dvi)$/i.test(title)) return false
+  return true
+}
+
+interface ExtractedMetadata {
+  patch: Partial<BookRecord>
+  cover?: Uint8Array
+}
+
+async function extractEpub(data: ArrayBuffer): Promise<ExtractedMetadata> {
+  const book = ePub(data)
+  try {
+    await book.ready
+    const md = await book.loaded.metadata
+    const patch: Partial<BookRecord> = {}
+    const title = cleanText(md.title)
+    if (title) patch.title = title
+    patch.author = cleanText(md.creator)
+    if (md.publisher) patch.publisher = cleanText(md.publisher)
+    if (md.language) patch.language = cleanText(md.language)
+    if (md.description) patch.description = cleanText(md.description.replace(/<[^>]+>/g, ' ')).slice(0, 2000)
+    let cover: Uint8Array | undefined
+    try {
+      const url = await book.coverUrl()
+      if (url) cover = await imageUrlToJpeg(url)
+    } catch (err) {
+      console.warn('EPUB cover extraction failed', err)
+    }
+    return { patch, cover }
+  } finally {
+    book.destroy()
+  }
+}
+
+async function extractPdf(data: ArrayBuffer): Promise<ExtractedMetadata> {
+  const task = openPdfDocument(data)
+  const pdf = await task.promise
+  try {
+    const patch: Partial<BookRecord> = { pageCount: pdf.numPages }
+    try {
+      const { info } = (await pdf.getMetadata()) as unknown as { info: Record<string, unknown> }
+      const title = cleanText(info?.Title)
+      if (usablePdfTitle(title)) patch.title = title
+      patch.author = cleanText(info?.Author)
+    } catch {
+      // metadata is optional
+    }
+    let cover: Uint8Array | undefined
+    try {
+      const page = await pdf.getPage(1)
+      const base = page.getViewport({ scale: 1 })
+      const scale = Math.min(COVER_MAX_W / base.width, COVER_MAX_H / base.height)
+      const viewport = page.getViewport({ scale })
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.round(viewport.width)
+      canvas.height = Math.round(viewport.height)
+      const ctx = canvas.getContext('2d')!
+      ctx.fillStyle = '#fff'
+      ctx.fillRect(0, 0, canvas.width, canvas.height)
+      await page.render({ canvas, canvasContext: ctx, viewport }).promise
+      cover = await canvasToJpeg(canvas)
+    } catch (err) {
+      console.warn('PDF cover rendering failed', err)
+    }
+    return { patch, cover }
+  } finally {
+    void task.destroy()
+  }
+}
+
+function audioDuration(url: string): Promise<number | undefined> {
+  return new Promise((resolve) => {
+    const audio = new Audio()
+    const done = (v: number | undefined): void => {
+      audio.removeAttribute('src')
+      audio.load()
+      resolve(v)
+    }
+    const timer = setTimeout(() => done(undefined), 15000)
+    audio.preload = 'metadata'
+    audio.onloadedmetadata = () => {
+      clearTimeout(timer)
+      done(Number.isFinite(audio.duration) ? audio.duration : undefined)
+    }
+    audio.onerror = () => {
+      clearTimeout(timer)
+      done(undefined)
+    }
+    audio.src = url
+  })
+}
+
+/** Audiobooks: ID3 title/artist/cover (MP3) and the length, without loading the whole file. */
+async function extractAudio(book: BookRecord): Promise<ExtractedMetadata> {
+  const url = window.folio.bookFileUrl(book.id)
+  const patch: Partial<BookRecord> = {}
+  let cover: Uint8Array | undefined
+  try {
+    const head = await fetch(url, { headers: { Range: 'bytes=0-1048575' } })
+    const tags = readId3(new Uint8Array(await head.arrayBuffer()))
+    if (tags?.title) patch.title = tags.title
+    if (tags?.artist) patch.author = tags.artist
+    if (tags?.picture?.data.length) {
+      const blobUrl = URL.createObjectURL(new Blob([tags.picture.data as BlobPart], { type: tags.picture.mime }))
+      try {
+        cover = await imageUrlToJpeg(blobUrl, true)
+      } finally {
+        URL.revokeObjectURL(blobUrl)
+      }
+    }
+  } catch (err) {
+    console.warn('Audio tag extraction failed', err)
+  }
+  patch.duration = await audioDuration(url)
+  return { patch, cover }
+}
+
+function extractTxt(data: ArrayBuffer): ExtractedMetadata {
+  const { text } = decodeText(new Uint8Array(data.slice(0, 64 * 1024)))
+  return { patch: { language: isCjkText(text) ? 'zh' : 'en' } }
+}
+
+/** Read title/author/cover from the book file and store them in the library. */
+export async function extractMetadata(book: BookRecord): Promise<void> {
+  let result: ExtractedMetadata = { patch: {} }
+  try {
+    if (book.format === 'audio') {
+      result = await extractAudio(book)
+      if (result.cover) await window.folio.saveCover(book.id, result.cover)
+      await window.folio.updateBook(book.id, { ...result.patch, metadataReady: true })
+      return
+    }
+    const data = await window.folio.readBookFile(book.id)
+    if (book.format === 'epub') result = await extractEpub(data)
+    else if (book.format === 'pdf') result = await extractPdf(data)
+    else result = extractTxt(data)
+  } catch (err) {
+    console.error('Metadata extraction failed for', book.title, err)
+  }
+  if (result.cover) await window.folio.saveCover(book.id, result.cover)
+  await window.folio.updateBook(book.id, { ...result.patch, metadataReady: true })
+}
+
+// Sequential queue so a big import doesn't open dozens of books at once.
+const queued = new Set<string>()
+let chain: Promise<void> = Promise.resolve()
+
+export function queueMetadataExtraction(books: BookRecord[]): void {
+  for (const book of books) {
+    if (book.metadataReady || queued.has(book.id)) continue
+    queued.add(book.id)
+    chain = chain.then(() => extractMetadata(book)).catch((err) => console.error(err))
+  }
+}

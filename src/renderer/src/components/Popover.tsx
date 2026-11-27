@@ -1,0 +1,135 @@
+import { ReactNode, RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
+
+interface PopoverProps {
+  /** Element the popover points at (usually the toolbar button). */
+  anchorRef?: RefObject<HTMLElement | null>
+  /** Alternatively an explicit rectangle in viewport coordinates. */
+  anchorRect?: DOMRect | null
+  onClose(): void
+  children: ReactNode
+  width?: number
+  className?: string
+  /** Preferred side; flips automatically when there is not enough room. */
+  placement?: 'bottom' | 'top'
+  /** Distance between anchor and arrow tip. */
+  offset?: number
+  style?: React.CSSProperties
+}
+
+interface Position {
+  left: number
+  top: number
+  arrowLeft: number
+  side: 'bottom' | 'top'
+}
+
+const MARGIN = 8
+
+/**
+ * A Windows flyout anchored to a control. Closes on Escape and on any mousedown
+ * outside of it (except on the anchor, whose own click handler toggles it).
+ */
+export function Popover({
+  anchorRef,
+  anchorRect,
+  onClose,
+  children,
+  width,
+  className,
+  placement = 'bottom',
+  offset = 6,
+  style
+}: PopoverProps): React.JSX.Element {
+  const ref = useRef<HTMLDivElement>(null)
+  const [pos, setPos] = useState<Position | null>(null)
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
+
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const compute = (): void => {
+      const rect = anchorRect ?? anchorRef?.current?.getBoundingClientRect()
+      if (!rect) return
+      const w = el.offsetWidth
+      const h = el.offsetHeight
+      const vw = window.innerWidth
+      const vh = window.innerHeight
+      const cx = rect.left + rect.width / 2
+      let left = Math.round(cx - w / 2)
+      left = Math.max(MARGIN, Math.min(left, vw - w - MARGIN))
+      let side = placement
+      const below = rect.bottom + offset + 8
+      const above = rect.top - offset - 8 - h
+      if (side === 'bottom' && below + h > vh - MARGIN && above > MARGIN) side = 'top'
+      if (side === 'top' && above < MARGIN && below + h <= vh - MARGIN) side = 'bottom'
+      let top = side === 'bottom' ? below : above
+      top = Math.max(MARGIN, Math.min(top, vh - h - MARGIN))
+      const arrowLeft = Math.max(14, Math.min(cx - left - 8, w - 30))
+      setPos({ left, top, arrowLeft, side })
+    }
+    compute()
+    const ro = new ResizeObserver(compute)
+    ro.observe(el)
+    window.addEventListener('resize', compute)
+    return () => {
+      ro.disconnect()
+      window.removeEventListener('resize', compute)
+    }
+  }, [anchorRef, anchorRect, placement, offset])
+
+  useEffect(() => {
+    const onDown = (e: MouseEvent): void => {
+      const target = e.target as Node
+      if (ref.current?.contains(target)) return
+      if (anchorRef?.current?.contains(target)) return
+      // Menus/dialogs opened from inside the popover are rendered elsewhere.
+      if ((target as HTMLElement).closest?.('.menu, .dialog-backdrop')) return
+      onCloseRef.current()
+    }
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') {
+        e.stopPropagation()
+        onCloseRef.current()
+      }
+    }
+    const openedAt = performance.now()
+    const onBlur = (): void => {
+      // Clicking into an iframe (EPUB content) blurs the window's document.
+      // The click that opened this popover (e.g. on a highlight inside the
+      // iframe) can deliver its blur just after mounting — ignore that one.
+      if (performance.now() - openedAt < 300) return
+      setTimeout(() => {
+        if (document.activeElement?.tagName === 'IFRAME') onCloseRef.current()
+      }, 0)
+    }
+    document.addEventListener('mousedown', onDown, true)
+    document.addEventListener('keydown', onKey, true)
+    window.addEventListener('blur', onBlur)
+    return () => {
+      document.removeEventListener('mousedown', onDown, true)
+      document.removeEventListener('keydown', onKey, true)
+      window.removeEventListener('blur', onBlur)
+    }
+  }, [anchorRef])
+
+  return (
+    <div
+      ref={ref}
+      className={`popover ${className ?? ''}`}
+      style={{
+        width,
+        left: pos?.left ?? -9999,
+        top: pos?.top ?? -9999,
+        // opacity (not visibility) so autofocus works before the first measurement
+        opacity: pos ? undefined : 0,
+        pointerEvents: pos ? undefined : 'none',
+        ...style
+      }}
+      role="dialog"
+    >
+      {pos && <div className={`popover-arrow ${pos.side === 'bottom' ? 'top' : 'bottom'}`} style={{ left: pos.arrowLeft }} />}
+      {children}
+    </div>
+  )
+}

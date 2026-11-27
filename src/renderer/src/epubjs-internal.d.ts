@@ -1,0 +1,17 @@
+// Internal epub.js modules used for runtime patches (see reader/engine/epub-patches.ts).
+declare module 'epubjs/src/mapping' {
+  const Mapping: { prototype: Record<string, unknown> }
+  export default Mapping
+}
+declare module 'epubjs/src/managers/default' {
+  const DefaultViewManager: { prototype: Record<string, unknown> }
+  export default DefaultViewManager
+}
+declare module 'epubjs/src/epubcfi' {
+  const EpubCFI: { prototype: Record<string, unknown> }
+  export default EpubCFI
+}
+// hyphenation patterns (hyphen package, ISC)
+declare module 'hyphen/*' {
+  export function hyphenateSync(text: string, options?: { hyphenChar?: string; minWordLength?: number }): string
+}

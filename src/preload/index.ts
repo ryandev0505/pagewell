@@ -1,0 +1,64 @@
+import { contextBridge, ipcRenderer, IpcRendererEvent, webUtils } from 'electron'
+import { IPC } from '../shared/types'
+import type { AppSettings, BookData, FolioApi, LibraryState } from '../shared/types'
+
+
+function subscribe<T extends unknown[]>(channel: string, cb: (...args: T) => void): () => void {
+  const listener = (_event: IpcRendererEvent, ...args: unknown[]): void => cb(...(args as T))
+  ipcRenderer.on(channel, listener)
+  return () => {
+    ipcRenderer.removeListener(channel, listener)
+  }
+}
+
+const api: FolioApi = {
+  platform: process.platform,
+  getLibrary: () => ipcRenderer.invoke(IPC.getLibrary),
+  importFiles: (paths) => ipcRenderer.invoke(IPC.importFiles, paths ?? null),
+  pathForFile: (file) => webUtils.getPathForFile(file),
+  updateBook: (id, patch) => ipcRenderer.invoke(IPC.updateBook, id, patch),
+  removeBooks: (ids) => ipcRenderer.invoke(IPC.removeBooks, ids),
+  reorderBooks: (ids) => ipcRenderer.invoke(IPC.reorderBooks, ids),
+  saveCover: (id, bytes) => ipcRenderer.invoke(IPC.saveCover, id, bytes),
+  readBookFile: (id) => ipcRenderer.invoke(IPC.readBookFile, id),
+  createCollection: (name, bookIds) => ipcRenderer.invoke(IPC.createCollection, name, bookIds ?? []),
+  renameCollection: (id, name) => ipcRenderer.invoke(IPC.renameCollection, id, name),
+  deleteCollection: (id) => ipcRenderer.invoke(IPC.deleteCollection, id),
+  addToCollection: (id, bookIds) => ipcRenderer.invoke(IPC.addToCollection, id, bookIds),
+  removeFromCollection: (id, bookIds) => ipcRenderer.invoke(IPC.removeFromCollection, id, bookIds),
+  updateSettings: (patch) => ipcRenderer.invoke(IPC.updateSettings, patch),
+  getBookData: (id) => ipcRenderer.invoke(IPC.getBookData, id),
+  saveBookData: (id, patch) => ipcRenderer.invoke(IPC.saveBookData, id, patch),
+  saveBookDataSync: (id, patch) => {
+    ipcRenderer.sendSync(IPC.saveBookDataSync, id, patch)
+  },
+  openBook: (id) => ipcRenderer.invoke(IPC.openBook, id),
+  showLibrary: () => ipcRenderer.invoke(IPC.showLibrary),
+  showInFolder: (id) => ipcRenderer.invoke(IPC.showInFolder, id),
+  openExternal: (url) => ipcRenderer.invoke(IPC.openExternal, url),
+  setTitleBarColors: (colors) => ipcRenderer.send(IPC.setTitleBarColors, colors),
+  toggleFullScreen: () => ipcRenderer.send(IPC.toggleFullScreen),
+  isFullScreen: () => ipcRenderer.invoke(IPC.isFullScreen),
+  closeWindow: () => ipcRenderer.send(IPC.closeWindow),
+  getSystemAppearance: () => ipcRenderer.invoke(IPC.systemAppearance),
+  onAccentChanged: (cb) => subscribe<[string]>(IPC.accentChanged, cb),
+  onLibraryChanged: (cb) => subscribe<[LibraryState]>(IPC.libraryChanged, cb),
+  onSettingsChanged: (cb) => subscribe<[AppSettings]>(IPC.settingsChanged, cb),
+  onBookDataChanged: (cb) => subscribe<[string, BookData]>(IPC.bookDataChanged, cb),
+  onFullScreenChanged: (cb) => subscribe<[boolean]>(IPC.fullScreenChanged, cb),
+  addReadingTime: (seconds) => ipcRenderer.send(IPC.addReadingTime, seconds),
+  clearReadingStats: () => ipcRenderer.invoke(IPC.clearReadingStats),
+  setKeepAwake: (on) => ipcRenderer.send(IPC.setKeepAwake, on),
+  bookFileUrl: (id) => `folio://book/${encodeURIComponent(id)}`,
+  openSettings: () => ipcRenderer.send(IPC.openSettings),
+  onOpenSettings: (cb) => subscribe<[]>(IPC.openSettingsEvent, cb),
+  quit: () => ipcRenderer.send(IPC.quit),
+  storeFetch: (url) => ipcRenderer.invoke(IPC.storeFetch, url),
+  storeGet: (req) => ipcRenderer.invoke(IPC.storeGet, req),
+  onStoreProgress: (cb) => subscribe<[string, number]>(IPC.storeProgress, cb),
+  getSyncInfo: () => ipcRenderer.invoke(IPC.syncInfo),
+  enableSync: () => ipcRenderer.invoke(IPC.syncEnable),
+  disableSync: () => ipcRenderer.invoke(IPC.syncDisable)
+}
+
+contextBridge.exposeInMainWorld('folio', api)

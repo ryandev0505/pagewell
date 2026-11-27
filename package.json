@@ -1,0 +1,116 @@
+{
+  "name": "folio-reader",
+  "productName": "Folio",
+  "version": "1.0.0",
+  "description": "Folio — Windows 11 電子書閱讀器（EPUB / PDF / TXT / 有聲書）",
+  "main": "./out/main/index.js",
+  "author": "Folio",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "predev": "node scripts/copy-pdfjs-assets.mjs && node scripts/copy-fonts.mjs",
+    "dev": "electron-vite dev",
+    "prebuild": "node scripts/copy-pdfjs-assets.mjs && node scripts/copy-fonts.mjs",
+    "build": "electron-vite build",
+    "preview": "electron-vite preview",
+    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
+    "test": "vitest run",
+    "e2e": "npm run build && playwright test",
+    "dist": "npm run build && electron-builder --win --x64",
+    "dist:dir": "npm run build && electron-builder --win --x64 --dir",
+    "icons": "electron scripts/make-icons.cjs"
+  },
+  "build": {
+    "appId": "com.folio.reader",
+    "productName": "Folio",
+    "copyright": "Folio",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "out/**/*",
+      "resources/**/*",
+      "package.json"
+    ],
+    "asar": true,
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Folio",
+      "artifactName": "Folio-Setup-${version}.exe",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico"
+    },
+    "portable": {
+      "artifactName": "Folio-${version}-portable.exe"
+    },
+    "fileAssociations": [
+      {
+        "ext": "epub",
+        "name": "EPUB",
+        "description": "EPUB 電子書",
+        "role": "Viewer",
+        "icon": "build/icon.ico"
+      },
+      {
+        "ext": "pdf",
+        "name": "PDF",
+        "description": "PDF 文件",
+        "role": "Viewer",
+        "icon": "build/icon.ico"
+      }
+    ]
+  },
+  "devDependencies": {
+    "@fluentui/react-icons": "^2.0.346",
+    "@fontsource-variable/noto-sans-tc": "^5.3.1",
+    "@fontsource/charis-sil": "^5.3.0",
+    "@fontsource/crimson-pro": "^5.3.0",
+    "@fontsource/fira-sans": "^5.3.0",
+    "@fontsource/huninn": "^5.3.1",
+    "@fontsource/inter": "^5.3.0",
+    "@fontsource/source-serif-4": "^5.3.0",
+    "@playwright/test": "^1.65.1",
+    "@types/node": "^22.20.5",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^5.1.4",
+    "electron": "^38.8.6",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^4.0.1",
+    "epubjs": "^0.3.93",
+    "jszip": "^3.10.2",
+    "pdfjs-dist": "^5.7.284",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tsx": "^4.23.15",
+    "typescript": "5.9",
+    "vite": "^7.3.8",
+    "vitest": "^3.2.7",
+    "zustand": "^5.1.0"
+  },
+  "dependencies": {
+    "hyphen": "^1.14.1"
+  }
+}

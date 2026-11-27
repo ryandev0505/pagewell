@@ -1,0 +1,828 @@
+import { createHash, randomUUID } from 'crypto'
+import {
+  copyFileSync,
+  createReadStream,
+  existsSync,
+  FSWatcher,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  statSync,
+  unlinkSync,
+  watch,
+  writeFileSync
+} from 'fs'
+import { copyFile, readFile, rm, stat, writeFile } from 'fs/promises'
+import { basename, extname, join } from 'path'
+import {
+  AppSettings,
+  BookData,
+  BookFormat,
+  BookRecord,
+  Collection,
+  DEFAULT_READER_SETTINGS,
+  DEFAULT_SETTINGS,
+  EXTENSION_FORMATS,
+  ImportResult,
+  LibraryState,
+  PageBackground,
+  AudioTrack,
+  ReadingStats,
+  ReaderSettings,
+  ReaderTheme,
+  Typography
+} from '../shared/types'
+import { READER_THEMES } from '../shared/reader-themes'
+
+interface LibraryFile {
+  version: number
+  books: BookRecord[]
+  collections: Collection[]
+  settings: AppSettings
+  stats: ReadingStats
+}
+
+const EMPTY_BOOK_DATA = (): BookData => ({ annotations: [], bookmarks: [] })
+
+/** Fields a renderer is allowed to change on a book record. */
+const EDITABLE_BOOK_FIELDS: (keyof BookRecord)[] = [
+  'title',
+  'author',
+  'progress',
+  'finished',
+  'finishedAt',
+  'wantToRead',
+  'lastOpenedAt',
+  'publisher',
+  'language',
+  'description',
+  'metadataReady',
+  'pageCount',
+  'duration',
+  'sample'
+]
+
+export function formatFromPath(path: string): BookFormat | null {
+  const ext = extname(path).slice(1).toLowerCase()
+  return EXTENSION_FORMATS[ext] ?? null
+}
+
+function hashFile(path: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const hash = createHash('sha1')
+    const stream = createReadStream(path)
+    stream.on('data', (chunk) => hash.update(chunk))
+    stream.on('error', reject)
+    stream.on('end', () => resolve(hash.digest('hex')))
+  })
+}
+
+function sleepSync(ms: number): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+}
+
+/**
+ * Write JSON via a temp file + rename. On Windows the rename can fail with
+ * EPERM/EBUSY while antivirus or the indexer holds the target, so retry and
+ * finally fall back to copying over it. Never throws.
+ */
+function writeJsonSafe(path: string, json: string): boolean {
+  const tmp = `${path}.tmp`
+  try {
+    writeFileSync(tmp, json, 'utf8')
+  } catch (err) {
+    console.error('Failed to write', tmp, err)
+    return false
+  }
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try {
+      renameSync(tmp, path)
+      return true
+    } catch {
+      sleepSync(40 * (attempt + 1))
+    }
+  }
+  try {
+    copyFileSync(tmp, path)
+    unlinkSync(tmp)
+    return true
+  } catch (err) {
+    console.error('Failed to save', path, err)
+    return false
+  }
+}
+
+function isBookRecord(value: unknown): value is BookRecord {
+  const b = value as BookRecord
+  return !!b && typeof b === 'object' && typeof b.id === 'string' && typeof b.fileName === 'string'
+}
+
+function isCollection(value: unknown): value is Collection {
+  const c = value as Collection
+  return !!c && typeof c === 'object' && typeof c.id === 'string' && Array.isArray(c.bookIds)
+}
+
+/** Theme ids of the six-theme versions before the reading themes were renamed. */
+const RENAMED_THEMES: Record<string, ReaderTheme> = {
+  original: 'standard',
+  quiet: 'soft',
+  paper: 'paper',
+  bold: 'strong',
+  calm: 'warm',
+  focus: 'airy'
+}
+
+/** The five colour-only themes (one global text layout) → theme + dark page. */
+const COLOUR_THEMES: Record<string, [ReaderTheme, boolean]> = {
+  light: ['standard', false],
+  green: ['standard', false],
+  sepia: ['warm', false],
+  dark: ['standard', true],
+  black: ['standard', true]
+}
+
+/** The first version's page themes → theme + dark page. */
+const V1_THEMES: Record<string, [ReaderTheme, boolean]> = {
+  white: ['standard', false],
+  sepia: ['warm', false],
+  gray: ['soft', true],
+  night: ['standard', true]
+}
+
+const BACKGROUNDS: PageBackground[] = ['light', 'dark', 'auto']
+
+function typographyObject(value: unknown): Typography | null {
+  return value && typeof value === 'object' && !Array.isArray(value) ? { ...(value as Typography) } : null
+}
+
+/**
+ * Reader settings from any earlier version become the current shape: six
+ * themes with a light / dark / automatic page and per-theme text layout.
+ * Decides from the *stored* values (defaults are merged afterwards).
+ */
+export function migrateReaderSettings(stored: Partial<ReaderSettings> | undefined): ReaderSettings {
+  const r = (stored ?? {}) as Record<string, unknown>
+  const out: ReaderSettings = { ...DEFAULT_READER_SETTINGS, ...(stored ?? {}) } as ReaderSettings
+  const storedTheme = String(r.theme ?? '')
+  const storedBackground = BACKGROUNDS.includes(r.background as PageBackground) ? (r.background as PageBackground) : null
+  const storedCustomizations = typographyObject(r.customizations) as Record<string, unknown> | null
+  let theme: ReaderTheme = 'standard'
+  let background: PageBackground = storedBackground ?? 'light'
+  const customizations: Partial<Record<ReaderTheme, Typography>> = {}
+
+  if (READER_THEMES.includes(storedTheme as ReaderTheme)) {
+    theme = storedTheme as ReaderTheme
+    for (const [key, value] of Object.entries(storedCustomizations ?? {})) {
+      const typography = typographyObject(value)
+      if (READER_THEMES.includes(key as ReaderTheme) && typography) customizations[key as ReaderTheme] = typography
+    }
+  } else if ('typography' in r || 'followSystemDark' in r) {
+    // colour-only themes with one text layout for every theme
+    const [mapped, dark] = COLOUR_THEMES[storedTheme] ?? ['standard', false]
+    theme = mapped
+    background = dark ? 'dark' : r.followSystemDark === true ? 'auto' : 'light'
+    const typography = typographyObject(r.typography)
+    if (typography && Object.values(typography).some((v) => v !== undefined)) customizations[theme] = typography
+  } else if (RENAMED_THEMES[storedTheme]) {
+    theme = RENAMED_THEMES[storedTheme]
+    for (const [key, value] of Object.entries(storedCustomizations ?? {})) {
+      const typography = typographyObject(value)
+      if (RENAMED_THEMES[key] && typography) customizations[RENAMED_THEMES[key]] = typography
+    }
+    if (!storedBackground) background = r.autoNight === true ? 'auto' : 'light'
+  } else {
+    const [mapped, dark] = V1_THEMES[storedTheme] ?? ['standard', false]
+    theme = mapped
+    if (!storedBackground) background = r.autoNight === true ? 'auto' : dark ? 'dark' : 'light'
+  }
+
+  out.theme = theme
+  out.background = background
+  out.customizations = customizations
+  if (!['paged', 'vertical', 'horizontal'].includes(r.scrollMode as string)) {
+    out.scrollMode = r.scrolled ? 'vertical' : 'paged'
+  }
+  if (!(typeof out.fontSize === 'number' && out.fontSize > 0)) out.fontSize = 100
+  for (const legacyKey of ['followSystemDark', 'typography', 'autoNight', 'scrolled', 'pageLayout', 'fontFamily', 'lineHeight', 'justify']) {
+    delete (out as unknown as Record<string, unknown>)[legacyKey]
+  }
+  return out
+}
+
+function mergeSettings(stored: Partial<AppSettings> | undefined): AppSettings {
+  const s = stored ?? {}
+  return {
+    ...DEFAULT_SETTINGS,
+    ...s,
+    reader: migrateReaderSettings(s.reader),
+    goals: { ...DEFAULT_SETTINGS.goals, ...(s.goals ?? {}) }
+  }
+}
+
+function emptyStats(): ReadingStats {
+  return { days: {} }
+}
+
+/** Local calendar day, YYYY-MM-DD. */
+export function dayKey(date = new Date()): string {
+  const m = String(date.getMonth() + 1).padStart(2, '0')
+  const d = String(date.getDate()).padStart(2, '0')
+  return `${date.getFullYear()}-${m}-${d}`
+}
+
+/**
+ * Persistent library: book files, covers, metadata, collections, settings and
+ * per-book reading data (position, highlights, bookmarks).
+ *
+ * Layout on disk (root = <userData>/library):
+ *   library.json          books + collections + settings
+ *   books/<id>.<ext>      copies of the imported files
+ *   covers/<id>.jpg       cover thumbnails
+ *   data/<id>.json        BookData
+ */
+export class LibraryStore {
+  readonly root: string
+  private state: LibraryFile
+  private bookData = new Map<string, BookData>()
+  private saveTimer: NodeJS.Timeout | null = null
+  private dataTimers = new Map<string, NodeJS.Timeout>()
+
+  constructor(root: string) {
+    this.root = root
+    for (const dir of [root, this.booksDir, this.coversDir, this.dataDir]) {
+      if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
+    }
+    this.state = this.load()
+  }
+
+  get booksDir(): string {
+    return join(this.root, 'books')
+  }
+  get coversDir(): string {
+    return join(this.root, 'covers')
+  }
+  get dataDir(): string {
+    return join(this.root, 'data')
+  }
+  private get libraryFile(): string {
+    return join(this.root, 'library.json')
+  }
+
+  private parseLibrary(path: string): LibraryFile | null {
+    if (!existsSync(path)) return null
+    try {
+      const parsed = JSON.parse(readFileSync(path, 'utf8')) as Partial<LibraryFile>
+      if (!parsed || typeof parsed !== 'object') return null
+      return {
+        version: 1,
+        // Records are kept even if their file is missing so nothing is lost
+        // silently; opening such a book shows an error and it can be removed.
+        // (store-only entries from an earlier version have no file of their own: dropped)
+        books: (Array.isArray(parsed.books) ? parsed.books : []).filter(isBookRecord).filter((b) => !(b as { storeOnly?: boolean }).storeOnly),
+        collections: (Array.isArray(parsed.collections) ? parsed.collections : []).filter(isCollection),
+        settings: mergeSettings(parsed.settings),
+        stats: parsed.stats && typeof parsed.stats.days === 'object' ? { days: { ...parsed.stats.days } } : emptyStats()
+      }
+    } catch (err) {
+      console.error('Failed to parse', path, err)
+      return null
+    }
+  }
+
+  private load(): LibraryFile {
+    const main = this.parseLibrary(this.libraryFile)
+    if (main) {
+      // last known good copy, used if the main file is ever corrupted
+      try {
+        copyFileSync(this.libraryFile, `${this.libraryFile}.bak`)
+      } catch {
+        // best effort
+      }
+      return main
+    }
+    if (existsSync(this.libraryFile)) {
+      // Keep the unreadable file for manual recovery instead of overwriting it.
+      try {
+        renameSync(this.libraryFile, `${this.libraryFile}.corrupt-${Date.now()}`)
+      } catch {
+        // ignore
+      }
+    }
+    for (const candidate of [`${this.libraryFile}.tmp`, `${this.libraryFile}.bak`]) {
+      const recovered = this.parseLibrary(candidate)
+      if (recovered) {
+        console.warn('Recovered library from', candidate)
+        return recovered
+      }
+    }
+    return { version: 1, books: [], collections: [], settings: mergeSettings(undefined), stats: emptyStats() }
+  }
+
+  /** Schedule a debounced write of library.json */
+  private scheduleSave(): void {
+    if (this.saveTimer) clearTimeout(this.saveTimer)
+    this.saveTimer = setTimeout(() => this.flushLibrary(), 250)
+  }
+
+  flushLibrary(): void {
+    if (this.saveTimer) {
+      clearTimeout(this.saveTimer)
+      this.saveTimer = null
+    }
+    this.writeJson(this.libraryFile, this.state)
+  }
+
+  /** JSON this process last wrote to each file, so the sync watcher can skip its own writes. */
+  private written = new Map<string, string>()
+  private watcher: FSWatcher | null = null
+  private watchTimers = new Map<string, NodeJS.Timeout>()
+
+  private writeJson(path: string, data: unknown): void {
+    const json = JSON.stringify(data)
+    this.written.set(path, json)
+    writeJsonSafe(path, json)
+  }
+
+  /**
+   * Live sync for a library kept in a cloud folder (OneDrive, Dropbox…): when
+   * another PC changes library.json or a book's data file, reload it.
+   * Pending local edits win (they are written right after and reach the other PC).
+   */
+  watchExternalChanges(onChange: (change: { library: boolean; bookId?: string }) => void): void {
+    if (this.watcher) return
+    try {
+      this.watcher = watch(this.root, { recursive: true }, (_event, name) => {
+        if (!name) return
+        const rel = String(name).replace(/\\/g, '/')
+        const bookData = /^data\/([\w-]+)\.json$/.exec(rel)
+        if (rel !== 'library.json' && !bookData) return
+        const prev = this.watchTimers.get(rel)
+        if (prev) clearTimeout(prev)
+        this.watchTimers.set(
+          rel,
+          setTimeout(() => {
+            this.watchTimers.delete(rel)
+            if (bookData) {
+              if (this.reloadBookData(bookData[1])) onChange({ library: false, bookId: bookData[1] })
+            } else if (this.reloadLibrary()) {
+              onChange({ library: true })
+            }
+          }, 300)
+        )
+      })
+    } catch (err) {
+      console.error('Cannot watch library folder', err)
+    }
+  }
+
+  stopWatching(): void {
+    this.watcher?.close()
+    this.watcher = null
+    for (const timer of this.watchTimers.values()) clearTimeout(timer)
+    this.watchTimers.clear()
+  }
+
+  /** Re-reads library.json after an external change; false when nothing changed. */
+  reloadLibrary(): boolean {
+    if (this.saveTimer) return false
+    let json: string
+    try {
+      json = readFileSync(this.libraryFile, 'utf8')
+    } catch {
+      return false
+    }
+    if (json === this.written.get(this.libraryFile)) return false
+    const next = this.parseLibrary(this.libraryFile)
+    if (!next) return false
+    // reading time from either PC is never lost: keep the larger value per day
+    for (const [day, seconds] of Object.entries(this.state.stats.days)) {
+      next.stats.days[day] = Math.max(next.stats.days[day] ?? 0, seconds)
+    }
+    this.state = next
+    this.written.set(this.libraryFile, json)
+    return true
+  }
+
+  /** Drops the cached data of a book changed by another PC; false when nothing changed. */
+  reloadBookData(id: string): boolean {
+    if (this.dataTimers.has(id) || !this.getBook(id)) return false
+    const file = join(this.dataDir, `${id}.json`)
+    let json: string
+    try {
+      json = readFileSync(file, 'utf8')
+    } catch {
+      return false
+    }
+    if (json === this.written.get(file)) return false
+    this.written.set(file, json)
+    this.bookData.delete(id)
+    return true
+  }
+
+  /**
+   * Merges another library folder into this one (turning sync on or off).
+   * Books missing here are copied with their cover and data; a book on both
+   * sides (same id, file hash or store source) keeps the more recently opened
+   * record and the newer data file. Collections are united and daily reading
+   * time keeps the larger value. Returns the number of books added.
+   */
+  mergeFrom(otherRoot: string, options: { takeSettings: boolean }): number {
+    const other = this.parseLibrary(join(otherRoot, 'library.json'))
+    if (!other) return 0
+    const newer = (a: string, b: string): boolean => {
+      try {
+        return statSync(a).mtimeMs > statSync(b).mtimeMs
+      } catch {
+        return existsSync(a)
+      }
+    }
+    const idMap = new Map<string, string>()
+    let added = 0
+    for (const book of other.books) {
+      const mine = this.state.books.find(
+        (b) => b.id === book.id || (!!b.hash && b.hash === book.hash) || (!!b.source && b.source === book.source)
+      )
+      const otherData = join(otherRoot, 'data', `${book.id}.json`)
+      const otherCover = join(otherRoot, 'covers', `${book.id}.jpg`)
+      if (mine) {
+        idMap.set(book.id, mine.id)
+        const myData = join(this.dataDir, `${mine.id}.json`)
+        if ((book.lastOpenedAt ?? 0) > (mine.lastOpenedAt ?? 0)) {
+          // reading state from the other side; this side's file, id and cover stay
+          const { id: _id, fileName: _f, hash: _h, hasCover: _c, coverVersion: _v, ...rest } = book
+          Object.assign(mine, rest)
+        }
+        if (existsSync(otherData) && newer(otherData, myData)) {
+          copyFileSync(otherData, myData)
+          this.bookData.delete(mine.id)
+        }
+        if (!mine.hasCover && book.hasCover && existsSync(otherCover)) {
+          copyFileSync(otherCover, this.coverPath(mine.id))
+          mine.hasCover = true
+          mine.coverVersion = (mine.coverVersion ?? 0) + 1
+        }
+        continue
+      }
+      if (book.fileName) {
+        if (/[\\/]/.test(book.fileName)) continue
+        const from = join(otherRoot, 'books', book.fileName)
+        if (!existsSync(from)) continue
+        copyFileSync(from, join(this.booksDir, book.fileName))
+      }
+      if (existsSync(otherCover)) copyFileSync(otherCover, this.coverPath(book.id))
+      if (existsSync(otherData)) copyFileSync(otherData, join(this.dataDir, `${book.id}.json`))
+      this.state.books.push({ ...book })
+      idMap.set(book.id, book.id)
+      added++
+    }
+    for (const c of other.collections) {
+      const ids = c.bookIds.map((id) => idMap.get(id)).filter((id): id is string => !!id)
+      const mine = this.state.collections.find((x) => x.id === c.id)
+      if (mine) mine.bookIds = [...new Set([...mine.bookIds, ...ids])]
+      else this.state.collections.push({ ...c, bookIds: ids })
+    }
+    for (const [day, seconds] of Object.entries(other.stats.days)) {
+      this.state.stats.days[day] = Math.max(this.state.stats.days[day] ?? 0, seconds)
+    }
+    if (options.takeSettings) this.state.settings = other.settings
+    this.flushLibrary()
+    return added
+  }
+
+  /** True when this folder holds no library yet. */
+  get isEmpty(): boolean {
+    return !this.state.books.length && !this.state.collections.length
+  }
+
+
+  flushAll(): void {
+    // book data first: it holds the most recent edits (position, highlights)
+    for (const id of [...this.dataTimers.keys()]) this.flushBookData(id)
+    this.flushLibrary()
+  }
+
+  userName = ''
+
+  getState(): LibraryState {
+    return {
+      books: this.state.books,
+      collections: this.state.collections,
+      settings: this.state.settings,
+      stats: this.state.stats,
+      userName: this.userName
+    }
+  }
+
+  // ---- reading statistics -------------------------------------------------
+
+  addReadingTime(seconds: number, date = new Date()): void {
+    if (!(seconds > 0) || seconds > 3600) return
+    const key = dayKey(date)
+    this.state.stats.days[key] = (this.state.stats.days[key] ?? 0) + Math.round(seconds)
+    this.scheduleSave()
+  }
+
+  todaySeconds(date = new Date()): number {
+    return this.state.stats.days[dayKey(date)] ?? 0
+  }
+
+  clearStats(): void {
+    this.state.stats = emptyStats()
+    this.scheduleSave()
+  }
+
+  getSettings(): AppSettings {
+    return this.state.settings
+  }
+
+  getBook(id: string): BookRecord | undefined {
+    return this.state.books.find((b) => b.id === id)
+  }
+
+  bookPath(id: string): string | null {
+    const book = this.getBook(id)
+    return book && book.fileName ? join(this.booksDir, book.fileName) : null
+  }
+
+  coverPath(id: string): string {
+    return join(this.coversDir, `${id}.jpg`)
+  }
+
+  private importChain: Promise<unknown> = Promise.resolve()
+
+  importFiles(paths: string[]): Promise<ImportResult> {
+    const run = this.importChain.then(() => this.importFilesNow(paths))
+    this.importChain = run.catch(() => undefined)
+    return run
+  }
+
+  private async importFilesNow(paths: string[]): Promise<ImportResult> {
+    const result: ImportResult = { added: [], duplicates: [], rejected: [] }
+    for (const path of paths) {
+      const format = formatFromPath(path)
+      if (!format) {
+        result.rejected.push(path)
+        continue
+      }
+      try {
+        const info = await stat(path)
+        if (!info.isFile()) {
+          result.rejected.push(path)
+          continue
+        }
+        const hash = await hashFile(path)
+        const existing = this.state.books.find((b) => b.hash === hash)
+        if (existing) {
+          // restore the library copy if it went missing
+          const target = join(this.booksDir, existing.fileName)
+          if (!existsSync(target)) await copyFile(path, target)
+          result.duplicates.push(existing)
+          continue
+        }
+        const id = randomUUID()
+        const fileName = `${id}${extname(path).toLowerCase()}`
+        await copyFile(path, join(this.booksDir, fileName))
+        const title = basename(path, extname(path))
+        const minOrder = this.state.books.reduce((m, b) => Math.min(m, b.order), 0)
+        const record: BookRecord = {
+          id,
+          title,
+          author: '',
+          format,
+          fileName,
+          originalPath: path,
+          fileSize: info.size,
+          hash,
+          addedAt: Date.now(),
+          progress: 0,
+          finished: false,
+          wantToRead: false,
+          hasCover: false,
+          coverVersion: 0,
+          metadataReady: false,
+          order: minOrder - 1
+        }
+        this.state.books.push(record)
+        result.added.push(record)
+      } catch (err) {
+        console.error('Import failed for', path, err)
+        result.rejected.push(path)
+      }
+    }
+    if (result.added.length) this.scheduleSave()
+    return result
+  }
+
+  updateBook(id: string, patch: Partial<BookRecord>): BookRecord | undefined {
+    const book = this.getBook(id)
+    if (!book) return undefined
+    for (const key of EDITABLE_BOOK_FIELDS) {
+      if (key in patch) {
+        ;(book as unknown as Record<string, unknown>)[key] = patch[key]
+      }
+    }
+    if (typeof book.progress !== 'number' || !Number.isFinite(book.progress)) book.progress = 0
+    book.progress = Math.min(1, Math.max(0, book.progress))
+    if (patch.finished === true && !book.finishedAt) book.finishedAt = Date.now()
+    if (patch.finished === false) book.finishedAt = undefined
+    this.scheduleSave()
+    return book
+  }
+
+  async removeBooks(ids: string[]): Promise<void> {
+    const set = new Set(ids)
+    const removed = this.state.books.filter((b) => set.has(b.id))
+    this.state.books = this.state.books.filter((b) => !set.has(b.id))
+    for (const c of this.state.collections) c.bookIds = c.bookIds.filter((id) => !set.has(id))
+    this.scheduleSave()
+    for (const book of removed) {
+      const timer = this.dataTimers.get(book.id)
+      if (timer) clearTimeout(timer)
+      this.dataTimers.delete(book.id)
+      this.bookData.delete(book.id)
+      const files = [this.coverPath(book.id), join(this.dataDir, `${book.id}.json`)]
+      // streaming audiobooks have no file of their own (empty fileName)
+      if (book.fileName && !book.fileName.includes('/') && !book.fileName.includes('\\')) {
+        files.push(join(this.booksDir, book.fileName))
+      }
+      for (const file of files) {
+        try {
+          await rm(file, { force: true })
+        } catch (err) {
+          console.error('Could not delete', file, err)
+        }
+      }
+    }
+  }
+
+  /** Persist a manual order: ids listed first in the given order. */
+  reorderBooks(ids: string[]): void {
+    const pos = new Map(ids.map((id, i) => [id, i]))
+    const others = this.state.books.filter((b) => !pos.has(b.id)).sort((a, b) => a.order - b.order)
+    ids.forEach((id, i) => {
+      const book = this.getBook(id)
+      if (book) book.order = i
+    })
+    others.forEach((b, i) => (b.order = ids.length + i))
+    this.scheduleSave()
+  }
+
+  async saveCover(id: string, bytes: Uint8Array): Promise<void> {
+    const book = this.getBook(id)
+    if (!book) return
+    await writeFile(this.coverPath(id), bytes)
+    book.hasCover = true
+    book.coverVersion = (book.coverVersion ?? 0) + 1
+    this.scheduleSave()
+  }
+
+  async readBookFile(id: string): Promise<Buffer> {
+    const path = this.bookPath(id)
+    if (!path) throw new Error(`Unknown book ${id}`)
+    return readFile(path)
+  }
+
+  // ---- store items -----------------------------------------------------------
+
+  findBySource(source: string): BookRecord | undefined {
+    return this.state.books.find((b) => b.source === source)
+  }
+
+  /** Attach store information to a freshly imported book. */
+  setStoreInfo(id: string, info: { source: string; sample: boolean; title?: string; author?: string }): BookRecord | undefined {
+    const book = this.getBook(id)
+    if (!book) return undefined
+    book.source = info.source
+    book.sample = info.sample
+    if (info.title) book.title = info.title
+    if (info.author) book.author = info.author
+    this.scheduleSave()
+    return book
+  }
+
+  /** An audiobook whose chapters stream from LibriVox. */
+  addStreamingAudiobook(info: { source: string; title: string; author: string; tracks: AudioTrack[] }): BookRecord {
+    const id = randomUUID()
+    const minOrder = this.state.books.reduce((m, b) => Math.min(m, b.order), 0)
+    const duration = info.tracks.reduce((n, t) => n + (t.duration ?? 0), 0)
+    const record: BookRecord = {
+      id,
+      title: info.title,
+      author: info.author,
+      format: 'audio',
+      fileName: '',
+      fileSize: 0,
+      hash: info.source,
+      addedAt: Date.now(),
+      progress: 0,
+      finished: false,
+      wantToRead: false,
+      hasCover: false,
+      coverVersion: 0,
+      metadataReady: true,
+      duration: duration || undefined,
+      source: info.source,
+      tracks: info.tracks,
+      order: minOrder - 1
+    }
+    this.state.books.push(record)
+    this.scheduleSave()
+    return record
+  }
+
+  // ---- collections ---------------------------------------------------------
+
+  createCollection(name: string, bookIds: string[] = []): Collection {
+    const collection: Collection = {
+      id: randomUUID(),
+      name: name.trim() || 'Untitled',
+      bookIds: [...new Set(bookIds)],
+      createdAt: Date.now()
+    }
+    this.state.collections.push(collection)
+    this.scheduleSave()
+    return collection
+  }
+
+  renameCollection(id: string, name: string): void {
+    const c = this.state.collections.find((x) => x.id === id)
+    if (c && name.trim()) {
+      c.name = name.trim()
+      this.scheduleSave()
+    }
+  }
+
+  deleteCollection(id: string): void {
+    this.state.collections = this.state.collections.filter((c) => c.id !== id)
+    this.scheduleSave()
+  }
+
+  addToCollection(collectionId: string, bookIds: string[]): void {
+    const c = this.state.collections.find((x) => x.id === collectionId)
+    if (!c) return
+    for (const id of bookIds) if (!c.bookIds.includes(id) && this.getBook(id)) c.bookIds.push(id)
+    this.scheduleSave()
+  }
+
+  removeFromCollection(collectionId: string, bookIds: string[]): void {
+    const c = this.state.collections.find((x) => x.id === collectionId)
+    if (!c) return
+    const set = new Set(bookIds)
+    c.bookIds = c.bookIds.filter((id) => !set.has(id))
+    this.scheduleSave()
+  }
+
+  // ---- settings ------------------------------------------------------------
+
+  updateSettings(patch: Partial<AppSettings>): AppSettings {
+    const current = this.state.settings
+    this.state.settings = {
+      ...current,
+      ...patch,
+      reader: migrateReaderSettings({ ...current.reader, ...(patch.reader ?? {}) }),
+      goals: { ...current.goals, ...(patch.goals ?? {}) }
+    }
+    this.scheduleSave()
+    return this.state.settings
+  }
+
+  // ---- per-book data -------------------------------------------------------
+
+  getBookData(id: string): BookData {
+    if (!this.getBook(id)) return EMPTY_BOOK_DATA()
+    const cached = this.bookData.get(id)
+    if (cached) return cached
+    let data = EMPTY_BOOK_DATA()
+    const file = join(this.dataDir, `${id}.json`)
+    try {
+      if (existsSync(file)) {
+        data = { ...EMPTY_BOOK_DATA(), ...(JSON.parse(readFileSync(file, 'utf8')) as BookData) }
+      }
+    } catch (err) {
+      console.error('Failed to read book data', id, err)
+    }
+    this.bookData.set(id, data)
+    return data
+  }
+
+  saveBookData(id: string, patch: Partial<BookData>): BookData | undefined {
+    if (!this.getBook(id)) return undefined
+    const data = { ...this.getBookData(id), ...patch }
+    this.bookData.set(id, data)
+    const timer = this.dataTimers.get(id)
+    if (timer) clearTimeout(timer)
+    this.dataTimers.set(
+      id,
+      setTimeout(() => this.flushBookData(id), 400)
+    )
+    return data
+  }
+
+  flushBookData(id: string): void {
+    const timer = this.dataTimers.get(id)
+    if (timer) clearTimeout(timer)
+    this.dataTimers.delete(id)
+    const data = this.bookData.get(id)
+    if (data && this.getBook(id)) this.writeJson(join(this.dataDir, `${id}.json`), data)
+  }
+}

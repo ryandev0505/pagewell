@@ -1,0 +1,118 @@
+import type { Annotation } from '@shared/types'
+import { IconNotes, IconX } from '../components/Icons'
+import { openMenu } from '../components/Menu'
+import { useAppStore, useT } from '../lib/app-store'
+import { getEngine, recordJump, removeAnnotation, updateAnnotation, useReader } from './reader-store'
+import { HIGHLIGHT_COLORS, HIGHLIGHT_LABELS, HIGHLIGHT_ORDER } from './themes'
+
+function sortKey(a: Annotation): number {
+  if (a.page) return a.page + (a.rects?.[0]?.[1] ?? 0)
+  return (a.progress ?? 0) * 1e6
+}
+
+function formatDate(ts: number, lang: string): string {
+  return new Date(ts).toLocaleDateString(lang === 'en' ? 'en-US' : 'zh-TW', { month: 'short', day: 'numeric', year: 'numeric' })
+}
+
+export function NotesSidebar(): React.JSX.Element {
+  const t = useT()
+  const lang = useAppStore((s) => s.settings.language)
+  const annotations = useReader((s) => s.data.annotations)
+  const sorted = [...annotations].sort((a, b) => sortKey(a) - sortKey(b) || a.createdAt - b.createdAt)
+
+  const groups: { chapter: string; items: Annotation[] }[] = []
+  for (const a of sorted) {
+    const chapter = a.chapter || ''
+    const last = groups[groups.length - 1]
+    if (last && last.chapter === chapter) last.items.push(a)
+    else groups.push({ chapter, items: [a] })
+  }
+
+  const go = (a: Annotation): void => {
+    const engine = getEngine()
+    if (!engine) return
+    recordJump()
+    void engine.goTo(a.cfi ?? String(a.page))
+  }
+
+  const menu = (e: React.MouseEvent, a: Annotation): void => {
+    e.preventDefault()
+    openMenu(e.clientX, e.clientY, [
+      ...HIGHLIGHT_ORDER.map((c) => ({
+        label: t(HIGHLIGHT_LABELS[c]),
+        checked: a.color === c,
+        onSelect: () => updateAnnotation(a.id, { color: c })
+      })),
+      { separator: true },
+      {
+        label: a.note ? t('editNote') : t('addNote'),
+        onSelect: () => {
+          const el = (e.target as HTMLElement).closest('.note-card')
+          useReader.setState({ noteEditor: { id: a.id, rect: el?.getBoundingClientRect() ?? new DOMRect(e.clientX, e.clientY, 1, 1) } })
+        }
+      },
+      { label: t('copy'), onSelect: () => void navigator.clipboard.writeText(a.text) },
+      { separator: true },
+      { label: t('removeHighlight'), danger: true, onSelect: () => removeAnnotation(a.id) }
+    ])
+  }
+
+  return (
+    <aside className="notes-sidebar">
+      <div className="notes-head">
+        <h2>{t('highlightsAndNotes')}</h2>
+        <span className="notes-count">{annotations.length || ''}</span>
+        <button className="tb-btn" aria-label={t('close')} title={t('close')} onClick={() => useReader.setState({ notesOpen: false })}>
+          <IconX style={{ width: 12, height: 12 }} />
+        </button>
+      </div>
+      <div className="notes-scroll">
+        {!annotations.length && (
+          <div className="panel-empty">
+            <IconNotes />
+            <strong>{t('noNotes')}</strong>
+            <span>{t('noNotesHint')}</span>
+          </div>
+        )}
+        {groups.map((g, gi) => (
+          <section key={gi} className="notes-group">
+            {g.chapter && <h3>{g.chapter}</h3>}
+            {g.items.map((a) => (
+              <div
+                key={a.id}
+                className="note-card"
+                role="button"
+                tabIndex={0}
+                onClick={() => go(a)}
+                onKeyDown={(e) => e.key === 'Enter' && go(a)}
+                onContextMenu={(e) => menu(e, a)}
+              >
+                <div className="note-card-meta">
+                  <span>{formatDate(a.createdAt, lang)}</span>
+                  {a.page ? <span>{t('pageN', { n: a.page })}</span> : null}
+                </div>
+                <div
+                  className={`note-card-text${a.color === 'underline' ? ' underline' : ''}`}
+                  style={{ '--hl': HIGHLIGHT_COLORS[a.color] } as React.CSSProperties}
+                >
+                  {a.text}
+                </div>
+                {a.note && <div className="note-card-note">{a.note}</div>}
+                <button
+                  className="note-card-delete"
+                  title={t('removeHighlight')}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    removeAnnotation(a.id)
+                  }}
+                >
+                  <IconX />
+                </button>
+              </div>
+            ))}
+          </section>
+        ))}
+      </div>
+    </aside>
+  )
+}

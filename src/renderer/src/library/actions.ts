@@ -1,0 +1,144 @@
+import type { BookRecord, ImportResult } from '@shared/types'
+import { confirmDialog, promptDialog, showToast } from '../components/Dialogs'
+import type { MenuItem } from '../components/Menu'
+import type { Translate } from '../lib/app-store'
+import { collectionIdOf } from './filter'
+import { useLibrary } from './library-store'
+
+export function openBook(id: string): void {
+  void window.folio.openBook(id)
+}
+
+export function reportImport(result: ImportResult, t: Translate): void {
+  if (result.rejected.length) {
+    const names = result.rejected.map((p) => p.split(/[\\/]/).pop()).join('、')
+    showToast(t('unsupportedFiles', { names }), 3200)
+  } else if (result.duplicates.length && !result.added.length) {
+    showToast(t('alreadyInLibrary', { title: result.duplicates[0].title }))
+  } else if (result.added.length > 1) {
+    showToast(t('addedBooks', { n: result.added.length }))
+  }
+}
+
+export async function addBooksViaDialog(t: Translate): Promise<void> {
+  const result = await window.folio.importFiles()
+  reportImport(result, t)
+}
+
+export async function importPaths(paths: string[], t: Translate): Promise<void> {
+  if (!paths.length) return
+  useLibrary.setState({ importing: true })
+  try {
+    const result = await window.folio.importFiles(paths)
+    reportImport(result, t)
+  } finally {
+    useLibrary.setState({ importing: false })
+  }
+}
+
+export async function removeBooksWithConfirm(books: BookRecord[], t: Translate): Promise<void> {
+  if (!books.length) return
+  const ok = await confirmDialog({
+    title: books.length === 1 ? t('removeConfirmTitle', { title: books[0].title }) : t('removeConfirmMany', { n: books.length }),
+    body: t('removeConfirmBody'),
+    okLabel: t('removeShort'),
+    danger: true
+  })
+  if (!ok) return
+  await window.folio.removeBooks(books.map((b) => b.id))
+  useLibrary.getState().setSelection([])
+}
+
+export async function newCollection(t: Translate, bookIds: string[] = []): Promise<string | null> {
+  const name = await promptDialog({
+    title: t('newCollection'),
+    defaultValue: t('untitledCollection'),
+    placeholder: t('collectionName')
+  })
+  if (!name) return null
+  const collection = await window.folio.createCollection(name, bookIds)
+  return collection.id
+}
+
+function toDateInput(ts: number): string {
+  const d = new Date(ts)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+/** "Edit Finished Date" for a finished book. */
+export async function editFinishedDate(book: BookRecord, t: Translate): Promise<void> {
+  const value = await promptDialog({
+    title: t('finishedDate'),
+    body: book.title,
+    defaultValue: toDateInput(book.finishedAt ?? Date.now()),
+    inputType: 'date'
+  })
+  if (!value) return
+  const [y, m, d] = value.split('-').map(Number)
+  if (!y || !m || !d) return
+  await window.folio.updateBook(book.id, { finishedAt: new Date(y, m - 1, d, 12).getTime() })
+}
+
+/** Menu shown by the "…" button and on right-click for one or more books. */
+export function bookMenuItems(books: BookRecord[], t: Translate): MenuItem[] {
+  if (!books.length) return []
+  const ids = books.map((b) => b.id)
+  const single = books.length === 1 ? books[0] : null
+  const { collections, section } = useLibrary.getState()
+  const currentCollection = collectionIdOf(section)
+  const allFinished = books.every((b) => b.finished)
+  const allWant = books.every((b) => b.wantToRead)
+
+  const items: MenuItem[] = []
+  if (single) items.push({ label: t('open'), onSelect: () => openBook(single.id) }, { separator: true })
+
+  items.push({
+    label: allFinished ? t('markStillReading') : t('markFinished'),
+    onSelect: () => {
+      for (const b of books) void window.folio.updateBook(b.id, { finished: !allFinished })
+    }
+  })
+  items.push({
+    label: allWant ? t('removeFromWantToRead') : t('addToWantToRead'),
+    onSelect: () => {
+      for (const b of books) void window.folio.updateBook(b.id, { wantToRead: !allWant })
+    }
+  })
+  items.push({
+    label: t('addToCollection'),
+    submenu: [
+      ...collections.map((c) => ({
+        label: c.name,
+        checked: ids.every((id) => c.bookIds.includes(id)),
+        onSelect: () => void window.folio.addToCollection(c.id, ids)
+      })),
+      ...(collections.length ? [{ separator: true } as MenuItem] : []),
+      { label: `${t('newCollection')}…`, onSelect: () => void newCollection(t, ids) }
+    ]
+  })
+  if (currentCollection) {
+    items.push({
+      label: t('removeFromCollection'),
+      onSelect: () => void window.folio.removeFromCollection(currentCollection, ids)
+    })
+  }
+  if (single?.finished) {
+    items.push({ label: t('editFinishedDate'), onSelect: () => void editFinishedDate(single, t) })
+  }
+  items.push({ separator: true })
+  if (single) {
+    items.push({ label: t('showInExplorer'), onSelect: () => void window.folio.showInFolder(single.id) })
+    items.push({ separator: true })
+  }
+  items.push({ label: t('remove'), danger: true, onSelect: () => void removeBooksWithConfirm(books, t) })
+  return items
+}
+
+/** Books a context action applies to: the whole selection if the clicked book is selected. */
+export function targetBooks(clicked: BookRecord): BookRecord[] {
+  const { selection, books } = useLibrary.getState()
+  if (selection.includes(clicked.id) && selection.length > 1) {
+    return books.filter((b) => selection.includes(b.id))
+  }
+  return [clicked]
+}

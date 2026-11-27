@@ -1,0 +1,145 @@
+import type { BookRecord, Collection, LibrarySort } from '@shared/types'
+
+export type SectionId =
+  | 'search'
+  | 'settings'
+  | 'store'
+  | 'audiostore'
+  | 'home'
+  | 'all'
+  | 'want'
+  | 'finished'
+  | 'books'
+  | 'pdfs'
+  | 'audiobooks'
+  | 'samples'
+  | `collection:${string}`
+
+export function collectionIdOf(section: SectionId): string | null {
+  return section.startsWith('collection:') ? section.slice('collection:'.length) : null
+}
+
+function normalize(text: string): string {
+  return text.normalize('NFKC').toLocaleLowerCase()
+}
+
+export function matchesQuery(book: BookRecord, query: string): boolean {
+  const q = normalize(query.trim())
+  if (!q) return true
+  return normalize(book.title).includes(q) || normalize(book.author ?? '').includes(q)
+}
+
+export function recency(book: BookRecord): number {
+  return Math.max(book.lastOpenedAt ?? 0, book.addedAt)
+}
+
+export function sortBooks(books: BookRecord[], sort: LibrarySort, locale = 'zh-Hant'): BookRecord[] {
+  const collator = new Intl.Collator(locale, { numeric: true, sensitivity: 'base' })
+  const list = [...books]
+  switch (sort) {
+    case 'title':
+      return list.sort((a, b) => collator.compare(a.title, b.title))
+    case 'author':
+      return list.sort(
+        (a, b) =>
+          collator.compare(a.author || '￿', b.author || '￿') || collator.compare(a.title, b.title)
+      )
+    case 'manual':
+      return list.sort((a, b) => a.order - b.order)
+    case 'recent':
+    default:
+      return list.sort((a, b) => recency(b) - recency(a))
+  }
+}
+
+/** The books shown for a sidebar section, filtered by the search query and sorted. */
+export function booksForSection(
+  books: BookRecord[],
+  collections: Collection[],
+  section: SectionId,
+  query: string,
+  sort: LibrarySort,
+  locale?: string
+): BookRecord[] {
+  let list: BookRecord[]
+  const collectionId = collectionIdOf(section)
+  if (collectionId) {
+    const collection = collections.find((c) => c.id === collectionId)
+    const byId = new Map(books.map((b) => [b.id, b]))
+    list = (collection?.bookIds ?? []).map((id) => byId.get(id)).filter((b): b is BookRecord => !!b)
+    if (sort === 'manual') return list.filter((b) => matchesQuery(b, query))
+  } else {
+    switch (section) {
+      case 'want':
+        list = books.filter((b) => b.wantToRead && !b.finished)
+        break
+      case 'finished':
+        list = books.filter((b) => b.finished)
+        break
+      case 'books':
+        list = books.filter((b) => b.format === 'epub' || b.format === 'txt')
+        break
+      case 'pdfs':
+        list = books.filter((b) => b.format === 'pdf')
+        break
+      case 'audiobooks':
+        list = books.filter((b) => b.format === 'audio')
+        break
+      case 'samples':
+        list = books.filter((b) => b.sample)
+        break
+      default:
+        list = books
+    }
+  }
+  return sortBooks(
+    list.filter((b) => matchesQuery(b, query)),
+    sort,
+    locale
+  )
+}
+
+export interface HomeShelves {
+  continueReading: BookRecord[]
+  wantToRead: BookRecord[]
+  recentlyAdded: BookRecord[]
+  finished: BookRecord[]
+}
+
+export function homeShelves(books: BookRecord[]): HomeShelves {
+  const continueReading = books
+    .filter((b) => b.lastOpenedAt && !b.finished)
+    .sort((a, b) => (b.lastOpenedAt ?? 0) - (a.lastOpenedAt ?? 0))
+    .slice(0, 12)
+  const wantToRead = books
+    .filter((b) => b.wantToRead && !b.finished)
+    .sort((a, b) => b.addedAt - a.addedAt)
+    .slice(0, 20)
+  const recentlyAdded = [...books].sort((a, b) => b.addedAt - a.addedAt).slice(0, 20)
+  const finished = books
+    .filter((b) => b.finished)
+    .sort((a, b) => (b.finishedAt ?? 0) - (a.finishedAt ?? 0))
+    .slice(0, 20)
+  return { continueReading, wantToRead, recentlyAdded, finished }
+}
+
+/** Finished books grouped by the year they were finished (newest first). */
+export function finishedTimeline(books: BookRecord[]): { year: number; books: BookRecord[] }[] {
+  const groups = new Map<number, BookRecord[]>()
+  for (const b of books) {
+    const year = new Date(b.finishedAt ?? b.lastOpenedAt ?? b.addedAt).getFullYear()
+    const list = groups.get(year) ?? []
+    list.push(b)
+    groups.set(year, list)
+  }
+  return [...groups.entries()]
+    .sort((a, b) => b[0] - a[0])
+    .map(([year, list]) => ({ year, books: list.sort((a, b) => (b.finishedAt ?? 0) - (a.finishedAt ?? 0)) }))
+}
+
+/** "12%" style progress label; null when the book was never opened. */
+export function progressLabel(book: BookRecord): string | null {
+  if (!book.lastOpenedAt && book.progress === 0) return null
+  const pct = Math.floor(book.progress * 100)
+  return `${Math.min(100, Math.max(0, pct))}%`
+}

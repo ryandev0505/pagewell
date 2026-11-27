@@ -1,0 +1,669 @@
+import { expect, Page, test } from '@playwright/test'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
+import { FIXTURES, importFixtures, launchApp, Launched, openReader } from './launch'
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
+let ctx: Launched
+
+async function readerState(page: Page): Promise<any> {
+  return page.evaluate(() => {
+    const s = (window as any).__folioReader.useReader.getState()
+    return { status: s.status, relocation: s.relocation, toc: s.toc, data: s.data, panel: s.panel }
+  })
+}
+
+async function waitReady(page: Page): Promise<void> {
+  await page.waitForFunction(() => (window as any).__folioReader?.useReader.getState().status === 'ready', null, {
+    timeout: 60_000
+  })
+  await page.waitForFunction(() => !!(window as any).__folioReader.useReader.getState().relocation, null, {
+    timeout: 30_000
+  })
+}
+
+async function bookByTitle(title: string): Promise<any> {
+  return ctx.library.evaluate(async (t) => {
+    const state = await window.folio.getLibrary()
+    return state.books.find((b: any) => b.title.includes(t))
+  }, title)
+}
+
+test.describe.serial('Folio', () => {
+  test.beforeAll(async () => {
+    ctx = await launchApp()
+  })
+
+  test.afterAll(async () => {
+    await ctx?.app.close()
+  })
+
+  test('imports books and extracts metadata and covers', async () => {
+    const { library } = ctx
+    await expect(library.locator('.empty-state h2')).toBeVisible()
+    await importFixtures(library, ['alice.epub', 'xiyouji.epub', 'tracemonkey.pdf', 'hongloumeng.txt'])
+    const alice = await bookByTitle('Alice')
+    expect(alice.author).toBe('Lewis Carroll')
+    expect(alice.hasCover).toBe(true)
+    const pdf = await bookByTitle('tracemonkey')
+    expect(pdf.format).toBe('pdf')
+    expect(pdf.hasCover).toBe(true)
+    expect(pdf.pageCount).toBe(14)
+    expect((await bookByTitle('西遊記')).language).toMatch(/zh/)
+
+    // duplicate import is detected
+    const dup = await library.evaluate((p) => window.folio.importFiles(p), [
+      join(FIXTURES, 'alice.epub')
+    ])
+    expect(dup.added).toHaveLength(0)
+    expect(dup.duplicates).toHaveLength(1)
+
+    await library.click('nav >> text="全部"')
+    await expect(library.locator('.book-tile')).toHaveCount(4)
+    await library.click('nav >> text="PDF"')
+    await expect(library.locator('.book-tile')).toHaveCount(1)
+    // Ctrl+F focuses the search box in the title bar; typing shows the Search page
+    await library.keyboard.press('Control+F')
+    await expect(library.locator('#library-search')).toBeFocused()
+    await library.fill('#library-search', '西遊')
+    await expect(library.locator('.search-section .book-tile')).toHaveCount(1)
+    await library.fill('#library-search', 'tracemonkey')
+    await expect(library.locator('.search-section .book-tile')).toHaveCount(1)
+    await library.fill('#library-search', '')
+    await library.click('nav >> text="全部"')
+    await expect(library.locator('.book-tile')).toHaveCount(4)
+  })
+
+  test('Windows title bar: native caption buttons, accent colour, Settings page', async () => {
+    const { app, library } = ctx
+    // Windows draws minimize / maximize / close at the right (window controls overlay)
+    const overlay = (page: Page): Promise<{ visible: boolean; x: number; width: number; inner: number }> =>
+      page.evaluate(() => {
+        const wco = (navigator as any).windowControlsOverlay
+        const r = wco.getTitlebarAreaRect()
+        return { visible: wco.visible, x: r.x, width: r.width, inner: window.innerWidth }
+      })
+    const lib = await overlay(library)
+    expect(lib.visible).toBe(true)
+    expect(lib.inner - (lib.x + lib.width)).toBeGreaterThan(100)
+    // the title bar search box stays clear of them
+    const search = await library.locator('#library-search').boundingBox()
+    expect(search!.x + search!.width).toBeLessThan(lib.x + lib.width)
+    // the Windows accent colour is used
+    expect(await library.evaluate(() => document.documentElement.style.getPropertyValue('--accent-base'))).toMatch(/^#[0-9a-f]{6}$/i)
+    // Settings is a page of the navigation pane (Ctrl+,)
+    await library.keyboard.press('Control+,')
+    await expect(library.locator('.settings-page')).toBeVisible()
+    await expect(library.locator('.nav-footer .nav-item.selected')).toHaveCount(1)
+    await library.click('nav >> text="全部"')
+    await expect(library.locator('.settings-page')).toHaveCount(0)
+
+    // the reader: round back button, two capsules and a round bookmark button,
+    // ending before the caption buttons; the back button shows the library
+    const reader = await openReader(app, library, 'Alice')
+    await waitReady(reader)
+    const rd = await overlay(reader)
+    expect(rd.visible).toBe(true)
+    await expect(reader.locator('.reader-toolbar .tb-capsule')).toHaveCount(2)
+    const bookmark = await reader.locator('.reader-toolbar .bookmark-btn').boundingBox()
+    expect(bookmark!.x + bookmark!.width).toBeLessThanOrEqual(rd.x + rd.width)
+    const back = await reader.locator('.reader-toolbar .back-btn').boundingBox()
+    const leftCapsule = await reader.locator('.reader-toolbar .tb-capsule').first().boundingBox()
+    expect(back!.x + back!.width).toBeLessThan(leftCapsule!.x)
+    await reader.click('button[aria-label="回到資料庫"]')
+    await expect
+      .poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getFocusedWindow()?.webContents.getURL() ?? ''))
+      .not.toContain('window=reader')
+    await reader.close()
+  })
+
+  test('collections and want-to-read', async () => {
+    const { library } = ctx
+    const alice = await bookByTitle('Alice')
+    const id = await library.evaluate(async (bookId) => (await window.folio.createCollection('經典', [bookId])).id, alice.id)
+    await library.click('nav >> text="經典"')
+    await expect(library.locator('.book-tile')).toHaveCount(1)
+    await library.evaluate((bookId) => window.folio.updateBook(bookId, { wantToRead: true }), alice.id)
+    await library.click('nav >> text="想讀"')
+    await expect(library.locator('.book-tile')).toHaveCount(1)
+    await library.evaluate((cid) => window.folio.deleteCollection(cid), id)
+    await expect(library.locator('nav >> text="經典"')).toHaveCount(0)
+  })
+
+  test('EPUB: paginated reading, appearance, highlight, bookmark, scrolling view', async () => {
+    const { app, library } = ctx
+    const reader = await openReader(app, library, 'Alice')
+    await waitReady(reader)
+    const toc = (await readerState(reader)).toc
+    expect(toc.length).toBeGreaterThan(10)
+
+    // jump to chapter 1 via the TOC popover
+    await reader.click('button[aria-label="目錄"]')
+    await reader.click('.toc-row:has-text("CHAPTER I.")')
+    await reader.waitForTimeout(800)
+    const before = (await readerState(reader)).relocation
+    expect(before.chapterLabel).toContain('CHAPTER I.')
+
+    // Auto-hyphenation is on by default: soft hyphens from the TeX
+    // patterns in the visible chapter (the hidden pagination frame is excluded)
+    await expect
+      .poll(() =>
+        reader.evaluate(() =>
+          [...document.querySelectorAll('.reader-viewport iframe')].some((f) => {
+            const body = (f as HTMLIFrameElement).contentDocument?.body
+            return !!body?.hasAttribute('data-folio-hyphenated') && (body.textContent ?? '').includes(String.fromCharCode(173))
+          })
+        )
+      )
+      .toBe(true)
+
+    await reader.keyboard.press('ArrowRight')
+    await expect.poll(async () => (await readerState(reader)).relocation.location).not.toBe(before.location)
+
+    // theme + font size
+    await reader.click('button[aria-label="顯示設定"]')
+    await reader.click('.theme-tile[aria-label="暖棕"]')
+    await expect(reader.locator('.reader-root')).toHaveClass(/theme-warm-light/)
+    // each theme brings its own text layout (Warm: Palatino, wider line spacing)
+    await expect
+      .poll(() => reader.evaluate(() => (window as any).__folioReader.getEngine()?.settings?.fontFamily ?? ''))
+      .toBe('palatino')
+    // the page background: light / dark / automatic
+    await reader.click('button[aria-label="背景"]')
+    await reader.click('.menu-item:has-text("深色")')
+    await expect(reader.locator('.reader-root')).toHaveClass(/theme-warm-dark/)
+    await reader.click('button[aria-label="背景"]')
+    await reader.click('.menu-item:has-text("淺色")')
+    await expect(reader.locator('.reader-root')).toHaveClass(/theme-warm-light/)
+    await reader.click('.size-btn.large-a')
+    await expect.poll(async () => ctx.library.evaluate(async () => (await window.folio.getLibrary()).settings.reader.fontSize)).toBe(110)
+    await reader.keyboard.press('Escape')
+
+    // highlight the first paragraph of the visible page
+    // The content re-renders after the font change; retry until a paragraph is selectable.
+    const selectFirstParagraph = (): Promise<boolean> => reader.evaluate(() => {
+      for (const iframe of document.querySelectorAll('.reader-viewport iframe')) {
+        const doc = (iframe as HTMLIFrameElement).contentDocument
+        const win = (iframe as HTMLIFrameElement).contentWindow
+        if (!doc || !win) continue
+        const p = [...doc.querySelectorAll('p')].find((el) => {
+          const r = el.getBoundingClientRect()
+          const fr = iframe.getBoundingClientRect()
+          return (el.textContent ?? '').length > 60 && fr.left + r.left >= 0 && fr.left + r.left < window.innerWidth
+        })
+        const node = p && document.createTreeWalker(p, NodeFilter.SHOW_TEXT).nextNode()
+        if (!node) continue
+        const range = doc.createRange()
+        range.setStart(node, 0)
+        range.setEnd(node, Math.min(30, node.textContent!.length))
+        win.getSelection()!.removeAllRanges()
+        win.getSelection()!.addRange(range)
+        doc.dispatchEvent(new Event('selectionchange'))
+        return true
+      }
+      return false
+    })
+    // (a selection made while the page is being re-laid out is lost with the old
+    // frame, so select again until the selection menu appears)
+    await expect
+      .poll(
+        async () => {
+          if (!(await selectFirstParagraph())) return false
+          await reader.waitForTimeout(500)
+          return reader.locator('.selection-menu').isVisible()
+        },
+        { timeout: 30_000 }
+      )
+      .toBe(true)
+    await reader.click('.sel-color >> nth=2')
+    await expect.poll(async () => (await readerState(reader)).data.annotations.length).toBe(1)
+    await expect(reader.locator('svg g.folio-hl, g[ref="folio-hl"]').first()).toBeAttached()
+
+    // click the highlight → add a note (typing right away must go into the note)
+    const mark = await reader.locator('g[ref="folio-hl"]').first().boundingBox()
+    expect(mark).not.toBeNull()
+    await reader.mouse.click(mark!.x + 4, mark!.y + mark!.height / 2)
+    await expect(reader.locator('.selection-menu')).toBeVisible()
+    const pageBeforeNote = (await readerState(reader)).relocation.location
+    await reader.click('.sel-actions button:has-text("加入附註")')
+    await reader.keyboard.type('Remember this passage.')
+    await reader.click('.note-actions .btn')
+    await expect.poll(async () => (await readerState(reader)).data.annotations[0].note).toBe('Remember this passage.')
+    expect((await readerState(reader)).relocation.location).toBe(pageBeforeNote)
+
+    // re-highlighting the same words recolours instead of stacking a second mark
+    await expect.poll(selectFirstParagraph, { timeout: 20_000 }).toBe(true)
+    await expect(reader.locator('.selection-menu')).toBeVisible()
+    await reader.click('.sel-color >> nth=3')
+    await expect.poll(async () => (await readerState(reader)).data.annotations.map((a: any) => a.color)).toEqual(['pink'])
+    await expect.poll(() => reader.locator('g[ref="folio-hl"]').count()).toBe(1)
+
+    // typography changes re-render the chapter without duplicating marks
+    for (const size of ['.size-btn.large-a', '.size-btn.small-a']) {
+      await reader.click('button[aria-label="顯示設定"]')
+      await reader.click(size)
+      await reader.keyboard.press('Escape')
+      await reader.waitForTimeout(1200)
+      expect(await reader.locator('g[ref="folio-hl"]').count()).toBe(1)
+    }
+
+    // bookmark
+    await reader.click('.bookmark-btn')
+    await expect(reader.locator('.bookmark-btn')).toHaveClass(/on/)
+    await expect.poll(async () => (await readerState(reader)).data.bookmarks.length).toBe(1)
+
+    // search
+    await reader.click('button[aria-label="搜尋"]')
+    await reader.fill('.search-panel input', 'Cheshire')
+    await expect(reader.locator('.result-row').first()).toBeVisible({ timeout: 30_000 })
+    await reader.keyboard.press('Escape')
+
+    // scrolling view: one continuous vertical scroller
+    await reader.click('button[aria-label="顯示設定"]')
+    await reader.click('button[aria-label="垂直捲動"]')
+    await reader.keyboard.press('Escape')
+    await expect(reader.locator('.reader-root')).toHaveClass(/is-scrolled/)
+    await reader.waitForTimeout(1500)
+    const scroll = await reader.evaluate(() => {
+      const el = document.querySelector('.reader-viewport .epub-container') as HTMLElement
+      const before = el.scrollTop
+      el.scrollBy({ top: 1200 })
+      return { scrollable: el.scrollHeight > el.clientHeight * 1.5, before, after: el.scrollTop }
+    })
+    expect(scroll.scrollable).toBe(true)
+    expect(scroll.after).toBeGreaterThan(scroll.before)
+
+    // restore defaults for later tests
+    await reader.click('button[aria-label="顯示設定"]')
+    await reader.click('button[aria-label="翻頁"]')
+    await reader.click('.theme-tile[aria-label="標準"]')
+    await reader.click('.size-btn.small-a')
+    await reader.keyboard.press('Escape')
+    await reader.waitForTimeout(800)
+    const saved = (await readerState(reader)).relocation.location
+    await reader.close()
+
+    // position, highlight and bookmark persist
+    const data = await library.evaluate(async (t) => {
+      const s = await window.folio.getLibrary()
+      const b = s.books.find((x: any) => x.title.includes(t))!
+      return { book: b, data: await window.folio.getBookData(b.id) }
+    }, 'Alice')
+    expect(data.book.progress).toBeGreaterThan(0)
+    expect(data.data.location).toBe(saved)
+    expect(data.data.annotations[0].color).toBe('pink')
+    expect(data.data.annotations[0].note).toBe('Remember this passage.')
+    expect(data.data.bookmarks).toHaveLength(1)
+
+    const again = await openReader(ctx.app, library, 'Alice')
+    await waitReady(again)
+    await expect.poll(async () => (await readerState(again)).relocation.location).toBe(saved)
+    await again.close()
+  })
+
+  test('PDF: page turning, scrolling view, search', async () => {
+    const reader = await openReader(ctx.app, ctx.library, 'tracemonkey')
+    await waitReady(reader)
+    let r = (await readerState(reader)).relocation
+    expect(r.totalPages).toBe(14)
+    expect(r.pageLeft).toBe(1)
+    await reader.keyboard.press('ArrowRight')
+    await expect.poll(async () => (await readerState(reader)).relocation.pageLeft).toBeGreaterThan(1)
+
+    await reader.click('button[aria-label="顯示設定"]')
+    await reader.click('button[aria-label="垂直捲動"]')
+    await reader.keyboard.press('Escape')
+    await expect(reader.locator('.pdf-scroller')).not.toHaveClass(/paginated/)
+    await reader.evaluate(() => document.querySelector('.pdf-scroller')!.scrollBy({ top: 5000 }))
+    await expect.poll(async () => (await readerState(reader)).relocation.pageLeft).toBeGreaterThan(3)
+
+    await reader.click('button[aria-label="搜尋"]')
+    await reader.fill('.search-panel input', 'trace tree')
+    await expect(reader.locator('.result-row').first()).toBeVisible({ timeout: 30_000 })
+    await reader.keyboard.press('Escape')
+
+    await reader.click('button[aria-label="顯示設定"]')
+    await reader.click('button[aria-label="翻頁"]')
+    await reader.keyboard.press('Escape')
+    r = (await readerState(reader)).relocation
+    expect(r.location).toBeTruthy()
+    await reader.close()
+  })
+
+  test('EPUB: jump history, page-number search, bookmarks panel, context menu, auto Finished', async () => {
+    const reader = await openReader(ctx.app, ctx.library, 'Alice')
+    await waitReady(reader)
+    // locations are cached from the previous test, so page numbers are available
+    await expect.poll(async () => (await readerState(reader)).relocation.pageLeft ?? 0).toBeGreaterThan(0)
+    const start = (await readerState(reader)).relocation.location
+
+    // Ctrl+T contents → jump → "Back to page N" (lower left) → "Return to page N" (lower right)
+    await reader.keyboard.press('Control+t')
+    await reader.click('.toc-row:has-text("CHAPTER V.")')
+    await expect(reader.locator('.jump-btn.left')).toBeVisible()
+    await reader.click('.jump-btn.left')
+    await expect.poll(async () => (await readerState(reader)).relocation.location).toBe(start)
+    await expect(reader.locator('.jump-btn.right')).toBeVisible()
+
+    // the search field accepts a page number
+    await reader.keyboard.press('Control+f')
+    await reader.fill('.search-panel input', '20')
+    await reader.click('.goto-row')
+    await expect
+      .poll(async () => {
+        const r = (await readerState(reader)).relocation
+        return r.pageLeft <= 20 && 20 <= (r.pageRight ?? r.pageLeft)
+      })
+      .toBe(true)
+
+    // Shift+Ctrl+D shows the bookmarks
+    await reader.keyboard.press('Control+Shift+D')
+    await expect(reader.locator('.bookmarks-panel')).toBeVisible()
+    await reader.keyboard.press('Escape')
+
+    // right-click selected text: colours, Underline, Add Note, Search, Translate…
+    const point = await reader.evaluate(() => {
+      for (const iframe of document.querySelectorAll('iframe')) {
+        const doc = (iframe as HTMLIFrameElement).contentDocument
+        const win = (iframe as HTMLIFrameElement).contentWindow
+        if (!doc || !win) continue
+        const fr = iframe.getBoundingClientRect()
+        const p = [...doc.querySelectorAll('p')].find((el) => {
+          const r = el.getBoundingClientRect()
+          return (el.textContent ?? '').length > 80 && fr.left + r.left > 0 && fr.left + r.left < window.innerWidth / 2
+        })
+        const node = p && doc.createTreeWalker(p, NodeFilter.SHOW_TEXT).nextNode()
+        if (!node) continue
+        const range = doc.createRange()
+        range.setStart(node, 0)
+        range.setEnd(node, Math.min(25, node.textContent!.length))
+        win.getSelection()!.removeAllRanges()
+        win.getSelection()!.addRange(range)
+        const r = range.getBoundingClientRect()
+        return { x: fr.left + r.left + Math.min(20, r.width / 2), y: fr.top + r.top + r.height / 2 }
+      }
+      return null
+    })
+    expect(point).not.toBeNull()
+    const before = (await readerState(reader)).data.annotations.length
+    await reader.mouse.click(point!.x, point!.y, { button: 'right' })
+    await expect(reader.locator('.menu .menu-item:has-text("加入附註")')).toBeVisible()
+    await expect(reader.locator('.menu .menu-swatch')).toHaveCount(6)
+    await expect(reader.locator('.menu .menu-item:has-text("翻譯")')).toBeVisible()
+    await reader.click('.menu .menu-item:has-text("綠色")')
+    await expect.poll(async () => (await readerState(reader)).data.annotations.length).toBe(before + 1)
+
+    // "Start Speaking" reads the visible page text (whitespace collapsed, words intact)
+    const pageText: string = await reader.evaluate(() => (window as any).__folioReader.getEngine().visibleText())
+    expect(pageText.length).toBeGreaterThan(200)
+    expect(pageText).toMatch(/\b(was|she|this|said|as)\b/)
+    expect(pageText).not.toMatch(/\s{2,}/)
+
+    // reaching the end adds the book to Finished automatically
+    await reader.keyboard.press('End')
+    await expect.poll(async () => (await readerState(reader)).relocation.atEnd, { timeout: 20_000 }).toBe(true)
+    await expect.poll(async () => (await bookByTitle('Alice')).finished, { timeout: 20_000 }).toBe(true)
+    await ctx.library.evaluate(async () => {
+      const s = await window.folio.getLibrary()
+      const b = s.books.find((x: any) => x.title.includes('Alice'))!
+      await window.folio.updateBook(b.id, { finished: false })
+    })
+    await reader.close()
+  })
+
+  test('EPUB: page numbers become exact after background pagination', async () => {
+    const reader = await openReader(ctx.app, ctx.library, 'Alice')
+    await waitReady(reader)
+    // the book reopens on its last page (previous test); opening must not re-mark it Finished
+    await reader.waitForTimeout(800)
+    expect((await bookByTitle('Alice')).finished).toBe(false)
+    await expect
+      .poll(() => reader.evaluate(() => !!(window as any).__folioReader.getEngine()?.estimator?.complete), { timeout: 90_000 })
+      .toBe(true)
+    await reader.click('button[aria-label="目錄"]')
+    await reader.click('.toc-row:has-text("CHAPTER I.")')
+    await reader.waitForTimeout(600)
+    const pages: number[] = []
+    for (let i = 0; i < 30; i++) {
+      pages.push((await readerState(reader)).relocation.pageLeft)
+      await reader.keyboard.press('ArrowRight')
+      await reader.waitForTimeout(120)
+    }
+    const steps = pages.slice(1).map((p, i) => p - pages[i])
+    // one spread forward = +2, or +1 when a chapter ended on a left-hand page
+    expect(steps.filter((s) => s !== 1 && s !== 2), `pages: ${pages.join(",")}`).toEqual([])
+    // the chapter list pages agree with where the chapters really start
+    await reader.click('button[aria-label="目錄"]')
+    const tocPage = Number(await reader.locator('.toc-row:has-text("CHAPTER III.") .toc-page').textContent())
+    await reader.click('.toc-row:has-text("CHAPTER III.")')
+    await expect.poll(async () => (await readerState(reader)).relocation.pageLeft).toBe(tocPage)
+    await reader.close()
+  })
+
+  test('EPUB: resizing right after opening keeps the page rendered', async () => {
+    const reader = await openReader(ctx.app, ctx.library, '西遊記')
+    // Resize the moment the engine reports ready, before epub.js knows its location.
+    await reader.waitForFunction(() => (window as any).__folioReader?.useReader.getState().status === 'ready', null, {
+      timeout: 60_000,
+      polling: 'raf'
+    })
+    await ctx.app.evaluate(({ BrowserWindow }) => {
+      const win = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('reader'))!
+      win.setBounds({ width: 820, height: 700 })
+    })
+    await reader.waitForTimeout(1500)
+    const rendered = (): Promise<boolean> =>
+      reader.evaluate(() =>
+        [...document.querySelectorAll('.reader-viewport iframe')].some((f) => {
+          const doc = (f as HTMLIFrameElement).contentDocument
+          return !!doc && ((doc.body?.textContent ?? '').trim().length > 0 || !!doc.querySelector('img, svg, image'))
+        })
+      )
+    await expect.poll(rendered, { timeout: 10_000 }).toBe(true)
+    await reader.close()
+  })
+
+  test('Audiobooks: import, Audiobooks section, player with resume position', async () => {
+    const { library, app } = ctx
+    await importFixtures(library, ['tone-audiobook.wav'])
+    const book = await bookByTitle('tone-audiobook')
+    expect(book.format).toBe('audio')
+    expect(book.duration).toBeGreaterThan(5)
+    await library.click('nav >> text="有聲書"')
+    await expect(library.locator('.book-tile')).toHaveCount(1)
+
+    const player = await openReader(app, library, 'tone-audiobook')
+    await expect(player.locator('.audio-root')).toBeVisible()
+    await expect(player.locator('.audio-title')).toHaveText('tone-audiobook')
+    await player.click('button[aria-label="播放"]')
+    await expect.poll(() => player.evaluate(() => document.querySelector('audio')!.currentTime), { timeout: 10_000 }).toBeGreaterThan(1)
+    await player.click('button[aria-label="暫停"]')
+    await expect
+      .poll(async () => Number((await library.evaluate((id) => window.folio.getBookData(id), book.id)).location ?? 0))
+      .toBeGreaterThan(0)
+    await player.close()
+  })
+
+  test('Reading fonts: Customize a theme with Windows and bundled fonts', async () => {
+    const reader = await openReader(ctx.app, ctx.library, 'Alice')
+    await waitReady(reader)
+    await reader.click('button[aria-label="顯示設定"]')
+    await reader.click('.ap-customize-btn')
+    const keys = await reader.locator('.ap-font').evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.font))
+    expect(keys).toEqual([
+      'original',
+      'georgia',
+      'palatino',
+      'times',
+      'segoe',
+      'charis',
+      'crimson',
+      'sourceserif',
+      'inter',
+      'fira',
+      'jhenghei',
+      'mingliu',
+      'kai',
+      'notosans',
+      'huninn'
+    ])
+    await expect(reader.locator('.ap-font[data-font="original"]')).toHaveText('出版者字型')
+    const bodyFont = (family: string): Promise<{ family: string; loaded: boolean }> =>
+      reader.evaluate((name) => {
+        for (const iframe of document.querySelectorAll('.reader-viewport iframe')) {
+          const doc = (iframe as HTMLIFrameElement).contentDocument
+          const p = doc?.querySelector('p')
+          if (!doc || !p) continue
+          const loaded = [...doc.fonts].some((f) => f.family.replace(/["']/g, '') === name && f.status === 'loaded')
+          return { family: getComputedStyle(p).fontFamily, loaded }
+        }
+        return { family: '', loaded: false }
+      }, family)
+    // a bundled (OFL) font is loaded inside the book's pages
+    await reader.click('.ap-font[data-font="charis"]')
+    await expect.poll(async () => (await bodyFont('Folio Charis')).loaded, { timeout: 15_000 }).toBe(true)
+    expect((await bodyFont('Folio Charis')).family).toContain('Folio Charis')
+    // a Windows font
+    await reader.click('.ap-font[data-font="georgia"]')
+    await expect.poll(async () => (await bodyFont('Georgia')).family, { timeout: 15_000 }).toMatch(/^Georgia/)
+    // the change belongs to this theme only; Reset Theme removes it
+    await expect
+      .poll(() => reader.evaluate(async () => (await window.folio.getLibrary()).settings.reader.customizations.standard?.fontFamily))
+      .toBe('georgia')
+    await reader.click('.ap-reset')
+    await expect
+      .poll(() => reader.evaluate(async () => (await window.folio.getLibrary()).settings.reader.customizations.standard))
+      .toBeUndefined()
+    await reader.close()
+  })
+
+  test('Samples: My Samples, end-of-sample page, Get Full Book', async () => {
+    const { library, app } = ctx
+    const alice = await bookByTitle('Alice')
+    await library.evaluate((id) => window.folio.updateBook(id, { sample: true }), alice.id)
+    await library.click('nav >> text="我的試讀本"')
+    await expect(library.locator('.book-tile')).toHaveCount(1)
+    await expect(library.locator('.book-tile .badge.sample')).toBeVisible()
+
+    const reader = await openReader(app, library, 'Alice')
+    await waitReady(reader)
+    await reader.evaluate(() => (window as any).__folioReader.getEngine().goToProgress(0.5))
+    await expect(reader.locator('[data-testid="sample-end"]')).toBeVisible()
+    await reader.click('[data-testid="sample-end"] button.accent')
+    await expect(reader.locator('[data-testid="sample-end"]')).toHaveCount(0)
+    expect((await bookByTitle('Alice')).sample).toBe(false)
+    await expect(library.locator('.book-tile')).toHaveCount(0)
+    await reader.close()
+  })
+
+  test('TXT: converted to chapters', async () => {
+    const reader = await openReader(ctx.app, ctx.library, 'hongloumeng')
+    await waitReady(reader)
+    const toc = (await readerState(reader)).toc as { label: string }[]
+    expect(toc.length).toBeGreaterThan(100)
+    expect(toc.some((t) => t.label.startsWith('第一回'))).toBe(true)
+    await reader.close()
+  })
+})
+
+test.describe.serial('Folio sync folder', () => {
+  test('a library kept in a cloud folder picks up changes made by another PC', async () => {
+    const userData = mkdtempSync(join(tmpdir(), 'folio-e2e-sync-'))
+    const cloud = mkdtempSync(join(tmpdir(), 'folio-e2e-cloud-'))
+    const shared = join(cloud, 'Folio Library')
+    mkdirSync(shared)
+    writeFileSync(join(userData, 'library-location.json'), JSON.stringify({ path: shared }))
+    const launched = await launchApp(userData)
+    const { app, library } = launched
+    try {
+      const info = await library.evaluate(() => window.folio.getSyncInfo())
+      expect(info.enabled).toBe(true)
+      expect(info.path).toBe(shared)
+      await importFixtures(library, ['alice.epub'])
+      const file = join(shared, 'library.json')
+      await expect.poll(() => existsSync(file) && readFileSync(file, 'utf8').includes('Lewis Carroll')).toBe(true)
+      await library.waitForTimeout(500)
+
+      // Settings shows sync on, with the folder
+      await library.keyboard.press('Control+,')
+      await expect(library.locator('.settings-page button[role="switch"][aria-label*="同步"]')).toHaveAttribute('aria-checked', 'true')
+      await expect(library.locator('.settings-page')).toContainText(shared)
+
+      // "another PC" renames the book and adds a highlight-free bookmark
+      const json = JSON.parse(readFileSync(file, 'utf8'))
+      const id = json.books[0].id as string
+      json.books[0].title = '愛麗絲（另一台電腦）'
+      writeFileSync(file, JSON.stringify(json))
+      await library.click('nav >> text="全部"')
+      await expect(library.locator(`.book-tile[data-book-id="${id}"]`)).toHaveAttribute('title', /另一台電腦/)
+      writeFileSync(join(shared, 'data', `${id}.json`), JSON.stringify({ annotations: [], bookmarks: [{ id: 'bm1', cfi: 'epubcfi(/6/8!/4/2/1:0)', createdAt: 1 }] }))
+      await expect
+        .poll(async () => (await library.evaluate((bookId) => window.folio.getBookData(bookId), id)).bookmarks.length)
+        .toBe(1)
+    } finally {
+      await app.close()
+      rmSync(cloud, { recursive: true, force: true })
+    }
+  })
+})
+
+test.describe.serial('Folio free books (network)', () => {
+  test('Free Books shelves load; Sample adds to My Samples; LibriVox audiobooks stream', async () => {
+    const online = await fetch('https://gutendex.com/books/?ids=11')
+      .then((r) => r.ok)
+      .catch(() => false)
+    test.skip(!online, 'the Project Gutenberg catalogue is unreachable')
+    test.setTimeout(300_000)
+    const { app, library } = await launchApp()
+    try {
+      // a Project Gutenberg classic: Sample downloads a sample into My Samples
+      await library.click('nav >> text="免費書庫"')
+      const freeShelf = library.locator('[data-shelf="gutenberg-popular"] .store-tile')
+      await expect(freeShelf.first()).toBeVisible({ timeout: 90_000 })
+      await freeShelf.first().click()
+      await expect(library.locator('.store-sheet')).toBeVisible()
+      await expect(library.locator('.store-sheet [data-testid="store-get"]')).toBeVisible()
+      await library.click('.store-sheet button:has-text("試讀")')
+      await expect
+        .poll(async () => (await library.evaluate(() => window.folio.getLibrary())).books.filter((b) => b.sample).length, {
+          timeout: 120_000
+        })
+        .toBe(1)
+      await library.click('.store-sheet-close')
+      await library.click('nav >> text="我的試讀本"')
+      await expect(library.locator('.book-tile')).toHaveCount(1)
+
+      // Get a LibriVox audiobook: it streams chapter by chapter in the player
+      await library.click('nav >> text="有聲書庫"')
+      const librivox = library.locator('[data-shelf="librivox-classics"] .store-tile')
+      await expect(librivox.first()).toBeVisible({ timeout: 90_000 })
+      await librivox.first().click()
+      const [player] = await Promise.all([
+        app.waitForEvent('window', { timeout: 90_000 }),
+        library.click('.store-sheet button.store-get:not(.secondary)')
+      ])
+      await expect(player.locator('[data-testid="audio-chapter"]')).toContainText(/^1\/\d+ · /, { timeout: 30_000 })
+      expect(await player.evaluate(() => document.querySelector('audio')!.src)).toMatch(/^https:\/\/(www\.)?archive\.org\//)
+      await player.click('button[aria-label="播放"]')
+      await expect
+        .poll(() => player.evaluate(() => document.querySelector('audio')!.currentTime), { timeout: 60_000 })
+        .toBeGreaterThan(1)
+      // the Next Chapter button keeps playing from the next chapter's start
+      await player.click('button[aria-label="下一章"]')
+      await expect(player.locator('[data-testid="audio-chapter"]')).toContainText(/^2\//)
+      await player.click('button[aria-label="暫停"]').catch(() => undefined)
+      await expect
+        .poll(async () => {
+          const lib = await library.evaluate(() => window.folio.getLibrary())
+          const book = lib.books.find((b) => b.format === 'audio')
+          return book ? (await library.evaluate((id) => window.folio.getBookData(id), book.id)).location : ''
+        })
+        .toMatch(/^1:\d+$/)
+      await player.close()
+    } finally {
+      await app.close()
+    }
+  })
+})

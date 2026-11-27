@@ -1,0 +1,183 @@
+import { useEffect, useRef, useState } from 'react'
+import type { HighlightColor } from '@shared/types'
+import { showToast } from '../components/Dialogs'
+import { IconCopy, IconGlobe, IconNote, IconSearch, IconTrash } from '../components/Icons'
+import { Popover } from '../components/Popover'
+import { useT } from '../lib/app-store'
+import { runSearch } from './SearchPanel'
+import {
+  addHighlight,
+  getEngine,
+  lastHighlightColor,
+  removeAnnotation,
+  updateAnnotation,
+  useReader
+} from './reader-store'
+import { HIGHLIGHT_COLORS, HIGHLIGHT_LABELS, HIGHLIGHT_ORDER } from './themes'
+
+function close(): void {
+  useReader.setState({ selection: null, activeAnnotation: null })
+}
+
+function ColorButtons({ current, onPick }: { current?: HighlightColor; onPick(c: HighlightColor): void }): React.JSX.Element {
+  const t = useT()
+  return (
+    <div className="sel-colors">
+      {HIGHLIGHT_ORDER.map((c) => (
+        <button
+          key={c}
+          className={`sel-color${c === 'underline' ? ' underline' : ''}${current === c ? ' current' : ''}`}
+          style={{ '--hl': HIGHLIGHT_COLORS[c] } as React.CSSProperties}
+          title={t(HIGHLIGHT_LABELS[c])}
+          aria-label={t(HIGHLIGHT_LABELS[c])}
+          onClick={() => onPick(c)}
+        >
+          {c === 'underline' ? <span>U</span> : null}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+async function copyText(text: string, t: ReturnType<typeof useT>): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(text)
+    showToast(t('copied'), 1200)
+  } catch {
+    // ignore
+  }
+}
+
+/** The menu shown above selected text, or above an existing highlight when clicked. */
+export function SelectionMenu(): React.JSX.Element | null {
+  const t = useT()
+  const selection = useReader((s) => s.selection)
+  const active = useReader((s) => s.activeAnnotation)
+  const annotations = useReader((s) => s.data.annotations)
+  const annotation = active ? annotations.find((a) => a.id === active.id) : undefined
+
+  if (selection) {
+    const text = selection.text
+    return (
+      <Popover anchorRect={selection.clientRect} onClose={close} placement="top" className="selection-menu" offset={4}>
+        <ColorButtons onPick={(c) => addHighlight(selection, c)} />
+        <div className="sel-actions">
+          <button
+            onClick={() => {
+              const a = addHighlight(selection, lastHighlightColor())
+              useReader.setState({ noteEditor: { id: a.id, rect: selection.clientRect } })
+            }}
+          >
+            <IconNote />
+            {t('addNote')}
+          </button>
+          <button
+            onClick={() => {
+              void copyText(text, t)
+              getEngine()?.clearSelection()
+              close()
+            }}
+          >
+            <IconCopy />
+            {t('copy')}
+          </button>
+          <button
+            onClick={() => {
+              getEngine()?.clearSelection()
+              useReader.setState({ selection: null, panel: 'search' })
+              runSearch(text.slice(0, 80))
+            }}
+          >
+            <IconSearch />
+            {t('searchInBook')}
+          </button>
+          <button
+            onClick={() => {
+              void window.folio.openExternal(`https://www.google.com/search?q=${encodeURIComponent(text.slice(0, 200))}`)
+              close()
+            }}
+          >
+            <IconGlobe />
+            {t('searchWeb')}
+          </button>
+        </div>
+      </Popover>
+    )
+  }
+
+  if (active && annotation) {
+    return (
+      <Popover anchorRect={active.rect} onClose={close} placement="top" className="selection-menu" offset={4}>
+        <ColorButtons current={annotation.color} onPick={(c) => updateAnnotation(annotation.id, { color: c })} />
+        <div className="sel-actions">
+          <button onClick={() => useReader.setState({ noteEditor: { id: annotation.id, rect: active.rect }, activeAnnotation: null })}>
+            <IconNote />
+            {annotation.note ? t('editNote') : t('addNote')}
+          </button>
+          <button
+            onClick={() => {
+              void copyText(annotation.text, t)
+              close()
+            }}
+          >
+            <IconCopy />
+            {t('copy')}
+          </button>
+          <button className="danger" onClick={() => removeAnnotation(annotation.id)}>
+            <IconTrash />
+            {t('removeHighlight')}
+          </button>
+        </div>
+      </Popover>
+    )
+  }
+  return null
+}
+
+/** Sticky-note style editor for a highlight's note. */
+export function NoteEditor(): React.JSX.Element | null {
+  const t = useT()
+  const editor = useReader((s) => s.noteEditor)
+  const annotation = useReader((s) => s.data.annotations.find((a) => a.id === s.noteEditor?.id))
+  const [value, setValue] = useState(annotation?.note ?? '')
+  const ref = useRef<HTMLTextAreaElement>(null)
+  const id = editor?.id
+
+  useEffect(() => {
+    setValue(annotation?.note ?? '')
+    ref.current?.focus({ preventScroll: true })
+    const timer = setTimeout(() => ref.current?.focus({ preventScroll: true }), 60)
+    return () => clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id])
+
+  if (!editor || !annotation) return null
+  const save = (): void => {
+    const note = value.trim()
+    if ((annotation.note ?? '') !== note) updateAnnotation(annotation.id, { note: note || undefined })
+    useReader.setState({ noteEditor: null })
+  }
+  return (
+    <Popover anchorRect={editor.rect} onClose={save} placement="bottom" width={300} className="note-editor">
+      <div className="note-quote" style={{ borderColor: HIGHLIGHT_COLORS[annotation.color] }}>
+        {annotation.text}
+      </div>
+      <textarea
+        ref={ref}
+        autoFocus
+        value={value}
+        placeholder={t('notePlaceholder')}
+        onChange={(e) => setValue(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) save()
+          e.stopPropagation()
+        }}
+      />
+      <div className="note-actions">
+        <button className="btn accent" onClick={save}>
+          {t('done')}
+        </button>
+      </div>
+    </Popover>
+  )
+}

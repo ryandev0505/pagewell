@@ -1,0 +1,259 @@
+import type { HighlightColor, ReaderSettings, ReaderTheme, ScrollMode, Typography } from '@shared/types'
+import { isDarkPage, PageColors, READER_THEME_COLORS, READER_THEMES } from '@shared/reader-themes'
+import type { I18nKey } from '../lib/i18n'
+
+/**
+ * Six reading themes — Standard, Soft Gray, Parchment, Strong, Warm, Airy —
+ * each with a light and a dark page (Light / Dark / Automatic background) and
+ * its own default text layout, which "Customize" can change per theme.
+ */
+
+/** Resolved page colours of the reader. */
+export interface ThemeColors {
+  /** theme + variant, e.g. "warm-dark" — used for CSS hooks */
+  id: string
+  theme: ReaderTheme
+  bg: string
+  text: string
+  secondary: string
+  link: string
+  dark: boolean
+  /** override the publisher's text colours (all variants except the light Standard page) */
+  forceColors: boolean
+  /** subtle paper texture behind the page */
+  texture: boolean
+  /** how PDF pages are tinted */
+  pdfTint: PageColors['pdfTint']
+  titlebar: { color: string; symbolColor: string; idleSymbolColor: string }
+}
+
+export const THEME_ORDER: ReaderTheme[] = READER_THEMES
+
+export const THEME_LABELS: Record<ReaderTheme, I18nKey> = {
+  standard: 'themeStandard',
+  soft: 'themeSoft',
+  paper: 'themePaper',
+  strong: 'themeStrong',
+  warm: 'themeWarm',
+  airy: 'themeAiry'
+}
+
+export function themeColors(theme: ReaderTheme, dark: boolean): ThemeColors {
+  const preset = READER_THEME_COLORS[theme] ?? READER_THEME_COLORS.standard
+  const c = dark ? preset.dark : preset.light
+  return {
+    id: `${theme}-${dark ? 'dark' : 'light'}`,
+    theme,
+    bg: c.bg,
+    text: c.text,
+    secondary: c.secondary,
+    link: c.link,
+    dark,
+    forceColors: c.forceColors,
+    texture: c.texture,
+    pdfTint: c.pdfTint,
+    titlebar: { color: c.bg, symbolColor: c.symbol, idleSymbolColor: c.idleSymbol }
+  }
+}
+
+/** The page colours in use (the dark page while Folio is dark, with the Automatic background). */
+export function readerThemeColors(settings: ReaderSettings, systemDark: boolean): ThemeColors {
+  return themeColors(settings.theme, isDarkPage(settings, systemDark))
+}
+
+/** Default text layout of every theme. */
+export const THEME_TYPOGRAPHY: Record<ReaderTheme, Required<Typography>> = {
+  standard: { fontFamily: 'original', bold: false, lineSpacing: 0, characterSpacing: 0, wordSpacing: 0, margins: 2, justify: false, multipleColumns: true },
+  soft: { fontFamily: 'charis', bold: false, lineSpacing: 1.6, characterSpacing: 0, wordSpacing: 0, margins: 2, justify: false, multipleColumns: true },
+  paper: { fontFamily: 'georgia', bold: false, lineSpacing: 1.55, characterSpacing: 0, wordSpacing: 0, margins: 2, justify: true, multipleColumns: true },
+  strong: { fontFamily: 'inter', bold: true, lineSpacing: 1.5, characterSpacing: 0, wordSpacing: 0, margins: 2, justify: false, multipleColumns: true },
+  warm: { fontFamily: 'palatino', bold: false, lineSpacing: 1.6, characterSpacing: 0, wordSpacing: 0, margins: 2, justify: false, multipleColumns: true },
+  airy: { fontFamily: 'georgia', bold: false, lineSpacing: 1.75, characterSpacing: 0.01, wordSpacing: 0.05, margins: 3, justify: false, multipleColumns: false }
+}
+
+/** A theme's default text layout merged with the reader's "Customize" choices for it. */
+export function themeStyle(settings: ReaderSettings, theme: ReaderTheme = settings.theme): Required<Typography> {
+  const out = { ...(THEME_TYPOGRAPHY[theme] ?? THEME_TYPOGRAPHY.standard) }
+  for (const [k, v] of Object.entries(settings.customizations?.[theme] ?? {})) {
+    if (v !== undefined) (out as Record<string, unknown>)[k] = v
+  }
+  out.fontFamily = normalizeFontKey(out.fontFamily)
+  return out
+}
+
+export function isCustomized(settings: ReaderSettings, theme: ReaderTheme): boolean {
+  return Object.values(settings.customizations?.[theme] ?? {}).some((v) => v !== undefined)
+}
+
+/** Everything the reading engines need, resolved from the persisted settings. */
+export interface EngineSettings {
+  fontSize: number
+  fontFamily: string
+  bold: boolean
+  lineSpacing: number
+  characterSpacing: number
+  wordSpacing: number
+  justify: boolean
+  hyphenate: boolean
+  scrollMode: ScrollMode
+  /** true for vertical or horizontal scrolling */
+  scrolled: boolean
+  /** two pages side by side when the window is wide enough */
+  multipleColumns: boolean
+}
+
+export function engineSettings(settings: ReaderSettings, kind: 'epub' | 'pdf' | null): EngineSettings {
+  const style = themeStyle(settings)
+  // Horizontal scrolling is offered for PDFs only.
+  const scrollMode: ScrollMode = settings.scrollMode === 'horizontal' && kind !== 'pdf' ? 'vertical' : settings.scrollMode
+  return {
+    fontSize: settings.fontSize,
+    fontFamily: style.fontFamily,
+    bold: style.bold,
+    lineSpacing: style.lineSpacing,
+    characterSpacing: style.characterSpacing,
+    wordSpacing: style.wordSpacing,
+    justify: style.justify,
+    hyphenate: settings.autoHyphenation,
+    scrollMode,
+    scrolled: scrollMode !== 'paged',
+    multipleColumns: style.multipleColumns
+  }
+}
+
+/** Horizontal page margins in px for the margins slider (0..4). */
+export const MARGIN_STEPS = [6, 16, 28, 56, 100]
+
+export function marginPx(level: number): number {
+  return MARGIN_STEPS[Math.max(0, Math.min(MARGIN_STEPS.length - 1, Math.round(level)))]
+}
+
+export interface FontChoice {
+  key: string
+  /** the font's own name */
+  label: string
+  labelEn?: string
+  /** CSS font-family stack; empty = the publisher's fonts */
+  css: string
+}
+
+const SERIF = 'PMingLiU, MingLiU, serif'
+const SANS = "'Microsoft JhengHei', 'Microsoft JhengHei UI', sans-serif"
+
+/** Reading fonts: Windows fonts and the open-licensed (SIL OFL) fonts that come with Folio. */
+export const FONT_CHOICES: FontChoice[] = [
+  { key: 'original', label: '', css: '' },
+  { key: 'georgia', label: 'Georgia', css: `Georgia, ${SERIF}` },
+  { key: 'palatino', label: 'Palatino Linotype', css: `'Palatino Linotype', 'Book Antiqua', ${SERIF}` },
+  { key: 'times', label: 'Times New Roman', css: `'Times New Roman', ${SERIF}` },
+  { key: 'segoe', label: 'Segoe UI', css: `'Segoe UI', ${SANS}` },
+  { key: 'charis', label: 'Charis SIL', css: `'Folio Charis', ${SERIF}` },
+  { key: 'crimson', label: 'Crimson Pro', css: `'Folio Crimson', ${SERIF}` },
+  { key: 'sourceserif', label: 'Source Serif 4', css: `'Folio Source Serif', ${SERIF}` },
+  { key: 'inter', label: 'Inter', css: `'Folio Inter', ${SANS}` },
+  { key: 'fira', label: 'Fira Sans', css: `'Folio Fira Sans', ${SANS}` },
+  { key: 'jhenghei', label: '微軟正黑體', labelEn: 'Microsoft JhengHei', css: SANS },
+  { key: 'mingliu', label: '新細明體', labelEn: 'PMingLiU', css: SERIF },
+  { key: 'kai', label: '標楷體', labelEn: 'DFKai-SB', css: 'DFKai-SB, KaiTi, serif' },
+  { key: 'notosans', label: '思源黑體', labelEn: 'Noto Sans TC', css: `'Folio Noto Sans TC', ${SANS}` },
+  { key: 'huninn', label: 'jf open 粉圓', labelEn: 'jf open Huninn', css: `'Folio Huninn', ${SANS}` }
+]
+
+/** Font keys saved by earlier versions (other retired keys fall back to the publisher's font). */
+const LEGACY_FONTS: Record<string, string> = {
+  charter: 'charis',
+  songti: 'mingliu',
+  kaiti: 'kai',
+  yuanti: 'huninn',
+  cambria: 'charis',
+  yahei: 'jhenghei'
+}
+
+export function normalizeFontKey(key: string | undefined): string {
+  if (!key) return 'original'
+  const k = LEGACY_FONTS[key] ?? key
+  return FONT_CHOICES.some((f) => f.key === k) ? k : 'original'
+}
+
+export function fontChoice(key: string | undefined): FontChoice {
+  const k = normalizeFontKey(key)
+  return FONT_CHOICES.find((f) => f.key === k) ?? FONT_CHOICES[0]
+}
+
+/** CSS font-family stack for a reading font; empty = the publisher's fonts. */
+export function fontCss(key: string | undefined): string {
+  return fontChoice(key).css
+}
+
+/** URL of the bundled @font-face rules (absolute, so EPUB content documents can @import it). */
+export function bundledFontsCssUrl(): string {
+  return typeof document === 'undefined' ? 'fonts/folio-fonts.css' : new URL('fonts/folio-fonts.css', document.baseURI).href
+}
+
+export const FONT_SIZES = [70, 80, 90, 100, 110, 120, 135, 150, 170, 190, 215, 240]
+
+export function stepFontSize(current: number, dir: 1 | -1): number {
+  const idx = FONT_SIZES.findIndex((s) => s >= current)
+  const base = idx < 0 ? FONT_SIZES.length - 1 : idx
+  return FONT_SIZES[Math.max(0, Math.min(FONT_SIZES.length - 1, base + dir))]
+}
+
+export const HIGHLIGHT_ORDER: HighlightColor[] = ['yellow', 'green', 'blue', 'pink', 'purple', 'underline']
+
+export const HIGHLIGHT_COLORS: Record<HighlightColor, string> = {
+  yellow: '#ffd43b',
+  green: '#8ce06b',
+  blue: '#74b6ff',
+  pink: '#ff8fbd',
+  purple: '#c9a0ff',
+  underline: '#ff3b30'
+}
+
+export const HIGHLIGHT_LABELS: Record<HighlightColor, I18nKey> = {
+  yellow: 'colorYellow',
+  green: 'colorGreen',
+  blue: 'colorBlue',
+  pink: 'colorPink',
+  purple: 'colorPurple',
+  underline: 'colorUnderline'
+}
+
+/**
+ * A comfortable default reading size: the text-size setting (100% = default)
+ * is scaled up from the browser's 16px.
+ */
+export const TEXT_SCALE = 1.2
+
+/** CSS injected into every EPUB content document. */
+export function buildEpubCss(settings: EngineSettings, theme: ThemeColors, scrolled: boolean): string {
+  const font = fontCss(settings.fontFamily)
+  const rules: string[] = [
+    `@import url("${bundledFontsCssUrl()}");`,
+    `html { font-size: ${Math.round(settings.fontSize * TEXT_SCALE)}% !important; color-scheme: ${theme.dark ? 'dark' : 'light'}; }`,
+    `html, body { background: transparent !important; }`,
+    `body { color: ${theme.text} !important; -webkit-font-smoothing: antialiased; overflow-wrap: break-word; }`,
+    `a, a:link, a:visited { color: ${theme.link} !important; }`,
+    `::selection { background: ${theme.dark ? 'rgba(120,160,255,0.45)' : 'rgba(0,110,255,0.22)'}; }`,
+    `img, svg, video { max-width: 100%; }`
+  ]
+  if (theme.forceColors) {
+    rules.push(
+      `body *:not(a) { color: inherit !important; background-color: transparent !important; border-color: ${theme.secondary} !important; }`
+    )
+  }
+  if (theme.dark) rules.push(`img { filter: brightness(0.85) contrast(1.05); }`)
+  const textSelectors = 'body, p, div, span, li, dd, dt, td, th, blockquote, h1, h2, h3, h4, h5, h6, em, i, b, strong, cite'
+  if (font) rules.push(`${textSelectors} { font-family: ${font} !important; }`)
+  if (settings.bold) rules.push(`body, p, div, span, li, dd, dt, td, th, blockquote { font-weight: 700 !important; }`)
+  if (settings.lineSpacing) rules.push(`p, li, blockquote, dd, div { line-height: ${settings.lineSpacing} !important; }`)
+  if (settings.characterSpacing) rules.push(`body { letter-spacing: ${settings.characterSpacing}em !important; }`)
+  if (settings.wordSpacing) rules.push(`body { word-spacing: ${settings.wordSpacing}em !important; }`)
+  if (settings.justify) rules.push(`p { text-align: justify !important; }`)
+  if (settings.hyphenate) rules.push(`p, li, blockquote { hyphens: auto !important; -webkit-hyphens: auto !important; }`)
+  if (scrolled) {
+    rules.push(
+      `body { box-sizing: border-box !important; max-width: 38em !important; margin-left: auto !important; margin-right: auto !important; padding-left: 40px !important; padding-right: 40px !important; }`
+    )
+  }
+  return rules.join('\n')
+}

@@ -1,0 +1,231 @@
+import { create } from 'zustand'
+import type { Annotation, BookData, BookRecord, Bookmark, HighlightColor } from '@shared/types'
+import type { ReaderEngine, Relocation, SearchResult, SelectionInfo, TocItem } from './engine/types'
+
+export type ReaderPanel = 'toc' | 'appearance' | 'search' | 'bookmarks' | null
+
+/** A place to return to after a jump (Go Back / Return). */
+export interface JumpTarget {
+  location: string
+  page?: number
+}
+
+interface ReaderState {
+  bookId: string
+  book: BookRecord | null
+  data: BookData
+  status: 'loading' | 'ready' | 'error'
+  error?: string
+  engineKind: 'epub' | 'pdf' | null
+  toc: TocItem[]
+  relocation: Relocation | null
+  panel: ReaderPanel
+  notesOpen: boolean
+  selection: SelectionInfo | null
+  activeAnnotation: { id: string; rect: DOMRect } | null
+  noteEditor: { id: string; rect: DOMRect } | null
+  searchQuery: string
+  searchResults: SearchResult[]
+  searching: boolean
+  searchDone: boolean
+  activeResultId: string | null
+  chromeVisible: boolean
+  fullScreen: boolean
+  pdfZoom: number
+  /** bumps when the TOC page numbers change */
+  tocVersion: number
+  /** which tab the TOC popover opens on */
+  tocTab: 'toc' | 'thumbs'
+  /** jump history: "Go Back" (lower left) and "Return" (lower right) */
+  jump: { back?: JumpTarget; forward?: JumpTarget } | null
+  speaking: boolean
+}
+
+export const useReader = create<ReaderState>(() => ({
+  bookId: '',
+  book: null,
+  data: { annotations: [], bookmarks: [] },
+  status: 'loading',
+  engineKind: null,
+  toc: [],
+  relocation: null,
+  panel: null,
+  notesOpen: false,
+  selection: null,
+  activeAnnotation: null,
+  noteEditor: null,
+  searchQuery: '',
+  searchResults: [],
+  searching: false,
+  searchDone: false,
+  activeResultId: null,
+  chromeVisible: true,
+  fullScreen: false,
+  pdfZoom: 100,
+  tocVersion: 0,
+  tocTab: 'toc',
+  jump: null,
+  speaking: false
+}))
+
+let engine: ReaderEngine | null = null
+
+export function getEngine(): ReaderEngine | null {
+  return engine
+}
+
+export function setEngine(e: ReaderEngine | null): void {
+  engine = e
+}
+
+function currentTarget(): JumpTarget | undefined {
+  const r = useReader.getState().relocation
+  return r ? { location: r.location, page: r.pageLeft } : undefined
+}
+
+/** Call before any multi-page jump (TOC, search, notes, bookmarks, go to page). */
+export function recordJump(): void {
+  const { jump } = useReader.getState()
+  if (jump?.back) return // keep the original starting point across successive jumps
+  const back = currentTarget()
+  if (back) useReader.setState({ jump: { back } })
+}
+
+export async function jumpBack(): Promise<void> {
+  const { jump } = useReader.getState()
+  if (!jump?.back || !engine) return
+  const forward = currentTarget()
+  await engine.goTo(jump.back.location)
+  useReader.setState({ jump: forward ? { forward } : null })
+}
+
+export async function jumpForward(): Promise<void> {
+  const { jump } = useReader.getState()
+  if (!jump?.forward || !engine) return
+  const back = currentTarget()
+  await engine.goTo(jump.forward.location)
+  useReader.setState({ jump: back ? { back } : null })
+}
+
+/** Manual page turns end the jump history. */
+export function clearJump(): void {
+  if (useReader.getState().jump) useReader.setState({ jump: null })
+}
+
+export function setPanel(panel: ReaderPanel): void {
+  useReader.setState({ panel })
+}
+
+export function togglePanel(panel: Exclude<ReaderPanel, null>): void {
+  useReader.setState((s) => ({ panel: s.panel === panel ? null : panel, selection: null, activeAnnotation: null }))
+}
+
+// ------------------------------------------------------------- persistence
+
+function persist(patch: Partial<BookData>): void {
+  const { bookId } = useReader.getState()
+  if (bookId) void window.folio.saveBookData(bookId, patch)
+}
+
+function setAnnotations(annotations: Annotation[]): void {
+  useReader.setState((s) => ({ data: { ...s.data, annotations } }))
+  engine?.setAnnotations(annotations)
+  persist({ annotations })
+}
+
+function setBookmarks(bookmarks: Bookmark[]): void {
+  useReader.setState((s) => ({ data: { ...s.data, bookmarks } }))
+  persist({ bookmarks })
+}
+
+function newId(): string {
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+}
+
+const LAST_COLOR_KEY = 'folio:last-highlight-color'
+
+export function lastHighlightColor(): HighlightColor {
+  const v = localStorage.getItem(LAST_COLOR_KEY) as HighlightColor | null
+  return v ?? 'yellow'
+}
+
+export function addHighlight(sel: SelectionInfo, color: HighlightColor): Annotation {
+  // Re-selecting exactly the same range changes the existing highlight instead
+  // of stacking a second one on top (epub.js keys marks by CFI).
+  const existing = sel.cfi ? useReader.getState().data.annotations.find((a) => a.cfi === sel.cfi) : undefined
+  if (existing) {
+    updateAnnotation(existing.id, { color })
+    engine?.clearSelection()
+    useReader.setState({ selection: null })
+    return { ...existing, color }
+  }
+  const now = Date.now()
+  const annotation: Annotation = {
+    id: newId(),
+    color,
+    cfi: sel.cfi,
+    page: sel.page,
+    rects: sel.rects,
+    text: sel.text,
+    chapter: sel.chapter,
+    progress: sel.progress,
+    createdAt: now,
+    updatedAt: now
+  }
+  localStorage.setItem(LAST_COLOR_KEY, color)
+  setAnnotations([...useReader.getState().data.annotations, annotation])
+  engine?.clearSelection()
+  useReader.setState({ selection: null })
+  return annotation
+}
+
+export function updateAnnotation(id: string, patch: Partial<Annotation>): void {
+  if (patch.color) localStorage.setItem(LAST_COLOR_KEY, patch.color)
+  const list = useReader
+    .getState()
+    .data.annotations.map((a) => (a.id === id ? { ...a, ...patch, updatedAt: Date.now() } : a))
+  setAnnotations(list)
+}
+
+export function removeAnnotation(id: string): void {
+  setAnnotations(useReader.getState().data.annotations.filter((a) => a.id !== id))
+  useReader.setState((s) => ({
+    activeAnnotation: s.activeAnnotation?.id === id ? null : s.activeAnnotation,
+    noteEditor: s.noteEditor?.id === id ? null : s.noteEditor
+  }))
+}
+
+export function visibleBookmark(): Bookmark | undefined {
+  if (!engine) return undefined
+  return useReader.getState().data.bookmarks.find((b) => engine!.isBookmarkVisible(b))
+}
+
+export async function toggleBookmark(): Promise<void> {
+  if (!engine) return
+  const existing = visibleBookmark()
+  const { bookmarks } = useReader.getState().data
+  if (existing) {
+    setBookmarks(bookmarks.filter((b) => b.id !== existing.id))
+    return
+  }
+  const snap = await engine.currentBookmark()
+  if (!snap) return
+  const bookmark: Bookmark = {
+    id: newId(),
+    cfi: snap.cfi,
+    page: snap.page,
+    chapter: snap.chapter,
+    excerpt: snap.excerpt,
+    progress: snap.progress,
+    createdAt: Date.now()
+  }
+  setBookmarks([...bookmarks, bookmark])
+}
+
+export function removeBookmark(id: string): void {
+  setBookmarks(useReader.getState().data.bookmarks.filter((b) => b.id !== id))
+}
+
+export function saveLocation(location: string, progress: number): void {
+  useReader.setState((s) => ({ data: { ...s.data, location, progress } }))
+}

@@ -1,0 +1,141 @@
+import {
+  Add20Regular,
+  ArrowDownload20Regular,
+  ArrowCircleLeft24Filled,
+  ArrowCircleRight24Filled,
+  ArrowLeft20Regular,
+  ArrowRight20Regular,
+  ArrowSort20Regular,
+  Book20Regular,
+  BookGlobe20Regular,
+  Bookmark20Filled,
+  Bookmark20Regular,
+  BookmarkMultiple20Regular,
+  BookOpen20Regular,
+  BookStar20Regular,
+  Checkmark20Regular,
+  CheckmarkCircle20Regular,
+  CloudSync20Regular,
+  ChevronDown20Regular,
+  ChevronLeft20Regular,
+  ChevronRight20Regular,
+  Collections20Regular,
+  Copy20Regular,
+  DarkTheme20Regular,
+  Delete20Regular,
+  DesktopPulse20Regular,
+  Dismiss20Regular,
+  DocumentPdf20Regular,
+  DocumentText20Regular,
+  FolderOpen20Regular,
+  FullScreenMaximize20Regular,
+  Globe20Regular,
+  Grid20Regular,
+  Headphones20Regular,
+  Highlight20Regular,
+  Home20Regular,
+  Info20Regular,
+  Library20Regular,
+  List20Regular,
+  LocalLanguage20Regular,
+  Mail20Regular,
+  MoreHorizontal20Regular,
+  Next20Regular,
+  Note20Regular,
+  NoteEdit20Regular,
+  Options20Regular,
+  Pause20Filled,
+  Play20Filled,
+  Previous20Regular,
+  Search20Regular,
+  Settings20Regular,
+  Share20Regular,
+  SkipBack1520Regular,
+  SkipForward1520Regular,
+  Speaker220Regular,
+  Target20Regular,
+  TextBulletListLtr20Regular,
+  TextFont20Regular,
+  TextWrap20Regular,
+  TopSpeed20Regular,
+  WeatherMoon20Regular
+} from '@fluentui/react-icons'
+import type { SVGProps } from 'react'
+
+/**
+ * Icons from Microsoft's Fluent UI System Icons (MIT licence), the icon set of
+ * Windows 11. The exported names describe the role of each icon in Folio.
+ */
+type IconProps = SVGProps<SVGSVGElement> & { className?: string }
+
+export const IconLibrary = (p: IconProps): React.JSX.Element => <Library20Regular {...p} />
+export const IconHome = (p: IconProps): React.JSX.Element => <Home20Regular {...p} />
+export const IconBooks = (p: IconProps): React.JSX.Element => <Book20Regular {...p} />
+export const IconWantToRead = (p: IconProps): React.JSX.Element => <BookStar20Regular {...p} />
+export const IconFinished = (p: IconProps): React.JSX.Element => <CheckmarkCircle20Regular {...p} />
+export const IconPdf = (p: IconProps): React.JSX.Element => <DocumentPdf20Regular {...p} />
+export const IconCollection = (p: IconProps): React.JSX.Element => <Collections20Regular {...p} />
+export const IconPlus = (p: IconProps): React.JSX.Element => <Add20Regular {...p} />
+export const IconSample = (p: IconProps): React.JSX.Element => <DocumentText20Regular {...p} />
+/** free books (public-domain library) */
+export const IconStore = (p: IconProps): React.JSX.Element => <BookGlobe20Regular {...p} />
+export const IconHeadphones = (p: IconProps): React.JSX.Element => <Headphones20Regular {...p} />
+export const IconGear = (p: IconProps): React.JSX.Element => <Settings20Regular {...p} />
+export const IconBookOpen = (p: IconProps): React.JSX.Element => <BookOpen20Regular {...p} />
+export const IconDownload = (p: IconProps): React.JSX.Element => <ArrowDownload20Regular {...p} />
+export const IconGrid = (p: IconProps): React.JSX.Element => <Grid20Regular {...p} />
+export const IconSort = (p: IconProps): React.JSX.Element => <ArrowSort20Regular {...p} />
+
+/* settings */
+export const IconAppTheme = (p: IconProps): React.JSX.Element => <DarkTheme20Regular {...p} />
+export const IconLanguage = (p: IconProps): React.JSX.Element => <LocalLanguage20Regular {...p} />
+export const IconHyphenation = (p: IconProps): React.JSX.Element => <TextWrap20Regular {...p} />
+export const IconKeepAwake = (p: IconProps): React.JSX.Element => <DesktopPulse20Regular {...p} />
+export const IconGoal = (p: IconProps): React.JSX.Element => <Target20Regular {...p} />
+export const IconSync = (p: IconProps): React.JSX.Element => <CloudSync20Regular {...p} />
+export const IconInfo = (p: IconProps): React.JSX.Element => <Info20Regular {...p} />
+
+export const IconSearch = (p: IconProps): React.JSX.Element => <Search20Regular {...p} />
+export const IconX = (p: IconProps): React.JSX.Element => <Dismiss20Regular {...p} />
+export const IconCheck = (p: IconProps): React.JSX.Element => <Checkmark20Regular {...p} />
+export const IconEllipsis = (p: IconProps): React.JSX.Element => <MoreHorizontal20Regular {...p} />
+export const IconChevronLeft = (p: IconProps): React.JSX.Element => <ChevronLeft20Regular {...p} />
+export const IconChevronRight = (p: IconProps): React.JSX.Element => <ChevronRight20Regular {...p} />
+export const IconChevronDown = (p: IconProps): React.JSX.Element => <ChevronDown20Regular {...p} />
+
+/* reader */
+export const IconToc = (p: IconProps): React.JSX.Element => <List20Regular {...p} />
+export const IconBookmarksList = (p: IconProps): React.JSX.Element => <BookmarkMultiple20Regular {...p} />
+export const IconHighlightsPanel = (p: IconProps): React.JSX.Element => <Highlight20Regular {...p} />
+export const IconNotes = (p: IconProps): React.JSX.Element => <NoteEdit20Regular {...p} />
+export const IconNote = (p: IconProps): React.JSX.Element => <Note20Regular {...p} />
+export const IconTextSizeAA = (p: IconProps): React.JSX.Element => <TextFont20Regular {...p} />
+export const IconShare = (p: IconProps): React.JSX.Element => <Share20Regular {...p} />
+export const IconCopy = (p: IconProps): React.JSX.Element => <Copy20Regular {...p} />
+export const IconMail = (p: IconProps): React.JSX.Element => <Mail20Regular {...p} />
+export const IconFolderOpen = (p: IconProps): React.JSX.Element => <FolderOpen20Regular {...p} />
+export const IconFullScreen = (p: IconProps): React.JSX.Element => <FullScreenMaximize20Regular {...p} />
+export const IconGlobe = (p: IconProps): React.JSX.Element => <Globe20Regular {...p} />
+export const IconTrash = (p: IconProps): React.JSX.Element => <Delete20Regular {...p} />
+export const IconGoBack = (p: IconProps): React.JSX.Element => <ArrowLeft20Regular {...p} />
+export const IconReturn = (p: IconProps): React.JSX.Element => <ArrowRight20Regular {...p} />
+/** page background: light / dark / automatic */
+export const IconPageBackground = (p: IconProps): React.JSX.Element => <DarkTheme20Regular {...p} />
+export const IconCustomize = (p: IconProps): React.JSX.Element => <Options20Regular {...p} />
+/** back to the page before a jump / return to it */
+export const IconJumpBack = (p: IconProps): React.JSX.Element => <ArrowCircleLeft24Filled {...p} />
+export const IconJumpForward = (p: IconProps): React.JSX.Element => <ArrowCircleRight24Filled {...p} />
+export const IconBookmark = ({ filled, ...p }: IconProps & { filled?: boolean }): React.JSX.Element =>
+  filled ? <Bookmark20Filled {...p} /> : <Bookmark20Regular {...p} />
+
+/* audiobook player */
+export const IconPlay = (p: IconProps): React.JSX.Element => <Play20Filled {...p} />
+export const IconPause = (p: IconProps): React.JSX.Element => <Pause20Filled {...p} />
+export const IconSkipBack = (p: IconProps): React.JSX.Element => <SkipBack1520Regular {...p} />
+export const IconSkipForward = (p: IconProps): React.JSX.Element => <SkipForward1520Regular {...p} />
+export const IconPrevious = (p: IconProps): React.JSX.Element => <Previous20Regular {...p} />
+export const IconNext = (p: IconProps): React.JSX.Element => <Next20Regular {...p} />
+export const IconList = (p: IconProps): React.JSX.Element => <TextBulletListLtr20Regular {...p} />
+export const IconMoon = (p: IconProps): React.JSX.Element => <WeatherMoon20Regular {...p} />
+export const IconVolume = (p: IconProps): React.JSX.Element => <Speaker220Regular {...p} />
+export const IconSpeed = (p: IconProps): React.JSX.Element => <TopSpeed20Regular {...p} />

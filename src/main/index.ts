@@ -1,0 +1,889 @@
+import {
+  app,
+  BrowserWindow,
+  BrowserWindowConstructorOptions,
+  dialog,
+  ipcMain,
+  IpcMainInvokeEvent,
+  Menu,
+  nativeTheme,
+  net,
+  Notification,
+  powerSaveBlocker,
+  protocol,
+  screen,
+  shell,
+  systemPreferences
+} from 'electron'
+import { createHash } from 'crypto'
+import { cpSync, createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'fs'
+import { rm } from 'fs/promises'
+import { release, userInfo } from 'os'
+import { Readable } from 'stream'
+import { join, resolve } from 'path'
+import { fileURLToPath, pathToFileURL } from 'url'
+import {
+  AppSettings,
+  AUDIO_EXTENSIONS,
+  BookData,
+  BookRecord,
+  IPC,
+  StoreGetRequest,
+  SyncInfo,
+  SUPPORTED_EXTENSIONS,
+  TitleBarColors,
+  WindowBounds
+} from '../shared/types'
+import { pageColors } from '../shared/reader-themes'
+import { formatFromPath, LibraryStore } from './library-store'
+
+/** Height of the title bar area (the Windows caption buttons are drawn in it). */
+const TITLEBAR_HEIGHT = 48
+/** Windows 11 22H2 (build 22621) and later can draw the Mica material behind a window. */
+const SUPPORTS_MICA = process.platform === 'win32' && Number(release().split('.')[2] ?? 0) >= 22621
+/** windows that show Mica (their title bar overlay stays transparent) */
+const micaWindows = new WeakSet<BrowserWindow>()
+
+function accentColor(): string {
+  try {
+    const rgba = systemPreferences.getAccentColor?.()
+    if (rgba && /^[0-9a-f]{6}/i.test(rgba)) return `#${rgba.slice(0, 6)}`
+  } catch {
+    // not available on this system
+  }
+  return '#0078d4'
+}
+
+/** The library and audiobook windows: Mica on Windows 11, the Windows window colour otherwise. */
+function libraryColors(): TitleBarColors {
+  return isDarkLibrary() ? { color: '#202020', symbolColor: '#ffffff' } : { color: '#f3f3f3', symbolColor: '#1a1a1a' }
+}
+
+// Allow tests (and power users) to point the app at a separate profile.
+if (process.env.FOLIO_USER_DATA) {
+  app.setPath('userData', process.env.FOLIO_USER_DATA)
+}
+
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: 'folio',
+    privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true }
+  }
+])
+
+let store: LibraryStore
+let libraryWindow: BrowserWindow | null = null
+const readerWindows = new Map<string, BrowserWindow>()
+let pendingOpenPaths: string[] = []
+
+const isTest = process.env.FOLIO_TEST === '1'
+
+// ---------------------------------------------------------------------------
+// Single instance + "open with" handling
+
+const gotLock = isTest ? true : app.requestSingleInstanceLock()
+if (!gotLock) {
+  app.quit()
+} else {
+  app.on('second-instance', (_event, argv, workingDirectory) => {
+    const files = bookPathsFromArgv(argv, workingDirectory)
+    if (files.length) void openPaths(files)
+    else showLibraryWindow()
+  })
+}
+
+function bookPathsFromArgv(argv: string[], cwd = process.cwd()): string[] {
+  return argv
+    .slice(1)
+    .filter((arg) => !arg.startsWith('-') && formatFromPath(arg) !== null)
+    .map((arg) => resolve(cwd, arg))
+    .filter((path) => existsSync(path))
+}
+
+async function openPaths(paths: string[]): Promise<void> {
+  if (!store) {
+    pendingOpenPaths.push(...paths)
+    return
+  }
+  const result = await store.importFiles(paths)
+  broadcastLibrary()
+  showLibraryWindow()
+  const toOpen = [...result.added, ...result.duplicates]
+  for (const book of toOpen.slice(0, 5)) openReader(book.id)
+}
+
+// ---------------------------------------------------------------------------
+// Windows
+
+function rendererUrlQuery(query: Record<string, string>): string {
+  return new URLSearchParams(query).toString()
+}
+
+function loadRenderer(win: BrowserWindow, query: Record<string, string>): void {
+  const devUrl = process.env['ELECTRON_RENDERER_URL']
+  if (!app.isPackaged && devUrl) {
+    void win.loadURL(`${devUrl}?${rendererUrlQuery(query)}`)
+  } else {
+    void win.loadFile(join(__dirname, '../renderer/index.html'), { query })
+  }
+}
+
+/**
+ * The app theme (Settings > Appearance) becomes Electron's native theme, so the
+ * Mica material, the caption buttons, scroll bars and system dialogs match it.
+ */
+function applyAppTheme(): void {
+  const mode = store?.getSettings().appearance ?? 'system'
+  if (nativeTheme.themeSource !== mode) nativeTheme.themeSource = mode
+}
+
+function isDarkLibrary(): boolean {
+  const mode = store?.getSettings().appearance ?? 'system'
+  return mode === 'dark' || (mode === 'system' && nativeTheme.shouldUseDarkColors)
+}
+
+function visibleBounds(bounds: WindowBounds | undefined, fallback: WindowBounds): WindowBounds {
+  if (!bounds) return fallback
+  const b = { ...fallback, ...bounds }
+  if (b.x === undefined || b.y === undefined) return { width: b.width, height: b.height }
+  const display = screen.getDisplayMatching({ x: b.x, y: b.y, width: b.width, height: b.height })
+  const area = display.workArea
+  const visible =
+    b.x < area.x + area.width - 80 &&
+    b.y < area.y + area.height - 80 &&
+    b.x + b.width > area.x + 80 &&
+    b.y >= area.y - 10
+  return visible ? b : { width: b.width, height: b.height }
+}
+
+function baseOptions(colors: TitleBarColors, bounds: WindowBounds, mica = false): BrowserWindowConstructorOptions {
+  const useMica = mica && SUPPORTS_MICA
+  return {
+    x: bounds.x,
+    y: bounds.y,
+    width: bounds.width,
+    height: bounds.height,
+    show: false,
+    // The page draws its own title bar; Windows draws the minimize / maximize / close buttons.
+    titleBarStyle: 'hidden',
+    titleBarOverlay: { color: useMica ? '#00000000' : colors.color, symbolColor: colors.symbolColor, height: TITLEBAR_HEIGHT },
+    ...(useMica ? { backgroundMaterial: 'mica' as const, backgroundColor: '#00000000' } : { backgroundColor: colors.color }),
+    icon: join(__dirname, '../../resources/icon.png'),
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      spellcheck: false
+    }
+  }
+}
+
+function hardenWebContents(win: BrowserWindow): void {
+  const contents = win.webContents
+  contents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) void shell.openExternal(url)
+    return { action: 'deny' }
+  })
+  const blockExternalNavigation = (event: Electron.Event, url: string): void => {
+    if (/^https?:\/\//i.test(url) && !url.startsWith(process.env['ELECTRON_RENDERER_URL'] ?? '\u0000')) {
+      event.preventDefault()
+      void shell.openExternal(url)
+    }
+  }
+  contents.on('will-navigate', (event) => {
+    const url = event.url
+    // Dropping a file onto a window makes Chromium navigate to it; import the
+    // book instead (and never replace the app page with a raw file).
+    if (url.startsWith('file:')) {
+      if (url.split('?')[0] === contents.getURL().split('?')[0]) return
+      event.preventDefault()
+      try {
+        const path = fileURLToPath(url)
+        if (formatFromPath(path)) void openPaths([path])
+      } catch {
+        // ignore malformed URLs
+      }
+      return
+    }
+    blockExternalNavigation(event, url)
+  })
+  contents.on('will-frame-navigate', (event) => blockExternalNavigation(event, event.url))
+  if (!app.isPackaged) {
+    contents.on('before-input-event', (_e, input) => {
+      if (input.type === 'keyDown' && input.key === 'F12') contents.toggleDevTools()
+    })
+  }
+  win.on('enter-full-screen', () => contents.send(IPC.fullScreenChanged, true))
+  win.on('leave-full-screen', () => contents.send(IPC.fullScreenChanged, false))
+}
+
+function saveBounds(win: BrowserWindow, key: 'libraryBounds' | 'readerBounds'): void {
+  if (win.isDestroyed() || win.isFullScreen()) return
+  const normal = win.getNormalBounds()
+  store.updateSettings({ [key]: { ...normal, maximized: win.isMaximized() } } as Partial<AppSettings>)
+}
+
+function createLibraryWindow(): BrowserWindow {
+  const bounds = visibleBounds(store.getSettings().libraryBounds, { width: 1240, height: 800 })
+  const win = new BrowserWindow({
+    ...baseOptions(libraryColors(), bounds, true),
+    minWidth: 760,
+    minHeight: 500,
+    title: 'Folio'
+  })
+  if (SUPPORTS_MICA) micaWindows.add(win)
+  hardenWebContents(win)
+  if (bounds.maximized) win.maximize()
+  win.once('ready-to-show', () => win.show())
+  win.on('close', () => saveBounds(win, 'libraryBounds'))
+  win.on('closed', () => {
+    if (libraryWindow === win) libraryWindow = null
+  })
+  loadRenderer(win, { window: 'library' })
+  return win
+}
+
+function showLibraryWindow(): void {
+  if (!libraryWindow || libraryWindow.isDestroyed()) {
+    libraryWindow = createLibraryWindow()
+    return
+  }
+  if (libraryWindow.isMinimized()) libraryWindow.restore()
+  libraryWindow.show()
+  libraryWindow.focus()
+}
+
+function openReader(bookId: string): void {
+  const existing = readerWindows.get(bookId)
+  if (existing && !existing.isDestroyed()) {
+    if (existing.isMinimized()) existing.restore()
+    existing.focus()
+    return
+  }
+  const book = store.getBook(bookId)
+  if (!book) return
+  // first paint in the page colours (the reader updates the title bar as soon as it renders)
+  const page = pageColors(store.getSettings().reader, nativeTheme.shouldUseDarkColors)
+  const colors = { color: page.bg, symbolColor: page.symbol }
+  const audio = book.format === 'audio'
+  let bounds = audio ? { width: 420, height: 700 } : visibleBounds(store.getSettings().readerBounds, { width: 1180, height: 840 })
+  // Cascade new reader windows so they don't stack exactly on top of each other.
+  const open = [...readerWindows.values()].filter((w) => !w.isDestroyed())
+  if (open.length && bounds.x !== undefined && bounds.y !== undefined) {
+    bounds = { ...bounds, x: bounds.x + 28 * open.length, y: bounds.y + 28 * open.length }
+  }
+  const win = new BrowserWindow({
+    ...baseOptions(audio ? libraryColors() : colors, bounds, audio),
+    minWidth: audio ? 360 : 560,
+    minHeight: audio ? 560 : 440,
+    title: book.title
+  })
+  if (audio && SUPPORTS_MICA) micaWindows.add(win)
+  hardenWebContents(win)
+  if (bounds.maximized) win.maximize()
+  readerWindows.set(bookId, win)
+  win.once('ready-to-show', () => win.show())
+  if (!audio) win.on('close', () => saveBounds(win, 'readerBounds'))
+  win.on('closed', () => {
+    readerWindows.delete(bookId)
+    store.flushBookData(bookId)
+  })
+  loadRenderer(win, { window: audio ? 'audio' : 'reader', bookId })
+  store.updateBook(bookId, { lastOpenedAt: Date.now() })
+  broadcastLibrary()
+}
+
+// ---- library folder sync ------------------------------------------------------
+// The library normally lives in <userData>/library. With sync on it lives in a
+// folder synced by OneDrive/Dropbox/Google Drive; library-location.json points to it.
+
+let syncState: SyncInfo = { enabled: false, path: '' }
+
+function localLibraryPath(): string {
+  return join(app.getPath('userData'), 'library')
+}
+function locationFile(): string {
+  return join(app.getPath('userData'), 'library-location.json')
+}
+function syncedLibraryPath(): string | null {
+  try {
+    const parsed = JSON.parse(readFileSync(locationFile(), 'utf8')) as { path?: unknown }
+    return typeof parsed.path === 'string' && parsed.path ? parsed.path : null
+  } catch {
+    return null
+  }
+}
+
+/** Closes reader/audio windows (they save their position on unload) and flushes the store. */
+async function settleForSwitch(): Promise<void> {
+  const others = allWindows().filter((w) => w !== libraryWindow)
+  await Promise.all(
+    others.map(
+      (w) =>
+        new Promise<void>((done) => {
+          w.once('closed', () => done())
+          w.close()
+          setTimeout(done, 2000)
+        })
+    )
+  )
+  store.stopWatching()
+  store.flushAll()
+}
+
+function relaunch(): void {
+  app.relaunch()
+  app.quit()
+}
+
+function suggestedSyncFolder(): string {
+  for (const candidate of [process.env.OneDrive, process.env.OneDriveConsumer, process.env.OneDriveCommercial]) {
+    if (candidate && existsSync(candidate)) return candidate
+  }
+  return app.getPath('documents')
+}
+
+function allWindows(): BrowserWindow[] {
+  return BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed())
+}
+
+let broadcastTimer: NodeJS.Timeout | null = null
+function broadcastLibrary(): void {
+  if (broadcastTimer) return
+  broadcastTimer = setTimeout(() => {
+    broadcastTimer = null
+    const state = store.getState()
+    for (const win of allWindows()) win.webContents.send(IPC.libraryChanged, state)
+  }, 60)
+}
+
+function broadcastSettings(settings: AppSettings): void {
+  for (const win of allWindows()) win.webContents.send(IPC.settingsChanged, settings)
+}
+
+function broadcastBookData(id: string, data: BookData, except?: Electron.WebContents): void {
+  for (const win of allWindows()) {
+    if (win.webContents !== except) win.webContents.send(IPC.bookDataChanged, id, data)
+  }
+}
+
+// ---------------------------------------------------------------------------
+// IPC
+
+function str(value: unknown): string {
+  if (typeof value !== 'string') throw new Error('Expected a string argument')
+  return value
+}
+
+function strArray(value: unknown): string[] {
+  if (!Array.isArray(value) || value.some((v) => typeof v !== 'string')) {
+    throw new Error('Expected a string[] argument')
+  }
+  return value as string[]
+}
+
+function senderWindow(event: IpcMainInvokeEvent | Electron.IpcMainEvent): BrowserWindow | null {
+  return BrowserWindow.fromWebContents(event.sender)
+}
+
+/** Streams a file with HTTP range support (needed for seeking in audio). */
+function fileResponse(path: string, request: Request): Response {
+  const size = statSync(path).size
+  const ext = path.slice(path.lastIndexOf('.') + 1).toLowerCase()
+  const types: Record<string, string> = {
+    mp3: 'audio/mpeg',
+    m4a: 'audio/mp4',
+    m4b: 'audio/mp4',
+    aac: 'audio/aac',
+    wav: 'audio/wav',
+    ogg: 'audio/ogg',
+    oga: 'audio/ogg',
+    opus: 'audio/ogg',
+    flac: 'audio/flac',
+    pdf: 'application/pdf',
+    epub: 'application/epub+zip',
+    txt: 'text/plain'
+  }
+  const type = types[ext] ?? 'application/octet-stream'
+  const range = /bytes=(\d*)-(\d*)/.exec(request.headers.get('range') ?? '')
+  if (range) {
+    const start = range[1] ? parseInt(range[1], 10) : Math.max(0, size - parseInt(range[2] || '0', 10))
+    const end = range[1] && range[2] ? Math.min(parseInt(range[2], 10), size - 1) : size - 1
+    if (start >= size || start > end) {
+      return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}` } })
+    }
+    const body = Readable.toWeb(createReadStream(path, { start, end })) as ReadableStream
+    return new Response(body, {
+      status: 206,
+      headers: {
+        'Content-Type': type,
+        'Content-Length': String(end - start + 1),
+        'Content-Range': `bytes ${start}-${end}/${size}`,
+        'Accept-Ranges': 'bytes'
+      }
+    })
+  }
+  const body = Readable.toWeb(createReadStream(path)) as ReadableStream
+  return new Response(body, {
+    status: 200,
+    headers: { 'Content-Type': type, 'Content-Length': String(size), 'Accept-Ranges': 'bytes' }
+  })
+}
+
+// The free-book pages only talk to these public-domain catalogues:
+// Project Gutenberg (through Gutendex) and LibriVox (audio on archive.org).
+const STORE_API_HOSTS = ['gutendex.com', 'librivox.org']
+const STORE_DOWNLOAD_HOSTS = ['www.gutenberg.org', 'gutenberg.org', 'archive.org', 'www.archive.org']
+
+function checkStoreUrl(raw: string, hosts: string[]): string {
+  const url = new URL(raw)
+  const host = url.hostname.toLowerCase()
+  const allowed = hosts.some((h) => host === h || host.endsWith(`.${h}`))
+  if (url.protocol !== 'https:' || !allowed) throw new Error(`Blocked store URL: ${url.hostname}`)
+  return url.toString()
+}
+
+/** Download a file with progress (fraction 0..1, or -1 when the size is unknown). */
+async function downloadTo(url: string, path: string, onProgress: (fraction: number) => void): Promise<void> {
+  const res = await net.fetch(url)
+  if (!res.ok || !res.body) throw new Error(`Download failed (${res.status})`)
+  const total = Number(res.headers.get('content-length')) || 0
+  const out = createWriteStream(path)
+  const reader = res.body.getReader()
+  let received = 0
+  let lastSent = 0
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      received += value.length
+      if (!out.write(value)) await new Promise<void>((r) => out.once('drain', () => r()))
+      if (Date.now() - lastSent > 150) {
+        lastSent = Date.now()
+        onProgress(total ? received / total : -1)
+      }
+    }
+  } finally {
+    await new Promise<void>((resolve) => out.end(() => resolve()))
+  }
+  onProgress(1)
+}
+
+let keepAwakeId: number | null = null
+const keepAwakeWindows = new Set<number>()
+
+function setKeepAwake(webContentsId: number, on: boolean): void {
+  if (on) keepAwakeWindows.add(webContentsId)
+  else keepAwakeWindows.delete(webContentsId)
+  if (keepAwakeWindows.size && keepAwakeId === null) {
+    keepAwakeId = powerSaveBlocker.start('prevent-display-sleep')
+  } else if (!keepAwakeWindows.size && keepAwakeId !== null) {
+    powerSaveBlocker.stop(keepAwakeId)
+    keepAwakeId = null
+  }
+}
+
+function registerIpc(): void {
+  ipcMain.handle(IPC.getLibrary, () => store.getState())
+
+  ipcMain.on(IPC.addReadingTime, (_e, seconds: unknown) => {
+    if (typeof seconds !== 'number') return
+    const goals = store.getSettings().goals
+    const before = store.todaySeconds()
+    store.addReadingTime(seconds)
+    broadcastLibrary()
+    // Reading goal completion notification
+    const goal = goals.dailyMinutes * 60
+    if (goals.enabled && before < goal && store.todaySeconds() >= goal && Notification.isSupported()) {
+      const en = store.getSettings().language === 'en'
+      new Notification({
+        title: en ? 'Reading goal met' : '已達成今日閱讀目標',
+        body: en ? `You read ${goals.dailyMinutes} minutes today.` : `你今天已閱讀 ${goals.dailyMinutes} 分鐘。`
+      }).show()
+    }
+  })
+  ipcMain.on(IPC.openSettings, () => {
+    showLibraryWindow()
+    const send = (): void => libraryWindow?.webContents.send(IPC.openSettingsEvent)
+    if (libraryWindow?.webContents.isLoading()) libraryWindow.webContents.once('did-finish-load', () => setTimeout(send, 300))
+    else send()
+  })
+  ipcMain.on(IPC.quit, () => app.quit())
+
+  // ---- free books (Project Gutenberg) and free audiobooks (LibriVox) ----
+  // Responses are cached on disk; when a catalogue is slow or offline the last
+  // good copy is shown instead of an error.
+  const storeCacheDir = join(app.getPath('userData'), 'store-cache')
+  const storeCacheFile = (u: string): string => join(storeCacheDir, `${createHash('sha1').update(u).digest('hex')}.json`)
+  ipcMain.handle(IPC.storeFetch, async (_e, url: unknown) => {
+    const u = checkStoreUrl(str(url), STORE_API_HOSTS)
+    try {
+      // catalogue services occasionally hang: give up after 15 s
+      const res = await net.fetch(u, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(15_000) })
+      if (!res.ok) throw new Error(`Store request failed (${res.status})`)
+      const text = await res.text()
+      const data = JSON.parse(text) as unknown
+      try {
+        mkdirSync(storeCacheDir, { recursive: true })
+        writeFileSync(storeCacheFile(u), text, 'utf8')
+      } catch {
+        // caching is best effort
+      }
+      return data
+    } catch (err) {
+      try {
+        return JSON.parse(readFileSync(storeCacheFile(u), 'utf8')) as unknown
+      } catch {
+        throw err
+      }
+    }
+  })
+
+  ipcMain.handle(IPC.storeGet, async (event, raw: unknown) => {
+    const req = raw as StoreGetRequest
+    if (!req || (req.kind !== 'ebook' && req.kind !== 'audiobook') || typeof req.source !== 'string') {
+      throw new Error('Invalid store request')
+    }
+    const existing = store.findBySource(req.source)
+    if (existing) {
+      // "Get" on a sample turns it into the full book
+      if (!req.sample && existing.sample) store.updateBook(existing.id, { sample: false })
+      broadcastLibrary()
+      return { book: existing, existed: true }
+    }
+    let book: BookRecord | undefined
+    if (req.kind === 'ebook') {
+      const url = checkStoreUrl(str(req.url), STORE_DOWNLOAD_HOSTS)
+      const tmp = join(app.getPath('temp'), `folio-store-${Date.now()}.epub`)
+      try {
+        await downloadTo(url, tmp, (f) => event.sender.send(IPC.storeProgress, req.source, f))
+        const result = await store.importFiles([tmp])
+        const imported = result.added[0] ?? result.duplicates[0]
+        if (!imported) throw new Error('Import failed')
+        book = store.setStoreInfo(imported.id, {
+          source: req.source,
+          sample: !!req.sample,
+          title: str(req.title).slice(0, 300),
+          author: String(req.author ?? '').slice(0, 300)
+        })
+      } finally {
+        await rm(tmp, { force: true }).catch(() => undefined)
+      }
+    } else {
+      const tracks = (Array.isArray(req.tracks) ? req.tracks : [])
+        .filter((t) => t && typeof t.url === 'string')
+        .map((t) => ({
+          title: String(t.title ?? '').slice(0, 300),
+          url: checkStoreUrl(t.url!, STORE_DOWNLOAD_HOSTS),
+          duration: Number(t.duration) || undefined
+        }))
+      if (!tracks.length) throw new Error('No audio')
+      book = store.addStreamingAudiobook({
+        source: req.source,
+        title: str(req.title).slice(0, 300),
+        author: String(req.author ?? '').slice(0, 300),
+        tracks
+      })
+    }
+    if (book && req.coverUrl) {
+      try {
+        const res = await net.fetch(checkStoreUrl(req.coverUrl, STORE_DOWNLOAD_HOSTS))
+        if (res.ok) await store.saveCover(book.id, new Uint8Array(await res.arrayBuffer()))
+      } catch (err) {
+        console.warn('Cover download failed', err)
+      }
+    }
+    broadcastLibrary()
+    return { book: store.getBook(book!.id), existed: false }
+  })
+  ipcMain.handle(IPC.syncInfo, (): SyncInfo => syncState)
+  ipcMain.handle(IPC.syncEnable, async (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    const options: Electron.OpenDialogOptions = {
+      title: 'Folio',
+      defaultPath: suggestedSyncFolder(),
+      properties: ['openDirectory', 'createDirectory']
+    }
+    const res = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
+    if (res.canceled || !res.filePaths[0]) return false
+    const chosen = res.filePaths[0]
+    // join an existing synced library (from another PC) or create one
+    const target = existsSync(join(chosen, 'library.json')) ? chosen : join(chosen, 'Folio Library')
+    if (resolve(target).toLowerCase() === resolve(store.root).toLowerCase()) return false
+    await settleForSwitch()
+    const dest = new LibraryStore(target)
+    dest.mergeFrom(store.root, { takeSettings: dest.isEmpty })
+    dest.flushAll()
+    writeFileSync(locationFile(), JSON.stringify({ path: target }), 'utf8')
+    relaunch()
+    return true
+  })
+  ipcMain.handle(IPC.syncDisable, async () => {
+    if (!syncState.enabled) {
+      rmSync(locationFile(), { force: true })
+      return
+    }
+    await settleForSwitch()
+    // keep the pre-sync local copy aside and take the current synced library
+    const local = localLibraryPath()
+    if (existsSync(local)) renameSync(local, `${local}.before-sync-${Date.now()}`)
+    cpSync(store.root, local, { recursive: true, filter: (src) => !/\.(tmp|corrupt-\d+)$/.test(src) })
+    rmSync(locationFile(), { force: true })
+    relaunch()
+  })
+  ipcMain.handle(IPC.clearReadingStats, () => {
+    store.clearStats()
+    broadcastLibrary()
+  })
+  const keepAwakeHooked = new Set<number>()
+  ipcMain.on(IPC.setKeepAwake, (event, on: unknown) => {
+    const id = event.sender.id
+    setKeepAwake(id, on === true)
+    if (!keepAwakeHooked.has(id)) {
+      keepAwakeHooked.add(id)
+      const release = (): void => {
+        keepAwakeHooked.delete(id)
+        setKeepAwake(id, false)
+      }
+      event.sender.once('destroyed', release)
+      // a reload loses the renderer's timers, so release on navigation too
+      event.sender.on('did-start-navigation', (_e, _url, isInPlace, isMainFrame) => {
+        if (isMainFrame && !isInPlace) setKeepAwake(id, false)
+      })
+    }
+  })
+
+  ipcMain.handle(IPC.importFiles, async (event, paths?: unknown) => {
+    let files: string[]
+    if (paths === undefined || paths === null) {
+      const win = senderWindow(event)
+      const options: Electron.OpenDialogOptions = {
+        title: store.getSettings().language === 'en' ? 'Add to Library' : '加入資料庫',
+        properties: ['openFile', 'multiSelections'],
+        filters: [
+          { name: 'Books', extensions: [...SUPPORTED_EXTENSIONS] },
+          { name: 'EPUB', extensions: ['epub'] },
+          { name: 'PDF', extensions: ['pdf'] },
+          { name: 'Text', extensions: ['txt'] },
+          { name: 'Audiobooks', extensions: [...AUDIO_EXTENSIONS] }
+        ]
+      }
+      const res = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
+      if (res.canceled) return { added: [], duplicates: [], rejected: [] }
+      files = res.filePaths
+    } else {
+      files = strArray(paths)
+    }
+    const result = await store.importFiles(files)
+    broadcastLibrary()
+    return result
+  })
+
+  ipcMain.handle(IPC.updateBook, (_e, id: unknown, patch: unknown) => {
+    const book = store.updateBook(str(id), (patch ?? {}) as Partial<BookRecord>)
+    if (book) {
+      broadcastLibrary()
+      const win = readerWindows.get(book.id)
+      if (win && !win.isDestroyed()) win.setTitle(book.title)
+    }
+  })
+
+  ipcMain.handle(IPC.removeBooks, async (_e, ids: unknown) => {
+    const list = strArray(ids)
+    for (const id of list) {
+      const win = readerWindows.get(id)
+      if (win && !win.isDestroyed()) win.close()
+    }
+    await store.removeBooks(list)
+    broadcastLibrary()
+  })
+
+  ipcMain.handle(IPC.reorderBooks, (_e, ids: unknown) => {
+    store.reorderBooks(strArray(ids))
+    broadcastLibrary()
+  })
+
+  ipcMain.handle(IPC.saveCover, async (_e, id: unknown, bytes: unknown) => {
+    if (!(bytes instanceof Uint8Array)) throw new Error('Expected bytes')
+    await store.saveCover(str(id), bytes)
+    broadcastLibrary()
+  })
+
+  ipcMain.handle(IPC.readBookFile, async (_e, id: unknown) => {
+    const buf = await store.readBookFile(str(id))
+    return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength)
+  })
+
+  ipcMain.handle(IPC.createCollection, (_e, name: unknown, bookIds?: unknown) => {
+    const c = store.createCollection(str(name), bookIds ? strArray(bookIds) : [])
+    broadcastLibrary()
+    return c
+  })
+  ipcMain.handle(IPC.renameCollection, (_e, id: unknown, name: unknown) => {
+    store.renameCollection(str(id), str(name))
+    broadcastLibrary()
+  })
+  ipcMain.handle(IPC.deleteCollection, (_e, id: unknown) => {
+    store.deleteCollection(str(id))
+    broadcastLibrary()
+  })
+  ipcMain.handle(IPC.addToCollection, (_e, id: unknown, bookIds: unknown) => {
+    store.addToCollection(str(id), strArray(bookIds))
+    broadcastLibrary()
+  })
+  ipcMain.handle(IPC.removeFromCollection, (_e, id: unknown, bookIds: unknown) => {
+    store.removeFromCollection(str(id), strArray(bookIds))
+    broadcastLibrary()
+  })
+
+  ipcMain.handle(IPC.updateSettings, (_e, patch: unknown) => {
+    const settings = store.updateSettings((patch ?? {}) as Partial<AppSettings>)
+    applyAppTheme()
+    broadcastSettings(settings)
+    return settings
+  })
+
+  ipcMain.handle(IPC.getBookData, (_e, id: unknown) => store.getBookData(str(id)))
+
+  const saveBookData = (sender: Electron.WebContents, id: string, patch: Partial<BookData>): void => {
+    const data = store.saveBookData(id, patch)
+    if (!data) return
+    if (typeof patch.progress === 'number') {
+      store.updateBook(id, { progress: patch.progress })
+      broadcastLibrary()
+    }
+    if (patch.annotations || patch.bookmarks) broadcastBookData(id, data, sender)
+  }
+  ipcMain.handle(IPC.saveBookData, (event, id: unknown, patch: unknown) => {
+    saveBookData(event.sender, str(id), (patch ?? {}) as Partial<BookData>)
+  })
+  ipcMain.on(IPC.saveBookDataSync, (event, id: unknown, patch: unknown) => {
+    try {
+      saveBookData(event.sender, str(id), (patch ?? {}) as Partial<BookData>)
+      store.flushBookData(str(id))
+    } catch (err) {
+      console.error(err)
+    }
+    event.returnValue = true
+  })
+
+  ipcMain.handle(IPC.openBook, (_e, id: unknown) => openReader(str(id)))
+  ipcMain.handle(IPC.showLibrary, () => showLibraryWindow())
+
+  ipcMain.handle(IPC.showInFolder, (_e, id: unknown) => {
+    const path = store.bookPath(str(id))
+    if (path) shell.showItemInFolder(path)
+  })
+  ipcMain.handle(IPC.openExternal, async (_e, url: unknown) => {
+    const u = str(url)
+    if (/^https?:\/\//i.test(u)) await shell.openExternal(u)
+  })
+
+  ipcMain.on(IPC.setTitleBarColors, (event, colors: unknown) => {
+    const win = senderWindow(event)
+    const c = colors as TitleBarColors
+    if (!win || win.isDestroyed() || !c || typeof c.color !== 'string') return
+    try {
+      if (micaWindows.has(win)) {
+        win.setTitleBarOverlay({ color: '#00000000', symbolColor: c.symbolColor, height: TITLEBAR_HEIGHT })
+      } else {
+        win.setTitleBarOverlay({ color: c.color, symbolColor: c.symbolColor, height: TITLEBAR_HEIGHT })
+        win.setBackgroundColor(c.color)
+      }
+    } catch (err) {
+      console.error('setTitleBarOverlay failed', err)
+    }
+  })
+  ipcMain.handle(IPC.systemAppearance, (event) => {
+    const win = senderWindow(event)
+    return { accent: accentColor(), mica: !!win && micaWindows.has(win) }
+  })
+  ipcMain.on(IPC.toggleFullScreen, (event) => {
+    const win = senderWindow(event)
+    if (win) win.setFullScreen(!win.isFullScreen())
+  })
+  ipcMain.handle(IPC.isFullScreen, (event) => senderWindow(event)?.isFullScreen() ?? false)
+  ipcMain.on(IPC.closeWindow, (event) => senderWindow(event)?.close())
+}
+
+// ---------------------------------------------------------------------------
+// App lifecycle
+
+if (gotLock) {
+  pendingOpenPaths = bookPathsFromArgv(process.argv)
+
+  app.whenReady().then(async () => {
+    app.setAppUserModelId('com.folio.reader')
+    Menu.setApplicationMenu(null)
+    const synced = syncedLibraryPath()
+    if (synced && existsSync(synced)) {
+      store = new LibraryStore(synced)
+      syncState = { enabled: true, path: synced }
+      // another PC changed the shared folder: reload and refresh every window
+      store.watchExternalChanges((change) => {
+        if (change.library) broadcastLibrary()
+        if (change.bookId) broadcastBookData(change.bookId, store.getBookData(change.bookId))
+      })
+    } else {
+      store = new LibraryStore(localLibraryPath())
+      syncState = { enabled: false, path: store.root, unavailable: synced ?? undefined }
+    }
+    try {
+      store.userName = userInfo().username
+    } catch {
+      store.userName = ''
+    }
+
+    protocol.handle('folio', async (request) => {
+      const url = new URL(request.url)
+      // folio://book/<id> (range requests supported)
+      if (url.host === 'book') {
+        const id = decodeURIComponent(url.pathname.replace(/^\//, ''))
+        const path = /^[\w-]+$/.test(id) ? store.bookPath(id) : null
+        if (path && existsSync(path)) return fileResponse(path, request)
+        return new Response('Not found', { status: 404 })
+      }
+      // folio://cover/<id>
+      if (url.host === 'cover') {
+        const id = decodeURIComponent(url.pathname.replace(/^\//, ''))
+        if (/^[\w-]+$/.test(id)) {
+          const path = store.coverPath(id)
+          if (existsSync(path)) return net.fetch(pathToFileURL(path).toString())
+        }
+      }
+      return new Response('Not found', { status: 404 })
+    })
+
+    registerIpc()
+    applyAppTheme()
+    libraryWindow = createLibraryWindow()
+
+    systemPreferences.on?.('accent-color-changed', () => {
+      const accent = accentColor()
+      for (const w of allWindows()) w.webContents.send(IPC.accentChanged, accent)
+    })
+
+    nativeTheme.on('updated', () => {
+      for (const win of allWindows()) win.webContents.send(IPC.settingsChanged, store.getSettings())
+    })
+
+    if (pendingOpenPaths.length) {
+      const paths = pendingOpenPaths
+      pendingOpenPaths = []
+      await openPaths(paths)
+    }
+  })
+
+  app.on('window-all-closed', () => {
+    app.quit()
+  })
+
+  app.on('before-quit', () => {
+    try {
+      store?.flushAll()
+    } catch (err) {
+      console.error('Failed to flush library on quit', err)
+    }
+  })
+}

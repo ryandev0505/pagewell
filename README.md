@@ -1,0 +1,126 @@
+# Folio — Windows 電子書閱讀器
+
+Folio 是為 Windows 11 設計的桌面電子書閱讀器，使用 Windows 原生（Fluent）介面：Mica 視窗材質、原生標題列按鈕、系統強調色、Segoe UI 與 Fluent 圖示。
+支援 **EPUB / PDF / TXT** 與**有聲書**；除了翻頁，也能**垂直捲動（往下滑動連續閱讀）**。每本書在獨立視窗中開啟。
+
+![資料庫](docs/screenshots/library.png)
+![閱讀](docs/screenshots/reader.png)
+![主題與版面](docs/screenshots/themes.png)
+
+## 快速開始
+
+| 方式 | 檔案 / 指令 |
+| --- | --- |
+| 安裝版 | `release/Folio-Setup-1.0.0.exe`（可選安裝路徑、建立捷徑、關聯 .epub/.pdf） |
+| 免安裝版 | `release/Folio-1.0.0-portable.exe` |
+| 解壓縮版 | `release/win-unpacked/Folio.exe` |
+| 從原始碼執行 | `npm install` → `npm run dev` |
+
+加入書籍：頁首的「加入書籍」、`Ctrl+O`，或把檔案拖進視窗。雙擊封面打開。
+往下滑動閱讀：閱讀時按工具列的 **Aa**（主題與版面）→「捲動方式」選 **垂直捲動**。
+
+## 功能
+
+### 資料庫
+- **標題列**：置中的搜尋框（`Ctrl+F`），同時搜尋資料庫、免費書庫與有聲書庫
+- **導覽窗格**：首頁、免費書庫、有聲書庫｜全部、想讀、已讀完、書籍、有聲書、PDF、我的試讀本｜我的收藏（新增／重新命名／刪除，可把書拖進收藏）｜設定
+- **頁首命令列**：加入書籍、顯示方式（圖像／列表）、排序（最近、書名、作者、手動拖曳）
+- **首頁**：繼續閱讀、想讀、最近加入、已讀完、**閱讀目標**（今日閱讀分鐘與連續天數、今年讀完本數，可調整目標）
+- **免費書庫**：Project Gutenberg 的公有領域電子書（熱門、中文經典、冒險、兒童文學、詩歌），可取得完整版或試讀本
+- **有聲書庫**：LibriVox 志工朗讀的公有領域有聲書，依章節串流播放
+- **我的試讀本**：讀完試讀範圍會顯示「試讀本到此結束」與「取得完整版」
+- 每本書的「⋯」與右鍵選單：打開、標示為已讀完／仍在閱讀、加入想讀、加入收藏、編輯完成日期、在檔案總管中顯示、移除
+- 已讀完依年份分組；讀到最後一頁自動加入「已讀完」
+- 單擊選取、雙擊打開、`Ctrl`／`Shift` 多選、拖曳到收藏；重複匯入偵測
+- **設定**（`Ctrl+,`）：應用程式主題（跟隨系統／淺色／深色）、語言（繁體中文／English）、自動斷字、閱讀時保持螢幕開啟、閱讀目標、**同步**（把資料庫放在 OneDrive、Dropbox 或 Google 雲端硬碟的資料夾，多台電腦共用收藏、書籤、標示、進度與閱讀目標）
+
+### 閱讀
+- **工具列**（在標題列中，閱讀時自動淡出）：圓形 ← 回到資料庫｜〔目錄、顯示書籤、標示與附註〕｜書名｜〔分享、Aa 主題與版面、搜尋〕、圓形書籤鈕；分享選單有拷貝、以電子郵件分享、在檔案總管中顯示、全螢幕
+- **翻頁**：寬視窗雙頁；邊緣箭頭、方向鍵、Page Up/Down、空白鍵、滾輪；頁面下方置中顯示頁碼，指標移到頁碼上顯示「第 x 頁，共 y 頁 · 本章還剩 n 頁」
+- **捲動**：EPUB 垂直捲動（跨章節連續）；PDF 垂直或水平捲動
+- **主題與版面**：A／A 文字大小（右鍵重設）、背景（淺色／深色／自動）、6 種主題、捲動方式。每種主題有自己的配色與排版：
+  - **標準**：出版者字型與原始排版
+  - **柔灰**：灰底、Charis SIL、行距 1.6
+  - **紙本**：紙張紋理、Georgia、行距 1.55、左右對齊
+  - **醒目**：高對比、Inter 粗體、行距 1.5
+  - **暖棕**：暖色底、Palatino、行距 1.6
+  - **寬鬆**：米黃底、Georgia、行距 1.75、較寬邊界、單欄
+- **自訂主題**（雙擊主題或按「自訂」）：字型、粗體、行距、字元間距、字詞間距、邊界、左右對齊、允許多欄、重設主題；每種主題各自記住
+- **字型**：出版者字型；Windows 字型（Georgia、Palatino Linotype、Times New Roman、Segoe UI、微軟正黑體、新細明體、標楷體）；內附開源字型（Charis SIL、Crimson Pro、Source Serif 4、Inter、Fira Sans、思源黑體、jf open 粉圓）
+- 目錄（含頁碼與目前章節）、PDF 縮圖、書籤清單
+- 選取文字：快速選單與右鍵選單（5 色標示、底線、加入附註、拷貝、在書中搜尋、翻譯、搜尋網頁、朗讀）；點擊標示可換色、編輯附註或移除
+- 標示與附註窗格（依章節分組，點擊跳轉）
+- 搜尋字詞、片語或**頁碼**；跳頁後左下出現圓形「返回第 N 頁」鈕，返回後右下出現「回到第 N 頁」鈕
+- 朗讀（Windows 語音）、自動斷字；自動記住位置與設定
+- TXT：自動判斷編碼（UTF-8 / UTF-16 / Big5 / GBK…）並依「第X章 / 第X回 / Chapter X」切章
+
+### 有聲書
+- 匯入 MP3、M4A、M4B、AAC、WAV、OGG、FLAC；讀取 MP3 的書名、作者與封面
+- 播放器：上一章／下一章、倒退／快轉 15 秒、播放速度、睡眠計時器、音量、記住播放位置；聆聽時間計入閱讀目標
+
+## 鍵盤快捷鍵
+
+| 動作 | 快捷鍵 |
+| --- | --- |
+| 下一頁 / 上一頁 | `→` `↓` `PageDown` `空白鍵` / `←` `↑` `PageUp` `Shift+空白鍵` |
+| 目錄 / 縮圖（PDF） | `Ctrl+T` / `Ctrl+Shift+T` |
+| 加入書籤 / 顯示書籤 | `Ctrl+D` / `Ctrl+Shift+D` |
+| 標示與附註 | `Ctrl+Shift+N` |
+| 搜尋（資料庫 / 書中） | `Ctrl+F` |
+| 放大 / 縮小 / 重設文字 | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` |
+| 跳到開頭 / 結尾 | `Home` / `End` |
+| 全螢幕 | `F11`（`Esc` 離開） |
+| 匯入 / 新增收藏 / 設定 | `Ctrl+O` / `Ctrl+N` / `Ctrl+,` |
+| 關閉視窗 / 結束 | `Ctrl+W` / `Ctrl+Q` |
+| 有聲書：播放/暫停、停止、±15 秒、換章、音量 | `空白鍵`、`Ctrl+.`、`Ctrl+←/→`、`Ctrl+Shift+←/→`、`Ctrl+↑/↓` |
+
+## 開發
+
+```bash
+npm install
+npm run dev          # 開發模式
+npm run typecheck    # 型別檢查
+npm test             # 單元測試（vitest）
+npm run e2e          # 建置後以 Playwright 驅動 Electron 跑端對端測試
+npm run dist         # 產生 release/ 安裝檔與免安裝版
+npm run icons        # 由 build/icon.svg 產生 App 圖示（png / ico）
+FOLIO_EXE=release/win-unpacked/Folio.exe npx playwright test   # 對打包後的程式跑 E2E
+npx tsx e2e/tour.ts         # 視覺巡檢：自動操作並截圖到 e2e/screenshots/
+npx tsx e2e/look.ts         # 深色、英文、窄視窗、設定、閱讀目標、有聲書
+npx tsx e2e/desktop-shot.ts # 真實桌面截圖（Mica、原生標題列按鈕）
+npx tsx e2e/docs-shots.ts   # 重新產生 docs/screenshots/
+```
+
+### 架構
+
+```
+src/main/            主行程：視窗（標題列、Mica、強調色）、IPC、資料庫儲存（library-store.ts）、書檔串流（folio://book，支援 Range）
+src/preload/         contextBridge 暴露 window.folio API（sandbox）
+src/shared/          共用型別、IPC 名稱、閱讀主題色
+src/renderer/src/
+  library/           資料庫視窗（導覽窗格、書架、首頁、閱讀目標、免費書庫、搜尋、設定頁、匯入）
+  reader/            閱讀視窗（工具列、主題與版面、目錄、搜尋、附註、右鍵選單、跳轉歷史）
+    engine/          閱讀引擎：EPUB（epub.js，含修補與背景分頁）、PDF（pdf.js）
+  audio/             有聲書播放器
+  components/        共用元件（Fluent 圖示、選單、彈出面板、對話框、切換開關）
+  lib/               i18n、書目、TXT→EPUB、ID3、閱讀目標計算、pdf.js 設定、設定 store
+tests/               vitest 單元測試
+e2e/                 Playwright（Electron）端對端測試、巡檢與截圖腳本、公有領域測試書籍
+docs/screenshots/    說明用截圖
+```
+
+資料存放於 `%APPDATA%\Folio\library\`（`library.json`、`books\`、`covers\`、`data\`）；開啟同步後改放在所選的雲端資料夾（`%APPDATA%\Folio\library-location.json` 記錄位置）。匯入時複製一份書檔，移除只刪副本。
+
+## 說明與限制
+
+- Mica 需要 Windows 11 22H2（組建 22621）以上；較舊的系統使用實色背景。
+- 自動斷字（預設開啟）以 TeX 斷字規則實作，因為 Electron 在 Windows 不支援 CSS 斷字。
+- 不支援有 DRM 保護的電子書，也不支援 MOBI／AZW。
+- 安裝檔未經程式碼簽章，首次執行時 SmartScreen 可能提示「仍要執行」。
+
+## 授權與素材
+
+- 範例書籍（`e2e/fixtures/`）來自 Project Gutenberg 與 pdf.js 測試檔，皆為公有領域或開放授權，僅供測試。
+- 內附字型（建置時由 `scripts/copy-fonts.mjs` 從 @fontsource 複製到 `src/renderer/public/fonts/`）皆採 SIL Open Font License 1.1，授權檔隨程式一併散布。
+- 介面圖示來自 Microsoft Fluent UI System Icons（MIT 授權）。App 圖示為本專案原創（`build/icon.svg`）。
+- 免費書目來自 Gutendex（Project Gutenberg）與 LibriVox 的公開 API。

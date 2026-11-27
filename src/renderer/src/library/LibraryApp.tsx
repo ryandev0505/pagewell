@@ -1,0 +1,379 @@
+import { useEffect, useMemo, useState } from 'react'
+import type { LibrarySort, LibraryViewMode } from '@shared/types'
+import appIcon from '../../../../build/icon.svg'
+import { DialogHost } from '../components/Dialogs'
+import { IconChevronDown, IconDownload, IconGrid, IconLibrary, IconList, IconPlus, IconSearch, IconSort, IconX } from '../components/Icons'
+import { MenuHost, MenuItem, openMenuBelow } from '../components/Menu'
+import { updateSettings, useAppStore, useLibraryDark, useT } from '../lib/app-store'
+import '../styles/library.css'
+import { addBooksViaDialog, importPaths, newCollection, removeBooksWithConfirm } from './actions'
+import { BookGrid, BookList } from './BookViews'
+import { booksForSection, collectionIdOf, finishedTimeline } from './filter'
+import { HomeView } from './HomeView'
+import { queueMetadataExtraction } from './importer'
+import { useLibrary } from './library-store'
+import { SearchView } from './SearchView'
+import { SettingsPage } from './SettingsPage'
+import { StoreView } from './StoreView'
+import { BOOK_DRAG_TYPE, Sidebar } from './Sidebar'
+
+function useLibrarySync(): void {
+  useEffect(() => {
+    let disposed = false
+    void window.folio.getLibrary().then((state) => {
+      if (disposed) return
+      useAppStore.getState().setSettings(state.settings)
+      useLibrary.setState({
+        books: state.books,
+        collections: state.collections,
+        stats: state.stats,
+        userName: state.userName,
+        loaded: true
+      })
+    })
+    const offLib = window.folio.onLibraryChanged((state) => {
+      useLibrary.setState((s) => ({
+        books: state.books,
+        collections: state.collections,
+        stats: state.stats,
+        userName: state.userName,
+        selection: s.selection.filter((id) => state.books.some((b) => b.id === id))
+      }))
+      useAppStore.getState().setSettings(state.settings)
+    })
+    const offSettings = window.folio.onSettingsChanged((settings) => useAppStore.getState().setSettings(settings))
+    const offOpenSettings = window.folio.onOpenSettings(() => useLibrary.getState().setSection('settings'))
+    return () => {
+      disposed = true
+      offLib()
+      offSettings()
+      offOpenSettings()
+    }
+  }, [])
+}
+
+/** The search box in the title bar; typing shows the Search page. */
+function TitleBarSearch(): React.JSX.Element {
+  const t = useT()
+  const query = useLibrary((s) => s.query)
+  const setQuery = (value: string): void => {
+    const { section, setSection } = useLibrary.getState()
+    if (section !== 'search') setSection('search')
+    useLibrary.getState().setQuery(value)
+  }
+  return (
+    <div className="search-field titlebar-search">
+      <input
+        id="library-search"
+        type="search"
+        value={query}
+        placeholder={t('searchLibraryPlaceholder')}
+        aria-label={t('searchNav')}
+        spellCheck={false}
+        onChange={(e) => setQuery(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && query) {
+            e.stopPropagation()
+            setQuery('')
+          }
+        }}
+      />
+      {query && (
+        <button className="clear" aria-label={t('close')} onClick={() => setQuery('')}>
+          <IconX />
+        </button>
+      )}
+      <span className="search-icon">
+        <IconSearch />
+      </span>
+    </div>
+  )
+}
+
+export default function LibraryApp(): React.JSX.Element {
+  useLibrarySync()
+  const t = useT()
+  const dark = useLibraryDark()
+  const settings = useAppStore((s) => s.settings)
+  const { books, collections, section, query, loaded, importing } = useLibrary()
+  const [fileDrag, setFileDrag] = useState(false)
+
+  useEffect(() => {
+    document.documentElement.dataset.appearance = dark ? 'dark' : 'light'
+    // the caption buttons follow the app theme (the window colour shows only without Mica)
+    window.folio.setTitleBarColors(dark ? { color: '#202020', symbolColor: '#ffffff' } : { color: '#f3f3f3', symbolColor: '#1a1a1a' })
+  }, [dark])
+
+  useEffect(() => {
+    queueMetadataExtraction(books)
+  }, [books])
+
+  // Keep the selected section valid when a collection disappears.
+  useEffect(() => {
+    const cid = collectionIdOf(section)
+    if (cid && loaded && !collections.some((c) => c.id === cid)) useLibrary.getState().setSection('all')
+  }, [collections, section, loaded])
+
+  const sort: LibrarySort = settings.librarySort
+  const visible = useMemo(
+    () => booksForSection(books, collections, section, query, sort, settings.language === 'en' ? 'en' : 'zh-Hant'),
+    [books, collections, section, query, sort, settings.language]
+  )
+
+  const title = useMemo(() => {
+    const cid = collectionIdOf(section)
+    if (cid) return collections.find((c) => c.id === cid)?.name ?? ''
+    const map: Record<string, Parameters<typeof t>[0]> = {
+      home: 'home',
+      all: 'all',
+      want: 'wantToRead',
+      finished: 'finished',
+      books: 'books',
+      pdfs: 'pdfs',
+      audiobooks: 'audiobooks',
+      samples: 'mySamples',
+      search: 'searchNav',
+      store: 'freeBooks',
+      audiostore: 'freeAudiobooks',
+      settings: 'settingsTitle'
+    }
+    return t(map[section] ?? 'all')
+  }, [section, collections, t])
+
+  // Keyboard shortcuts for the library window.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      const target = e.target as HTMLElement
+      // dialogs own the keyboard
+      if (document.querySelector('.dialog-backdrop')) return
+      const typing = target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT'
+      const ctrl = e.ctrlKey || e.metaKey
+      if (ctrl && e.key.toLowerCase() === 'q') {
+        e.preventDefault()
+        window.folio.quit()
+      } else if (ctrl && e.key === ',') {
+        e.preventDefault()
+        useLibrary.getState().setSection('settings')
+      } else if (ctrl && e.key.toLowerCase() === 'n') {
+        e.preventDefault()
+        void newCollection(t).then((id) => id && useLibrary.getState().setSection(`collection:${id}`))
+      } else if (ctrl && e.key.toLowerCase() === 'o') {
+        e.preventDefault()
+        void addBooksViaDialog(t)
+      } else if (ctrl && e.key.toLowerCase() === 'f') {
+        e.preventDefault()
+        const input = document.getElementById('library-search') as HTMLInputElement | null
+        input?.focus()
+        input?.select()
+      } else if (!typing && ctrl && e.key.toLowerCase() === 'a') {
+        e.preventDefault()
+        useLibrary.getState().setSelection(visible.map((b) => b.id))
+      } else if (!typing && (e.key === 'Delete' || e.key === 'Backspace')) {
+        const { selection } = useLibrary.getState()
+        if (selection.length) void removeBooksWithConfirm(books.filter((b) => selection.includes(b.id)), t)
+      } else if (!typing && e.key === 'Enter') {
+        const { selection } = useLibrary.getState()
+        for (const id of selection.slice(0, 5)) void window.folio.openBook(id)
+      } else if (!typing && e.key === 'Escape') {
+        useLibrary.getState().setSelection([])
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [t, visible, books])
+
+  // Drag & drop files from Explorer.
+  useEffect(() => {
+    let depth = 0
+    const hasFiles = (e: DragEvent): boolean =>
+      !!e.dataTransfer && [...e.dataTransfer.types].includes('Files') && ![...e.dataTransfer.types].includes(BOOK_DRAG_TYPE)
+    const onEnter = (e: DragEvent): void => {
+      if (!hasFiles(e)) return
+      depth++
+      setFileDrag(true)
+    }
+    const onLeave = (e: DragEvent): void => {
+      if (!hasFiles(e)) return
+      depth = Math.max(0, depth - 1)
+      if (!depth) setFileDrag(false)
+    }
+    const onOver = (e: DragEvent): void => {
+      if (!hasFiles(e)) return
+      e.preventDefault()
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'
+    }
+    const onDrop = (e: DragEvent): void => {
+      if (!hasFiles(e)) return
+      e.preventDefault()
+      depth = 0
+      setFileDrag(false)
+      const paths = [...(e.dataTransfer?.files ?? [])].map((f) => window.folio.pathForFile(f)).filter(Boolean)
+      void importPaths(paths, t)
+    }
+    window.addEventListener('dragenter', onEnter)
+    window.addEventListener('dragleave', onLeave)
+    window.addEventListener('dragover', onOver)
+    window.addEventListener('drop', onDrop)
+    return () => {
+      window.removeEventListener('dragenter', onEnter)
+      window.removeEventListener('dragleave', onLeave)
+      window.removeEventListener('dragover', onOver)
+      window.removeEventListener('drop', onDrop)
+    }
+  }, [t])
+
+  const viewMenu = (el: HTMLElement): void => {
+    const item = (key: LibraryViewMode, label: string): MenuItem => ({
+      label,
+      checked: settings.libraryView === key,
+      onSelect: () => void updateSettings({ libraryView: key })
+    })
+    openMenuBelow(el, [item('grid', t('viewGrid')), item('list', t('viewList'))])
+  }
+
+  const sortMenu = (el: HTMLElement): void => {
+    const item = (key: LibrarySort, label: string): MenuItem => ({
+      label,
+      checked: sort === key,
+      onSelect: () => void updateSettings({ librarySort: key })
+    })
+    openMenuBelow(el, [
+      item('recent', t('sortRecent')),
+      item('title', t('sortTitle')),
+      item('author', t('sortAuthor')),
+      item('manual', t('sortManual'))
+    ])
+  }
+
+  const isHome = section === 'home'
+  const isLibraryPage = !isHome && !['search', 'store', 'audiostore', 'settings'].includes(section)
+  const reorderable = sort === 'manual' && section === 'all' && !query
+  const emptyLibrary = loaded && books.length === 0
+
+  let content: React.ReactNode
+  if (section === 'settings') {
+    content = <SettingsPage />
+  } else if (section === 'search') {
+    content = <SearchView />
+  } else if (section === 'store' || section === 'audiostore') {
+    content = <StoreView kind={section === 'store' ? 'books' : 'audio'} />
+  } else if (emptyLibrary) {
+    content = (
+      <div className="empty-state fill">
+        <IconLibrary />
+        <h2>{t('emptyLibraryTitle')}</h2>
+        <p>{t('emptyLibraryBody')}</p>
+        <button className="btn accent" onClick={() => void addBooksViaDialog(t)}>
+          {t('addBooksShort')}
+        </button>
+      </div>
+    )
+  } else if (isHome) {
+    content = <HomeView books={books} />
+  } else if (!visible.length) {
+    const hint = query
+      ? t('noResults')
+      : section === 'want'
+        ? t('emptyWantToRead')
+        : section === 'finished'
+          ? t('emptyFinished')
+          : section === 'audiobooks'
+            ? t('emptyAudiobooks')
+            : section === 'samples'
+              ? t('emptySamples')
+              : t('emptyCollection')
+    content = (
+      <div className="empty-state fill">
+        <p>{hint}</p>
+      </div>
+    )
+  } else if (settings.libraryView === 'list') {
+    content = <BookList books={visible} lang={settings.language} />
+  } else if (section === 'finished' && !query) {
+    content = (
+      <div className="timeline">
+        {finishedTimeline(visible).map((group) => (
+          <section key={group.year} className="section timeline-year">
+            <div className="section-header">
+              <h2>{group.year}</h2>
+            </div>
+            <BookGrid books={group.books} sort={sort} reorderable={false} />
+          </section>
+        ))}
+      </div>
+    )
+  } else {
+    content = <BookGrid books={visible} sort={sort} reorderable={reorderable} />
+  }
+
+  return (
+    <div className="library-root">
+      <header className="app-titlebar drag">
+        <div className="app-titlebar-brand">
+          <img src={appIcon} alt="" width={16} height={16} />
+          <span>{t('appName')}</span>
+        </div>
+        <TitleBarSearch />
+      </header>
+      <div className="lib-body">
+        <Sidebar />
+        <main className="lib-layer">
+          <div className="lib-content" onClick={(e) => e.target === e.currentTarget && useLibrary.getState().setSelection([])}>
+            <div className="page-header">
+              <h1 className="page-title">{title}</h1>
+              {(isHome || isLibraryPage) && !emptyLibrary && (
+                <div className="command-bar" role="toolbar">
+                  <button className="btn subtle" onClick={() => void addBooksViaDialog(t)}>
+                    <IconPlus />
+                    <span>{t('addBooksShort')}</span>
+                  </button>
+                  {isLibraryPage && (
+                    <>
+                      <button
+                        className="btn subtle"
+                        aria-haspopup="menu"
+                        aria-label={t('viewAs')}
+                        onClick={(e) => viewMenu(e.currentTarget)}
+                      >
+                        {settings.libraryView === 'list' ? <IconList /> : <IconGrid />}
+                        <span>{t('viewAs')}</span>
+                        <IconChevronDown className="chevron" />
+                      </button>
+                      <button
+                        className="btn subtle"
+                        aria-haspopup="menu"
+                        aria-label={t('sortBy')}
+                        onClick={(e) => sortMenu(e.currentTarget)}
+                      >
+                        <IconSort />
+                        <span>{t('sortBy')}</span>
+                        <IconChevronDown className="chevron" />
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+            {content}
+          </div>
+        </main>
+      </div>
+      {fileDrag && (
+        <div className="file-drop-overlay">
+          <div className="file-drop-card">
+            <IconDownload />
+            <span>{t('dropHere')}</span>
+          </div>
+        </div>
+      )}
+      {importing && (
+        <div className="importing-pill" role="status">
+          <div className="spinner small" />
+          {t('importing')}
+        </div>
+      )}
+      <MenuHost />
+      <DialogHost />
+    </div>
+  )
+}

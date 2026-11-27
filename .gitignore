@@ -1,0 +1,13 @@
+node_modules
+out
+release
+dist
+src/renderer/public/pdfjs
+test-results
+playwright-report
+e2e/screenshots
+*.log
+src/renderer/public/fonts
+
+# development notes (kept locally, not published)
+tasks

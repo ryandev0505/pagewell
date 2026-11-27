@@ -1,0 +1,117 @@
+import type { Annotation, Bookmark } from '@shared/types'
+import type { EngineSettings, ThemeColors } from '../themes'
+
+export interface TocItem {
+  id: string
+  label: string
+  /** EPUB href, or PDF page number as string */
+  target: string
+  level: number
+  /** display page number (estimated for EPUB) */
+  page?: number
+  children: TocItem[]
+}
+
+export interface Relocation {
+  /** EPUB CFI or PDF page number */
+  location: string
+  /** 0..1 */
+  progress: number
+  chapterId?: string
+  chapterLabel?: string
+  /** page numbers shown under the left/right page */
+  pageLeft?: number
+  pageRight?: number
+  totalPages?: number
+  pagesLeftInChapter?: number
+  atStart: boolean
+  atEnd: boolean
+}
+
+export interface SelectionInfo {
+  text: string
+  cfi?: string
+  page?: number
+  rects?: number[][]
+  /** viewport rectangle used to anchor the selection menu */
+  clientRect: DOMRect
+  chapter?: string
+  progress?: number
+}
+
+export interface SearchResult {
+  id: string
+  location: string
+  excerpt: string
+  /** index of the match inside excerpt */
+  matchIndex: number
+  matchLength: number
+  chapter?: string
+  page?: number
+}
+
+export interface BookMetadata {
+  title?: string
+  author?: string
+  language?: string
+}
+
+/** Right-click inside the book content. */
+export interface ContextInfo {
+  /** viewport coordinates */
+  x: number
+  y: number
+  selection: SelectionInfo | null
+  /** highlight under the pointer */
+  annotationId: string | null
+}
+
+export interface EngineEvents {
+  onRelocate(r: Relocation): void
+  onSelection(sel: SelectionInfo | null): void
+  onAnnotationClick(id: string, rect: DOMRect): void
+  onKey(e: KeyboardEvent): void
+  /** pointer activity inside the content (used to reveal the toolbar) */
+  onActivity(e: MouseEvent): void
+  onContentMouseDown(): void
+  /** wheel events from inside the content (iframes don't bubble to the app) */
+  onWheel(e: WheelEvent): void
+  onExternalLink(url: string): void
+  onLocationsReady?(serialized: string): void
+  onContextMenu(info: ContextInfo): void
+}
+
+export interface BookmarkSnapshot {
+  cfi?: string
+  page?: number
+  excerpt: string
+  chapter?: string
+  progress: number
+}
+
+export interface ReaderEngine {
+  readonly kind: 'epub' | 'pdf'
+  open(): Promise<void>
+  destroy(): void
+  getToc(): TocItem[]
+  getMetadata(): BookMetadata
+  next(): void
+  prev(): void
+  goTo(location: string): Promise<void>
+  goToToc(item: TocItem): Promise<void>
+  goToProgress(progress: number): Promise<void>
+  /** "Search" accepts a page number: jump to that (display) page */
+  goToPage(page: number): Promise<void>
+  /** text currently visible on screen (for Speech) */
+  visibleText(): string
+  applySettings(settings: EngineSettings, theme: ThemeColors): Promise<void>
+  setAnnotations(list: Annotation[]): void
+  search(query: string, onResults: (results: SearchResult[]) => void, signal: AbortSignal): Promise<void>
+  showSearchResult(result: SearchResult, query: string): Promise<void>
+  clearSearchHighlight(): void
+  currentBookmark(): Promise<BookmarkSnapshot | null>
+  isBookmarkVisible(bookmark: Bookmark): boolean
+  clearSelection(): void
+  /** Re-computes the layout after the container changed size. */
+  resize(): void
+}

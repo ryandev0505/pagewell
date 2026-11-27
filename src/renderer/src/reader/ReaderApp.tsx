@@ -1,0 +1,742 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { BookRecord } from '@shared/types'
+import { DialogHost, showToast } from '../components/Dialogs'
+import { IconChevronLeft, IconChevronRight } from '../components/Icons'
+import { MenuHost, openMenu } from '../components/Menu'
+import { updateReaderSettings, useAppStore, useT } from '../lib/app-store'
+import { t, translate } from '../lib/i18n'
+import { txtToEpub } from '../lib/txt'
+import '../styles/reader.css'
+import { AppearancePanel } from './AppearancePanel'
+import { EpubEngine } from './engine/epub-engine'
+import { PdfEngine } from './engine/pdf-engine'
+import type { EngineEvents, ReaderEngine, Relocation } from './engine/types'
+import { NotesSidebar } from './NotesSidebar'
+import {
+  clearJump,
+  getEngine,
+  recordJump,
+  saveLocation,
+  setEngine,
+  toggleBookmark,
+  togglePanel,
+  useReader,
+  visibleBookmark
+} from './reader-store'
+import { SearchPanel } from './SearchPanel'
+import { NoteEditor, SelectionMenu } from './SelectionMenu'
+import { engineSettings, marginPx, readerThemeColors, stepFontSize, themeStyle } from './themes'
+import { BookmarksPanel, TocPanel } from './TocPanel'
+import { contextMenuItems, stopSpeaking } from './reader-actions'
+import { JumpHistory } from './JumpHistory'
+import { Toolbar } from './Toolbar'
+
+const CHROME_IDLE_MS = 2600
+
+// ---------------------------------------------------------------- helpers
+
+// The main process keeps book data in memory and debounces disk writes, so
+// every relocation is sent right away (nothing is lost if the window closes).
+let saveTimer: ReturnType<typeof setTimeout> | null = null
+let lastSent = 0
+function scheduleSave(bookId: string, r: Relocation): void {
+  saveLocation(r.location, r.progress)
+  const send = (): void => {
+    saveTimer = null
+    lastSent = Date.now()
+    const { data } = useReader.getState()
+    void window.folio.saveBookData(bookId, { location: data.location, progress: data.progress })
+  }
+  if (saveTimer) clearTimeout(saveTimer)
+  // light throttle for fast scrolling; page turns are sent immediately
+  if (Date.now() - lastSent > 150) send()
+  else saveTimer = setTimeout(send, 150)
+}
+
+function isTyping(e: KeyboardEvent): boolean {
+  const el = (e.target as HTMLElement | null) ?? document.activeElement
+  const tag = el?.tagName
+  return tag === 'INPUT' || tag === 'TEXTAREA' || !!(el as HTMLElement | null)?.isContentEditable
+}
+
+// ------------------------------------------------- activity / reading time
+
+const TICK_SECONDS = 15
+/** reading counts as active for this long after the last page turn / input */
+const ACTIVE_WINDOW_MS = 2 * 60 * 1000
+/** Books: "Extend by 10 minutes while reading" */
+const KEEP_AWAKE_MS = 10 * 60 * 1000
+let lastActivity = Date.now()
+let awakeTimer: ReturnType<typeof setTimeout> | null = null
+let awakeRequestedAt = 0
+
+function markActivity(): void {
+  lastActivity = Date.now()
+  if (!useAppStore.getState().settings.reader.keepAwake) return
+  if (Date.now() - awakeRequestedAt > 30_000) {
+    awakeRequestedAt = Date.now()
+    window.folio.setKeepAwake(true)
+  }
+  if (awakeTimer) clearTimeout(awakeTimer)
+  awakeTimer = setTimeout(() => {
+    awakeRequestedAt = 0
+    window.folio.setKeepAwake(false)
+  }, KEEP_AWAKE_MS)
+}
+
+let chromeTimer: ReturnType<typeof setTimeout> | null = null
+let pointerOverToolbar = false
+
+function chromeLocked(): boolean {
+  const s = useReader.getState()
+  return (
+    pointerOverToolbar ||
+    s.status !== 'ready' ||
+    !!s.panel ||
+    !!s.selection ||
+    !!s.activeAnnotation ||
+    !!s.noteEditor
+  )
+}
+
+function scheduleChromeHide(): void {
+  if (chromeTimer) clearTimeout(chromeTimer)
+  chromeTimer = setTimeout(() => {
+    if (!chromeLocked()) useReader.setState({ chromeVisible: false })
+  }, CHROME_IDLE_MS)
+}
+
+function revealChrome(): void {
+  markActivity()
+  if (!useReader.getState().chromeVisible) useReader.setState({ chromeVisible: true })
+  scheduleChromeHide()
+}
+
+/** Reveal the toolbar when the pointer reaches the top of the window. */
+function pointerMoved(e: MouseEvent): void {
+  markActivity()
+  let y = e.clientY
+  const view = e.view as Window | null
+  if (view && view !== window) y += view.frameElement?.getBoundingClientRect().top ?? 0
+  if (y <= TOP_REVEAL_PX || pointerOverToolbar) revealChrome()
+}
+
+const TOP_REVEAL_PX = 90
+
+function hideChromeSoon(): void {
+  if (chromeLocked()) return
+  if (chromeTimer) clearTimeout(chromeTimer)
+  chromeTimer = setTimeout(() => {
+    if (!chromeLocked()) useReader.setState({ chromeVisible: false })
+  }, 400)
+}
+
+// Page turns triggered by the wheel / touchpad. One gesture = one page.
+let wheelAccum = 0
+let wheelLocked = false
+let wheelUnlockTimer: ReturnType<typeof setTimeout> | null = null
+let wheelResetTimer: ReturnType<typeof setTimeout> | null = null
+
+function handleWheel(e: WheelEvent): void {
+  const engine = getEngine()
+  if (!engine) return
+  const settings = useAppStore.getState().settings.reader
+  if (e.ctrlKey) {
+    e.preventDefault()
+    if (engine instanceof PdfEngine) engine.zoom(e.deltaY < 0 ? 1 : -1)
+    else void updateReaderSettings({ fontSize: stepFontSize(settings.fontSize, e.deltaY < 0 ? 1 : -1) })
+    return
+  }
+  if (settings.scrollMode !== 'paged') return
+  const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY
+  const dir: 1 | -1 = delta > 0 ? 1 : -1
+  // Zoomed-in PDF pages scroll first, then turn at the edge.
+  if (engine instanceof PdfEngine && engine.overflows && engine.canScrollFurther(dir)) return
+  e.preventDefault()
+  if (wheelLocked) {
+    if (wheelUnlockTimer) clearTimeout(wheelUnlockTimer)
+    wheelUnlockTimer = setTimeout(() => (wheelLocked = false), 180)
+    return
+  }
+  wheelAccum += delta
+  if (wheelResetTimer) clearTimeout(wheelResetTimer)
+  wheelResetTimer = setTimeout(() => (wheelAccum = 0), 250)
+  if (Math.abs(wheelAccum) >= 40) {
+    clearJump()
+    if (wheelAccum > 0) engine.next()
+    else engine.prev()
+    wheelAccum = 0
+    wheelLocked = true
+    if (wheelUnlockTimer) clearTimeout(wheelUnlockTimer)
+    wheelUnlockTimer = setTimeout(() => (wheelLocked = false), 180)
+    hideChromeSoon()
+  }
+}
+
+function closeTransient(): boolean {
+  const s = useReader.getState()
+  if (s.panel || s.selection || s.activeAnnotation) {
+    getEngine()?.clearSelection()
+    useReader.setState({ panel: null, selection: null, activeAnnotation: null })
+    return true
+  }
+  return false
+}
+
+function handleKey(e: KeyboardEvent): void {
+  if (isTyping(e)) return
+  const engine = getEngine()
+  const ctrl = e.ctrlKey || e.metaKey
+  const settings = useAppStore.getState().settings.reader
+  const key = e.key
+
+  if (ctrl) {
+    const lower = key.toLowerCase()
+    if (key === '=' || key === '+') {
+      e.preventDefault()
+      if (engine instanceof PdfEngine) engine.zoom(1)
+      else void updateReaderSettings({ fontSize: stepFontSize(settings.fontSize, 1) })
+    } else if (key === '-' || key === '_') {
+      e.preventDefault()
+      if (engine instanceof PdfEngine) engine.zoom(-1)
+      else void updateReaderSettings({ fontSize: stepFontSize(settings.fontSize, -1) })
+    } else if (key === '0') {
+      e.preventDefault()
+      if (engine instanceof PdfEngine) engine.setScale(settings.scrollMode === 'vertical' ? 'auto' : 'page-fit')
+      else void updateReaderSettings({ fontSize: 100 })
+    } else if (lower === 'f' && !e.shiftKey) {
+      e.preventDefault()
+      useReader.setState({ panel: 'search', chromeVisible: true })
+    } else if (lower === 'f' && e.shiftKey) {
+      e.preventDefault()
+      window.folio.toggleFullScreen()
+    } else if (lower === 'd' && !e.shiftKey) {
+      e.preventDefault()
+      void toggleBookmark()
+    } else if (lower === 'w') {
+      e.preventDefault()
+      window.folio.closeWindow()
+    } else if (key === ',') {
+      e.preventDefault()
+      window.folio.openSettings()
+    } else if (lower === 'o') {
+      e.preventDefault()
+      void window.folio.importFiles().then((res) => {
+        const first = res.added[0] ?? res.duplicates[0]
+        if (first) void window.folio.openBook(first.id)
+      })
+    } else if (lower === 'q') {
+      e.preventDefault()
+      window.folio.quit()
+    } else if (lower === 'l' && e.shiftKey) {
+      e.preventDefault()
+      void window.folio.showLibrary()
+    } else if (lower === 'n' && e.shiftKey) {
+      e.preventDefault()
+      useReader.setState((s) => ({ notesOpen: !s.notesOpen }))
+    } else if (lower === 't') {
+      e.preventDefault()
+      useReader.setState({ tocTab: e.shiftKey ? 'thumbs' : 'toc' })
+      togglePanel('toc')
+    } else if (lower === 'd' && e.shiftKey) {
+      e.preventDefault()
+      togglePanel('bookmarks')
+    }
+    return
+  }
+  if (!engine || useReader.getState().status !== 'ready') return
+
+  switch (key) {
+    case 'ArrowRight':
+    case 'PageDown':
+      e.preventDefault()
+      closeTransient()
+      clearJump()
+      engine.next()
+      hideChromeSoon()
+      break
+    case 'ArrowLeft':
+    case 'PageUp':
+      e.preventDefault()
+      closeTransient()
+      clearJump()
+      engine.prev()
+      hideChromeSoon()
+      break
+    case ' ':
+      e.preventDefault()
+      clearJump()
+      if (e.shiftKey) engine.prev()
+      else engine.next()
+      hideChromeSoon()
+      break
+    case 'ArrowDown':
+    case 'ArrowUp': {
+      e.preventDefault()
+      const dir = key === 'ArrowDown' ? 1 : -1
+      if (settings.scrollMode !== 'paged') {
+        if (engine instanceof PdfEngine || engine instanceof EpubEngine) engine.scrollBy(dir * 80)
+      } else {
+        clearJump()
+        if (dir > 0) engine.next()
+        else engine.prev()
+      }
+      break
+    }
+    case 'Home':
+      e.preventDefault()
+      recordJump()
+      void engine.goToProgress(0)
+      break
+    case 'End':
+      e.preventDefault()
+      recordJump()
+      void engine.goToProgress(1)
+      break
+    case 'F11':
+      e.preventDefault()
+      window.folio.toggleFullScreen()
+      break
+    case 'Escape':
+      if (!closeTransient() && useReader.getState().fullScreen) window.folio.toggleFullScreen()
+      break
+  }
+}
+
+let autoFinished = false
+let sawNotAtEnd = false
+
+function makeEvents(bookId: string): EngineEvents {
+  return {
+    onRelocate: (r) => {
+      useReader.setState({ relocation: r })
+      scheduleSave(bookId, r)
+      // Books adds a book to Finished automatically at its end — only when the
+      // reader actually reaches it (not when a book opens on its last page).
+      const book = useReader.getState().book
+      if (!r.atEnd) sawNotAtEnd = true
+      else if (sawNotAtEnd && book && !book.finished && !autoFinished) {
+        autoFinished = true
+        void window.folio.updateBook(book.id, { finished: true })
+        showToast(t('addedToFinished'))
+      }
+    },
+    onContextMenu: (info) => {
+      useReader.setState({ selection: null, activeAnnotation: null, panel: null })
+      openMenu(info.x, info.y, contextMenuItems(info, t))
+    },
+    onSelection: (sel) => useReader.setState({ selection: sel, activeAnnotation: null, panel: null, chromeVisible: true }),
+    onAnnotationClick: (id, rect) => {
+      // a click that ends a text selection is not a highlight click
+      if (useReader.getState().selection) return
+      useReader.setState({ activeAnnotation: { id, rect }, selection: null, panel: null })
+    },
+    onKey: handleKey,
+    onActivity: (e) => pointerMoved(e),
+    onContentMouseDown: () => {
+      const s = useReader.getState()
+      if (s.panel || s.selection || s.activeAnnotation) useReader.setState({ panel: null, selection: null, activeAnnotation: null })
+    },
+    onWheel: handleWheel,
+    onExternalLink: (url) => void window.folio.openExternal(url),
+    onLocationsReady: (serialized) => void window.folio.saveBookData(bookId, { locations: serialized })
+  }
+}
+
+// --------------------------------------------------------------- component
+
+/** Fraction of a sample that can be read before the end-of-sample page. */
+export const SAMPLE_FRACTION = 0.1
+
+/** End-of-sample page: shown once a sample is read past its allowance. */
+function SampleEnd(): React.JSX.Element | null {
+  const t = useT()
+  const book = useReader((s) => s.book)
+  const r = useReader((s) => s.relocation)
+  if (!book?.sample || !r || r.progress < SAMPLE_FRACTION) return null
+  return (
+    <div className="reader-overlay sample-end" data-testid="sample-end">
+      <strong>{t('sampleEnd')}</strong>
+      <span>{t('sampleEndBody')}</span>
+      <div className="sample-end-actions">
+        <button className="btn accent" onClick={() => void window.folio.updateBook(book.id, { sample: false })}>
+          {t('getFullBook')}
+        </button>
+        <button className="btn" onClick={() => getEngine()?.prev()}>
+          {t('previousPage')}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function Footer(): React.JSX.Element | null {
+  const t = useT()
+  const r = useReader((s) => s.relocation)
+  const scrolled = useAppStore((s) => s.settings.reader.scrollMode !== 'paged')
+  const kind = useReader((s) => s.engineKind)
+  if (!r) return null
+  const pct = Math.round(r.progress * 100)
+  if (scrolled) {
+    return (
+      <footer className="reader-footer scrolled">
+        <span className="footer-center">
+          {kind === 'pdf' && r.pageLeft ? t('pageOf', { n: r.pageLeft, total: r.totalPages ?? '' }) : `${pct}%`}
+        </span>
+      </footer>
+    )
+  }
+  const detail = [
+    r.pageLeft && r.totalPages ? t('pageOf', { n: r.pageRight ?? r.pageLeft, total: r.totalPages }) : t('readingProgress', { p: pct }),
+    r.pagesLeftInChapter === undefined
+      ? null
+      : r.pagesLeftInChapter === 0
+        ? t('lastPageInChapter')
+        : t('pagesLeftInChapter', { n: r.pagesLeftInChapter })
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  return (
+    // one page number centred under the page(s); pointing at it shows the details
+    <footer className="reader-footer">
+      <span className="page-num" data-testid="page-number">
+        {r.pageLeft ? r.pageLeft : `${pct}%`}
+      </span>
+      <span className="footer-detail">{detail}</span>
+    </footer>
+  )
+}
+
+export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Element {
+  const t = useT()
+  const settings = useAppStore((s) => s.settings.reader)
+  const systemDark = useAppStore((s) => s.systemDark)
+  const kindForSettings = useReader((s) => s.engineKind)
+  const theme = useMemo(() => readerThemeColors(settings, systemDark), [settings, systemDark])
+  const engSettings = useMemo(() => engineSettings(settings, kindForSettings), [settings, kindForSettings])
+  const margin = marginPx(themeStyle(settings).margins)
+  const status = useReader((s) => s.status)
+  const book = useReader((s) => s.book)
+  const panel = useReader((s) => s.panel)
+  const notesOpen = useReader((s) => s.notesOpen)
+  const chromeVisible = useReader((s) => s.chromeVisible)
+  const relocation = useReader((s) => s.relocation)
+  const bookmarks = useReader((s) => s.data.bookmarks)
+  const kind = useReader((s) => s.engineKind)
+  const viewportRef = useRef<HTMLDivElement>(null)
+  const stageRef = useRef<HTMLDivElement>(null)
+  // Keep the paged viewport a multiple of 4 px wide and an even number of px
+  // high: column and spread widths are then whole pixels at any display
+  // scaling, so page turns, page counts and background pagination agree.
+  const [viewportTrim, setViewportTrim] = useState({ w: 0, h: 0 })
+  useEffect(() => {
+    const stage = stageRef.current
+    if (!stage) return
+    const update = (): void => {
+      const r = stage.getBoundingClientRect()
+      const w = (((r.width - 2 * margin) % 4) + 4) % 4
+      const h = ((r.height % 2) + 2) % 2
+      setViewportTrim((prev) => (Math.abs(prev.w - w) < 0.01 && Math.abs(prev.h - h) < 0.01 ? prev : { w, h }))
+    }
+    const observer = new ResizeObserver(update)
+    observer.observe(stage)
+    update()
+    return () => observer.disconnect()
+  }, [margin])
+  const tocRef = useRef<HTMLButtonElement>(null)
+  const appearanceRef = useRef<HTMLButtonElement>(null)
+  const searchRef = useRef<HTMLButtonElement>(null)
+  const bookmarksRef = useRef<HTMLButtonElement>(null)
+  const [, setHover] = useState(false)
+
+  // Load the book and create the reading engine.
+  useEffect(() => {
+    let disposed = false
+    let created: ReaderEngine | null = null
+    useReader.setState({ bookId })
+    const load = async (): Promise<void> => {
+      const lib = await window.folio.getLibrary()
+      useAppStore.getState().setSettings(lib.settings)
+      const record = lib.books.find((b) => b.id === bookId)
+      if (!record) throw new Error(`Book ${bookId} not found`)
+      useReader.setState({ book: record })
+      document.title = record.title
+      const data = await window.folio.getBookData(bookId)
+      useReader.setState({ data })
+      const file = await window.folio.readBookFile(bookId)
+      if (disposed || !viewportRef.current) return
+      const app = useAppStore.getState()
+      const kind = record.format === 'pdf' ? 'pdf' : 'epub'
+      const readerSettings = engineSettings(app.settings.reader, kind)
+      const th = readerThemeColors(app.settings.reader, app.systemDark)
+      const events = makeEvents(bookId)
+      const container = viewportRef.current
+      if (record.format === 'pdf') {
+        created = new PdfEngine({
+          data: file,
+          container,
+          events,
+          settings: readerSettings,
+          theme: th,
+          initialLocation: data.location,
+          initialScale: data.pdfScale,
+          onScaleChange: (scale) => {
+            const engine = getEngine()
+            if (engine instanceof PdfEngine) useReader.setState({ pdfZoom: engine.scalePercent })
+            void window.folio.saveBookData(bookId, { pdfScale: scale })
+          }
+        })
+      } else {
+        let epubData = file
+        let cjk: boolean | undefined
+        if (record.format === 'txt') {
+          const lang = app.settings.language
+          const converted = await txtToEpub(new Uint8Array(file), record.title, (n) =>
+            lang === 'en' ? `Part ${n}` : `第 ${n} 部分`
+          )
+          epubData = converted.epub
+          cjk = converted.book.cjk
+        }
+        created = new EpubEngine({
+          data: epubData,
+          container,
+          events,
+          settings: readerSettings,
+          theme: th,
+          initialLocation: data.location,
+          cachedLocations: data.locations,
+          cjk
+        })
+      }
+      setEngine(created)
+      useReader.setState({ engineKind: created.kind })
+      await created.open()
+      if (disposed) return
+      created.setAnnotations(data.annotations)
+      useReader.setState({ status: 'ready', toc: created.getToc() })
+      if (created instanceof PdfEngine) useReader.setState({ pdfZoom: created.scalePercent })
+      if (!record.metadataReady) {
+        const md = created.getMetadata()
+        const patch: Partial<BookRecord> = { metadataReady: true }
+        if (md.title?.trim()) patch.title = md.title.trim()
+        if (md.author?.trim()) patch.author = md.author.trim()
+        void window.folio.updateBook(bookId, patch)
+      }
+      scheduleChromeHide()
+    }
+    load().catch((err) => {
+      console.error('Failed to open book', err)
+      if (!disposed) useReader.setState({ status: 'error', error: String(err?.message ?? err) })
+    })
+    return () => {
+      disposed = true
+      created?.destroy()
+      stopSpeaking()
+      setEngine(null)
+    }
+  }, [bookId])
+
+  // Keep settings and the book record in sync with other windows.
+  useEffect(() => {
+    const offSettings = window.folio.onSettingsChanged((s) => useAppStore.getState().setSettings(s))
+    const offData = window.folio.onBookDataChanged((id, data) => {
+      if (id !== bookId) return
+      useReader.setState((s) => ({ data: { ...s.data, annotations: data.annotations, bookmarks: data.bookmarks } }))
+      getEngine()?.setAnnotations(data.annotations)
+    })
+    const offLibrary = window.folio.onLibraryChanged((state) => {
+      useAppStore.getState().setSettings(state.settings)
+      const record = state.books.find((b) => b.id === bookId)
+      if (record) {
+        useReader.setState({ book: record })
+        document.title = record.title
+      } else {
+        window.folio.closeWindow()
+      }
+    })
+    const offFull = window.folio.onFullScreenChanged((full) => useReader.setState({ fullScreen: full }))
+    void window.folio.isFullScreen().then((full) => useReader.setState({ fullScreen: full }))
+    return () => {
+      offSettings()
+      offLibrary()
+      offData()
+      offFull()
+    }
+  }, [bookId])
+
+  // Apply appearance changes to the engine.
+  useEffect(() => {
+    if (status !== 'ready') return
+    void getEngine()?.applySettings(engSettings, theme)
+  }, [engSettings, theme, status])
+
+  // Theme → chrome colours + native caption buttons.
+  useEffect(() => {
+    document.documentElement.dataset.appearance = theme.dark ? 'dark' : 'light'
+    document.documentElement.dataset.theme = theme.id
+    window.folio.setTitleBarColors({
+      color: theme.titlebar.color,
+      symbolColor: chromeVisible ? theme.titlebar.symbolColor : theme.titlebar.idleSymbolColor
+    })
+  }, [theme, chromeVisible])
+
+  // Keyboard, mouse activity, wheel on the margins.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => handleKey(e)
+    const onMove = (e: MouseEvent): void => pointerMoved(e)
+    const stage = stageRef.current
+    const onStageWheel = (e: WheelEvent): void => {
+      if ((e.target as HTMLElement).closest?.('.popover, .notes-sidebar')) return
+      handleWheel(e)
+    }
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('mousemove', onMove)
+    stage?.addEventListener('wheel', onStageWheel, { passive: false })
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('mousemove', onMove)
+      stage?.removeEventListener('wheel', onStageWheel)
+    }
+  }, [])
+
+  // Reading time for Reading Goals: counted while the window is focused and
+  // the reader is active. Also keeps the display awake while reading.
+  useEffect(() => {
+    const unsub = useReader.subscribe((s, prev) => {
+      if (s.relocation !== prev.relocation) markActivity()
+    })
+    const onActivity = (): void => markActivity()
+    window.addEventListener('keydown', onActivity)
+    window.addEventListener('mousemove', onActivity)
+    window.addEventListener('wheel', onActivity)
+    const tick = setInterval(() => {
+      const ready = useReader.getState().status === 'ready'
+      if (ready && document.hasFocus() && Date.now() - lastActivity < ACTIVE_WINDOW_MS) {
+        window.folio.addReadingTime(TICK_SECONDS)
+      }
+    }, TICK_SECONDS * 1000)
+    return () => {
+      unsub()
+      clearInterval(tick)
+      window.removeEventListener('keydown', onActivity)
+      window.removeEventListener('mousemove', onActivity)
+      window.removeEventListener('wheel', onActivity)
+      window.folio.setKeepAwake(false)
+    }
+  }, [])
+
+  // Flush the reading position when the window closes.
+  useEffect(() => {
+    const flush = (): void => {
+      const { data } = useReader.getState()
+      if (data.location) window.folio.saveBookDataSync(bookId, { location: data.location, progress: data.progress })
+    }
+    window.addEventListener('beforeunload', flush)
+    return () => window.removeEventListener('beforeunload', flush)
+  }, [bookId])
+
+  // Keep the toolbar visible while something is open.
+  useEffect(() => {
+    if (panel || notesOpen) useReader.setState({ chromeVisible: true })
+    else scheduleChromeHide()
+  }, [panel, notesOpen])
+
+  const bookmarked = useMemo(() => !!visibleBookmark(), [relocation, bookmarks]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const engine = getEngine()
+  const atStart = relocation?.atStart ?? true
+  const atEnd = relocation?.atEnd ?? false
+  const rootStyle = {
+    '--r-bg': theme.bg,
+    '--r-text': theme.text,
+    '--r-secondary': theme.secondary,
+    '--margin-x': `${margin}px`,
+    '--viewport-trim-w': `${viewportTrim.w}px`,
+    '--viewport-trim-h': `${viewportTrim.h}px`
+  } as React.CSSProperties
+
+  return (
+    <div
+      className={`reader-root theme-${theme.id}${theme.texture ? ' textured' : ''}${engSettings.scrolled ? ` is-scrolled scroll-${engSettings.scrollMode}` : ' is-paginated'}${kind ? ` kind-${kind}` : ''}${
+        chromeVisible ? '' : ' chrome-idle'
+      }`}
+      style={rootStyle}
+    >
+      <Toolbar
+        refs={{ toc: tocRef, appearance: appearanceRef, search: searchRef, bookmarks: bookmarksRef }}
+        title={book?.title ?? ''}
+        bookmarked={bookmarked}
+        onHoverChange={(h) => {
+          pointerOverToolbar = h
+          setHover(h)
+          if (h) revealChrome()
+        }}
+      />
+      <div className="reader-body">
+        {notesOpen && <NotesSidebar />}
+        <div className="reader-stage" ref={stageRef}>
+          <div className="reader-viewport" ref={viewportRef} />
+          {!engSettings.scrolled && status === 'ready' && (
+            <>
+              <button
+                className="page-arrow left"
+                aria-label={t('previousPage')}
+                disabled={atStart}
+                onClick={() => {
+                  clearJump()
+                  engine?.prev()
+                }}
+              >
+                <IconChevronLeft />
+              </button>
+              <button
+                className="page-arrow right"
+                aria-label={t('nextPage')}
+                disabled={atEnd}
+                onClick={() => {
+                  clearJump()
+                  engine?.next()
+                }}
+              >
+                <IconChevronRight />
+              </button>
+            </>
+          )}
+          {status === 'ready' && <Footer />}
+          {status === 'ready' && <JumpHistory />}
+          {status === 'ready' && <SampleEnd />}
+          {status === 'loading' && (
+            <div className="reader-overlay">
+              <div className="spinner" />
+              <span>{t('opening')}</span>
+            </div>
+          )}
+          {status === 'error' && (
+            <div className="reader-overlay error">
+              <strong>{t('openFailed')}</strong>
+              <span>{t('openFailedBody')}</span>
+              <button className="btn" onClick={() => void window.folio.showLibrary()}>
+                {t('backToLibrary')}
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+      {panel === 'toc' && <TocPanel anchorRef={tocRef} />}
+      {panel === 'appearance' && <AppearancePanel anchorRef={appearanceRef} />}
+      {panel === 'search' && <SearchPanel anchorRef={searchRef} />}
+      {panel === 'bookmarks' && <BookmarksPanel anchorRef={bookmarksRef} />}
+      <SelectionMenu />
+      <NoteEditor />
+      <MenuHost />
+      <DialogHost />
+    </div>
+  )
+}
+
+// Exposed for diagnostics in development / e2e tests.
+;(window as unknown as { __folioReader: unknown }).__folioReader = {
+  getEngine,
+  useReader,
+  translate
+}

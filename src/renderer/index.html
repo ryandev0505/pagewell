@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Folio</title>
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self' blob: data: folio:; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' blob: data:; img-src 'self' blob: data: folio: https://www.gutenberg.org https://archive.org https://*.archive.org; media-src 'self' blob: data: folio: https://archive.org https://*.archive.org; font-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self' blob: data: folio:; frame-src 'self' blob: data: about:"
+    />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

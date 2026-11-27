@@ -1,0 +1,132 @@
+import { useEffect, useRef, useState } from 'react'
+import { create } from 'zustand'
+import { useT } from '../lib/app-store'
+
+interface ConfirmOptions {
+  title: string
+  body?: string
+  okLabel?: string
+  danger?: boolean
+}
+
+interface PromptOptions {
+  title: string
+  body?: string
+  defaultValue?: string
+  okLabel?: string
+  placeholder?: string
+  inputType?: "text" | "date" | "number"
+}
+
+type DialogRequest =
+  | ({ kind: 'confirm'; resolve(v: boolean): void } & ConfirmOptions)
+  | ({ kind: 'prompt'; resolve(v: string | null): void } & PromptOptions)
+
+interface DialogState {
+  dialog: DialogRequest | null
+  toast: { id: number; text: string } | null
+}
+
+const useDialogStore = create<DialogState>(() => ({ dialog: null, toast: null }))
+
+export function confirmDialog(options: ConfirmOptions): Promise<boolean> {
+  return new Promise((resolve) => {
+    useDialogStore.setState({ dialog: { kind: 'confirm', resolve, ...options } })
+  })
+}
+
+export function promptDialog(options: PromptOptions): Promise<string | null> {
+  return new Promise((resolve) => {
+    useDialogStore.setState({ dialog: { kind: 'prompt', resolve, ...options } })
+  })
+}
+
+let toastTimer: ReturnType<typeof setTimeout> | null = null
+export function showToast(text: string, ms = 2200): void {
+  const id = Date.now()
+  useDialogStore.setState({ toast: { id, text } })
+  if (toastTimer) clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => useDialogStore.setState({ toast: null }), ms)
+}
+
+function DialogView({ dialog }: { dialog: DialogRequest }): React.JSX.Element {
+  const t = useT()
+  const [value, setValue] = useState(dialog.kind === 'prompt' ? (dialog.defaultValue ?? '') : '')
+  const inputRef = useRef<HTMLInputElement>(null)
+  const okRef = useRef<HTMLButtonElement>(null)
+
+  const finish = (ok: boolean): void => {
+    useDialogStore.setState({ dialog: null })
+    if (dialog.kind === 'confirm') dialog.resolve(ok)
+    else dialog.resolve(ok ? value.trim() || null : null)
+  }
+
+  useEffect(() => {
+    if (dialog.kind === 'prompt') {
+      inputRef.current?.focus()
+      inputRef.current?.select()
+    } else {
+      okRef.current?.focus()
+    }
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') {
+        e.stopPropagation()
+        finish(false)
+      }
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  return (
+    <div className="dialog-backdrop" onMouseDown={(e) => e.target === e.currentTarget && finish(false)}>
+      <form
+        className="dialog"
+        role="alertdialog"
+        onSubmit={(e) => {
+          e.preventDefault()
+          finish(true)
+        }}
+      >
+        <div className="dialog-body">
+          <h3>{dialog.title}</h3>
+          {dialog.body && <p>{dialog.body}</p>}
+          {dialog.kind === 'prompt' && (
+            <input
+              ref={inputRef}
+              value={value}
+              placeholder={dialog.placeholder}
+              type={dialog.inputType ?? 'text'}
+              onChange={(e) => setValue(e.target.value)}
+            />
+          )}
+        </div>
+        {/* Windows content dialog: the primary (accent) button first, then Cancel */}
+        <div className="dialog-buttons">
+          <button ref={okRef} type="submit" className="push-btn primary">
+            {dialog.okLabel ?? t('ok')}
+          </button>
+          <button type="button" className="push-btn" onClick={() => finish(false)}>
+            {t('cancel')}
+          </button>
+        </div>
+      </form>
+    </div>
+  )
+}
+
+export function DialogHost(): React.JSX.Element {
+  const dialog = useDialogStore((s) => s.dialog)
+  const toast = useDialogStore((s) => s.toast)
+  return (
+    <>
+      {dialog && <DialogView key={dialog.title} dialog={dialog} />}
+      {toast && (
+        <div key={toast.id} className="toast" role="status">
+          {toast.text}
+        </div>
+      )}
+    </>
+  )
+}

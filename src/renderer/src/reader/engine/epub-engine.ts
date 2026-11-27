@@ -1,0 +1,1002 @@
+import ePub, { Book, EpubCFI, Rendition } from 'epubjs'
+import type Contents from 'epubjs/types/contents'
+import type Section from 'epubjs/types/section'
+import type { NavItem } from 'epubjs/types/navigation'
+import type { Annotation, Bookmark } from '@shared/types'
+import { estimateCharsPerPage, locationCountsBySection, PageEstimator } from '../pages'
+import { applyEpubPatches } from './epub-patches'
+import { Hyphenator, hyphenateDocument, loadHyphenator, stripSoftHyphens } from './hyphenation'
+import { buildEpubCss, EngineSettings, fontCss, HIGHLIGHT_COLORS, ThemeColors } from '../themes'
+import type {
+  BookMetadata,
+  BookmarkSnapshot,
+  EngineEvents,
+  ReaderEngine,
+  Relocation,
+  SearchResult,
+  SelectionInfo,
+  TocItem
+} from './types'
+
+applyEpubPatches()
+
+const CHARS_PER_LOCATION = 1024
+const STYLE_ID = 'folio-reader-style'
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type AnyRendition = Rendition & { manager?: any; _layout?: any; location?: any }
+
+interface EpubLocation {
+  start: { cfi: string; href: string; index: number; displayed: { page: number; total: number } }
+  end: { cfi: string; href: string; index: number; displayed: { page: number; total: number } }
+  atStart?: boolean
+  atEnd?: boolean
+}
+
+interface FlatToc {
+  item: TocItem
+  spineIndex: number
+}
+
+export interface EpubEngineOptions {
+  data: ArrayBuffer
+  container: HTMLElement
+  events: EngineEvents
+  settings: EngineSettings
+  theme: ThemeColors
+  initialLocation?: string
+  cachedLocations?: string
+  /** Hint for page estimation; detected from the book language when omitted. */
+  cjk?: boolean
+}
+
+function stripHash(href: string): string {
+  return href.split('#')[0]
+}
+
+function basename(href: string): string {
+  const clean = decodeURIComponent(stripHash(href))
+  return clean.slice(clean.lastIndexOf('/') + 1)
+}
+
+export class EpubEngine implements ReaderEngine {
+  readonly kind = 'epub' as const
+  private readonly opts: EpubEngineOptions
+  private book!: Book
+  private rendition: AnyRendition | null = null
+  private settings: EngineSettings
+  private theme: ThemeColors
+  private toc: TocItem[] = []
+  private flatToc: FlatToc[] = []
+  private metadata: BookMetadata = {}
+  /** soft-hyphen inserter for the book's language (Auto-hyphenation) */
+  private hyphenator: Hyphenator | null = null
+  private hyphenatorLoaded = false
+  private annotations: Annotation[] = []
+  private drawn = new Map<string, Annotation>()
+  private searchMark: string | null = null
+  private location: EpubLocation | null = null
+  private estimator: PageEstimator | null = null
+  private locationsReady = false
+  private destroyed = false
+  private cjk = false
+  private resizeObserver: ResizeObserver | null = null
+  private resizeTimer: ReturnType<typeof setTimeout> | null = null
+  private lastSize = ''
+  /** last known position, used to recover from a blank view */
+  private lastCfi: string | null = null
+  private cfiHelper = new EpubCFI()
+
+  constructor(opts: EpubEngineOptions) {
+    this.opts = opts
+    this.settings = opts.settings
+    this.theme = opts.theme
+  }
+
+  // ------------------------------------------------------------------ setup
+
+  async open(): Promise<void> {
+    this.book = ePub(this.opts.data)
+    await this.book.ready
+    const md = await this.book.loaded.metadata
+    this.metadata = { title: md.title, author: md.creator, language: md.language }
+    if (this.settings.hyphenate) await this.ensureHyphenator()
+    this.cjk = this.opts.cjk ?? /^(zh|ja|ko)/i.test(md.language ?? '')
+    const nav = await this.book.loaded.navigation
+    this.buildToc(nav.toc)
+
+    if (this.opts.cachedLocations) {
+      try {
+        this.book.locations.load(this.opts.cachedLocations)
+        this.onLocationsLoaded()
+      } catch {
+        // regenerate below
+      }
+    }
+
+    await this.createRendition(this.opts.initialLocation)
+
+    if (!this.locationsReady) {
+      // Generating locations reads the whole book; do it after first paint.
+      setTimeout(() => {
+        if (this.destroyed) return
+        this.book.locations
+          .generate(CHARS_PER_LOCATION)
+          .then(() => {
+            if (this.destroyed) return
+            this.onLocationsLoaded()
+            this.opts.events.onLocationsReady?.(this.book.locations.save())
+            this.emitRelocation()
+          })
+          .catch((err: unknown) => console.warn('locations.generate failed', err))
+      }, 400)
+    }
+
+    this.opts.container.addEventListener('wheel', () => this.extendScroll(), { passive: true })
+    this.resizeObserver = new ResizeObserver(() => this.scheduleResize())
+    this.resizeObserver.observe(this.opts.container)
+  }
+
+  private onLocationsLoaded(): void {
+    const cfis: string[] = JSON.parse(this.book.locations.save())
+    const positions = cfis.map((cfi) => {
+      try {
+        return new EpubCFI(cfi).spinePos
+      } catch {
+        return -1
+      }
+    })
+    const sections = (this.book.spine as any).spineItems?.length ?? (this.book.spine as any).length ?? 0
+    this.estimator = new PageEstimator(locationCountsBySection(positions, sections), CHARS_PER_LOCATION)
+    this.locationsReady = cfis.length > 0
+  }
+
+  private buildToc(items: NavItem[]): void {
+    let counter = 0
+    const convert = (list: NavItem[], level: number): TocItem[] =>
+      list.map((nav) => {
+        const item: TocItem = {
+          id: nav.id || `toc-${counter++}`,
+          label: (nav.label ?? '').replace(/\s+/g, ' ').trim(),
+          target: nav.href,
+          level,
+          children: convert(nav.subitems ?? [], level + 1)
+        }
+        this.flatToc.push({ item, spineIndex: this.spineIndexOf(nav.href) })
+        return item
+      })
+    this.flatToc = []
+    this.toc = convert(items, 0)
+    // flatToc must be in reading order for chapter lookup
+    this.flatToc.sort((a, b) => a.spineIndex - b.spineIndex)
+  }
+
+  private spineIndexOf(href: string): number {
+    const spine = this.book.spine as any
+    const direct = spine.get(stripHash(href)) as Section | null
+    if (direct) return direct.index
+    const name = basename(href)
+    const items: Section[] = spine.spineItems ?? []
+    const found = items.find((s) => basename(s.href) === name)
+    return found ? found.index : -1
+  }
+
+  private async createRendition(target?: string): Promise<void> {
+    if (target) this.lastCfi = target
+    const scrolled = this.settings.scrolled
+    const spread = this.settings.multipleColumns ? 'auto' : 'none'
+    const minSpreadWidth = 880
+    // Each Rendition registers a hook on the book's shared spine and never
+    // removes it; drop hooks left behind by renditions destroyed earlier.
+    const spineHooks = this.spineContentHooks()
+    if (!this.baselineSpineHooks) this.baselineSpineHooks = [...spineHooks.hooks]
+    spineHooks.hooks = [...this.baselineSpineHooks]
+    const rendition = this.book.renderTo(this.opts.container, {
+      width: '100%',
+      height: '100%',
+      flow: scrolled ? 'scrolled' : 'paginated',
+      manager: scrolled ? 'continuous' : 'default',
+      spread,
+      minSpreadWidth,
+      allowScriptedContent: false
+    } as any) as AnyRendition
+    this.rendition = rendition
+
+    rendition.hooks.content.register((contents: Contents) => this.prepareContents(contents))
+    rendition.on('relocated', (loc: EpubLocation) => {
+      this.location = loc
+      this.lastCfi = loc.start.cfi
+      this.emitRelocation()
+    })
+    rendition.on('selected', (cfiRange: string, contents: Contents) => this.handleSelected(cfiRange, contents))
+    rendition.on('keydown', (e: KeyboardEvent) => this.opts.events.onKey(e))
+    rendition.on('mousedown', () => this.opts.events.onContentMouseDown())
+    rendition.on('mousemove', (e: MouseEvent) => this.opts.events.onActivity(e))
+
+    try {
+      await rendition.display(target || undefined)
+    } catch (err) {
+      console.warn('display(target) failed, falling back to start', err)
+      await rendition.display()
+    }
+    this.drawAllAnnotations()
+
+    if (this.settings.scrolled) {
+      // In the continuous manager the first positioning happens before the
+      // chapter iframe has grown to its full height; re-anchor once it has.
+      await new Promise((r) => setTimeout(r, 350))
+      if (target && this.rendition === rendition && !this.destroyed) await rendition.display(target)
+      this.extendScroll(true)
+    }
+  }
+
+  private extendTimer: ReturnType<typeof setTimeout> | null = null
+
+  /**
+   * In scrolling view epub.js only loads neighbouring chapters from scroll
+   * events. When the view sits at the very end of what is loaded, wheel or
+   * arrow input produces no scroll event, so ask the manager to fill its
+   * buffer of chapters.
+   */
+  private extendScroll(force = false): void {
+    if (!this.settings.scrolled || !this.rendition || this.extendTimer) return
+    const el = this.opts.container.querySelector('.epub-container') as HTMLElement | null
+    if (!el) return
+    const atEdge = el.scrollTop + el.clientHeight >= el.scrollHeight - 4 || el.scrollTop <= 1
+    if (!atEdge && !force) return
+    this.extendTimer = setTimeout(() => {
+      this.extendTimer = null
+      try {
+        void this.rendition?.manager?.check?.()
+      } catch {
+        // ignore
+      }
+    }, 60)
+  }
+
+  /** Scroll the continuous view by a pixel amount (keyboard arrows). */
+  scrollBy(dy: number): void {
+    const el = this.opts.container.querySelector('.epub-container') as HTMLElement | null
+    el?.scrollBy({ top: dy })
+    this.extendScroll()
+  }
+
+  private prepareContents(contents: Contents): void {
+    const doc = contents.document
+    let style = doc.getElementById(STYLE_ID) as HTMLStyleElement | null
+    if (!style) {
+      style = doc.createElement('style')
+      style.id = STYLE_ID
+      doc.head.appendChild(style)
+    }
+    style.textContent = buildEpubCss(this.settings, this.theme, this.settings.scrolled)
+    if (this.settings.hyphenate && this.hyphenator) hyphenateDocument(doc, this.hyphenator)
+
+    doc.addEventListener(
+      'wheel',
+      (e) => {
+        this.opts.events.onWheel(e)
+        this.extendScroll()
+      },
+      { passive: false }
+    )
+    doc.addEventListener('contextmenu', (e) => this.handleContextMenu(e, contents))
+    doc.addEventListener(
+      'click',
+      (e) => {
+        const anchor = (e.target as Element)?.closest?.('a[href]') as HTMLAnchorElement | null
+        if (!anchor) return
+        const href = anchor.getAttribute('href') ?? ''
+        if (/^(https?:|mailto:)/i.test(href)) {
+          e.preventDefault()
+          e.stopPropagation()
+          if (/^https?:/i.test(href)) this.opts.events.onExternalLink(href)
+        }
+      },
+      true
+    )
+  }
+
+  updateInjectedStyles(): void {
+    const css = buildEpubCss(this.settings, this.theme, this.settings.scrolled)
+    const list = (this.rendition?.getContents() as unknown as Contents[]) ?? []
+    for (const contents of list) {
+      const style = contents.document?.getElementById(STYLE_ID)
+      if (style && style.textContent !== css) style.textContent = css
+    }
+  }
+
+  // --------------------------------------------------------------- location
+
+  private currentCfi(): string | undefined {
+    return this.location?.start.cfi ?? (this.rendition as any)?.location?.start?.cfi
+  }
+
+  private chapterFor(spineIndex: number): FlatToc | undefined {
+    let found: FlatToc | undefined
+    for (const entry of this.flatToc) {
+      if (entry.spineIndex < 0) continue
+      if (entry.spineIndex <= spineIndex) {
+        if (!found || entry.spineIndex > found.spineIndex) found = entry
+      } else break
+    }
+    return found
+  }
+
+  private layoutGeometry(): { textWidth: number; textHeight: number; divisor: number } {
+    const layout = this.rendition?._layout
+    const width = this.opts.container.clientWidth
+    const height = this.opts.container.clientHeight
+    const divisor = layout?.divisor ?? 1
+    const gap = layout?.gap ?? 0
+    return {
+      textWidth: Math.max(100, width / divisor - gap),
+      textHeight: Math.max(100, (layout?.height ?? height) - 40),
+      divisor
+    }
+  }
+
+  private emitRelocation(): void {
+    const loc = this.location
+    if (!loc || this.destroyed) return
+    const spineLength = (this.book.spine as any).spineItems?.length ?? 1
+    let progress: number
+    if (this.locationsReady) {
+      progress = this.book.locations.percentageFromCfi(loc.start.cfi) ?? 0
+    } else {
+      const d = loc.start.displayed
+      progress = (loc.start.index + (d.total ? (d.page - 1) / d.total : 0)) / spineLength
+    }
+    if (loc.atEnd) progress = 1
+    const chapter = this.chapterFor(loc.start.index)
+    const relocation: Relocation = {
+      location: loc.start.cfi,
+      progress: Math.max(0, Math.min(1, progress)),
+      chapterId: chapter?.item.id,
+      chapterLabel: chapter?.item.label,
+      atStart: !!loc.atStart,
+      atEnd: !!loc.atEnd
+    }
+
+    if (!this.settings.scrolled) {
+      const sd = loc.start.displayed
+      const ed = loc.end.displayed
+      if (loc.end.index === loc.start.index && ed?.total) {
+        relocation.pagesLeftInChapter = Math.max(0, ed.total - ed.page)
+      }
+      if (this.estimator) {
+        const geom = this.layoutGeometry()
+        const fontPx = 16 * (this.settings.fontSize / 100)
+        const cpp = estimateCharsPerPage({
+          textWidth: geom.textWidth,
+          textHeight: geom.textHeight,
+          fontPx,
+          lineHeight: this.settings.lineSpacing,
+          cjk: this.cjk
+        })
+        const key = [
+          Math.round(geom.textWidth),
+          Math.round(geom.textHeight),
+          geom.divisor,
+          this.settings.fontSize,
+          this.settings.fontFamily,
+          this.settings.lineSpacing,
+          this.settings.characterSpacing,
+          this.settings.wordSpacing,
+          this.settings.bold,
+          this.settings.justify,
+          this.settings.hyphenate
+        ].join('|')
+        this.estimator.setLayout(cpp, key)
+        this.schedulePagination(key)
+        if (sd?.total) this.estimator.measure(loc.start.index, sd.total)
+        const before = this.estimator.pagesBefore(loc.start.index)
+        relocation.pageLeft = before + (sd?.page ?? 1)
+        if (geom.divisor > 1 && ed && loc.end.index === loc.start.index && ed.page !== sd.page) {
+          relocation.pageRight = before + ed.page
+        }
+        relocation.totalPages = Math.max(this.estimator.total(), relocation.pageRight ?? relocation.pageLeft)
+        this.updateTocPages()
+      }
+    }
+    this.opts.events.onRelocate(relocation)
+  }
+
+  private updateTocPages(): void {
+    if (!this.estimator) return
+    for (const entry of this.flatToc) {
+      if (entry.spineIndex >= 0) entry.item.page = this.estimator.pagesBefore(entry.spineIndex) + 1
+    }
+  }
+
+  // ------------------------------------------------------------- navigation
+
+  getToc(): TocItem[] {
+    return this.toc
+  }
+
+  getMetadata(): BookMetadata {
+    return this.metadata
+  }
+
+  next(): void {
+    void this.rendition?.next()
+  }
+
+  prev(): void {
+    void this.rendition?.prev()
+  }
+
+  async goTo(location: string): Promise<void> {
+    await this.rendition?.display(location)
+  }
+
+  async goToToc(item: TocItem): Promise<void> {
+    try {
+      await this.rendition?.display(item.target)
+    } catch {
+      const index = this.spineIndexOf(item.target)
+      if (index >= 0) await this.rendition?.display(index as unknown as string)
+    }
+  }
+
+  /**
+   * epub.js reports the new location in a requestAnimationFrame *after*
+   * display()/next() resolve, so wait for the next "relocated" event.
+   */
+  private nextRelocation(): Promise<EpubLocation | null> {
+    const rendition = this.rendition
+    if (!rendition) return Promise.resolve(null)
+    return new Promise((resolve) => {
+      const done = (loc: EpubLocation | null): void => {
+        clearTimeout(timer)
+        rendition.off('relocated', onRelocated)
+        resolve(loc)
+      }
+      const onRelocated = (loc: EpubLocation): void => done(loc)
+      const timer = setTimeout(() => done(this.location), 1500)
+      rendition.on('relocated', onRelocated)
+    })
+  }
+
+  /** Total pages in the current layout, if known. */
+  get totalPages(): number {
+    return this.estimator?.total() ?? 0
+  }
+
+  async goToPage(page: number): Promise<void> {
+    const est = this.estimator
+    const rendition = this.rendition
+    if (!est || !rendition) return
+    let section = 0
+    while (section < est.sectionCount - 1 && est.pagesBefore(section + 1) < page) section++
+    const items = (this.book.spine as any).spineItems as Section[]
+    let relocated = this.nextRelocation()
+    await rendition.display(items[section].href)
+    let loc = await relocated
+    if (this.settings.scrolled) return // chapter start is as precise as scrolling allows
+    // step through the section until the requested page is on screen
+    for (let i = 0; i < 400 && loc && this.rendition === rendition && !this.destroyed; i++) {
+      if (loc.start.index !== section) break
+      const right = est.pagesBefore(section) + loc.end.displayed.page
+      if (page <= right || loc.atEnd || loc.end.displayed.page >= loc.end.displayed.total) break
+      relocated = this.nextRelocation()
+      await rendition.next()
+      loc = await relocated
+    }
+  }
+
+  /**
+   * The book's very last page (End key). Neither the start of the last spine
+   * item nor the last generated location is guaranteed to be on that page.
+   */
+  private async goToEnd(): Promise<void> {
+    const rendition = this.rendition
+    const items = (this.book.spine as any).spineItems as Section[]
+    if (!rendition || !items.length) return
+    // the 'relocated' payload has no atEnd; rendition.location (set in the same frame) does
+    const atEnd = (): boolean => !!(rendition as unknown as { location?: { atEnd?: boolean } }).location?.atEnd
+    let relocated = this.nextRelocation()
+    await rendition.display(items[items.length - 1].href)
+    let loc = await relocated
+    for (let i = 0; i < 400 && loc && !atEnd() && this.rendition === rendition && !this.destroyed; i++) {
+      relocated = this.nextRelocation()
+      await rendition.next()
+      const next = await relocated
+      if (!next || next.start.cfi === loc.start.cfi) break
+      loc = next
+    }
+  }
+
+  visibleText(): string {
+    const host = this.opts.container.querySelector('.epub-container') as HTMLElement | null
+    const area = (host ?? this.opts.container).getBoundingClientRect()
+    const parts: string[] = []
+    for (const contents of (this.rendition?.getContents() as unknown as Contents[]) ?? []) {
+      const doc = contents.document
+      const frame = (contents.window.frameElement as HTMLElement | null)?.getBoundingClientRect()
+      if (!doc?.body || !frame) continue
+      const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT)
+      const range = doc.createRange()
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (!node.textContent?.trim()) continue
+        range.selectNodeContents(node)
+        const r = range.getBoundingClientRect()
+        const left = frame.left + r.left
+        const top = frame.top + r.top
+        if (left + r.width > area.left && left < area.right && top + r.height > area.top && top < area.bottom) {
+          parts.push(node.textContent)
+        }
+      }
+    }
+    return stripSoftHyphens(parts.join(' ')).replace(/\s+/g, ' ').trim()
+  }
+
+  private async ensureHyphenator(): Promise<void> {
+    if (this.hyphenatorLoaded) return
+    this.hyphenatorLoaded = true
+    this.hyphenator = await loadHyphenator(this.metadata.language).catch(() => null)
+  }
+
+  async goToProgress(progress: number): Promise<void> {
+    if (progress >= 1) return this.goToEnd()
+    if (this.locationsReady) {
+      const cfi = this.book.locations.cfiFromPercentage(Math.max(0, Math.min(1, progress)))
+      if (cfi) {
+        await this.rendition?.display(cfi)
+        return
+      }
+    }
+    const items = (this.book.spine as any).spineItems as Section[]
+    const index = Math.min(items.length - 1, Math.floor(progress * items.length))
+    await this.rendition?.display(items[index].href)
+  }
+
+  // --------------------------------------------------------------- settings
+
+  async applySettings(settings: EngineSettings, theme: ThemeColors): Promise<void> {
+    const prev = this.settings
+    const prevTheme = this.theme
+    // Library broadcasts re-send identical settings on every page turn.
+    if (JSON.stringify(prev) === JSON.stringify(settings) && prevTheme.id === theme.id) return
+    this.settings = settings
+    this.theme = theme
+    if (!this.rendition) return
+    const cfi = this.currentCfi()
+
+    if (prev.scrolled !== settings.scrolled || prev.multipleColumns !== settings.multipleColumns) {
+      this.rendition.destroy()
+      this.rendition = null
+      this.drawn.clear()
+      this.searchMark = null
+      this.opts.container.replaceChildren()
+      await this.createRendition(cfi)
+      return
+    }
+
+    const typographyChanged =
+      prev.fontSize !== settings.fontSize ||
+      prev.fontFamily !== settings.fontFamily ||
+      prev.bold !== settings.bold ||
+      prev.lineSpacing !== settings.lineSpacing ||
+      prev.characterSpacing !== settings.characterSpacing ||
+      prev.wordSpacing !== settings.wordSpacing ||
+      prev.hyphenate !== settings.hyphenate ||
+      prev.justify !== settings.justify
+    if (settings.hyphenate) await this.ensureHyphenator()
+    this.updateInjectedStyles()
+    if (typographyChanged) {
+      // epub.js keeps its annotation store across clear() and re-injects the
+      // marks into the new view, so `drawn` stays valid (no double drawing).
+      this.rendition.clear()
+      await this.rendition.display(cfi)
+      this.drawAllAnnotations()
+    } else if (prevTheme.dark !== theme.dark) {
+      this.redrawAnnotations()
+    }
+  }
+
+  private scheduleResize(): void {
+    if (this.resizeTimer) clearTimeout(this.resizeTimer)
+    this.resizeTimer = setTimeout(() => this.resize(), 120)
+  }
+
+  resize(): void {
+    const el = this.opts.container
+    const size = `${el.clientWidth}x${el.clientHeight}`
+    if (!this.rendition) return
+    if (size !== this.lastSize) {
+      this.lastSize = size
+      try {
+        ;(this.rendition as any).resize()
+      } catch (err) {
+        console.warn('resize failed', err)
+      }
+    }
+    // epub.js clears its views on resize and only re-displays when it already
+    // knows the current location; a resize right after opening a book (or
+    // maximising the window) would otherwise leave the page blank.
+    for (const delay of [250, 800]) setTimeout(() => this.ensureDisplayed(), delay)
+  }
+
+  private ensureDisplayed(): void {
+    const rendition = this.rendition
+    if (!rendition || this.destroyed) return
+    const views = rendition.manager?.views
+    if (views && views.length === 0) {
+      void rendition.display(this.lastCfi ?? undefined).catch(() => rendition.display())
+    }
+  }
+
+  // ------------------------------------------------------------ annotations
+
+  setAnnotations(list: Annotation[]): void {
+    this.annotations = list.filter((a) => !!a.cfi)
+    this.drawAllAnnotations()
+  }
+
+  private annotationStyles(a: Annotation): Record<string, string> {
+    if (a.color === 'underline') {
+      return { stroke: HIGHLIGHT_COLORS.underline, 'stroke-opacity': '0.95', 'stroke-width': '2' }
+    }
+    return this.theme.dark
+      ? { fill: HIGHLIGHT_COLORS[a.color], 'fill-opacity': '0.38', 'mix-blend-mode': 'normal' }
+      : { fill: HIGHLIGHT_COLORS[a.color], 'fill-opacity': '0.42', 'mix-blend-mode': 'multiply' }
+  }
+
+  private drawOne(a: Annotation): void {
+    if (!this.rendition || !a.cfi) return
+    const onClick = (e: Event): void => {
+      const el = (e.currentTarget ?? e.target) as Element | null
+      const rect = el?.getBoundingClientRect?.() ?? new DOMRect()
+      this.opts.events.onAnnotationClick(a.id, rect)
+    }
+    try {
+      if (a.color === 'underline') {
+        this.rendition.annotations.underline(a.cfi, { id: a.id }, onClick, 'folio-ul', this.annotationStyles(a))
+      } else {
+        this.rendition.annotations.highlight(a.cfi, { id: a.id }, onClick, 'folio-hl', this.annotationStyles(a))
+      }
+      this.drawn.set(a.id, { ...a })
+    } catch (err) {
+      console.warn('Could not draw annotation', a.id, err)
+    }
+  }
+
+  private eraseOne(a: Annotation): void {
+    if (!this.rendition || !a.cfi) return
+    try {
+      this.rendition.annotations.remove(a.cfi, a.color === 'underline' ? 'underline' : 'highlight')
+    } catch {
+      // ignore
+    }
+    this.drawn.delete(a.id)
+  }
+
+  private drawAllAnnotations(): void {
+    if (!this.rendition) return
+    const wanted = new Map(this.annotations.map((a) => [a.id, a]))
+    for (const [id, drawn] of [...this.drawn]) {
+      const next = wanted.get(id)
+      if (!next || next.color !== drawn.color || next.cfi !== drawn.cfi) this.eraseOne(drawn)
+    }
+    for (const a of this.annotations) if (!this.drawn.has(a.id)) this.drawOne(a)
+  }
+
+  private redrawAnnotations(): void {
+    for (const a of [...this.drawn.values()]) this.eraseOne(a)
+    this.drawAllAnnotations()
+  }
+
+  // -------------------------------------------------------------- selection
+
+  private handleSelected(cfiRange: string, contents: Contents): void {
+    const info = this.selectionInfo(cfiRange, contents)
+    if (info) this.opts.events.onSelection(info)
+  }
+
+  private selectionInfo(cfiRange: string, contents: Contents): SelectionInfo | null {
+    const selection = contents.window.getSelection()
+    if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return null
+    const range = selection.getRangeAt(0)
+    const text = stripSoftHyphens(selection.toString()).trim()
+    if (!text) return null
+    const r = range.getBoundingClientRect()
+    const frame = contents.window.frameElement as HTMLElement | null
+    const fr = frame?.getBoundingClientRect() ?? new DOMRect()
+    const clientRect = new DOMRect(fr.left + r.left, fr.top + r.top, r.width, r.height)
+    let progress: number | undefined
+    if (this.locationsReady) {
+      try {
+        progress = this.book.locations.percentageFromCfi(cfiRange) ?? undefined
+      } catch {
+        progress = undefined
+      }
+    }
+    const index = (() => {
+      try {
+        return new EpubCFI(cfiRange).spinePos
+      } catch {
+        return this.location?.start.index ?? 0
+      }
+    })()
+    return {
+      text,
+      cfi: cfiRange,
+      clientRect,
+      chapter: this.chapterFor(index)?.item.label,
+      progress
+    }
+  }
+
+  /** The user highlight under a point (iframe client coordinates). */
+  private annotationAt(contents: Contents, x: number, y: number): string | null {
+    // CFI paths resolve against any document, so only consider this chapter's highlights.
+    const section = (contents as unknown as { sectionIndex: number }).sectionIndex
+    for (const a of this.annotations) {
+      if (!a.cfi) continue
+      try {
+        if (new EpubCFI(a.cfi).spinePos !== section) continue
+        const range = (contents as unknown as { range(cfi: string): Range | null }).range(a.cfi)
+        if (!range) continue
+        for (const r of range.getClientRects()) {
+          if (x >= r.left - 1 && x <= r.right + 1 && y >= r.top - 1 && y <= r.bottom + 1) return a.id
+        }
+      } catch {
+        // annotation in another section
+      }
+    }
+    return null
+  }
+
+  private handleContextMenu(e: MouseEvent, contents: Contents): void {
+    e.preventDefault()
+    const frame = contents.window.frameElement as HTMLElement | null
+    const fr = frame?.getBoundingClientRect() ?? new DOMRect()
+    const sel = contents.window.getSelection()
+    let selection: SelectionInfo | null = null
+    if (sel && !sel.isCollapsed && sel.rangeCount) {
+      try {
+        const cfi = (contents as unknown as { cfiFromRange(r: Range): string }).cfiFromRange(sel.getRangeAt(0))
+        selection = this.selectionInfo(cfi, contents)
+      } catch {
+        selection = null
+      }
+    }
+    this.opts.events.onContextMenu({
+      x: fr.left + e.clientX,
+      y: fr.top + e.clientY,
+      selection,
+      annotationId: selection ? null : this.annotationAt(contents, e.clientX, e.clientY)
+    })
+  }
+
+  clearSelection(): void {
+    const list = (this.rendition?.getContents() as unknown as Contents[]) ?? []
+    for (const c of list) c.window?.getSelection()?.removeAllRanges()
+  }
+
+  // ----------------------------------------------------------------- search
+
+  async search(query: string, onResults: (results: SearchResult[]) => void, signal: AbortSignal): Promise<void> {
+    const q = query.trim()
+    if (!q) return
+    const results: SearchResult[] = []
+    const items = ((this.book.spine as any).spineItems ?? []) as (Section & {
+      find(q: string): { cfi: string; excerpt: string }[]
+    })[]
+    const lower = q.toLowerCase()
+    for (const item of items) {
+      if (signal.aborted || this.destroyed) return
+      try {
+        await item.load(this.book.load.bind(this.book))
+        const found = item.find(q) as unknown as { cfi: string; excerpt: string }[]
+        const chapter = this.chapterFor(item.index)?.item.label
+        for (const f of found) {
+          const excerpt = f.excerpt.replace(/\s+/g, ' ').trim()
+          const matchIndex = excerpt.toLowerCase().indexOf(lower)
+          results.push({
+            id: `${item.index}:${f.cfi}`,
+            location: f.cfi,
+            excerpt,
+            matchIndex: Math.max(0, matchIndex),
+            matchLength: matchIndex >= 0 ? q.length : 0,
+            chapter,
+            page: this.estimator ? this.estimator.pagesBefore(item.index) + 1 : undefined
+          })
+        }
+      } catch (err) {
+        console.warn('search failed in section', item.href, err)
+      } finally {
+        item.unload()
+      }
+      if (results.length) onResults([...results])
+      if (results.length >= 1000) break
+      // let the UI breathe between sections
+      await new Promise((r) => setTimeout(r, 0))
+    }
+    onResults([...results])
+  }
+
+  async showSearchResult(result: SearchResult): Promise<void> {
+    this.clearSearchHighlight()
+    await this.rendition?.display(result.location)
+    if (this.annotations.some((a) => a.cfi === result.location)) return
+    try {
+      this.rendition?.annotations.highlight(result.location, {}, undefined, 'folio-search', {
+        fill: this.theme.dark ? '#ffd60a' : '#ffcc00',
+        'fill-opacity': '0.55',
+        'mix-blend-mode': this.theme.dark ? 'normal' : 'multiply'
+      })
+      this.searchMark = result.location
+    } catch {
+      this.searchMark = null
+    }
+  }
+
+  clearSearchHighlight(): void {
+    if (this.searchMark && this.rendition) {
+      try {
+        this.rendition.annotations.remove(this.searchMark, 'highlight')
+      } catch {
+        // ignore
+      }
+    }
+    this.searchMark = null
+  }
+
+  // -------------------------------------------------------------- bookmarks
+
+  async currentBookmark(): Promise<BookmarkSnapshot | null> {
+    const loc = this.location
+    if (!loc) return null
+    let excerpt = ''
+    try {
+      const range = await this.book.getRange(loc.start.cfi)
+      const node = range?.startContainer
+      if (node) {
+        const text = (node.textContent ?? '').slice(range.startOffset)
+        const next = (node.parentElement?.nextElementSibling?.textContent ?? '')
+        excerpt = `${text} ${next}`.replace(/\s+/g, ' ').trim().slice(0, 140)
+      }
+    } catch {
+      excerpt = ''
+    }
+    const chapter = this.chapterFor(loc.start.index)?.item.label
+    const progress = this.locationsReady ? (this.book.locations.percentageFromCfi(loc.start.cfi) ?? 0) : 0
+    return { cfi: loc.start.cfi, excerpt, chapter, progress }
+  }
+
+  isBookmarkVisible(bookmark: Bookmark): boolean {
+    const loc = this.location
+    if (!loc || !bookmark.cfi) return false
+    try {
+      return (
+        this.cfiHelper.compare(bookmark.cfi, loc.start.cfi) >= 0 &&
+        this.cfiHelper.compare(bookmark.cfi, loc.end.cfi) <= 0
+      )
+    } catch {
+      return bookmark.cfi === loc.start.cfi
+    }
+  }
+
+  // ---------------------------------------------------------------- cleanup
+
+  // ------------------------------------------------- background pagination
+
+  private baselineSpineHooks: unknown[] | null = null
+
+  private spineContentHooks(): { hooks: unknown[] } {
+    return (this.book.spine as any).hooks.content as { hooks: unknown[] }
+  }
+
+  private paginator: { key: string; cancel(): void; done: boolean } | null = null
+  private paginationTimer: ReturnType<typeof setTimeout> | null = null
+
+  /**
+   * Real page numbers: Lay out every chapter once in a hidden
+   * rendition of the same size and typography and record its page count; the
+   * estimator then reports exact numbers. Restarted when the layout changes.
+   */
+  private schedulePagination(key: string): void {
+    if (this.paginator?.key === key || this.destroyed) return
+    this.paginator?.cancel()
+    this.paginator = null
+    if (this.paginationTimer) clearTimeout(this.paginationTimer)
+    this.paginationTimer = setTimeout(() => this.startPagination(key), 1500)
+  }
+
+  private startPagination(key: string): void {
+    const estimator = this.estimator
+    if (!estimator || this.destroyed || this.settings.scrolled || !this.rendition) return
+    const rect = this.opts.container.getBoundingClientRect()
+    if (rect.width < 50 || rect.height < 50) return
+    let cancelled = false
+    const host = document.createElement('div')
+    host.style.cssText = `position:fixed;left:-30000px;top:0;width:${Math.round(rect.width)}px;height:${Math.round(
+      rect.height
+    )}px;visibility:hidden;pointer-events:none;overflow:hidden;`
+    document.body.appendChild(host)
+    const visible = this.rendition
+    const spineHooks = this.spineContentHooks()
+    const hooksBefore = [...spineHooks.hooks]
+    const hidden = this.book.renderTo(host, {
+      width: Math.round(rect.width),
+      height: Math.round(rect.height),
+      flow: 'paginated',
+      manager: 'default',
+      spread: this.settings.multipleColumns ? 'auto' : 'none',
+      minSpreadWidth: 880,
+      allowScriptedContent: false
+    } as any) as AnyRendition
+    // Book.renderTo replaces book.rendition and adds a spine hook; undo both
+    // so the visible rendition is unaffected once the hidden one is destroyed.
+    ;(this.book as any).rendition = visible
+    spineHooks.hooks = hooksBefore
+    const css = buildEpubCss(this.settings, this.theme, false)
+    const hyphenator = this.settings.hyphenate ? this.hyphenator : null
+    hidden.hooks.content.register((contents: Contents) => {
+      const style = contents.document.createElement('style')
+      style.textContent = css
+      contents.document.head.appendChild(style)
+      if (hyphenator) hyphenateDocument(contents.document, hyphenator)
+    })
+    const cancel = (): void => {
+      cancelled = true
+      try {
+        hidden.destroy()
+      } catch {
+        // ignore
+      }
+      host.remove()
+    }
+    const job = { key, cancel, done: false }
+    this.paginator = job
+    const items = ((this.book.spine as any).spineItems ?? []) as Section[]
+    const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 60))
+    void (async () => {
+      for (const item of items) {
+        if (cancelled || this.destroyed) return
+        if (estimator.isMeasured(item.index)) continue
+        try {
+          await hidden.display(item.href)
+          await settle()
+          const loc = await Promise.resolve((hidden as any).currentLocation())
+          const total = loc?.start?.displayed?.total
+          if (!cancelled && total) estimator.measure(item.index, total)
+        } catch {
+          // skip sections that fail to render
+        }
+      }
+      if (cancelled) return
+      job.done = true
+      cancel()
+      job.cancel = () => undefined
+      this.emitRelocation()
+    })()
+  }
+
+  destroy(): void {
+    this.destroyed = true
+    this.paginator?.cancel()
+    if (this.paginationTimer) clearTimeout(this.paginationTimer)
+    this.resizeObserver?.disconnect()
+    if (this.resizeTimer) clearTimeout(this.resizeTimer)
+    try {
+      this.rendition?.destroy()
+    } catch {
+      // ignore
+    }
+    try {
+      this.book?.destroy()
+    } catch {
+      // ignore
+    }
+    this.rendition = null
+  }
+
+  /** Font stack currently applied (used by tests/diagnostics). */
+  get fontStack(): string {
+    return fontCss(this.settings.fontFamily)
+  }
+}

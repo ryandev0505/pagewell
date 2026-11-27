@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Folio app icon: a closed book with page edges and a ribbon (Windows 11 freeform style) -->
+  <defs>
+    <linearGradient id="cover" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3fa9f5"/>
+      <stop offset="1" stop-color="#0f5ab8"/>
+    </linearGradient>
+    <linearGradient id="pages" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#e6ebf2"/>
+    </linearGradient>
+    <linearGradient id="ribbon" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff8a5c"/>
+      <stop offset="1" stop-color="#e8492f"/>
+    </linearGradient>
+  </defs>
+  <!-- soft shadow -->
+  <rect x="104" y="72" width="320" height="408" rx="36" fill="#0b2f63" opacity="0.18"/>
+  <!-- page block -->
+  <rect x="112" y="48" width="312" height="408" rx="32" fill="url(#pages)"/>
+  <g stroke="#c9d3e0" stroke-width="4" stroke-linecap="round">
+    <path d="M412 92 V 412"/>
+    <path d="M400 92 V 412"/>
+  </g>
+  <!-- cover -->
+  <rect x="80" y="32" width="312" height="408" rx="32" fill="url(#cover)"/>
+  <!-- spine -->
+  <path d="M112 32 h 28 v 408 h -28 a 32 32 0 0 1 -32 -32 v -344 a 32 32 0 0 1 32 -32 z" fill="#0b3f86" opacity="0.35"/>
+  <path d="M140 32 V 440" stroke="#ffffff" stroke-opacity="0.35" stroke-width="4"/>
+  <!-- title label -->
+  <rect x="164" y="104" width="120" height="56" rx="12" fill="#ffffff" opacity="0.92"/>
+  <rect x="182" y="124" width="84" height="8" rx="4" fill="#0f5ab8" opacity="0.55"/>
+  <rect x="196" y="138" width="56" height="6" rx="3" fill="#0f5ab8" opacity="0.35"/>
+  <!-- ribbon -->
+  <path d="M300 32 h 48 v 156 l -24 -20 l -24 20 z" fill="url(#ribbon)"/>
+</svg>

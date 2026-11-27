@@ -1,0 +1,379 @@
+// Types shared between the main process, preload and renderer.
+
+export type BookFormat = 'epub' | 'pdf' | 'txt' | 'audio'
+
+/** File extension → format. Audio files are audiobooks. */
+export const EXTENSION_FORMATS: Record<string, BookFormat> = {
+  epub: 'epub',
+  pdf: 'pdf',
+  txt: 'txt',
+  mp3: 'audio',
+  m4a: 'audio',
+  m4b: 'audio',
+  aac: 'audio',
+  wav: 'audio',
+  ogg: 'audio',
+  oga: 'audio',
+  opus: 'audio',
+  flac: 'audio'
+}
+
+export const SUPPORTED_EXTENSIONS: readonly string[] = Object.keys(EXTENSION_FORMATS)
+export const AUDIO_EXTENSIONS: readonly string[] = SUPPORTED_EXTENSIONS.filter((e) => EXTENSION_FORMATS[e] === 'audio')
+
+export interface BookRecord {
+  id: string
+  title: string
+  author: string
+  format: BookFormat
+  /** File name inside <library>/books */
+  fileName: string
+  /** Where the file was imported from (informational only). */
+  originalPath?: string
+  fileSize: number
+  /** sha1 of the file content, used to detect duplicates */
+  hash: string
+  addedAt: number
+  lastOpenedAt?: number
+  /** 0..1 */
+  progress: number
+  finished: boolean
+  finishedAt?: number
+  wantToRead: boolean
+  hasCover: boolean
+  /** bumped every time the cover image changes (cache busting) */
+  coverVersion: number
+  publisher?: string
+  language?: string
+  description?: string
+  /** true once title/author/cover were extracted from the file */
+  metadataReady: boolean
+  pageCount?: number
+  /** audiobooks: length in seconds */
+  duration?: number
+  /** a sample from Free Books ("My Samples") */
+  sample?: boolean
+  /** where the book came from, e.g. "gutenberg:23962" or "librivox:47" */
+  source?: string
+  /** multi-part audiobooks (LibriVox): one entry per chapter */
+  tracks?: AudioTrack[]
+  /** Manual sort order inside "All" */
+  order: number
+}
+
+export interface AudioTrack {
+  title: string
+  /** streamed from the store */
+  url?: string
+  /** or stored in the library folder */
+  fileName?: string
+  /** seconds */
+  duration?: number
+}
+
+/** "Get" / "Get Sample" from Free Books or Free Audiobooks. */
+export interface StoreGetRequest {
+  kind: 'ebook' | 'audiobook'
+  source: string
+  title: string
+  author: string
+  coverUrl?: string
+  /** ebook download URL */
+  url?: string
+  sample?: boolean
+  tracks?: AudioTrack[]
+}
+
+export interface StoreGetResult {
+  book: BookRecord
+  existed: boolean
+}
+
+export interface Collection {
+  id: string
+  name: string
+  bookIds: string[]
+  createdAt: number
+}
+
+/**
+ * Reading themes: Standard, Soft Gray, Parchment, Strong, Warm and Airy. Each
+ * has its own page colours (light and dark) and default text layout.
+ */
+export type ReaderTheme = 'standard' | 'soft' | 'paper' | 'strong' | 'warm' | 'airy'
+
+/** Page background: light, dark, or automatic (dark while Folio is in dark mode). */
+export type PageBackground = 'light' | 'dark' | 'auto'
+
+/** Page turning, or vertical / horizontal scrolling. */
+export type ScrollMode = 'paged' | 'vertical' | 'horizontal'
+
+/** Text layout options of a theme (undefined = the theme's default). */
+export interface Typography {
+  fontFamily?: string
+  bold?: boolean
+  /** line-height multiplier, 0 = publisher default */
+  lineSpacing?: number
+  /** em */
+  characterSpacing?: number
+  /** em */
+  wordSpacing?: number
+  /** 0..4 */
+  margins?: number
+  justify?: boolean
+  multipleColumns?: boolean
+}
+
+export interface ReaderSettings {
+  theme: ReaderTheme
+  background: PageBackground
+  /** Percentage, 100 = publisher default */
+  fontSize: number
+  scrollMode: ScrollMode
+  /** the reader's changes to each theme's text layout ("Customize") */
+  customizations: Partial<Record<ReaderTheme, Typography>>
+  /** Settings > Reading > auto-hyphenation */
+  autoHyphenation: boolean
+  /** Settings > Reading > keep the display awake while reading */
+  keepAwake: boolean
+}
+
+export interface ReadingGoals {
+  enabled: boolean
+  dailyMinutes: number
+  yearlyBooks: number
+}
+
+export type LibrarySort = 'recent' | 'title' | 'author' | 'manual'
+export type LibraryViewMode = 'grid' | 'list'
+export type Language = 'zh-TW' | 'en'
+export type AppearanceMode = 'system' | 'light' | 'dark'
+
+export interface WindowBounds {
+  x?: number
+  y?: number
+  width: number
+  height: number
+  maximized?: boolean
+}
+
+export interface AppSettings {
+  language: Language
+  appearance: AppearanceMode
+  librarySort: LibrarySort
+  libraryView: LibraryViewMode
+  reader: ReaderSettings
+  goals: ReadingGoals
+  libraryBounds?: WindowBounds
+  readerBounds?: WindowBounds
+}
+
+export const DEFAULT_READER_SETTINGS: ReaderSettings = {
+  theme: 'standard',
+  background: 'light',
+  fontSize: 100,
+  scrollMode: 'paged',
+  customizations: {},
+  autoHyphenation: true,
+  keepAwake: true
+}
+
+export const DEFAULT_READING_GOALS: ReadingGoals = {
+  enabled: true,
+  dailyMinutes: 5,
+  yearlyBooks: 3
+}
+
+export const DEFAULT_SETTINGS: AppSettings = {
+  language: 'zh-TW',
+  appearance: 'system',
+  librarySort: 'recent',
+  libraryView: 'grid',
+  reader: DEFAULT_READER_SETTINGS,
+  goals: DEFAULT_READING_GOALS
+}
+
+export type HighlightColor = 'yellow' | 'green' | 'blue' | 'pink' | 'purple' | 'underline'
+
+export interface Annotation {
+  id: string
+  color: HighlightColor
+  /** EPUB: CFI range */
+  cfi?: string
+  /** PDF: 1-based page number */
+  page?: number
+  /** PDF: rectangles normalised to the page box: [left, top, width, height] in 0..1 */
+  rects?: number[][]
+  text: string
+  note?: string
+  chapter?: string
+  /** 0..1 position in the book, used for sorting */
+  progress?: number
+  createdAt: number
+  updatedAt: number
+}
+
+export interface Bookmark {
+  id: string
+  /** EPUB: CFI of the page start */
+  cfi?: string
+  /** PDF: 1-based page number */
+  page?: number
+  chapter?: string
+  excerpt?: string
+  progress?: number
+  createdAt: number
+}
+
+export interface BookData {
+  /** EPUB: CFI, PDF: page number as string */
+  location?: string
+  progress?: number
+  annotations: Annotation[]
+  bookmarks: Bookmark[]
+  /** cached epub.js locations JSON */
+  locations?: string
+  /** PDF zoom value ('auto', 'page-fit', 'page-width' or a number as string) */
+  pdfScale?: string
+}
+
+/** Seconds read per local day, keyed YYYY-MM-DD. */
+export interface ReadingStats {
+  days: Record<string, number>
+}
+
+export interface LibraryState {
+  books: BookRecord[]
+  collections: Collection[]
+  settings: AppSettings
+  stats: ReadingStats
+  userName: string
+}
+
+export interface ImportResult {
+  added: BookRecord[]
+  duplicates: BookRecord[]
+  rejected: string[]
+}
+
+export interface TitleBarColors {
+  color: string
+  symbolColor: string
+}
+
+/** The API exposed on window.folio by the preload script. */
+export interface FolioApi {
+  platform: string
+  getLibrary(): Promise<LibraryState>
+  importFiles(paths?: string[]): Promise<ImportResult>
+  pathForFile(file: File): string
+  updateBook(id: string, patch: Partial<BookRecord>): Promise<void>
+  removeBooks(ids: string[]): Promise<void>
+  reorderBooks(ids: string[]): Promise<void>
+  saveCover(id: string, bytes: Uint8Array): Promise<void>
+  readBookFile(id: string): Promise<ArrayBuffer>
+  createCollection(name: string, bookIds?: string[]): Promise<Collection>
+  renameCollection(id: string, name: string): Promise<void>
+  deleteCollection(id: string): Promise<void>
+  addToCollection(collectionId: string, bookIds: string[]): Promise<void>
+  removeFromCollection(collectionId: string, bookIds: string[]): Promise<void>
+  updateSettings(patch: Partial<AppSettings>): Promise<AppSettings>
+  getBookData(id: string): Promise<BookData>
+  saveBookData(id: string, patch: Partial<BookData>): Promise<void>
+  saveBookDataSync(id: string, patch: Partial<BookData>): void
+  openBook(id: string): Promise<void>
+  showLibrary(): Promise<void>
+  showInFolder(id: string): Promise<void>
+  openExternal(url: string): Promise<void>
+  setTitleBarColors(colors: TitleBarColors): void
+  toggleFullScreen(): void
+  isFullScreen(): Promise<boolean>
+  closeWindow(): void
+  /** the Windows accent colour and whether this window shows the Mica material */
+  getSystemAppearance(): Promise<SystemAppearance>
+  onAccentChanged(cb: (accent: string) => void): () => void
+  onLibraryChanged(cb: (state: LibraryState) => void): () => void
+  onSettingsChanged(cb: (settings: AppSettings) => void): () => void
+  onBookDataChanged(cb: (id: string, data: BookData) => void): () => void
+  onFullScreenChanged(cb: (full: boolean) => void): () => void
+  /** add seconds of active reading time to today's statistics */
+  addReadingTime(seconds: number): void
+  clearReadingStats(): Promise<void>
+  /** keep the display awake (Settings > Reading) */
+  setKeepAwake(on: boolean): void
+  /** URL that streams a book file (supports HTTP range requests; used for audiobooks) */
+  bookFileUrl(id: string): string
+  /** fetch JSON from the free catalogues used by the stores (allow-listed hosts) */
+  storeFetch(url: string): Promise<unknown>
+  storeGet(req: StoreGetRequest): Promise<StoreGetResult>
+  onStoreProgress(cb: (source: string, fraction: number) => void): () => void
+  /** library folder sync (the library kept in a OneDrive/Dropbox/Google Drive folder) */
+  getSyncInfo(): Promise<SyncInfo>
+  /** pick a cloud folder, merge the library into it and relaunch; false if cancelled */
+  enableSync(): Promise<boolean>
+  /** copy the synced library back to this PC and relaunch */
+  disableSync(): Promise<void>
+  /** open Settings in the library window (Ctrl+, from any window) */
+  openSettings(): void
+  onOpenSettings(cb: () => void): () => void
+  quit(): void
+}
+
+export const IPC = {
+  getLibrary: 'library:get',
+  importFiles: 'library:import',
+  updateBook: 'library:update-book',
+  removeBooks: 'library:remove-books',
+  reorderBooks: 'library:reorder-books',
+  saveCover: 'library:save-cover',
+  readBookFile: 'library:read-book',
+  createCollection: 'collections:create',
+  renameCollection: 'collections:rename',
+  deleteCollection: 'collections:delete',
+  addToCollection: 'collections:add',
+  removeFromCollection: 'collections:remove',
+  updateSettings: 'settings:update',
+  getBookData: 'bookdata:get',
+  saveBookData: 'bookdata:save',
+  saveBookDataSync: 'bookdata:save-sync',
+  openBook: 'window:open-book',
+  showLibrary: 'window:show-library',
+  showInFolder: 'shell:show-in-folder',
+  openExternal: 'shell:open-external',
+  setTitleBarColors: 'window:titlebar-colors',
+  toggleFullScreen: 'window:toggle-fullscreen',
+  isFullScreen: 'window:is-fullscreen',
+  closeWindow: 'window:close',
+  systemAppearance: 'window:system-appearance',
+  accentChanged: 'event:accent-changed',
+  libraryChanged: 'event:library-changed',
+  settingsChanged: 'event:settings-changed',
+  bookDataChanged: 'event:bookdata-changed',
+  fullScreenChanged: 'event:fullscreen-changed',
+  addReadingTime: 'stats:add',
+  clearReadingStats: 'stats:clear',
+  setKeepAwake: 'power:keep-awake',
+  openSettings: 'window:open-settings',
+  openSettingsEvent: 'event:open-settings',
+  quit: 'app:quit',
+  storeFetch: 'store:fetch',
+  storeGet: 'store:get',
+  storeProgress: 'event:store-progress',
+  syncInfo: 'sync:info',
+  syncEnable: 'sync:enable',
+  syncDisable: 'sync:disable'
+} as const
+
+export interface SystemAppearance {
+  /** #rrggbb */
+  accent: string
+  mica: boolean
+}
+
+export interface SyncInfo {
+  enabled: boolean
+  /** folder holding the library */
+  path: string
+  /** the synced folder could not be reached at startup (the local library is shown) */
+  unavailable?: string
+}
