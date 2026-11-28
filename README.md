@@ -96,6 +96,7 @@ npm run notices      # regenerate THIRD_PARTY_NOTICES.md from what the build bun
 npm run icons        # app icons (png, ico) from build/icon.svg
 PAGEWELL_EXE=release/win-unpacked/Pagewell.exe npx playwright test   # E2E against the packaged app
 npx playwright test --grep network   # the online test (needs Project Gutenberg and LibriVox)
+PAGEWELL_HIDDEN=1 npx playwright test   # windows render off screen: no window appears or takes focus
 npx tsx e2e/docs-shots.ts            # regenerate docs/screenshots/
 ```
 

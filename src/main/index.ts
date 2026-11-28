@@ -81,6 +81,17 @@ const readerWindows = new Map<string, BrowserWindow>()
 let pendingOpenPaths: string[] = []
 
 const isTest = process.env.PAGEWELL_TEST === '1'
+/**
+ * Test runs on a PC someone is using (PAGEWELL_HIDDEN=1): windows are never shown or
+ * focused and no notifications appear. The pages still render, so tests and page
+ * screenshots work.
+ */
+const hiddenWindows = isTest && process.env.PAGEWELL_HIDDEN === '1'
+
+function reveal(win: BrowserWindow): void {
+  if (hiddenWindows) return
+  win.show()
+}
 
 // ---------------------------------------------------------------------------
 // Single instance + "open with" handling
@@ -178,7 +189,10 @@ function baseOptions(colors: TitleBarColors, bounds: WindowBounds, mica = false)
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
-      spellcheck: false
+      spellcheck: false,
+      // Hidden test windows render off screen, at full frame rate: a window that is
+      // merely not shown gets about one animation frame a second.
+      ...(hiddenWindows ? { offscreen: true, backgroundThrottling: false } : {})
     }
   }
 }
@@ -239,7 +253,7 @@ function createLibraryWindow(): BrowserWindow {
   if (SUPPORTS_MICA) micaWindows.add(win)
   hardenWebContents(win)
   if (bounds.maximized) win.maximize()
-  win.once('ready-to-show', () => win.show())
+  win.once('ready-to-show', () => reveal(win))
   win.on('close', () => saveBounds(win, 'libraryBounds'))
   win.on('closed', () => {
     if (libraryWindow === win) libraryWindow = null
@@ -253,6 +267,7 @@ function showLibraryWindow(): void {
     libraryWindow = createLibraryWindow()
     return
   }
+  if (hiddenWindows) return
   if (libraryWindow.isMinimized()) libraryWindow.restore()
   libraryWindow.show()
   libraryWindow.focus()
@@ -261,6 +276,7 @@ function showLibraryWindow(): void {
 function openReader(bookId: string): void {
   const existing = readerWindows.get(bookId)
   if (existing && !existing.isDestroyed()) {
+    if (hiddenWindows) return
     if (existing.isMinimized()) existing.restore()
     existing.focus()
     return
@@ -287,7 +303,7 @@ function openReader(bookId: string): void {
   hardenWebContents(win)
   if (bounds.maximized) win.maximize()
   readerWindows.set(bookId, win)
-  win.once('ready-to-show', () => win.show())
+  win.once('ready-to-show', () => reveal(win))
   if (!audio) win.on('close', () => saveBounds(win, 'readerBounds'))
   win.on('closed', () => {
     readerWindows.delete(bookId)
@@ -548,7 +564,7 @@ function registerIpc(): void {
     broadcastLibrary()
     // Reading goal completion notification
     const goal = goals.dailyMinutes * 60
-    if (goals.enabled && before < goal && store.todaySeconds() >= goal && Notification.isSupported()) {
+    if (goals.enabled && before < goal && store.todaySeconds() >= goal && Notification.isSupported() && !hiddenWindows) {
       const en = store.getSettings().language === 'en'
       new Notification({
         title: en ? 'Reading goal met' : '已達成今日閱讀目標',
