@@ -126,6 +126,15 @@ test.describe.serial('Pagewell', () => {
     await expect(settings).toContainText('GPL-3.0-or-later')
     await expect(settings).toContainText('Copyright © 2026 ryandev0505')
     await expect(settings).toContainText('https://github.com/ryandev0505/pagewell')
+    // the Chinese name is 頁頁; the English interface and the product say Pagewell
+    await expect(settings).toContainText('頁頁 Pagewell')
+    await expect(library.locator('.app-titlebar-brand')).toHaveText('頁頁')
+    expect(await library.title()).toBe('頁頁')
+    await library.evaluate(() => window.folio.updateSettings({ language: 'en' }))
+    await expect(library.locator('.app-titlebar-brand')).toHaveText('Pagewell')
+    await expect.poll(() => library.title()).toBe('Pagewell')
+    await library.evaluate(() => window.folio.updateSettings({ language: 'zh-TW' }))
+    await expect(library.locator('.app-titlebar-brand')).toHaveText('頁頁')
     // the full licence and the notices are read from the copies that ship with the app
     const dialog = library.locator('.legal-dialog')
     await settings.getByRole('button', { name: '檢視授權條款' }).click()
@@ -646,7 +655,7 @@ test.describe.serial('Pagewell upgrade from Folio', () => {
 
       const { app, library } = await launchApp(join(root, 'Pagewell'))
       try {
-        await expect(library.locator('.app-titlebar-brand')).toHaveText('Pagewell')
+        await expect(library.locator('.app-titlebar-brand')).toHaveText('頁頁')
         const books = await library.evaluate(async () => (await window.folio.getLibrary()).books.map((b) => b.title))
         expect(books).toEqual([expect.stringContaining('Alice')])
         const info = await library.evaluate(() => window.folio.getSyncInfo())

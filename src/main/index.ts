@@ -23,6 +23,7 @@ import { Readable } from 'stream'
 import { basename, dirname, join, resolve } from 'path'
 import { fileURLToPath, pathToFileURL } from 'url'
 import {
+  APP_NAME,
   AppSettings,
   AUDIO_EXTENSIONS,
   BookData,
@@ -232,7 +233,7 @@ function createLibraryWindow(): BrowserWindow {
     ...baseOptions(libraryColors(), bounds, true),
     minWidth: 760,
     minHeight: 500,
-    title: 'Pagewell'
+    title: APP_NAME[store.getSettings().language]
   })
   if (SUPPORTS_MICA) micaWindows.add(win)
   hardenWebContents(win)
@@ -637,7 +638,7 @@ function registerIpc(): void {
   ipcMain.handle(IPC.syncEnable, async (event) => {
     const win = BrowserWindow.fromWebContents(event.sender)
     const options: Electron.OpenDialogOptions = {
-      title: 'Pagewell',
+      title: APP_NAME[store.getSettings().language],
       defaultPath: suggestedSyncFolder(),
       properties: ['openDirectory', 'createDirectory']
     }

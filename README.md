@@ -3,7 +3,7 @@
 [![CI](https://github.com/ryandev0505/pagewell/actions/workflows/ci.yml/badge.svg)](https://github.com/ryandev0505/pagewell/actions/workflows/ci.yml)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
 
-A free e-book reader for Windows 11. Pagewell reads **EPUB, PDF and TXT** books and plays **audiobooks**, in a native Fluent interface: the Mica material, the Windows caption buttons, your accent colour, Segoe UI and Fluent icons. Read page by page or **scroll** through a book, with every book in its own window.
+A free e-book reader for Windows 11, called 頁頁 (*yè yè*, "page after page") in Chinese. Pagewell reads **EPUB, PDF and TXT** books and plays **audiobooks**, in a native Fluent interface: the Mica material, the Windows caption buttons, your accent colour, Segoe UI and Fluent icons. Read page by page or **scroll** through a book, with every book in its own window.
 
 English · [繁體中文](README.zh-TW.md)
 

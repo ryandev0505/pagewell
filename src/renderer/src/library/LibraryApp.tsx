@@ -105,6 +105,11 @@ export default function LibraryApp(): React.JSX.Element {
   }, [dark])
 
   useEffect(() => {
+    // the taskbar shows the window title: 頁頁 in Chinese, Pagewell in English
+    document.title = t('appName')
+  }, [t])
+
+  useEffect(() => {
     queueMetadataExtraction(books)
   }, [books])
 

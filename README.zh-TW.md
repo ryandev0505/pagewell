@@ -1,9 +1,9 @@
-# Pagewell
+# 頁頁 Pagewell
 
 [![CI](https://github.com/ryandev0505/pagewell/actions/workflows/ci.yml/badge.svg)](https://github.com/ryandev0505/pagewell/actions/workflows/ci.yml)
 [![授權：GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
 
-為 Windows 11 設計的免費電子書閱讀器。支援 **EPUB / PDF / TXT** 與**有聲書**，介面採用 Windows 原生（Fluent）設計：Mica 視窗材質、原生標題列按鈕、系統強調色、Segoe UI 與 Fluent 圖示。除了翻頁，也能**垂直捲動**連續閱讀；每本書在獨立視窗中開啟。
+頁頁（Pagewell）是為 Windows 11 設計的免費電子書閱讀器。支援 **EPUB / PDF / TXT** 與**有聲書**，介面採用 Windows 原生（Fluent）設計：Mica 視窗材質、原生標題列按鈕、系統強調色、Segoe UI 與 Fluent 圖示。除了翻頁，也能**垂直捲動**連續閱讀；每本書在獨立視窗中開啟。
 
 [English](README.md) · 繁體中文
 

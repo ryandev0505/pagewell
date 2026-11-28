@@ -1,7 +1,8 @@
-import type { Language } from '@shared/types'
+import { APP_NAME, type Language } from '@shared/types'
 
 const zh = {
-  appName: 'Pagewell',
+  appName: APP_NAME['zh-TW'],
+  appNameFull: `${APP_NAME['zh-TW']} ${APP_NAME.en}`,
   search: '搜尋',
   home: '首頁',
   library: '資料庫',
@@ -207,9 +208,9 @@ const zh = {
   syncHintOn: "資料庫位置：{p}",
   syncUnavailable: "無法存取同步資料夾「{p}」，目前顯示這台電腦上的資料庫。",
   syncEnableTitle: "要在裝置之間同步嗎？",
-  syncEnableBody: "請選擇雲端硬碟中的資料夾。Pagewell 會將資料庫合併到該資料夾，然後重新啟動。在其他電腦選擇同一個資料夾即可同步。",
+  syncEnableBody: "請選擇雲端硬碟中的資料夾。頁頁會將資料庫合併到該資料夾，然後重新啟動。在其他電腦選擇同一個資料夾即可同步。",
   syncDisableTitle: "要停止同步嗎？",
-  syncDisableBody: "Pagewell 會將目前的資料庫複製回這台電腦，然後重新啟動。",
+  syncDisableBody: "頁頁會將目前的資料庫複製回這台電腦，然後重新啟動。",
   chooseFolder: "選擇資料夾…",
   stopSync: "停止同步",
   clearGoalsConfirm: "要清除所有閱讀時間紀錄嗎？",
@@ -252,7 +253,7 @@ const zh = {
   searchNav: "搜尋",
   searchLibraryPlaceholder: "搜尋書名或作者",
   appTheme: "應用程式主題",
-  appThemeDesc: "Pagewell 所有視窗的淺色或深色模式；選擇「跟隨系統」時依 Windows 設定",
+  appThemeDesc: "頁頁所有視窗的淺色或深色模式；選擇「跟隨系統」時依 Windows 設定",
   languageDesc: "介面顯示的語言",
   autoHyphenationDesc: "在行尾以連字號斷開較長的英文單字，讓左右對齊的段落更整齊",
   readingGoalsDesc: "在首頁顯示每日閱讀時間與今年讀完的書籍數量",
@@ -261,14 +262,14 @@ const zh = {
   about: "關於",
   versionN: "版本 {v}",
   licenseTitle: "授權",
-  licenseDesc: "Pagewell 是自由軟體，依 GNU 通用公共授權條款第 3 版或其後任何版本（GPL-3.0-or-later）授權。本程式不提供任何擔保。",
+  licenseDesc: "頁頁（Pagewell）是自由軟體，依 GNU 通用公共授權條款第 3 版或其後任何版本（GPL-3.0-or-later）授權。本程式不提供任何擔保。",
   viewLicense: "檢視授權條款",
   thirdPartyTitle: "第三方授權",
   thirdPartyDesc: "App 內含的程式庫、字型與資料各自的授權。",
   viewAction: "檢視",
   sourceCode: "原始碼",
   aboutCredits: "內附字型採用 SIL Open Font License；圖示來自 Microsoft Fluent UI System Icons（MIT 授權）；免費書籍與有聲書來自 Project Gutenberg 與 LibriVox。",
-  quitApp: "結束 Pagewell",
+  quitApp: "結束頁頁",
   shelfPopular: "熱門免費書籍",
   shelfChinese: "中文經典",
   shelfAdventure: "冒險故事",
@@ -310,7 +311,8 @@ const zh = {
 export type I18nKey = keyof typeof zh
 
 const en: Record<I18nKey, string> = {
-  appName: 'Pagewell',
+  appName: APP_NAME.en,
+  appNameFull: APP_NAME.en,
   search: 'Search',
   home: 'Home',
   library: 'Library',

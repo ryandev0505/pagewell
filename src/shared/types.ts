@@ -386,3 +386,9 @@ export type LegalDocument = 'license' | 'notices'
 
 export const SOURCE_CODE_URL = 'https://github.com/ryandev0505/pagewell'
 export const COPYRIGHT = 'Copyright © 2026 ryandev0505'
+
+/**
+ * The name shown in each interface language. The product itself (installer, files,
+ * shortcuts, the user-data folder) is always "Pagewell".
+ */
+export const APP_NAME: Record<Language, string> = { 'zh-TW': '頁頁', en: 'Pagewell' }

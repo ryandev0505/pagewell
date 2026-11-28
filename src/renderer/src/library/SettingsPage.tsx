@@ -144,7 +144,7 @@ export function SettingsPage(): React.JSX.Element {
       <h2 className="settings-group">{t('about')}</h2>
       <SettingsCard
         icon={<IconInfo />}
-        title={t('appName')}
+        title={t('appNameFull')}
         description={`${t('versionN', { v: __APP_VERSION__ })} · ${COPYRIGHT}`}
       />
       <SettingsCard icon={<IconLicense />} title={t('licenseTitle')} description={t('licenseDesc')}>
