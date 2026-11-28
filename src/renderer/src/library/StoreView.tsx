@@ -186,7 +186,7 @@ export function StoreDetail({ item, onClose }: { item: StoreItem; onClose(): voi
             <div className="store-sheet-author">{item.author || t('unknownAuthor')}</div>
             <div className="store-sheet-meta">
               {item.kind === 'audiobook' && <IconHeadphones />}
-              {meta.filter(Boolean).join(' · ')}
+              {meta.filter(Boolean).join(t('listSeparator'))}
             </div>
             <div className="store-actions">
               {owned ? (

@@ -295,9 +295,10 @@ export default function AudioPlayerApp({ bookId }: { bookId: string }): React.JS
         {multi && (
           <button className="btn subtle audio-chapter" data-testid="audio-chapter" title={t('chapters')} onClick={(e) => chapterMenu(e.currentTarget)}>
             <IconList />
-            <span>
-              {track + 1}/{tracks.length} · {tracks[track]?.title}
+            <span className="audio-chapter-count">
+              {track + 1}/{tracks.length}
             </span>
+            <span>{tracks[track]?.title}</span>
           </button>
         )}
         <div className="audio-scrubber">

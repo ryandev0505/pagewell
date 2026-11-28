@@ -731,7 +731,7 @@ test.describe.serial('Pagewell free books (network)', () => {
         app.waitForEvent('window', { timeout: 90_000 }),
         library.click('.store-sheet button.store-get:not(.secondary)')
       ])
-      await expect(player.locator('[data-testid="audio-chapter"]')).toContainText(/^1\/\d+ · /, { timeout: 30_000 })
+      await expect(player.locator('[data-testid="audio-chapter"]')).toContainText(/^1\/\d+\S/, { timeout: 30_000 })
       expect(await player.evaluate(() => document.querySelector('audio')!.src)).toMatch(/^https:\/\/(www\.)?archive\.org\//)
       await player.click('button[aria-label="播放"]')
       await expect

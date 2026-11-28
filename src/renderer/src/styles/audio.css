@@ -85,6 +85,11 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+.audio-chapter .audio-chapter-count {
+  flex: none;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
 .audio-scrubber {
   width: 100%;
 }

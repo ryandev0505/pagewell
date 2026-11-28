@@ -710,6 +710,7 @@
 }
 .settings-card-desc {
   margin-top: 2px;
+  white-space: pre-line;
   font-size: 12px;
   line-height: 16px;
   color: var(--text-secondary);

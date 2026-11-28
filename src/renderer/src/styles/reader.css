@@ -27,7 +27,7 @@
 
 /* ---------------------------------------------------------------- toolbar */
 
-/* A Windows command bar in the title bar: Back · book title · commands │ page actions,
+/* A Windows command bar in the title bar: Back, the book title, commands | page actions,
    then the caption buttons. Flat buttons that only show a fill on hover. */
 .reader-toolbar {
   position: relative;

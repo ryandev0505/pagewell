@@ -72,7 +72,9 @@ export function ReadingGoals({ books }: { books: BookRecord[] }): React.JSX.Elem
                 {met ? t('goalMet') : t('keepReadingToGoal', { n: goals.dailyMinutes - minutes })}
               </div>
               <div className="goal-sub">
-                {t('currentStreak', { n: current })} · {t('longestStreak', { n: longest })}
+                {t('currentStreak', { n: current })}
+                {t('listSeparator')}
+                {t('longestStreak', { n: longest })}
               </div>
             </div>
           </div>

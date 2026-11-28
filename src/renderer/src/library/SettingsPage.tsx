@@ -145,7 +145,7 @@ export function SettingsPage(): React.JSX.Element {
       <SettingsCard
         icon={<IconInfo />}
         title={t('appNameFull')}
-        description={`${t('versionN', { v: __APP_VERSION__ })} · ${COPYRIGHT}`}
+        description={`${t('versionN', { v: __APP_VERSION__ })}\n${COPYRIGHT}`}
       />
       <SettingsCard icon={<IconLicense />} title={t('licenseTitle')} description={t('licenseDesc')}>
         <button className="btn" onClick={() => setLegal('license')}>
