@@ -330,6 +330,7 @@ export function ReadingPane(): React.JSX.Element {
                 <p className="rp-hint">{t('taiwanTermsHint')}</p>
               </>
             )}
+            <Toggle label={t('cjkSpacing')} on={reader.cjkSpacing} onChange={(v) => void updateReaderSettings({ cjkSpacing: v })} />
           </section>
         )}
 

@@ -99,6 +99,8 @@ export interface EngineSettings {
   scrolled: boolean
   /** two pages side by side when the window is wide enough */
   multipleColumns: boolean
+  /** a narrow space between Chinese and Latin text */
+  cjkSpacing: boolean
   /** this book's Simplified text shown in Traditional characters (EPUB) */
   traditional: boolean
   /** ...with Taiwan terms */
@@ -121,6 +123,7 @@ export function engineSettings(settings: ReaderSettings, kind: 'epub' | 'pdf' | 
     scrollMode,
     scrolled: scrollMode !== 'paged',
     multipleColumns: style.multipleColumns,
+    cjkSpacing: settings.cjkSpacing,
     traditional: kind === 'epub' && !!chinese?.traditional,
     taiwanTerms: kind === 'epub' && !!chinese?.traditional && !!chinese.taiwanTerms
   }
@@ -296,6 +299,7 @@ export function buildEpubCss(settings: EngineSettings, theme: ThemeColors, scrol
   if (settings.wordSpacing) rules.push(`body { word-spacing: ${settings.wordSpacing}em !important; }`)
   if (settings.justify) rules.push(`p { text-align: justify !important; }`)
   if (settings.hyphenate) rules.push(`p, li, blockquote { hyphens: auto !important; -webkit-hyphens: auto !important; }`)
+  if (settings.cjkSpacing) rules.push(`html { text-autospace: normal; }`)
   if (!scrolled) {
     // A page that is one picture (a cover, a plate) spans the whole spread and sits in its
     // middle, instead of filling the left page and leaving the right one blank. epub.js sets

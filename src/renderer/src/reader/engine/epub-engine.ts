@@ -618,6 +618,7 @@ export class EpubEngine implements ReaderEngine {
     }
     const typographyChanged =
       chineseChanged ||
+      prev.cjkSpacing !== settings.cjkSpacing ||
       prev.fontSize !== settings.fontSize ||
       prev.fontFamily !== settings.fontFamily ||
       prev.bold !== settings.bold ||

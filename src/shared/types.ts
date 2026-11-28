@@ -137,6 +137,8 @@ export interface ReaderSettings {
   autoHyphenation: boolean
   /** Settings > Reading > keep the display awake while reading */
   keepAwake: boolean
+  /** a narrow space between Chinese and Latin letters or digits (CSS text-autospace) */
+  cjkSpacing: boolean
 }
 
 export interface ReadingGoals {
@@ -177,7 +179,8 @@ export const DEFAULT_READER_SETTINGS: ReaderSettings = {
   scrollMode: 'paged',
   customizations: {},
   autoHyphenation: true,
-  keepAwake: true
+  keepAwake: true,
+  cjkSpacing: true
 }
 
 export const DEFAULT_READING_GOALS: ReadingGoals = {

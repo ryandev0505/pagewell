@@ -705,6 +705,17 @@ test.describe.serial('Pagewell', () => {
       })
     await expect.poll(marked).toBe('东胜神洲')
 
+    // the space between Chinese and Latin text can be turned off
+    const spacing = (): Promise<string> =>
+      reader.evaluate(() => {
+        // the page may be re-rendering for a moment
+        const doc = (document.querySelector('.reader-viewport iframe') as HTMLIFrameElement | null)?.contentDocument
+        return doc ? getComputedStyle(doc.documentElement).getPropertyValue('text-autospace') : ''
+      })
+    await expect.poll(spacing).toBe('normal')
+    await pane.locator('.rp-chinese .rp-toggle:has-text("中英文間距") button').click()
+    await expect.poll(spacing).toBe('no-autospace')
+    await pane.locator('.rp-chinese .rp-toggle:has-text("中英文間距") button').click()
     await reader.keyboard.press('Escape')
     await reader.close()
   })
