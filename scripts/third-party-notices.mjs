@@ -47,18 +47,6 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.`
 
-/** Files in the pdf.js asset folders that come without a licence file of their own. */
-const PDFJS_EXTRA = [
-  {
-    name: 'pdfjs-dist/wasm/quickjs-eval (QuickJS)',
-    license: 'MIT',
-    url: 'https://bellard.org/quickjs/',
-    text: `Copyright (c) Fabrice Bellard, Charlie Gordon and the QuickJS contributors
-
-${MIT_TEXT}`
-  }
-]
-
 const LICENSE_FILE = /^(licen[cs]e|copying)(\.(md|markdown|txt))?$/i
 
 /** Line endings and trailing spaces vary between packages and checkouts. */
@@ -156,7 +144,6 @@ async function render() {
         text: clean(readFileSync(join(pdfjsDir, folder, name), 'utf8'))
       }))
   )
-  pdfjsAssets.push(...PDFJS_EXTRA)
   const hyphenation = clean(readFileSync(join(root, 'scripts', 'notices', 'hyphenation.md'), 'utf8'))
 
   const summary = [...libraries, ...fonts]
