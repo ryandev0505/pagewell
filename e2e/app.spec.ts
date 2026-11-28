@@ -679,19 +679,27 @@ test.describe.serial('Pagewell free books (network)', () => {
       .then((r) => r.ok)
       .catch(() => false)
     test.skip(!online, 'the Project Gutenberg catalogue is unreachable')
-    // the books themselves come from gutenberg.org, which has its own maintenance windows
-    const downloads = await fetch('https://www.gutenberg.org/')
-      .then((r) => r.ok)
-      .catch(() => false)
-    test.skip(!downloads, 'gutenberg.org (book downloads) is unreachable')
+    // the books come from www.gutenberg.org, or from its PGLAF mirror while it is down
+    const reachable = (url: string): Promise<boolean> =>
+      fetch(url)
+        .then((r) => r.ok)
+        .catch(() => false)
+    const downloads =
+      (await reachable('https://www.gutenberg.org/')) ||
+      (await reachable('https://gutenberg.pglaf.org/cache/epub/11/pg11.cover.medium.jpg'))
+    test.skip(!downloads, 'neither gutenberg.org nor its mirror is reachable')
     test.setTimeout(300_000)
     const { app, library } = await launchApp()
     try {
-      // a Project Gutenberg classic: Sample downloads a sample into My Samples
+      // the Free Books shelves load from the Gutendex catalogue
       await library.click('nav >> text="免費書庫"')
       const freeShelf = library.locator('[data-shelf="gutenberg-popular"] .store-tile')
       await expect(freeShelf.first()).toBeVisible({ timeout: 90_000 })
-      await freeShelf.first().click()
+      // Sample downloads a classic into My Samples. Alice is on the popular shelf and is a
+      // small file, so the download doesn't depend on how fast the server is today.
+      const alice = library.locator('.store-tile', { hasText: "Alice's Adventures in Wonderland" })
+      await expect(alice.first()).toBeVisible({ timeout: 90_000 })
+      await alice.first().click()
       await expect(library.locator('.store-sheet')).toBeVisible()
       await expect(library.locator('.store-sheet [data-testid="store-get"]')).toBeVisible()
       await library.click('.store-sheet button:has-text("試讀")')

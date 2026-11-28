@@ -36,6 +36,7 @@ import {
   TitleBarColors,
   WindowBounds
 } from '../shared/types'
+import { gutenbergMirror } from '../shared/gutenberg-mirror'
 import { pageColors } from '../shared/reader-themes'
 import { migrateLegacyData, syncTarget } from './legacy-data'
 import { formatFromPath, LibraryStore } from './library-store'
@@ -471,7 +472,22 @@ function fileResponse(path: string, request: Request): Response {
 // The free-book pages only talk to these public-domain catalogues:
 // Project Gutenberg (through Gutendex) and LibriVox (audio on archive.org).
 const STORE_API_HOSTS = ['gutendex.com', 'librivox.org']
-const STORE_DOWNLOAD_HOSTS = ['www.gutenberg.org', 'gutenberg.org', 'archive.org', 'www.archive.org']
+const STORE_DOWNLOAD_HOSTS = ['www.gutenberg.org', 'gutenberg.org', 'gutenberg.pglaf.org', 'archive.org', 'www.archive.org']
+
+/** Fetches a store file, from Project Gutenberg's mirror when www.gutenberg.org fails. */
+async function fetchStoreFile(url: string): Promise<Response> {
+  const mirror = gutenbergMirror(url)
+  try {
+    const res = await net.fetch(url)
+    if (res.ok || !mirror) return res
+    await res.body?.cancel().catch(() => undefined)
+    console.warn(`${url} answered ${res.status}; trying ${mirror}`)
+  } catch (err) {
+    if (!mirror) throw err
+    console.warn(`${url} failed; trying ${mirror}`, err)
+  }
+  return net.fetch(mirror)
+}
 
 function checkStoreUrl(raw: string, hosts: string[]): string {
   const url = new URL(raw)
@@ -483,7 +499,7 @@ function checkStoreUrl(raw: string, hosts: string[]): string {
 
 /** Download a file with progress (fraction 0..1, or -1 when the size is unknown). */
 async function downloadTo(url: string, path: string, onProgress: (fraction: number) => void): Promise<void> {
-  const res = await net.fetch(url)
+  const res = await fetchStoreFile(url)
   if (!res.ok || !res.body) throw new Error(`Download failed (${res.status})`)
   const total = Number(res.headers.get('content-length')) || 0
   const out = createWriteStream(path)
@@ -625,7 +641,7 @@ function registerIpc(): void {
     }
     if (book && req.coverUrl) {
       try {
-        const res = await net.fetch(checkStoreUrl(req.coverUrl, STORE_DOWNLOAD_HOSTS))
+        const res = await fetchStoreFile(checkStoreUrl(req.coverUrl, STORE_DOWNLOAD_HOSTS))
         if (res.ok) await store.saveCover(book.id, new Uint8Array(await res.arrayBuffer()))
       } catch (err) {
         console.warn('Cover download failed', err)

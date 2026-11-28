@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { gutenbergMirror } from '@shared/gutenberg-mirror'
 import { showToast } from '../components/Dialogs'
 import { IconHeadphones, IconX } from '../components/Icons'
 import { useT } from '../lib/app-store'
@@ -49,11 +50,17 @@ function cachedLoad(def: ShelfDef): Promise<StoreItem[]> {
 }
 
 export function StoreCover({ item }: { item: StoreItem }): React.JSX.Element {
-  const [failed, setFailed] = useState(false)
+  // www.gutenberg.org first, then Project Gutenberg's mirror, then a generated cover
+  const [src, setSrc] = useState(item.coverUrl)
+  useEffect(() => setSrc(item.coverUrl), [item.coverUrl])
+  const onError = (): void => {
+    const mirror = src && src === item.coverUrl ? gutenbergMirror(src) : null
+    setSrc(mirror ?? undefined)
+  }
   return (
     <div className={`book-cover store-cover ${item.kind === 'audiobook' ? 'is-audio' : 'is-book'}`}>
-      {item.coverUrl && !failed ? (
-        <img src={item.coverUrl} alt={item.title} draggable={false} onError={() => setFailed(true)} />
+      {src ? (
+        <img src={src} alt={item.title} draggable={false} onError={onError} />
       ) : (
         <div className="generated-cover">
           <div className="gc-title">{item.title}</div>
