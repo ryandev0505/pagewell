@@ -228,6 +228,31 @@ export const HIGHLIGHT_LABELS: Record<HighlightColor, I18nKey> = {
  */
 export const TEXT_SCALE = 1.2
 
+/** EPUB pages sit side by side once the viewport is this wide (and columns are allowed). */
+export const MIN_SPREAD_WIDTH = 880
+
+/**
+ * The widest a single paged column gets, in px: 36em at the reading size. After
+ * the column gap that leaves about 70 characters a line, close to the scrolling
+ * view (38em less its padding).
+ */
+export function maxMeasurePx(fontSize: number): number {
+  return Math.round(36 * 16 * TEXT_SCALE * (fontSize / 100))
+}
+
+/**
+ * The side margin of the paged EPUB viewport. When the text runs in one column (a
+ * narrow window, the notes pane open, or columns turned off), the margin grows so
+ * the column keeps to maxMeasurePx instead of running the full width.
+ */
+export function readingMarginPx(stageWidth: number, baseMargin: number, fontSize: number, multipleColumns: boolean): number {
+  const inner = stageWidth - 2 * baseMargin
+  const viewport = inner - (((inner % 4) + 4) % 4)
+  const oneColumn = !multipleColumns || viewport < MIN_SPREAD_WIDTH
+  if (!oneColumn) return baseMargin
+  return Math.max(baseMargin, Math.ceil((stageWidth - maxMeasurePx(fontSize)) / 2))
+}
+
 /** CSS injected into every EPUB content document. */
 export function buildEpubCss(settings: EngineSettings, theme: ThemeColors, scrolled: boolean): string {
   const font = fontCss(settings.fontFamily)

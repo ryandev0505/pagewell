@@ -6,7 +6,7 @@ import type { Annotation, Bookmark } from '@shared/types'
 import { estimateCharsPerPage, locationCountsBySection, PageEstimator } from '../pages'
 import { applyEpubPatches } from './epub-patches'
 import { Hyphenator, hyphenateDocument, loadHyphenator, stripSoftHyphens } from './hyphenation'
-import { buildEpubCss, EngineSettings, fontCss, HIGHLIGHT_COLORS, ThemeColors } from '../themes'
+import { buildEpubCss, EngineSettings, fontCss, HIGHLIGHT_COLORS, MIN_SPREAD_WIDTH, ThemeColors } from '../themes'
 import type {
   BookMetadata,
   BookmarkSnapshot,
@@ -185,7 +185,7 @@ export class EpubEngine implements ReaderEngine {
     if (target) this.lastCfi = target
     const scrolled = this.settings.scrolled
     const spread = this.settings.multipleColumns ? 'auto' : 'none'
-    const minSpreadWidth = 880
+    const minSpreadWidth = MIN_SPREAD_WIDTH
     // Each Rendition registers a hook on the book's shared spine and never
     // removes it; drop hooks left behind by renditions destroyed earlier.
     const spineHooks = this.spineContentHooks()
@@ -926,7 +926,7 @@ export class EpubEngine implements ReaderEngine {
       flow: 'paginated',
       manager: 'default',
       spread: this.settings.multipleColumns ? 'auto' : 'none',
-      minSpreadWidth: 880,
+      minSpreadWidth: MIN_SPREAD_WIDTH,
       allowScriptedContent: false
     } as any) as AnyRendition
     // Book.renderTo replaces book.rendition and adds a spine hook; undo both

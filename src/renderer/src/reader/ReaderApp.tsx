@@ -26,7 +26,7 @@ import {
 } from './reader-store'
 import { SearchPanel } from './SearchPanel'
 import { NoteEditor, SelectionMenu } from './SelectionMenu'
-import { engineSettings, marginPx, readerThemeColors, stepFontSize, textStyle } from './themes'
+import { engineSettings, marginPx, readerThemeColors, readingMarginPx, stepFontSize, textStyle } from './themes'
 import { TocPanel } from './TocPanel'
 import { contextMenuItems, stopSpeaking } from './reader-actions'
 import { JumpHistory } from './JumpHistory'
@@ -423,7 +423,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
   const kindForSettings = useReader((s) => s.engineKind)
   const theme = useMemo(() => readerThemeColors(settings, systemDark), [settings, systemDark])
   const engSettings = useMemo(() => engineSettings(settings, kindForSettings), [settings, kindForSettings])
-  const margin = marginPx(textStyle(settings).margins)
+  const baseMargin = marginPx(textStyle(settings).margins)
   const status = useReader((s) => s.status)
   const book = useReader((s) => s.book)
   const panel = useReader((s) => s.panel)
@@ -434,6 +434,11 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
   const kind = useReader((s) => s.engineKind)
   const viewportRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
+  const [stageWidth, setStageWidth] = useState(0)
+  const margin =
+    kind === 'epub' && !engSettings.scrolled && stageWidth
+      ? readingMarginPx(stageWidth, baseMargin, settings.fontSize, engSettings.multipleColumns)
+      : baseMargin
   // Keep the paged viewport a multiple of 4 px wide and an even number of px
   // high: column and spread widths are then whole pixels at any display
   // scaling, so page turns, page counts and background pagination agree.
@@ -443,6 +448,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
     if (!stage) return
     const update = (): void => {
       const r = stage.getBoundingClientRect()
+      setStageWidth(Math.round(r.width))
       const w = (((r.width - 2 * margin) % 4) + 4) % 4
       const h = ((r.height % 2) + 2) % 2
       setViewportTrim((prev) => (Math.abs(prev.w - w) < 0.01 && Math.abs(prev.h - h) < 0.01 ? prev : { w, h }))
