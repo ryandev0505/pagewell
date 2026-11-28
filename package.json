@@ -1,7 +1,7 @@
 {
   "name": "pagewell",
   "productName": "Pagewell",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "An e-book reader for Windows 11: EPUB, PDF, TXT and audiobooks",
   "main": "./out/main/index.js",
   "author": "ryandev0505",
