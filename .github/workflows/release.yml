@@ -18,6 +18,8 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -51,12 +53,13 @@ jobs:
         env:
           PAGEWELL_EXE: release/win-unpacked/Pagewell.exe
 
+      # sha256sum format with LF line endings, so `sha256sum --check` works anywhere
       - name: Checksums
         shell: pwsh
         run: |
-          Get-ChildItem release -Filter *.exe | Get-FileHash -Algorithm SHA256 |
-            ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } |
-            Out-File -Encoding ascii release/SHA256SUMS.txt
+          $lines = Get-ChildItem release -Filter *.exe | Get-FileHash -Algorithm SHA256 |
+            ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" }
+          [IO.File]::WriteAllText("$PWD/release/SHA256SUMS.txt", ($lines -join "`n") + "`n")
           Get-Content release/SHA256SUMS.txt
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -80,6 +83,11 @@ jobs:
         with:
           name: installers
           path: installers
+
+      # the files must still be the ones the build job hashed
+      - name: Verify the checksums
+        working-directory: installers
+        run: sha256sum --check --strict SHA256SUMS.txt
 
       - name: Create a draft release
         env:
