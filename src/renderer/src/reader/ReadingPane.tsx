@@ -71,8 +71,11 @@ function Slider({
   )
 }
 
-/** Options shown as words with an underline under the chosen one (Fluent's selector bar). */
-function SelectorBar<K extends string>({
+/**
+ * A choice of 2–3 options as words with a short accent line under the chosen one:
+ * the Windows Community Toolkit's Segmented control in its Pivot style.
+ */
+function Segmented<K extends string>({
   label,
   value,
   options,
@@ -84,7 +87,7 @@ function SelectorBar<K extends string>({
   onChange(key: K): void
 }): React.JSX.Element {
   return (
-    <div className="selector-bar" role="radiogroup" aria-label={label}>
+    <div className="segmented-pivot" role="radiogroup" aria-label={label}>
       {options.map((o) => (
         <button
           key={o.key}
@@ -270,7 +273,7 @@ export function ReadingPane(): React.JSX.Element {
               )
             })}
           </div>
-          <SelectorBar
+          <Segmented
             label={t('pageBackground')}
             value={reader.background}
             options={backgrounds}
@@ -316,7 +319,7 @@ export function ReadingPane(): React.JSX.Element {
           <div className="rp-line">
             <h3>{t('layout')}</h3>
           </div>
-          <SelectorBar
+          <Segmented
             label={t('scrolling')}
             value={reader.scrollMode}
             options={scrollModes}

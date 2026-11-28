@@ -829,14 +829,14 @@
     0 3px 8px rgba(0, 0, 0, 0.12);
 }
 
-/* Fluent's selector bar: words, with a short accent line under the chosen one */
-.selector-bar {
+/* the Toolkit's Segmented control, Pivot style: words, a short accent line under the chosen one */
+.segmented-pivot {
   display: flex;
   flex-wrap: wrap;
   gap: 2px;
   margin: 0 -10px;
 }
-.selector-bar button {
+.segmented-pivot button {
   position: relative;
   height: 32px;
   padding: 0 10px;
@@ -846,15 +846,15 @@
   color: var(--r-secondary);
   font-size: 14px;
 }
-.selector-bar button:hover {
+.segmented-pivot button:hover {
   background: var(--tb-hover);
   color: var(--r-text);
 }
-.selector-bar button.selected {
+.segmented-pivot button.selected {
   color: var(--r-text);
   font-weight: 600;
 }
-.selector-bar button.selected::after {
+.segmented-pivot button.selected::after {
   content: '';
   position: absolute;
   left: 50%;
