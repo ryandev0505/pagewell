@@ -43,11 +43,11 @@ test.describe.serial('Pagewell', () => {
   test('imports books and extracts metadata and covers', async () => {
     const { library } = ctx
     await expect(library.locator('.empty-state h2')).toBeVisible()
-    await importFixtures(library, ['alice.epub', 'xiyouji.epub', 'tracemonkey.pdf', 'hongloumeng.txt'])
+    await importFixtures(library, ['alice.epub', 'xiyouji.epub', 'sample.pdf', 'hongloumeng.txt'])
     const alice = await bookByTitle('Alice')
     expect(alice.author).toBe('Lewis Carroll')
     expect(alice.hasCover).toBe(true)
-    const pdf = await bookByTitle('tracemonkey')
+    const pdf = await bookByTitle('Sample PDF')
     expect(pdf.format).toBe('pdf')
     expect(pdf.hasCover).toBe(true)
     expect(pdf.pageCount).toBe(14)
@@ -69,7 +69,7 @@ test.describe.serial('Pagewell', () => {
     await expect(library.locator('#library-search')).toBeFocused()
     await library.fill('#library-search', '西遊')
     await expect(library.locator('.search-section .book-tile')).toHaveCount(1)
-    await library.fill('#library-search', 'tracemonkey')
+    await library.fill('#library-search', 'Sample PDF')
     await expect(library.locator('.search-section .book-tile')).toHaveCount(1)
     await library.fill('#library-search', '')
     await library.click('nav >> text="全部"')
@@ -304,7 +304,7 @@ test.describe.serial('Pagewell', () => {
   })
 
   test('PDF: page turning, scrolling view, search', async () => {
-    const reader = await openReader(ctx.app, ctx.library, 'tracemonkey')
+    const reader = await openReader(ctx.app, ctx.library, 'Sample PDF')
     await waitReady(reader)
     let r = (await readerState(reader)).relocation
     expect(r.totalPages).toBe(14)
@@ -320,7 +320,7 @@ test.describe.serial('Pagewell', () => {
     await expect.poll(async () => (await readerState(reader)).relocation.pageLeft).toBeGreaterThan(3)
 
     await reader.click('button[aria-label="搜尋"]')
-    await reader.fill('.search-panel input', 'trace tree')
+    await reader.fill('.search-panel input', 'golden key')
     await expect(reader.locator('.result-row').first()).toBeVisible({ timeout: 30_000 })
     await reader.keyboard.press('Escape')
 

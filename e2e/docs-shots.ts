@@ -98,15 +98,15 @@ async function main(): Promise<void> {
   mkdirSync(DOCS, { recursive: true })
   const { app, library } = await launchApp()
   try {
-    await importFixtures(library, ['alice.epub', 'xiyouji.epub', 'tracemonkey.pdf', 'hongloumeng.txt', 'tone-audiobook.wav'])
+    await importFixtures(library, ['alice.epub', 'xiyouji.epub', 'sample.pdf', 'hongloumeng.txt', 'tone-audiobook.wav'])
     await library.evaluate(async () => {
       // (no named helper functions in here: tsx would inject __name into the page)
       const s = await window.folio.getLibrary()
       const ids: Record<string, string> = {}
       for (const b of s.books) {
-        for (const part of ['tracemonkey', 'hongloumeng', 'Alice', '西遊記']) if (b.title.includes(part)) ids[part] = b.id
+        for (const part of ['Sample PDF', 'hongloumeng', 'Alice', '西遊記']) if (b.title.includes(part)) ids[part] = b.id
       }
-      await window.folio.updateBook(ids.tracemonkey, { finished: true, finishedAt: Date.now() })
+      await window.folio.updateBook(ids['Sample PDF'], { finished: true, finishedAt: Date.now() })
       await window.folio.updateBook(ids.hongloumeng, { wantToRead: true })
       await window.folio.updateBook(ids.Alice, { progress: 0.37, lastOpenedAt: Date.now() })
       await window.folio.updateBook(ids['西遊記'], { progress: 0.12, lastOpenedAt: Date.now() - 60_000 })
@@ -202,7 +202,7 @@ async function main(): Promise<void> {
     await captureWindow(app, 'reader', 'chinese')
     await zh.close()
 
-    const pdf = await openReader(app, library, 'tracemonkey')
+    const pdf = await openReader(app, library, 'Sample PDF')
     await waitReady(pdf)
     await placeWindow(app, 'reader', 1240, 820)
     await pdf.waitForTimeout(1200)

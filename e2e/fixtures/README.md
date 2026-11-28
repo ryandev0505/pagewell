@@ -1,0 +1,12 @@
+# Test fixtures
+
+The books the end-to-end tests and the screenshot scripts import. None of
+them is part of the app.
+
+| File | What it is | Source and licence |
+| --- | --- | --- |
+| `alice.epub` | *Alice's Adventures in Wonderland*, Lewis Carroll | Project Gutenberg eBook #11. Public domain in the USA; the file includes the Project Gutenberg License. |
+| `xiyouji.epub` | 《西遊記》, 吳承恩 | Project Gutenberg. Public domain in the USA; the file includes the Project Gutenberg License. |
+| `hongloumeng.txt` | 《紅樓夢》, 曹雪芹 | Project Gutenberg eBook #24264. Public domain in the USA; the file includes the Project Gutenberg License. |
+| `sample.pdf` | "Pagewell Sample PDF": chapters I–III of *Alice's Adventures in Wonderland* | Made from `alice.epub` by `npx electron scripts/make-sample-pdf.cjs`. The text is in the public domain. |
+| `tone-audiobook.wav` | A few seconds of a sine tone, used as an audiobook | Generated for this project. |

@@ -8,7 +8,7 @@ async function main(): Promise<void> {
   const errors: string[] = []
   library.on('pageerror', (e) => errors.push(e.message))
   try {
-    await importFixtures(library, ['alice.epub', 'xiyouji.epub', 'tracemonkey.pdf', 'hongloumeng.txt'])
+    await importFixtures(library, ['alice.epub', 'xiyouji.epub', 'sample.pdf', 'hongloumeng.txt'])
     await library.evaluate(async () => {
       const s = await window.folio.getLibrary()
       const pdf = s.books.find((b: any) => b.format === 'pdf')!

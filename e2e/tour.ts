@@ -77,7 +77,7 @@ async function main(): Promise<void> {
   const { app, library } = await launchApp()
   watch(library, 'library')
   try {
-    await importFixtures(library, ['alice.epub', 'xiyouji.epub', 'tracemonkey.pdf', 'hongloumeng.txt'])
+    await importFixtures(library, ['alice.epub', 'xiyouji.epub', 'sample.pdf', 'hongloumeng.txt'])
     await library.waitForTimeout(500)
 
     // ---------------------------------------------------------- EPUB (English)
@@ -211,7 +211,7 @@ async function main(): Promise<void> {
 
     // ---------------------------------------------------------- PDF
     if (!only || only === 'pdf') {
-      const r = await openReader(app, library, 'tracemonkey')
+      const r = await openReader(app, library, 'Sample PDF')
       watch(r, 'pdf')
       await waitReady(r)
       await shot(r, '50-pdf-paginated')

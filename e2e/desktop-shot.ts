@@ -25,7 +25,7 @@ $bmp.Save('${file.replace(/\\/g, '\\\\')}')
 async function main(): Promise<void> {
   const { app, library } = await launchApp()
   try {
-    await importFixtures(library, ['alice.epub', 'xiyouji.epub', 'tracemonkey.pdf'])
+    await importFixtures(library, ['alice.epub', 'xiyouji.epub', 'sample.pdf'])
     await app.evaluate(({ BrowserWindow }) => {
       const w = BrowserWindow.getAllWindows()[0]
       w.setBounds({ x: 40, y: 40, width: 1100, height: 720 })
