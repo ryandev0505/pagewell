@@ -10,6 +10,7 @@ import {
   BookGlobe20Regular,
   Bookmark20Filled,
   Bookmark20Regular,
+  TextUnderline20Regular,
   BookOpen20Regular,
   BookStar20Regular,
   Checkmark20Regular,
@@ -111,6 +112,7 @@ export const IconChevronDown = (p: IconProps): React.JSX.Element => <ChevronDown
 /* reader */
 export const IconToc = (p: IconProps): React.JSX.Element => <List20Regular {...p} />
 export const IconHighlightsPanel = (p: IconProps): React.JSX.Element => <Notebook20Regular {...p} />
+export const IconUnderline = (p: IconProps): React.JSX.Element => <TextUnderline20Regular {...p} />
 export const IconNotes = (p: IconProps): React.JSX.Element => <NoteEdit20Regular {...p} />
 export const IconNote = (p: IconProps): React.JSX.Element => <Note20Regular {...p} />
 export const IconTextSizeAA = (p: IconProps): React.JSX.Element => <TextFont20Regular {...p} />

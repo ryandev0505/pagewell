@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { HighlightColor } from '@shared/types'
 import { showToast } from '../components/Dialogs'
-import { IconCopy, IconGlobe, IconNote, IconSearch, IconTrash } from '../components/Icons'
+import { IconCopy, IconGlobe, IconNote, IconSearch, IconTrash, IconUnderline } from '../components/Icons'
 import { Popover } from '../components/Popover'
 import { useT } from '../lib/app-store'
 import { runSearch } from './SearchPanel'
@@ -26,15 +26,25 @@ function ColorButtons({ current, onPick }: { current?: HighlightColor; onPick(c:
       {HIGHLIGHT_ORDER.map((c) => (
         <button
           key={c}
-          className={`sel-color${c === 'underline' ? ' underline' : ''}${current === c ? ' current' : ''}`}
+          className={`sel-color${current === c ? ' current' : ''}`}
           style={{ '--hl': HIGHLIGHT_COLORS[c] } as React.CSSProperties}
           title={t(HIGHLIGHT_LABELS[c])}
           aria-label={t(HIGHLIGHT_LABELS[c])}
+          aria-pressed={current === c}
           onClick={() => onPick(c)}
-        >
-          {c === 'underline' ? <span>U</span> : null}
-        </button>
+        />
       ))}
+      <span className="sel-colors-sep" aria-hidden="true" />
+      <button
+        className={`sel-underline${current === 'underline' ? ' current' : ''}`}
+        style={{ '--hl': HIGHLIGHT_COLORS.underline } as React.CSSProperties}
+        title={t('colorUnderline')}
+        aria-label={t('colorUnderline')}
+        aria-pressed={current === 'underline'}
+        onClick={() => onPick('underline')}
+      >
+        <IconUnderline />
+      </button>
     </div>
   )
 }

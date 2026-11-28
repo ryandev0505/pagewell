@@ -4,7 +4,7 @@ import { openMenu } from '../components/Menu'
 import { useAppStore, useT } from '../lib/app-store'
 import { getEngine, recordJump, removeAnnotation, updateAnnotation, useReader } from './reader-store'
 import { BookmarkList } from './TocPanel'
-import { HIGHLIGHT_COLORS, HIGHLIGHT_LABELS, HIGHLIGHT_ORDER } from './themes'
+import { HIGHLIGHT_COLORS, HIGHLIGHT_LABELS, MARK_STYLES } from './themes'
 
 function sortKey(a: Annotation): number {
   if (a.page) return a.page + (a.rects?.[0]?.[1] ?? 0)
@@ -41,7 +41,7 @@ export function NotesSidebar(): React.JSX.Element {
   const menu = (e: React.MouseEvent, a: Annotation): void => {
     e.preventDefault()
     openMenu(e.clientX, e.clientY, [
-      ...HIGHLIGHT_ORDER.map((c) => ({
+      ...MARK_STYLES.map((c) => ({
         label: t(HIGHLIGHT_LABELS[c]),
         checked: a.color === c,
         onSelect: () => updateAnnotation(a.id, { color: c })

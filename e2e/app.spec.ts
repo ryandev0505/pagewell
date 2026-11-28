@@ -270,7 +270,7 @@ test.describe.serial('Pagewell', () => {
     await expect.poll(selectFirstParagraph, { timeout: 20_000 }).toBe(true)
     await expect(reader.locator('.selection-menu')).toBeVisible()
     await reader.click('.sel-color >> nth=3')
-    await expect.poll(async () => (await readerState(reader)).data.annotations.map((a: any) => a.color)).toEqual(['pink'])
+    await expect.poll(async () => (await readerState(reader)).data.annotations.map((a: any) => a.color)).toEqual(['blue'])
     await expect.poll(() => reader.locator('g[ref="folio-hl"]').count()).toBe(1)
 
     // typography changes re-render the chapter without duplicating marks
@@ -327,7 +327,7 @@ test.describe.serial('Pagewell', () => {
     }, 'Alice')
     expect(data.book.progress).toBeGreaterThan(0)
     expect(data.data.location).toBe(saved)
-    expect(data.data.annotations[0].color).toBe('pink')
+    expect(data.data.annotations[0].color).toBe('blue')
     expect(data.data.annotations[0].note).toBe('Remember this passage.')
     expect(data.data.bookmarks).toHaveLength(1)
 

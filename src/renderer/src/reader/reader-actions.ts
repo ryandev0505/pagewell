@@ -17,7 +17,7 @@ import {
   useReader,
   visibleBookmark
 } from './reader-store'
-import { HIGHLIGHT_COLORS, HIGHLIGHT_LABELS, HIGHLIGHT_ORDER } from './themes'
+import { HIGHLIGHT_COLORS, HIGHLIGHT_LABELS, MARK_STYLES } from './themes'
 
 // ------------------------------------------------------------------ speech
 
@@ -105,7 +105,7 @@ function shortQuote(text: string): string {
 }
 
 function colorItems(t: Translate, current: HighlightColor | undefined, pick: (c: HighlightColor) => void): MenuItem[] {
-  return HIGHLIGHT_ORDER.map((c) => ({
+  return MARK_STYLES.map((c) => ({
     label: t(HIGHLIGHT_LABELS[c]),
     swatch: HIGHLIGHT_COLORS[c],
     swatchUnderline: c === 'underline',

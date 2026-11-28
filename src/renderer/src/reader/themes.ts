@@ -197,10 +197,14 @@ export function stepFontSize(current: number, dir: 1 | -1): number {
   return FONT_SIZES[Math.max(0, Math.min(FONT_SIZES.length - 1, base + dir))]
 }
 
-export const HIGHLIGHT_ORDER: HighlightColor[] = ['yellow', 'green', 'blue', 'pink', 'purple', 'underline']
+/** The highlighter inks offered, in the order of a pen case; underlining is its own command. */
+export const HIGHLIGHT_ORDER: HighlightColor[] = ['yellow', 'orange', 'green', 'blue', 'pink']
+/** Every way to mark text, for menus: the inks, then underline. */
+export const MARK_STYLES: HighlightColor[] = [...HIGHLIGHT_ORDER, 'underline']
 
 export const HIGHLIGHT_COLORS: Record<HighlightColor, string> = {
   yellow: '#ffd43b',
+  orange: '#ffa94d',
   green: '#8ce06b',
   blue: '#74b6ff',
   pink: '#ff8fbd',
@@ -210,6 +214,7 @@ export const HIGHLIGHT_COLORS: Record<HighlightColor, string> = {
 
 export const HIGHLIGHT_LABELS: Record<HighlightColor, I18nKey> = {
   yellow: 'colorYellow',
+  orange: 'colorOrange',
   green: 'colorGreen',
   blue: 'colorBlue',
   pink: 'colorPink',

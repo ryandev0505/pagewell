@@ -195,7 +195,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   goals: DEFAULT_READING_GOALS
 }
 
-export type HighlightColor = 'yellow' | 'green' | 'blue' | 'pink' | 'purple' | 'underline'
+/** Highlighter inks, or an underline; purple is from 1.x and stays readable. */
+export type HighlightColor = 'yellow' | 'orange' | 'green' | 'blue' | 'pink' | 'purple' | 'underline'
 
 export interface Annotation {
   id: string
