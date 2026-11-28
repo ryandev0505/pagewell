@@ -615,6 +615,11 @@ test.describe.serial('Folio free books (network)', () => {
       .then((r) => r.ok)
       .catch(() => false)
     test.skip(!online, 'the Project Gutenberg catalogue is unreachable')
+    // the books themselves come from gutenberg.org, which has its own maintenance windows
+    const downloads = await fetch('https://www.gutenberg.org/')
+      .then((r) => r.ok)
+      .catch(() => false)
+    test.skip(!downloads, 'gutenberg.org (book downloads) is unreachable')
     test.setTimeout(300_000)
     const { app, library } = await launchApp()
     try {
