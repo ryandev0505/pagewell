@@ -1,9 +1,11 @@
+import { useState } from 'react'
 import type { BookRecord } from '@shared/types'
 import { BookCover } from '../components/BookCover'
 import { promptDialog } from '../components/Dialogs'
 import { updateSettings, useAppStore, useT } from '../lib/app-store'
 import { booksFinishedInYear, minutesRead, streaks } from '../lib/goals'
 import { useLibrary } from './library-store'
+import { ReviewDialog } from './ReviewDialog'
 
 function Ring({ value }: { value: number }): React.JSX.Element {
   const r = 34
@@ -29,6 +31,7 @@ export function ReadingGoals({ books }: { books: BookRecord[] }): React.JSX.Elem
   const t = useT()
   const goals = useAppStore((s) => s.settings.goals)
   const stats = useLibrary((s) => s.stats)
+  const [reviewOpen, setReviewOpen] = useState(false)
   if (!goals.enabled) return null
   const now = new Date()
   const minutes = minutesRead(stats, now)
@@ -52,7 +55,11 @@ export function ReadingGoals({ books }: { books: BookRecord[] }): React.JSX.Elem
     <section className="section goals-shelf">
       <div className="section-header">
         <h2>{t('readingGoals')}</h2>
+        <button className="btn hyperlink see-all" data-testid="open-review" onClick={() => setReviewOpen(true)}>
+          {t('readingReview')}
+        </button>
       </div>
+      {reviewOpen && <ReviewDialog onClose={() => setReviewOpen(false)} />}
       <div className="goals-row">
         <div className="goal-card" data-testid="goal-today">
           <div className="goal-card-head">

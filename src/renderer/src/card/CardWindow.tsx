@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { QuoteCardSpec } from '@shared/quote-card'
+import type { CardSpec } from '@shared/quote-card'
 import { QuoteCard } from './QuoteCard'
+import { ReviewCard } from './ReviewCard'
 
 declare global {
   interface Window {
     /** set by the card window: renders a card, resolving once it is ready to be captured */
-    __renderCard?(spec: QuoteCardSpec): Promise<void>
+    __renderCard?(spec: CardSpec): Promise<void>
   }
 }
 
@@ -15,7 +16,7 @@ declare global {
  * fitted.
  */
 export default function CardWindow(): React.JSX.Element | null {
-  const [spec, setSpec] = useState<QuoteCardSpec | null>(null)
+  const [spec, setSpec] = useState<CardSpec | null>(null)
   const ready = useRef<(() => void) | null>(null)
   useEffect(() => {
     document.documentElement.style.background = 'transparent'
@@ -27,5 +28,6 @@ export default function CardWindow(): React.JSX.Element | null {
       })
   }, [])
   const onReady = useCallback(() => ready.current?.(), [])
-  return spec ? <QuoteCard spec={spec} onReady={onReady} /> : null
+  if (!spec) return null
+  return spec.kind === 'review' ? <ReviewCard spec={spec} onReady={onReady} /> : <QuoteCard spec={spec} onReady={onReady} />
 }

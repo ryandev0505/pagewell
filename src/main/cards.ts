@@ -1,14 +1,14 @@
 import { BrowserWindow, BrowserWindowConstructorOptions } from 'electron'
-import { CARD_SIZES, QuoteCardSpec } from '../shared/quote-card'
+import { CARD_SIZES, CardSpec } from '../shared/quote-card'
 
 /**
- * Renders a quote card to a PNG at its exact pixel size. The card page (the renderer's
- * `window=card` route, the same component as the preview in the reader) loads in an
+ * Renders a card to a PNG at its exact pixel size. The card page (the renderer's
+ * `window=card` route, the same components as the previews) loads in an
  * off-screen window; the DevTools protocol sets the page to the card's size and takes
  * the picture, so neither the screen size nor the display scaling limits it.
  */
 export async function renderCardPng(
-  spec: QuoteCardSpec,
+  spec: CardSpec,
   options: BrowserWindowConstructorOptions,
   load: (win: BrowserWindow) => void
 ): Promise<Buffer> {

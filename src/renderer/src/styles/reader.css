@@ -1407,14 +1407,6 @@
   gap: 28px;
   align-items: flex-start;
 }
-.card-preview {
-  flex: none;
-  overflow: hidden;
-  border-radius: 4px;
-  box-shadow:
-    0 0 0 1px var(--divider),
-    0 4px 16px rgba(0, 0, 0, 0.1);
-}
 .card-options {
   flex: 1;
   min-width: 0;

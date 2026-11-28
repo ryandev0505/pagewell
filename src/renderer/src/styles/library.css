@@ -949,3 +949,81 @@
   border: 1px solid var(--flyout-stroke);
   box-shadow: var(--flyout-shadow);
 }
+
+/* ---------------------------------------------------------- reading review */
+
+.review-dialog {
+  width: 820px;
+}
+.review-layout {
+  display: flex;
+  gap: 28px;
+  align-items: flex-start;
+}
+.review-options {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.review-options h4 {
+  margin: 10px 0 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}
+.review-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin: 0 -10px;
+}
+.review-tabs button {
+  position: relative;
+  height: 32px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+.review-tabs button:hover {
+  background: var(--subtle-hover);
+  color: var(--text);
+}
+.review-tabs button.selected {
+  color: var(--text);
+  font-weight: 600;
+}
+.review-tabs button.selected::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 2px;
+  width: 16px;
+  height: 3px;
+  margin-left: -8px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.review-period {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 -6px;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 600;
+}
+.review-period span {
+  flex: 1;
+  text-align: center;
+}
+.review-hint {
+  margin: 14px 0 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-secondary);
+}

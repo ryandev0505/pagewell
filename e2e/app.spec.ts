@@ -819,6 +819,47 @@ test.describe.serial('Pagewell', () => {
     await expect(dialog).toHaveCount(0)
     await reader.close()
   })
+
+  test('Reading review: the year in sentences, a calendar and the books finished, as an image', async () => {
+    const { app, library } = ctx
+    const alice = await bookByTitle('Alice')
+    // twenty minutes of Alice today, and Alice finished today
+    await library.evaluate((id) => window.folio.addReadingTime(1200, id), alice.id)
+    await library.evaluate((id) => window.folio.updateBook(id, { finished: true, finishedAt: Date.now() }), alice.id)
+    await library.click('.nav-item:has-text("首頁")')
+    await library.click('[data-testid="open-review"]')
+    const dialog = library.locator('.review-dialog')
+    await expect(dialog).toBeVisible()
+    await expect(dialog.locator('.rc-lead')).toContainText('讀了')
+    await expect(dialog.locator('.rc-letter')).toContainText('讀完 1 本書')
+    await expect(dialog.locator('.rc-letter')).toContainText("讀得最久的是《Alice's Adventures in Wonderland》")
+
+    await dialog.locator('.review-tabs [role="radio"]:has-text("日曆")').click()
+    await expect(dialog.locator('.rc-day.read').first()).toBeVisible()
+    await dialog.locator('.review-tabs [role="radio"]:has-text("讀完的書")').click()
+    await expect(dialog.locator('.rc-book').first()).toBeVisible()
+
+    // a month: the calendar is a month with dates
+    await dialog.locator('.review-tabs [role="radio"]', { hasText: /^月$/ }).click()
+    await dialog.locator('.review-tabs [role="radio"]:has-text("日曆")').click()
+    await expect(dialog.locator('.rc-date.read')).toHaveCount(1)
+
+    await dialog.locator('button:has-text("複製圖片")').click()
+    await expect(library.locator('.toast:has-text("已複製圖片")')).toBeVisible({ timeout: 20_000 })
+    const copied = await app.evaluate(async ({ clipboard, nativeImage }) => {
+      const held = (globalThis as { __pagewellCard?: Buffer }).__pagewellCard
+      if (held) return nativeImage.createFromBuffer(held).getSize()
+      for (const item of await clipboard.read()) {
+        if (!item.types.includes('image/png')) continue
+        const blob = (await item.getType('image/png')) as Blob
+        return nativeImage.createFromBuffer(Buffer.from(await blob.arrayBuffer())).getSize()
+      }
+      return null
+    })
+    expect(copied).toEqual({ width: 1080, height: 1350 })
+    await library.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+  })
 })
 
 test.describe.serial('Pagewell sync folder', () => {

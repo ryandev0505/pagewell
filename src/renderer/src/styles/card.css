@@ -157,3 +157,163 @@
   color: var(--qc-secondary);
   writing-mode: horizontal-tb;
 }
+
+/* ------------------------------------------------------------ reading reviews */
+
+.rc-head {
+  position: absolute;
+  top: 150px;
+  left: 112px;
+  right: 220px;
+  margin: 0;
+  font-size: 34px;
+  line-height: 1.4;
+  color: var(--qc-secondary);
+}
+.rc-body {
+  position: absolute;
+  top: 260px;
+  left: 112px;
+  right: 112px;
+  bottom: 240px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  container-type: size;
+}
+
+/* the summary: sentences, the first one large */
+.rc-letter p {
+  margin: 0 0 0.9em;
+  font-size: 0.46em;
+  line-height: 1.65;
+}
+.rc-letter .rc-lead {
+  margin-bottom: 0.55em;
+  font-size: 1em;
+  line-height: 1.3;
+}
+.rc-letter p:last-child {
+  margin-bottom: 0;
+}
+
+/* the calendar: a vermilion seal on every day read, deeper for more reading */
+.rc-year {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.rc-year-row {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.rc-year-month {
+  flex: none;
+  width: 72px;
+  font-size: 22px;
+  color: var(--qc-secondary);
+}
+.rc-year-days {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(31, 1fr);
+  gap: 4px;
+}
+/* a day not read is a small dot; a day read is a seal, stamped a little askew, with the
+   pale rim a stamp leaves */
+.rc-day {
+  position: relative;
+  aspect-ratio: 1;
+}
+.rc-day::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  margin: -2.5px 0 0 -2.5px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--qc-text) 18%, transparent);
+}
+.rc-day.read::after {
+  content: none;
+}
+.rc-day.read,
+.rc-date.read {
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--rc-seal) calc(var(--seal-strength) * 100%), transparent);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--qc-face) 30%, transparent);
+  transform: rotate(var(--tilt, 0deg));
+}
+.rc-month-grid {
+  /* seven columns and up to seven rows (with the weekdays) in the space there is */
+  width: min(100cqw, 92cqh);
+  margin-inline: auto;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2cqh;
+}
+.rc-weekday {
+  text-align: center;
+  font-size: 26px;
+  color: var(--qc-secondary);
+}
+.rc-date {
+  aspect-ratio: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 30px;
+  color: var(--qc-secondary);
+}
+.rc-date.read {
+  color: color-mix(in srgb, #fff 92%, var(--rc-seal));
+}
+
+/* the books finished */
+.rc-books {
+  display: grid;
+  /* five a row; a few books get larger covers */
+  grid-template-columns: repeat(var(--cols, 5), minmax(0, 230px));
+  justify-content: center;
+  gap: 24px;
+}
+.rc-book {
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  display: flex;
+  align-items: flex-end;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--qc-text) 8%, transparent);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+}
+.rc-book img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.rc-book-title {
+  padding: 10px;
+  font-size: 18px;
+  line-height: 1.3;
+}
+.rc-caption {
+  margin: 28px 0 0;
+  text-align: center;
+  font-size: 26px;
+  line-height: 1.5;
+  color: var(--qc-secondary);
+}
+
+/* a card scaled down as a preview in a dialog */
+.card-preview {
+  flex: none;
+  overflow: hidden;
+  border-radius: 4px;
+  box-shadow:
+    0 0 0 1px var(--divider),
+    0 4px 16px rgba(0, 0, 0, 0.1);
+}

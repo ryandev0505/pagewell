@@ -39,7 +39,7 @@ import {
   WindowBounds
 } from '../shared/types'
 import { gutenbergMirror } from '../shared/gutenberg-mirror'
-import { cardFileName, isQuoteCardSpec } from '../shared/quote-card'
+import { cardImageName, isCardSpec } from '../shared/quote-card'
 import { renderCardPng } from './cards'
 import { pageColors } from '../shared/reader-themes'
 import { migrateLegacyData, syncTarget } from './legacy-data'
@@ -561,7 +561,7 @@ function registerIpc(): void {
   ipcMain.handle(IPC.getLibrary, () => store.getState())
 
   ipcMain.handle(IPC.renderCard, async (event, spec: unknown, action: unknown) => {
-    if (!isQuoteCardSpec(spec) || (action !== 'copy' && action !== 'save')) return false
+    if (!isCardSpec(spec) || (action !== 'copy' && action !== 'save')) return false
     const options = baseOptions(libraryColors(), { width: 540, height: 675 })
     const png = await renderCardPng(spec, options, (win) => {
       hardenWebContents(win)
@@ -577,7 +577,7 @@ function registerIpc(): void {
     let filePath = testPath
     if (!filePath) {
       const parent = BrowserWindow.fromWebContents(event.sender)
-      const options = { defaultPath: join(app.getPath('pictures'), cardFileName(spec.title)), filters: [{ name: 'PNG', extensions: ['png'] }] }
+      const options = { defaultPath: join(app.getPath('pictures'), cardImageName(spec)), filters: [{ name: 'PNG', extensions: ['png'] }] }
       const result = parent ? await dialog.showSaveDialog(parent, options) : await dialog.showSaveDialog(options)
       if (result.canceled || !result.filePath) return false
       filePath = result.filePath
