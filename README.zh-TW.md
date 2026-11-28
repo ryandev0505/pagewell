@@ -70,6 +70,7 @@
 | --- | --- | --- |
 | ![標示與附註](docs/screenshots/notes.png) | ![PDF](docs/screenshots/pdf.png) | ![有聲書](docs/screenshots/audio-player.png) |
 | ![深色資料庫](docs/screenshots/library-dark.png) | ![自訂主題](docs/screenshots/customize.png) | ![中文書](docs/screenshots/chinese.png) |
+| ![免費書庫](docs/screenshots/free-books.png) | ![搜尋](docs/screenshots/search.png) | |
 
 ## 鍵盤快捷鍵
 

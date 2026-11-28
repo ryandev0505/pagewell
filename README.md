@@ -55,6 +55,7 @@ Add books with **Add Books**, `Ctrl+O`, or by dragging files into the window, an
 | --- | --- | --- |
 | ![Notes](docs/screenshots/notes.png) | ![PDF](docs/screenshots/pdf.png) | ![Audiobook player](docs/screenshots/audio-player.png) |
 | ![Dark library](docs/screenshots/library-dark.png) | ![Customize a theme](docs/screenshots/customize.png) | ![A Chinese book](docs/screenshots/chinese.png) |
+| ![Free Books](docs/screenshots/free-books.png) | ![Search](docs/screenshots/search.png) | |
 
 ## Keyboard shortcuts
 
