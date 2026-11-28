@@ -234,7 +234,8 @@ async function main(): Promise<void> {
     await zh.locator('.rp-chinese .rp-toggle:has-text("直排") button').click()
     await zh.keyboard.press('Escape')
     await zh.waitForTimeout(1500)
-    for (let i = 0; i < 2; i++) await zh.keyboard.press('ArrowLeft')
+    // into the first chapter's prose, past the e-text's own header
+    for (let i = 0; i < 4; i++) await zh.keyboard.press('ArrowLeft')
     await zh.waitForTimeout(1000)
     await wake(zh)
     await rest(zh)

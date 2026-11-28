@@ -1,105 +1,145 @@
-// The card images in docs/screenshots: a quote card from the first chapter of 《西遊記》, and
-// a reading review (summary and calendar) of a made-up year. Off screen, so nothing
-// shows on the desktop: `npx tsx e2e/card-shots.ts`
-import { mkdtempSync, readFileSync, writeFileSync } from 'fs'
+// The card images in docs/screenshots: quote cards from 《西遊記》 and Alice, a reading
+// review of a made-up year, and a showcase of three cards side by side for the README.
+// Rendered by the app's own card renderer, off screen, so nothing shows on the desktop:
+// `npx tsx e2e/card-shots.ts`
+import { mkdtempSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import type { ElectronApplication, Page } from '@playwright/test'
-import { importFixtures, launchApp, openReader, ROOT } from './launch'
+import { pathToFileURL } from 'url'
+import type { CardSpec, QuoteCardSpec, ReviewCardSpec } from '../src/shared/quote-card'
+import { readingReview } from '../src/shared/review'
+import type { BookRecord, ReadingStats } from '../src/shared/types'
+import { launchApp, ROOT } from './launch'
 
 const DOCS = join(ROOT, 'docs', 'screenshots')
 
-/** Saves the card the dialog shows to docs/screenshots/<name>.png. */
-async function saveCard(app: ElectronApplication, page: Page, dialog: string, name: string): Promise<void> {
-  await app.evaluate((_electron, path) => {
-    process.env.PAGEWELL_CARD_SAVE_PATH = path
-  }, join(DOCS, `${name}.png`))
-  await page.locator(`${dialog} button:has-text("另存圖片")`).click()
-  await page.waitForSelector('.toast:has-text("已儲存圖片")', { timeout: 20_000 })
-  await page.waitForSelector('.toast:has-text("已儲存圖片")', { state: 'detached', timeout: 20_000 })
-  console.log('card', name)
-}
+/** Books finished in the made-up year, in the order they were finished. */
+const BOOKS: [string, string][] = [
+  ['西遊記', '吳承恩'],
+  ['紅樓夢', '曹雪芹'],
+  ["Alice's Adventures in Wonderland", 'Lewis Carroll'],
+  ['傲慢與偏見', '珍．奧斯汀'],
+  ['老人與海', '海明威'],
+  ['浮生六記', '沈復']
+]
 
-/** A year of reading, made up the same way every run: about three days in five. */
-function madeUpYear(bookIds: string[]): unknown {
+/** A year of reading, made up the same way every run: about three days in five, mostly at night. */
+function madeUpYear(): { stats: ReadingStats; books: BookRecord[] } {
   let seed = 7
   const random = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647
-  const stats = { days: {} as Record<string, number>, books: {} as Record<string, Record<string, number>>, hours: {} as Record<string, number[]> }
+  const books = BOOKS.map(
+    ([title, author], i) =>
+      ({ id: `b${i}`, title, author, hasCover: false, coverVersion: 0, finished: true, finishedAt: new Date(2026, 1 + i * 2, 12).getTime() }) as BookRecord
+  )
+  const stats: ReadingStats = { days: {}, books: {}, hours: {} }
   for (let d = new Date(2026, 0, 1); d <= new Date(2026, 10, 28); d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) {
     if (random() < 0.42) continue
     const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
     const seconds = Math.round(300 + random() * 3300)
     stats.days[key] = seconds
-    const id = bookIds[Math.floor(random() * bookIds.length)]
-    ;(stats.books[id] ??= {})[key] = seconds
-    const hours = (stats.hours[key.slice(0, 7)] ??= new Array<number>(24).fill(0))
+    // mostly the first book (the one read longest)
+    const id = random() < 0.35 ? 'b0' : books[Math.floor(random() * books.length)].id
+    ;(stats.books![id] ??= {})[key] = seconds
+    const hours = (stats.hours![key.slice(0, 7)] ??= new Array<number>(24).fill(0))
     hours[random() < 0.6 ? 21 : 7] += seconds
   }
-  return stats
+  return { stats, books }
+}
+
+const XIYOUJI =
+  '那座山正當頂上，有一塊仙石。其石有三丈六尺五寸高，有二丈四尺圍圓。三丈六尺五寸高，按周天三百六十五度；二丈四尺圍圓，按政曆二十四氣。'
+const ALICE = '“Begin at the beginning,” the King said, very gravely, “and go on till you come to the end: then stop.”'
+
+function cards(): Record<string, CardSpec> {
+  const { stats, books } = madeUpYear()
+  const year = readingReview(stats, books, { year: 2026 })
+  const zh = { paper: 'rice', dark: false, typeStyle: 'ming', language: 'zh-TW' } as const
+  const en = { paper: 'rice', dark: false, typeStyle: 'classic', language: 'en' } as const
+  const review = (face: ReviewCardSpec['face'], base: typeof zh | typeof en): ReviewCardSpec => ({ ...base, kind: 'review', face, review: year, size: 'portrait' })
+  const quote: QuoteCardSpec = {
+    ...zh,
+    quote: XIYOUJI,
+    note: '石頭的尺寸按著天數與節氣，開篇就把天地裝進一塊石頭裡。',
+    title: '西遊記',
+    author: '吳承恩',
+    vertical: true,
+    size: 'portrait',
+    showSource: true
+  }
+  return {
+    'quote-card': quote,
+    'quote-card-en': {
+      ...en,
+      quote: ALICE,
+      note: 'The best advice for writing anything.',
+      title: "Alice's Adventures in Wonderland",
+      author: 'Lewis Carroll',
+      vertical: false,
+      size: 'portrait',
+      showSource: true
+    },
+    'review-summary': review('summary', zh),
+    'review-calendar': review('calendar', zh),
+    'review-books': review('books', zh),
+    'review-summary-en': review('summary', en),
+    'review-calendar-en': review('calendar', en)
+  }
+}
+
+/** Three cards side by side, as they'd sit in a feed, for the top of the README. */
+const SHOWCASES: Record<string, string[]> = {
+  showcase: ['quote-card', 'review-summary', 'review-calendar'],
+  'showcase-en': ['quote-card-en', 'review-summary-en', 'review-calendar-en']
 }
 
 async function main(): Promise<void> {
   process.env.PAGEWELL_HIDDEN = '1'
-  const userData = mkdtempSync(join(tmpdir(), 'pagewell-cards-'))
-  {
-    const { app, library } = await launchApp(userData)
-    await library.locator('.empty-state h2').waitFor()
-    await importFixtures(library, ['alice.epub', 'xiyouji.epub', 'hongloumeng.txt'])
-    await library.evaluate(() => window.folio.updateSettings({ reader: { paper: 'rice', background: 'light', typeStyle: 'ming' } as never }))
-
-    // a quote card: the opening of 《西遊記》, in vertical lines
-    const r = await openReader(app, library, '西遊記')
-    await r.waitForFunction(() => (window as any).__folioReader?.useReader.getState().status === 'ready', null, { timeout: 60_000 })
-    await r.keyboard.press('Control+f')
-    await r.fill('.search-panel input', '那座山正當頂上')
-    await r.locator('.result-row').first().click()
-    await r.keyboard.press('Escape')
-    await r.waitForTimeout(1200)
-    const selected = await r.evaluate(() => {
-      for (const iframe of document.querySelectorAll('.reader-viewport iframe')) {
-        const doc = (iframe as HTMLIFrameElement).contentDocument
-        const win = (iframe as HTMLIFrameElement).contentWindow
-        if (!doc || !win) continue
-        const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT)
-        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-          const at = node.textContent!.indexOf('那座山正當頂上')
-          if (at < 0) continue
-          const range = doc.createRange()
-          range.setStart(node, at)
-          range.setEnd(node, Math.min(node.textContent!.length, at + 60))
-          win.getSelection()!.removeAllRanges()
-          win.getSelection()!.addRange(range)
-          doc.dispatchEvent(new Event('selectionchange'))
-          return true
-        }
-      }
-      return false
-    })
-    if (!selected) throw new Error('the passage was not on the page')
-    await r.waitForSelector('.selection-menu')
-    await r.click('.sel-actions button:has-text("做成卡片")')
-    await r.waitForSelector('.card-dialog')
-    await r.click('.card-dialog [role="radio"][aria-label="直排"]')
-    await saveCard(app, r, '.card-dialog', 'quote-card')
-    await app.close()
-  }
-
-  // a reading review of a made-up year
-  const file = join(userData, 'library', 'library.json')
-  const lib = JSON.parse(readFileSync(file, 'utf8'))
-  lib.stats = madeUpYear(lib.books.map((b: { id: string }) => b.id))
-  lib.books.forEach((b: { finished: boolean; finishedAt: number }, i: number) => {
-    b.finished = true
-    b.finishedAt = new Date(2026, 2 + i * 3, 10).getTime()
-  })
-  writeFileSync(file, JSON.stringify(lib))
-  const { app, library } = await launchApp(userData)
+  const { app, library } = await launchApp(mkdtempSync(join(tmpdir(), 'pagewell-cards-')))
   try {
-    await library.click('[data-testid="open-review"]')
-    await library.waitForSelector('.review-dialog')
-    await saveCard(app, library, '.review-dialog', 'review-summary')
-    await library.click('.review-dialog .review-tabs [role="radio"]:has-text("日曆")')
-    await saveCard(app, library, '.review-dialog', 'review-calendar')
+    await library.locator('.empty-state h2').waitFor()
+    for (const [name, spec] of Object.entries(cards())) {
+      await app.evaluate((_electron, path) => {
+        process.env.PAGEWELL_CARD_SAVE_PATH = path
+      }, join(DOCS, `${name}.png`))
+      if (!(await library.evaluate((s) => window.folio.renderCard(s as never, 'save'), spec))) throw new Error(`${name} was not rendered`)
+      console.log('card', name)
+    }
+
+    for (const [name, parts] of Object.entries(SHOWCASES)) {
+      const page = join(tmpdir(), `pagewell-${name}.html`)
+      const images = parts.map((p) => `<img src="${pathToFileURL(join(DOCS, `${p}.png`)).href}">`).join('')
+      writeFileSync(
+        page,
+        `<!doctype html><style>
+          body { margin: 0; width: 2400px; padding: 80px 0; box-sizing: border-box; display: flex; justify-content: center; gap: 64px; background: #dedbd5; }
+          img { width: 720px; box-shadow: 0 2px 6px rgba(40, 30, 20, 0.12), 0 18px 48px rgba(40, 30, 20, 0.16); }
+        </style><body>${images}</body>`
+      )
+      // the page at its exact size, as the cards are: a window can't be larger than the screen
+      const jpeg = await app.evaluate(async ({ BrowserWindow }, page) => {
+        const win = new BrowserWindow({ show: false, width: 800, height: 400, webPreferences: { offscreen: true } })
+        try {
+          await win.loadFile(page)
+          const dbg = win.webContents.debugger
+          dbg.attach('1.3')
+          await dbg.sendCommand('Emulation.setDeviceMetricsOverride', { width: 2400, height: 1000, deviceScaleFactor: 1, mobile: false })
+          await win.webContents.executeJavaScript('Promise.all([...document.images].map((i) => i.decode()))')
+          const height = await win.webContents.executeJavaScript('document.body.scrollHeight')
+          const shot = (await dbg.sendCommand('Page.captureScreenshot', {
+            format: 'jpeg',
+            quality: 88,
+            clip: { x: 0, y: 0, width: 2400, height, scale: 1 },
+            captureBeyondViewport: true
+          })) as { data: string }
+          dbg.detach()
+          return shot.data
+        } finally {
+          win.destroy()
+        }
+      }, page)
+      writeFileSync(join(DOCS, `${name}.jpg`), Buffer.from(jpeg, 'base64'))
+      console.log('showcase', name)
+    }
   } finally {
     await app.close()
   }

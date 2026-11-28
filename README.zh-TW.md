@@ -3,13 +3,21 @@
 [![CI](https://github.com/ryandev0505/pagewell/actions/workflows/ci.yml/badge.svg)](https://github.com/ryandev0505/pagewell/actions/workflows/ci.yml)
 [![授權：GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
 
-頁頁（Pagewell）是為 Windows 11 設計的免費電子書閱讀器。支援 **EPUB / PDF / TXT** 與**有聲書**，介面採用 Windows 原生（Fluent）設計：Mica 視窗材質、原生標題列按鈕、系統強調色、Segoe UI 與 Fluent 圖示。除了翻頁，也能**垂直捲動**連續閱讀；每本書在獨立視窗中開啟。
+**把中文書排得像一本好書的 Windows 閱讀器。**
+
+頁頁是免費、開源的電子書閱讀器，讀 **EPUB、PDF、TXT** 與**有聲書**。中文書可以**直排**，簡體書可以用**繁體**讀，內附思源宋體。讀到喜歡的段落，做成一頁蓋著藏書印的書摘；年底把這一年讀過的日子，做成一頁版權頁和一張朱筆圈點的日曆。沒有帳號、沒有廣告、不追蹤。
 
 [English](README.md) · 繁體中文
 
-![資料庫](docs/screenshots/library.png)
-![閱讀](docs/screenshots/reader.png)
-![閱讀設定](docs/screenshots/reading-settings.png)
+![書摘卡片、閱讀錄與讀書日曆](docs/screenshots/showcase.jpg)
+
+![直排閱讀](docs/screenshots/vertical.png)
+
+## 為什麼是頁頁
+
+- **排版是正事。** 直排每行約 30 字，上下左右留白，由右往左翻頁。簡體書以繁體顯示，只改顯示，畫線不跑位。中英文之間留空隙，掃描書在字與字之間多出的空白會清掉。橫排時寬視窗雙頁，每行約 70 字元。
+- **分享出去的每一張圖都是一頁書。** 書摘卡片用古書的版框與界行排，你的筆記是旁邊的朱批，最後蓋上頁頁的藏書印。閱讀回顧有三頁：一頁版權頁、一張朱筆圈點的讀書日曆、一頁讀畢書目。只用墨色和朱紅。
+- **在 Windows 上好好讀書。** Windows 原生介面，每本書一個視窗，可透過 OneDrive、Dropbox 或 Google 雲端硬碟同步。書和筆記都留在你的電腦裡。
 
 ## 下載
 
@@ -34,7 +42,7 @@
 - **導覽窗格**：首頁、免費書庫、有聲書庫｜全部、想讀、已讀完、書籍、有聲書、PDF、我的試讀本｜我的收藏（新增／重新命名／刪除，可把書拖進收藏）｜設定
 - **頁首命令列**：加入書籍、顯示方式（圖像／列表）、排序（最近、書名、作者、手動拖曳）
 - **首頁**：繼續閱讀、想讀、最近加入、已讀完、**閱讀目標**（今日閱讀分鐘與連續天數、今年讀完本數，可調整目標）
-- **閱讀回顧**（在閱讀目標旁邊）：把一年或一個月的閱讀做成可分享的卡片：用句子寫出讀了多久、幾天、最長連讀、讀完幾本、最常幾點讀、讀最久的書；每個讀書的日子蓋一個朱印的日曆；讀完的書封
+- **閱讀回顧**（在閱讀目標旁邊）：把一年或一個月的閱讀做成可分享的卡片：直排的版權頁（讀了多久、開卷幾日、最長連讀、讀畢幾冊、常在幾時讀、讀最久的書，數字用中文數字）；每個讀書的日子用朱筆圈起來的日曆；直排的讀畢書目
 - **免費書庫**：Project Gutenberg 的公有領域電子書（熱門、中文經典、冒險、兒童文學、詩歌），可取得完整版或試讀本
 - **有聲書庫**：LibriVox 志工朗讀的公有領域有聲書，依章節串流播放
 - **我的試讀本**：讀完試讀範圍會顯示「試讀本到此結束」與「取得完整版」
@@ -52,14 +60,15 @@
   - **字體**：原書（出版者的字型與排版）、書卷、典雅、清晰，以及給中文書的明體、黑體（行距較寬、左右對齊）；每種字體都用這本書的書名預覽
   - **版面**：翻頁或垂直捲動、行距、邊界、左右對齊、允許多欄
 - **調整字體**：「更多文字設定」可改字型、粗體、字元間距、字詞間距；每種字體各自記住，已調整的會標示「已調整」，可一鍵還原
-- **字型**：出版者字型；Windows 字型（Georgia、Palatino Linotype、Times New Roman、Segoe UI、微軟正黑體、新細明體、標楷體）；內附開源字型（Charis SIL、Crimson Pro、Source Serif 4、Inter、Fira Sans、思源黑體、jf open 粉圓）
+- **字型**：出版者字型；Windows 字型（Georgia、Palatino Linotype、Times New Roman、Segoe UI、微軟正黑體、新細明體、標楷體）；內附開源字型（Charis SIL、Crimson Pro、Source Serif 4、Inter、Fira Sans、思源宋體、思源黑體、jf open 粉圓）。「明體」字體與西文襯線字型裡的中文，都用思源宋體
 - 目錄（含頁碼與目前章節）、PDF 縮圖
 - **中文書**（閱讀設定的「中文」）：
-  - **直排**：任何中文書都能改成直書，由右往左翻頁（← 是下一頁），彎引號換成「」『』
+  - **直排**：任何中文書都能改成直書，每行約 30 字、上下左右留白，由右往左翻頁（← 是下一頁），彎引號換成「」『』
   - **以繁體顯示**：簡體書會詢問一次要不要以繁體顯示，每本書各自記住；只改顯示、不改檔案，畫線與筆記的位置不變；可加開「台灣用語」（只換字數相同的詞，例如軟件→軟體）
   - **中英文間距**：中文和英文、數字之間自動留一點空隙
+  - **清掉多餘空白**：掃描或純文字轉成的書，常在字與字之間留下空格或斷行（「明明 朗朗」），顯示時自動拿掉，畫線位置不變
 - 選取文字：快速選單與右鍵選單（5 色螢光筆畫線、底線、加入筆記、做成卡片、複製、在書中搜尋、翻譯、在網路上搜尋、朗讀）；點擊畫線可換色、編輯筆記、做成卡片或移除
-- **書摘卡片**：把一段文字放在你的紙張上、用你的字體，橫排或直排，做成貼文 4:5、限時動態 9:16 或方形 1:1 的圖片，複製或存成 PNG
+- **書摘卡片**：把一段文字排成一頁書：古書的版框、直排的界行、書名在最後一行，你的筆記用朱筆寫在旁邊，最後蓋上頁頁的藏書印；可選紙張、字體、橫排或直排，做成貼文 4:5、限時動態 9:16 或方形 1:1，複製或存成 PNG
 - 筆記窗格：「畫線與筆記」依章節分組，「書籤」列出所有書籤，點擊跳轉；單欄時每行約 70 字元
 - 搜尋字詞、片語或**頁碼**；跳頁後頁尾左邊出現「返回第 N 頁」，返回後出現「回到第 N 頁」
 - 朗讀（Windows 語音）、自動斷字；自動記住位置與設定
@@ -72,9 +81,11 @@
 | | | |
 | --- | --- | --- |
 | ![畫線與筆記](docs/screenshots/notes.png) | ![PDF](docs/screenshots/pdf.png) | ![有聲書](docs/screenshots/audio-player.png) |
+| ![資料庫](docs/screenshots/library.png) | ![閱讀](docs/screenshots/reader.png) | ![閱讀設定](docs/screenshots/reading-settings.png) |
 | ![深色資料庫](docs/screenshots/library-dark.png) | ![宣紙與書卷](docs/screenshots/paper-rice.png) | ![中文書：宣紙與明體](docs/screenshots/chinese.png) |
-| ![免費書庫](docs/screenshots/free-books.png) | ![搜尋](docs/screenshots/search.png) | ![直排](docs/screenshots/vertical.png) |
-| ![書摘卡片](docs/screenshots/quote-card.png) | ![閱讀回顧：用句子寫出這一年](docs/screenshots/review-summary.png) | ![閱讀回顧：朱印日曆](docs/screenshots/review-calendar.png) |
+| ![免費書庫](docs/screenshots/free-books.png) | ![搜尋](docs/screenshots/search.png) | ![書摘卡片](docs/screenshots/quote-card.png) |
+| ![閱讀回顧：版權頁](docs/screenshots/review-summary.png) | ![閱讀回顧：讀畢書目](docs/screenshots/review-books.png) | ![閱讀回顧：朱筆圈點的日曆](docs/screenshots/review-calendar.png) |
+| ![英文書摘卡片](docs/screenshots/quote-card-en.png) | ![英文閱讀回顧](docs/screenshots/review-summary-en.png) | ![英文讀書日曆](docs/screenshots/review-calendar-en.png) |
 
 ## 鍵盤快捷鍵
 
@@ -119,7 +130,7 @@ npx tsx e2e/tour.ts         # 視覺巡檢：自動操作並截圖到 e2e/screen
 npx tsx e2e/look.ts         # 深色、英文、窄視窗、設定、閱讀目標、有聲書
 npx tsx e2e/desktop-shot.ts # 真實桌面截圖（Mica、原生標題列按鈕）
 npx tsx e2e/docs-shots.ts   # 重新產生 docs/screenshots/
-npx tsx e2e/card-shots.ts   # 書摘卡片與閱讀回顧的圖（不開視窗）
+npx tsx e2e/card-shots.ts   # 書摘卡片、閱讀回顧與展示圖（不開視窗）
 ```
 
 每次推送到 GitHub，[CI](.github/workflows/ci.yml) 會在 Windows 上跑型別檢查、單元測試、第三方授權檢查與 E2E。推送 `v*` 標籤（例如 `v1.0.1`，需與 package.json 的版本相同）時，[Release](.github/workflows/release.yml) 會建置安裝檔、對打包後的程式跑 E2E，並建立 Release 草稿。
