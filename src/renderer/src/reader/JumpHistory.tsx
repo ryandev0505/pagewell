@@ -4,8 +4,8 @@ import { jumpBack, jumpForward, useReader } from './reader-store'
 
 /**
  * After a jump of several pages (contents, search, notes, bookmarks, page
- * number), a round "Back to page N" button appears at the lower left; after
- * going back, one at the lower right returns to where you jumped to.
+ * number), "Back to page N" takes the chapter name's place in the footer; after
+ * going back, "Return to page N" next to it takes you to where you jumped to.
  */
 export function JumpHistory(): React.JSX.Element | null {
   const t = useT()
@@ -14,17 +14,19 @@ export function JumpHistory(): React.JSX.Element | null {
   const backLabel = jump.back?.page ? t('goBackTo', { n: jump.back.page }) : t('goBack')
   const returnLabel = jump.forward?.page ? t('returnTo', { n: jump.forward.page }) : t('returnForward')
   return (
-    <>
+    <div className="jump-history">
       {jump.back && (
-        <button className="jump-btn left" title={backLabel} aria-label={backLabel} onClick={() => void jumpBack()}>
+        <button className="jump-btn left" onClick={() => void jumpBack()}>
           <IconJumpBack />
+          <span>{backLabel}</span>
         </button>
       )}
       {jump.forward && (
-        <button className="jump-btn right" title={returnLabel} aria-label={returnLabel} onClick={() => void jumpForward()}>
+        <button className="jump-btn right" onClick={() => void jumpForward()}>
+          <span>{returnLabel}</span>
           <IconJumpForward />
         </button>
       )}
-    </>
+    </div>
   )
 }

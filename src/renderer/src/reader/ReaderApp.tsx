@@ -7,7 +7,7 @@ import { updateReaderSettings, useAppStore, useT } from '../lib/app-store'
 import { t, translate } from '../lib/i18n'
 import { txtToEpub } from '../lib/txt'
 import '../styles/reader.css'
-import { AppearancePanel } from './AppearancePanel'
+import { ReadingPane } from './ReadingPane'
 import { EpubEngine } from './engine/epub-engine'
 import { PdfEngine } from './engine/pdf-engine'
 import type { EngineEvents, ReaderEngine, Relocation } from './engine/types'
@@ -25,7 +25,7 @@ import {
 } from './reader-store'
 import { SearchPanel } from './SearchPanel'
 import { NoteEditor, SelectionMenu } from './SelectionMenu'
-import { engineSettings, marginPx, readerThemeColors, stepFontSize, themeStyle } from './themes'
+import { engineSettings, marginPx, readerThemeColors, stepFontSize, textStyle } from './themes'
 import { BookmarksPanel, TocPanel } from './TocPanel'
 import { contextMenuItems, stopSpeaking } from './reader-actions'
 import { JumpHistory } from './JumpHistory'
@@ -370,6 +370,11 @@ function SampleEnd(): React.JSX.Element | null {
   )
 }
 
+/**
+ * A running footer: the chapter under the left page, the page number under the
+ * right one. Pointing at the page number spells out the page count and how much
+ * of the chapter is left.
+ */
 function Footer(): React.JSX.Element | null {
   const t = useT()
   const r = useReader((s) => s.relocation)
@@ -377,17 +382,20 @@ function Footer(): React.JSX.Element | null {
   const kind = useReader((s) => s.engineKind)
   if (!r) return null
   const pct = Math.round(r.progress * 100)
+  const chapter = r.chapterLabel?.replace(/s+/g, ' ').trim()
   if (scrolled) {
     return (
       <footer className="reader-footer scrolled">
-        <span className="footer-center">
+        <span className="footer-chapter">{chapter}</span>
+        <span className="footer-page">
           {kind === 'pdf' && r.pageLeft ? t('pageOf', { n: r.pageLeft, total: r.totalPages ?? '' }) : `${pct}%`}
         </span>
       </footer>
     )
   }
+  const page = r.pageRight ?? r.pageLeft
   const detail = [
-    r.pageLeft && r.totalPages ? t('pageOf', { n: r.pageRight ?? r.pageLeft, total: r.totalPages }) : t('readingProgress', { p: pct }),
+    page && r.totalPages ? t('pageOf', { n: page, total: r.totalPages }) : t('readingProgress', { p: pct }),
     r.pagesLeftInChapter === undefined
       ? null
       : r.pagesLeftInChapter === 0
@@ -395,14 +403,14 @@ function Footer(): React.JSX.Element | null {
         : t('pagesLeftInChapter', { n: r.pagesLeftInChapter })
   ]
     .filter(Boolean)
-    .join(' · ')
+    .join(t('listSeparator'))
   return (
-    // one page number centred under the page(s); pointing at it shows the details
     <footer className="reader-footer">
-      <span className="page-num" data-testid="page-number">
-        {r.pageLeft ? r.pageLeft : `${pct}%`}
+      <span className="footer-chapter">{chapter}</span>
+      <span className="footer-page" data-testid="page-number">
+        <span className="footer-compact">{page ? (r.totalPages ? `${page} / ${r.totalPages}` : page) : `${pct}%`}</span>
+        <span className="footer-detail">{detail}</span>
       </span>
-      <span className="footer-detail">{detail}</span>
     </footer>
   )
 }
@@ -414,7 +422,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
   const kindForSettings = useReader((s) => s.engineKind)
   const theme = useMemo(() => readerThemeColors(settings, systemDark), [settings, systemDark])
   const engSettings = useMemo(() => engineSettings(settings, kindForSettings), [settings, kindForSettings])
-  const margin = marginPx(themeStyle(settings).margins)
+  const margin = marginPx(textStyle(settings).margins)
   const status = useReader((s) => s.status)
   const book = useReader((s) => s.book)
   const panel = useReader((s) => s.panel)
@@ -657,7 +665,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
 
   return (
     <div
-      className={`reader-root theme-${theme.id}${theme.texture ? ' textured' : ''}${engSettings.scrolled ? ` is-scrolled scroll-${engSettings.scrollMode}` : ' is-paginated'}${kind ? ` kind-${kind}` : ''}${
+      className={`reader-root paper-${theme.id}${theme.texture ? ' textured' : ''}${engSettings.scrolled ? ` is-scrolled scroll-${engSettings.scrollMode}` : ' is-paginated'}${kind ? ` kind-${kind}` : ''}${
         chromeVisible ? '' : ' chrome-idle'
       }`}
       style={rootStyle}
@@ -723,7 +731,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
         </div>
       </div>
       {panel === 'toc' && <TocPanel anchorRef={tocRef} />}
-      {panel === 'appearance' && <AppearancePanel anchorRef={appearanceRef} />}
+      {panel === 'appearance' && <ReadingPane />}
       {panel === 'search' && <SearchPanel anchorRef={searchRef} />}
       {panel === 'bookmarks' && <BookmarksPanel anchorRef={bookmarksRef} />}
       <SelectionMenu />

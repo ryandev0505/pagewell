@@ -1,6 +1,6 @@
 /* ------------------------------------------------------------------------
    Reader window. The page colours (--r-bg / --r-text / --r-secondary) come
-   from the reading theme; panels use the shared Fluent tokens.
+   from the paper; panels use the shared Fluent tokens.
    ------------------------------------------------------------------------ */
 
 .reader-root {
@@ -9,9 +9,8 @@
   --tb-hover: color-mix(in srgb, var(--r-text) 8%, transparent);
   --tb-pressed: color-mix(in srgb, var(--r-text) 4%, transparent);
   --tb-active: color-mix(in srgb, var(--r-text) 13%, transparent);
-  /* the toolbar capsules and round buttons */
-  --tb-surface: color-mix(in srgb, var(--r-bg) 90%, #fff 10%);
-  --tb-shadow: 0 2px 10px rgba(0, 0, 0, 0.09), 0 0 0 0.5px color-mix(in srgb, var(--r-text) 9%, transparent);
+  /* the accent on the page: the Windows accent colour, lifted on a dark page */
+  --r-accent: var(--accent-base);
   --r-separator: color-mix(in srgb, var(--r-text) 12%, transparent);
   --margin-x: 64px;
   height: 100%;
@@ -22,9 +21,14 @@
   transition: background-color 0.25s ease, color 0.25s ease;
 }
 
+.reader-root[class*='-dark'] {
+  --r-accent: color-mix(in srgb, var(--accent-base) 62%, #fff);
+}
+
 /* ---------------------------------------------------------------- toolbar */
 
-/* round back button · capsule (contents, bookmarks, notes) · title · capsule (share, themes, search) · round bookmark */
+/* A Windows command bar in the title bar: Back · book title · commands │ page actions,
+   then the caption buttons. Flat buttons that only show a fill on hover. */
 .reader-toolbar {
   position: relative;
   z-index: 20;
@@ -32,37 +36,43 @@
   flex: none;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 0 calc(var(--caption-buttons-w) + 12px) 0 14px;
-}
-.reader-toolbar .tb-group {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  transition: opacity 0.35s ease;
-}
-.reader-toolbar .tb-right {
-  gap: 10px;
-  margin-left: auto;
+  gap: 2px;
+  padding: 0 calc(var(--caption-buttons-w) + 8px) 0 6px;
 }
 .reader-toolbar .tb-btn {
-  min-width: 34px;
+  min-width: 40px;
   min-height: 0;
-  height: 30px;
-  padding: 0 6px;
+  height: 32px;
+  padding: 0 10px;
   border: none;
-  border-radius: 6px;
+  border-radius: 4px;
+  background: transparent;
   color: var(--tb-icon);
-  transition: background-color 0.12s, color 0.12s, opacity 0.35s ease;
+  transition: background-color 0.1s, color 0.1s, opacity 0.35s ease;
 }
 .reader-toolbar .tb-btn:hover {
   background: var(--tb-hover);
   color: var(--tb-icon-hover);
 }
-.reader-toolbar .tb-btn:active,
+.reader-toolbar .tb-btn:active {
+  background: var(--tb-pressed);
+}
+/* an open pane or list: the button stays filled, with the accent line Windows uses for "on" */
 .reader-toolbar .tb-btn.active {
+  position: relative;
   background: var(--tb-active);
   color: var(--tb-icon-hover);
+}
+.reader-toolbar .tb-btn.active::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 3px;
+  width: 14px;
+  height: 3px;
+  margin-left: -7px;
+  border-radius: 2px;
+  background: var(--r-accent);
 }
 .reader-toolbar .tb-btn:disabled {
   color: var(--tb-icon);
@@ -70,61 +80,43 @@
   background: transparent;
 }
 .reader-toolbar .tb-btn svg {
-  width: 19px;
-  height: 19px;
-}
-.tb-capsule {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  height: 36px;
-  padding: 0 4px;
-  border-radius: 18px;
-  background: var(--tb-surface);
-  box-shadow: var(--tb-shadow);
-  backdrop-filter: blur(12px);
-  transition: opacity 0.35s ease;
-}
-.reader-toolbar .tb-capsule .tb-btn {
-  min-width: 36px;
-  border-radius: 14px;
-}
-.reader-toolbar .tb-circle {
-  width: 36px;
-  min-width: 36px;
-  height: 36px;
-  padding: 0;
-  border-radius: 50%;
-  background: var(--tb-surface);
-  box-shadow: var(--tb-shadow);
-}
-.reader-toolbar .tb-circle:hover {
-  background: color-mix(in srgb, var(--tb-surface) 88%, var(--r-text) 12%);
+  width: 20px;
+  height: 20px;
 }
 .tb-title {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  max-width: 38%;
+  flex: 1;
+  min-width: 0;
+  padding: 0 8px 0 6px;
   font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  color: var(--r-text);
+  color: color-mix(in srgb, var(--r-text) 82%, transparent);
   pointer-events: none;
   transition: opacity 0.35s ease;
 }
+.tb-commands {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  transition: opacity 0.35s ease;
+}
+.tb-sep {
+  width: 1px;
+  height: 20px;
+  margin: 0 6px;
+  background: var(--r-separator);
+}
 /* while reading, the toolbar fades away until the pointer comes back */
-.reader-toolbar.idle .tb-group,
+.reader-toolbar.idle .tb-commands,
 .reader-toolbar.idle .tb-title,
-.reader-toolbar.idle .tb-capsule,
-.reader-toolbar.idle .tb-circle {
+.reader-toolbar.idle .back-btn {
   opacity: 0;
 }
 .reader-toolbar .bookmark-btn.on,
 .reader-toolbar .bookmark-btn.on:hover {
-  color: #e5383b;
+  color: var(--r-accent);
 }
 
 /* ------------------------------------------------------------------- body */
@@ -217,7 +209,8 @@
   bottom: 40px;
 }
 
-/* one page number centred under the page(s); pointing at it shows the details */
+/* A running footer, as in a printed book: the chapter at the left, the page number at
+   the right. Pointing at the page number spells out the count. */
 .reader-footer {
   position: absolute;
   left: var(--margin-x);
@@ -227,7 +220,8 @@
   height: 46px;
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: space-between;
+  gap: 24px;
   font-size: 12px;
   color: var(--r-secondary);
   font-variant-numeric: tabular-nums;
@@ -239,71 +233,88 @@
 .kind-pdf .reader-footer {
   height: 40px;
 }
-.reader-footer .page-num {
-  transition: opacity 0.18s;
-}
-.reader-footer .footer-detail {
-  position: absolute;
-  left: 0;
-  right: 0;
-  text-align: center;
-  opacity: 0;
-  transition: opacity 0.18s;
+.reader-footer .footer-chapter {
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  transition: opacity 0.35s ease;
 }
-.reader-footer:hover .page-num {
+.reader-footer .footer-page {
+  position: relative;
+  flex: none;
+  text-align: right;
+}
+.reader-footer .footer-compact {
+  transition: opacity 0.15s;
+}
+.reader-footer .footer-detail {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s;
+}
+.reader-footer .footer-page:hover .footer-compact {
   opacity: 0;
 }
-.reader-footer:hover .footer-detail {
+.reader-footer .footer-page:hover .footer-detail {
   opacity: 1;
 }
+/* the chapter name steps back while reading, like the toolbar */
+.chrome-idle .reader-footer .footer-chapter {
+  opacity: 0;
+}
 .reader-footer.scrolled {
-  left: auto;
+  left: 22px;
   right: 22px;
-  bottom: 12px;
+  bottom: 10px;
   height: 24px;
-  padding: 0 10px;
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--r-bg) 82%, transparent);
-  backdrop-filter: blur(8px);
-  box-shadow: 0 0 0 0.5px var(--r-separator);
   transition: opacity 0.35s;
 }
 .chrome-idle .reader-footer.scrolled {
   opacity: 0.55;
 }
 
-/* back to the page before a jump / return to it: round buttons at the lower corners */
-.jump-btn {
+/* Back to the page before a jump / return to it: in the footer, where the chapter name goes */
+.jump-history {
   position: absolute;
-  bottom: 8px;
+  left: calc(var(--margin-x) - 12px);
+  bottom: 34px;
   z-index: 7;
-  width: 30px;
+  display: flex;
+  gap: 8px;
+}
+.is-scrolled .jump-history,
+.kind-pdf .jump-history {
+  left: 10px;
+  bottom: 40px;
+}
+.reader-stage:has(.jump-history) .footer-chapter {
+  visibility: hidden;
+}
+.jump-btn {
   height: 30px;
-  padding: 0;
-  border: none;
-  border-radius: 50%;
-  background: transparent;
-  color: color-mix(in srgb, var(--r-text) 45%, var(--r-bg));
+  padding: 0 12px;
+  border: 1px solid color-mix(in srgb, var(--r-text) 16%, transparent);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--r-bg) 94%, var(--r-text));
+  color: var(--r-text);
+  font-size: 13px;
   display: flex;
   align-items: center;
-  justify-content: center;
+  gap: 6px;
   animation: flyout-in 0.18s ease-out;
 }
 .jump-btn:hover {
-  color: color-mix(in srgb, var(--r-text) 65%, var(--r-bg));
+  background: color-mix(in srgb, var(--r-bg) 88%, var(--r-text));
 }
 .jump-btn svg {
-  width: 30px;
-  height: 30px;
-}
-.jump-btn.left {
-  left: 18px;
-}
-.jump-btn.right {
-  right: 18px;
+  width: 16px;
+  height: 16px;
+  color: var(--r-accent);
 }
 
 /* loading / error / end of sample */
@@ -602,242 +613,384 @@
   padding: 4px 4px 0;
 }
 
-/* --------------------------------------------------------- themes & layout */
+/* -------------------------------------------------------- reading settings */
 
-.appearance-panel {
-  padding: 14px 14px 10px;
-  max-height: calc(100vh - var(--titlebar-h) - 24px);
-  overflow-y: auto;
+/* Docked at the right edge over the page, in the paper's own colour; the notes pane
+   mirrors it on the left. */
+.reading-pane {
+  --rp-bg: color-mix(in srgb, var(--r-text) 3%, var(--r-bg));
+  position: absolute;
+  top: var(--titlebar-h);
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  width: 340px;
+  max-width: calc(100% - 48px);
+  display: flex;
+  flex-direction: column;
+  background: var(--rp-bg);
+  color: var(--r-text);
+  border-left: 1px solid var(--r-separator);
+  box-shadow: -12px 0 28px rgba(0, 0, 0, 0.07);
+  animation: pane-in-right 0.2s cubic-bezier(0, 0, 0, 1);
 }
-.ap-title {
-  margin: 0 2px 10px;
+@keyframes pane-in-right {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reading-pane,
+  .notes-sidebar {
+    animation: none;
+  }
+}
+.rp-head {
+  display: flex;
+  align-items: center;
+  padding: 12px 8px 2px 20px;
+}
+.rp-head h2 {
+  flex: 1;
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 20px;
+  line-height: 28px;
   font-weight: 600;
 }
-.ap-top-row {
-  display: flex;
-  align-items: stretch;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-/* A (smaller) | A (larger) — or the PDF zoom */
-.size-row {
-  flex: 1;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  border-radius: 8px;
-  overflow: hidden;
-  background: var(--control-alt);
-  border: 1px solid var(--control-stroke);
-}
-.size-row.zoom {
-  grid-template-columns: 1fr 1.2fr 1fr;
-}
-.size-btn {
-  height: 40px;
-  border: none;
-  background: transparent;
-  font-family: Georgia, 'Times New Roman', serif;
-  color: var(--text);
-}
-.size-btn + .size-btn {
-  border-left: 1px solid var(--divider);
-}
-.size-btn:hover:not(:disabled) {
-  background: var(--subtle-hover);
-}
-.size-btn:disabled {
-  opacity: 0.3;
-}
-.size-btn.small-a {
-  font-size: 15px;
-}
-.size-btn.large-a {
-  font-size: 25px;
-}
-.size-btn.zoom-label {
-  font-family: var(--font-ui);
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-}
-.ap-bg-btn {
-  width: 44px;
+.rp-close,
+.rp-size-step {
   flex: none;
-  border: 1px solid var(--control-stroke);
-  border-radius: 8px;
-  background: var(--control-alt);
-  color: var(--text);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.ap-bg-btn:hover {
-  background: var(--subtle-hover);
-}
-.ap-bg-btn svg {
-  width: 20px;
-  height: 20px;
-}
-/* six themes, each shown in its own colours and font */
-.theme-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-  margin-bottom: 10px;
-}
-.theme-tile {
-  height: 74px;
-  padding: 0;
-  border-radius: 10px;
-  border: 1px solid rgba(0, 0, 0, 0.14);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  transition: transform 0.12s ease, box-shadow 0.12s ease;
-}
-:root[data-appearance='dark'] .theme-tile {
-  border-color: rgba(255, 255, 255, 0.14);
-}
-.theme-tile:hover {
-  transform: scale(1.03);
-}
-.theme-tile.selected {
-  box-shadow: 0 0 0 2.5px var(--flyout-solid), 0 0 0 5px var(--accent);
-}
-.theme-aa {
-  font-size: 24px;
-  line-height: 1.1;
-}
-.theme-name {
-  font-family: var(--font-ui);
-  font-size: 11px;
-  opacity: 0.85;
-}
-.ap-customize-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  width: 100%;
+  width: 36px;
   height: 32px;
-  margin-bottom: 8px;
-  border: 1px solid var(--control-stroke);
-  border-radius: 8px;
-  background: var(--control-alt);
-  color: var(--text);
-}
-.ap-customize-btn:hover {
-  background: var(--subtle-hover);
-}
-.ap-customize-btn svg {
-  width: 16px;
-  height: 16px;
-}
-.ap-options {
-  border-top: 1px solid var(--divider);
-  padding-top: 4px;
-}
-.ap-option {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  min-height: 38px;
-  padding: 0 4px;
-}
-.ap-option.stacked {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 6px;
-  padding: 6px 2px 4px;
-}
-.ap-option.stacked .segmented {
-  display: flex;
-}
-/* Customize */
-.ap-custom-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 8px;
-}
-.ap-back {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 2px 6px;
+  padding: 0;
   border: none;
   border-radius: 4px;
-  background: none;
-  color: var(--accent-text);
+  background: transparent;
+  color: var(--r-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
-.ap-back svg {
-  width: 14px;
-  height: 14px;
+.rp-close:hover,
+.rp-size-step:hover:not(:disabled) {
+  background: var(--tb-hover);
 }
-.ap-back:hover {
-  background: var(--subtle-hover);
-}
-.ap-custom-title {
+.rp-body {
   flex: 1;
-  margin-right: 50px;
-  text-align: center;
-  font-weight: 600;
-}
-.ap-section-label {
-  margin: 4px 4px 2px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-secondary);
-}
-.ap-fonts {
-  max-height: 196px;
   overflow-y: auto;
-  padding: 2px 0 6px;
+  padding: 0 20px 24px;
 }
-.ap-font {
+.rp-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--r-separator);
+}
+.rp-line {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  width: 100%;
-  height: 34px;
+  gap: 12px;
+  min-height: 20px;
+  font-size: 14px;
+}
+.rp-line h3 {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}
+.rp-value {
+  font-size: 12px;
+  color: var(--r-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.rp-toggle {
+  min-height: 32px;
+}
+.rp-slider {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* text size: a small A, the slider, a large A */
+.rp-size {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 -8px;
+}
+.rp-size .slider {
+  flex: 1;
+}
+.rp-size-step {
+  font-family: Georgia, 'Times New Roman', serif;
+  line-height: 1;
+}
+.rp-size-step.small {
+  font-size: 13px;
+}
+.rp-size-step.large {
+  font-size: 21px;
+}
+.rp-size-step:disabled {
+  opacity: 0.35;
+}
+.rp-zoom {
+  display: flex;
+  gap: 8px;
+}
+.rp-zoom .btn {
+  min-width: 40px;
+}
+
+/* papers: small sheets with a folded corner and three lines of print in the paper's ink */
+.paper-row {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+}
+.paper-swatch {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 0 2px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--r-secondary);
+  font-size: 11px;
+  line-height: 14px;
+  text-align: center;
+}
+.paper-sheet {
+  position: relative;
+  width: 40px;
+  height: 52px;
+  padding: 14px 7px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border-radius: 2px;
+  background-color: var(--paper-bg);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--paper-ink) 15%, transparent),
+    0 1px 3px rgba(0, 0, 0, 0.08);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+.paper-sheet::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 11px;
+  height: 11px;
+  background: linear-gradient(225deg, var(--rp-bg) 50%, color-mix(in srgb, var(--paper-bg) 80%, var(--paper-ink)) 50%);
+  border-bottom-left-radius: 2px;
+}
+/* a paragraph of print: thin lines, the last one short */
+.paper-sheet > span {
+  display: block;
+  height: 1.5px;
+  background: color-mix(in srgb, var(--paper-ink) 55%, transparent);
+}
+.paper-sheet > span:first-child {
+  margin-left: 4px;
+}
+.paper-sheet > span:last-child {
+  width: 55%;
+}
+.paper-swatch.textured .paper-sheet {
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='80' height='80'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.45  0 0 0 0 0.4  0 0 0 0 0.3  0 0 0 0.16 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+.paper-swatch:hover .paper-sheet {
+  transform: translateY(-1px);
+}
+.paper-swatch.selected {
+  color: var(--r-text);
+  font-weight: 600;
+}
+.paper-swatch.selected .paper-sheet {
+  transform: translateY(-2px);
+  box-shadow:
+    0 0 0 2px var(--rp-bg),
+    0 0 0 4px var(--r-accent),
+    0 3px 8px rgba(0, 0, 0, 0.12);
+}
+
+/* Fluent's selector bar: words, with a short accent line under the chosen one */
+.selector-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin: 0 -10px;
+}
+.selector-bar button {
+  position: relative;
+  height: 32px;
   padding: 0 10px;
   border: none;
   border-radius: 4px;
   background: transparent;
-  color: var(--text);
+  color: var(--r-secondary);
+  font-size: 14px;
+}
+.selector-bar button:hover {
+  background: var(--tb-hover);
+  color: var(--r-text);
+}
+.selector-bar button.selected {
+  color: var(--r-text);
+  font-weight: 600;
+}
+.selector-bar button.selected::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 2px;
+  width: 16px;
+  height: 3px;
+  margin-left: -8px;
+  border-radius: 2px;
+  background: var(--r-accent);
+}
+
+/* type styles: the book's own title set in each one */
+.type-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 -10px;
+}
+.type-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 44px;
+  padding: 0 10px 0 16px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--r-text);
+  text-align: left;
+}
+.type-item:hover {
+  background: var(--tb-hover);
+}
+.type-item.selected {
+  background: var(--tb-active);
+}
+.type-item.selected::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 50%;
+  width: 3px;
+  height: 16px;
+  margin-top: -8px;
+  border-radius: 2px;
+  background: var(--r-accent);
+}
+.type-sample {
+  flex: 1;
+  min-width: 0;
+  font-size: 17px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.type-name {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--r-secondary);
+}
+.type-item.selected .type-name {
+  color: var(--r-text);
+}
+.type-adjusted {
+  font-size: 11px;
+  color: var(--r-accent);
+}
+
+/* more text settings: an expander */
+.rp-more {
+  gap: 0;
+}
+.rp-expander {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 36px;
+  margin: -4px -10px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--r-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+.rp-expander:hover {
+  background: var(--tb-hover);
+}
+.rp-chevron {
+  width: 16px;
+  height: 16px;
+  transition: transform 0.15s ease;
+}
+.rp-expander[aria-expanded='true'] .rp-chevron {
+  transform: rotate(180deg);
+}
+.rp-more-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 14px;
+}
+.rp-fonts {
+  display: flex;
+  flex-direction: column;
+  max-height: 216px;
+  margin: 0 -10px;
+  overflow-y: auto;
+}
+.rp-font {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 36px;
+  padding: 0 12px 0 10px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--r-text);
   font-size: 15px;
   text-align: left;
 }
-.ap-font:hover {
-  background: var(--subtle-hover);
+.rp-font:hover {
+  background: var(--tb-hover);
 }
-.ap-font.selected {
-  background: var(--subtle-hover);
+.rp-font.selected {
+  background: var(--tb-active);
 }
-.ap-font svg {
-  width: 14px;
-  height: 14px;
-  color: var(--accent);
+.rp-font svg {
+  width: 16px;
+  height: 16px;
+  color: var(--r-accent);
 }
-.ap-slider {
-  display: block;
-  padding: 6px 4px 2px;
-}
-.ap-slider-head {
-  display: flex;
-  justify-content: space-between;
-  margin-bottom: 2px;
-}
-.ap-slider-value {
-  font-size: 12px;
-  color: var(--text-secondary);
-  font-variant-numeric: tabular-nums;
-}
-.ap-reset {
-  width: 100%;
-  margin-top: 10px;
+.rp-foot {
+  padding-top: 16px;
 }
 
 /* --------------------------------------------------- selection command menu */
@@ -1096,18 +1249,18 @@
 .is-scrolled .reader-viewport .pdfViewer {
   --page-margin: 0 auto 16px;
 }
-/* page tints that follow the reading theme */
-.pdf-tint-soft .pdfViewer .page .canvasWrapper {
+/* page tints that follow the paper */
+.pdf-tint-mist .pdfViewer .page .canvasWrapper {
   filter: grayscale(0.15) brightness(0.95) contrast(0.95);
 }
-.pdf-tint-paper .pdfViewer .page .canvasWrapper {
+.pdf-tint-rice .pdfViewer .page .canvasWrapper {
   filter: sepia(0.12) brightness(0.98);
 }
-.pdf-tint-warm .pdfViewer .page .canvasWrapper {
+.pdf-tint-kraft .pdfViewer .page .canvasWrapper {
   filter: sepia(0.38) brightness(0.96) saturate(1.05);
 }
-.pdf-tint-airy .pdfViewer .page .canvasWrapper {
-  filter: sepia(0.22) brightness(1.01) saturate(1.1);
+.pdf-tint-celadon .pdfViewer .page .canvasWrapper {
+  filter: sepia(0.25) hue-rotate(45deg) saturate(0.85) brightness(0.98);
 }
 .pdf-tint-dark .pdfViewer .page .canvasWrapper {
   filter: invert(0.88) hue-rotate(180deg);
@@ -1146,7 +1299,7 @@
   background: color-mix(in srgb, var(--accent-base) 30%, transparent);
 }
 
-/* Parchment: a subtle fibre texture behind the (transparent) pages */
+/* Rice paper: a subtle fibre texture behind the (transparent) pages */
 .reader-root.textured {
   background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.45  0 0 0 0 0.4  0 0 0 0 0.3  0 0 0 0.07 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
 }

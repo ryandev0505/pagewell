@@ -1,6 +1,6 @@
 import { useCallback } from 'react'
 import { create } from 'zustand'
-import { AppSettings, DEFAULT_SETTINGS, Language, ReaderSettings, ReaderTheme, Typography } from '@shared/types'
+import { AppSettings, DEFAULT_SETTINGS, Language, ReaderSettings, Typography, TypeStyleId } from '@shared/types'
 import { I18nKey, setLanguage, translate } from './i18n'
 
 interface AppState {
@@ -57,17 +57,17 @@ export function useLibraryDark(): boolean {
   return appearance === 'dark' || (appearance === 'system' && systemDark)
 }
 
-/** Change one theme's text layout ("Customize"). */
-export function updateThemeCustomization(theme: ReaderTheme, patch: Partial<Typography>): Promise<void> {
+/** Change a type style's text layout (font, spacing, margins…). */
+export function updateTypeStyle(style: TypeStyleId, patch: Partial<Typography>): Promise<void> {
   const reader = useAppStore.getState().settings.reader
   return updateReaderSettings({
-    customizations: { ...reader.customizations, [theme]: { ...(reader.customizations[theme] ?? {}), ...patch } }
+    customizations: { ...reader.customizations, [style]: { ...(reader.customizations[style] ?? {}), ...patch } }
   })
 }
 
-/** Back to the theme's own text layout. */
-export function resetThemeCustomization(theme: ReaderTheme): Promise<void> {
+/** Back to a type style's own text layout. */
+export function resetTypeStyle(style: TypeStyleId): Promise<void> {
   const customizations = { ...useAppStore.getState().settings.reader.customizations }
-  delete customizations[theme]
+  delete customizations[style]
   return updateReaderSettings({ customizations })
 }

@@ -96,11 +96,11 @@ export interface Collection {
   createdAt: number
 }
 
-/**
- * Reading themes: Standard, Soft Gray, Parchment, Strong, Warm and Airy. Each
- * has its own page colours (light and dark) and default text layout.
- */
-export type ReaderTheme = 'standard' | 'soft' | 'paper' | 'strong' | 'warm' | 'airy'
+/** The paper a book is printed on: page colours for a light and a dark page. */
+export type PaperId = 'white' | 'rice' | 'mist' | 'kraft' | 'celadon' | 'contrast'
+
+/** A type style: a font with its own text layout, which the reader can adjust. */
+export type TypeStyleId = 'book' | 'classic' | 'elegant' | 'clear' | 'ming' | 'hei'
 
 /** Page background: light, dark, or automatic (dark while Pagewell is in dark mode). */
 export type PageBackground = 'light' | 'dark' | 'auto'
@@ -108,7 +108,7 @@ export type PageBackground = 'light' | 'dark' | 'auto'
 /** Page turning, or vertical / horizontal scrolling. */
 export type ScrollMode = 'paged' | 'vertical' | 'horizontal'
 
-/** Text layout options of a theme (undefined = the theme's default). */
+/** Text layout options of a type style (undefined = the style's default). */
 export interface Typography {
   fontFamily?: string
   bold?: boolean
@@ -125,13 +125,14 @@ export interface Typography {
 }
 
 export interface ReaderSettings {
-  theme: ReaderTheme
+  paper: PaperId
+  typeStyle: TypeStyleId
   background: PageBackground
   /** Percentage, 100 = publisher default */
   fontSize: number
   scrollMode: ScrollMode
-  /** the reader's changes to each theme's text layout ("Customize") */
-  customizations: Partial<Record<ReaderTheme, Typography>>
+  /** the reader's changes to each type style's text layout */
+  customizations: Partial<Record<TypeStyleId, Typography>>
   /** Settings > Reading > auto-hyphenation */
   autoHyphenation: boolean
   /** Settings > Reading > keep the display awake while reading */
@@ -169,7 +170,8 @@ export interface AppSettings {
 }
 
 export const DEFAULT_READER_SETTINGS: ReaderSettings = {
-  theme: 'standard',
+  paper: 'white',
+  typeStyle: 'book',
   background: 'light',
   fontSize: 100,
   scrollMode: 'paged',

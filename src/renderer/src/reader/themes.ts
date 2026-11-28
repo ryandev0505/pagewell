@@ -1,49 +1,58 @@
-import type { HighlightColor, ReaderSettings, ReaderTheme, ScrollMode, Typography } from '@shared/types'
-import { isDarkPage, PageColors, READER_THEME_COLORS, READER_THEMES } from '@shared/reader-themes'
+import type { HighlightColor, PaperId, ReaderSettings, ScrollMode, Typography, TypeStyleId } from '@shared/types'
+import { isDarkPage, PageColors, PAPER_COLORS, PAPERS, TYPE_STYLE_TYPOGRAPHY, TYPE_STYLES } from '@shared/reader-themes'
 import type { I18nKey } from '../lib/i18n'
 
 /**
- * Six reading themes — Standard, Soft Gray, Parchment, Strong, Warm, Airy —
- * each with a light and a dark page (Light / Dark / Automatic background) and
- * its own default text layout, which "Customize" can change per theme.
+ * A page is a paper (its colours, light or dark) and a type style (a font with its
+ * own text layout, which the reader can adjust per style).
  */
 
 /** Resolved page colours of the reader. */
 export interface ThemeColors {
-  /** theme + variant, e.g. "warm-dark" — used for CSS hooks */
+  /** paper + variant, e.g. "kraft-dark" — used for CSS hooks */
   id: string
-  theme: ReaderTheme
+  paper: PaperId
   bg: string
   text: string
   secondary: string
   link: string
   dark: boolean
-  /** override the publisher's text colours (all variants except the light Standard page) */
+  /** override the publisher's text colours (every paper except light White) */
   forceColors: boolean
-  /** subtle paper texture behind the page */
+  /** the rice paper's fibre texture behind the page */
   texture: boolean
   /** how PDF pages are tinted */
   pdfTint: PageColors['pdfTint']
   titlebar: { color: string; symbolColor: string; idleSymbolColor: string }
 }
 
-export const THEME_ORDER: ReaderTheme[] = READER_THEMES
+export const PAPER_ORDER: PaperId[] = PAPERS
+export const TYPE_STYLE_ORDER: TypeStyleId[] = TYPE_STYLES
 
-export const THEME_LABELS: Record<ReaderTheme, I18nKey> = {
-  standard: 'themeStandard',
-  soft: 'themeSoft',
-  paper: 'themePaper',
-  strong: 'themeStrong',
-  warm: 'themeWarm',
-  airy: 'themeAiry'
+export const PAPER_LABELS: Record<PaperId, I18nKey> = {
+  white: 'paperWhite',
+  rice: 'paperRice',
+  mist: 'paperMist',
+  kraft: 'paperKraft',
+  celadon: 'paperCeladon',
+  contrast: 'paperContrast'
 }
 
-export function themeColors(theme: ReaderTheme, dark: boolean): ThemeColors {
-  const preset = READER_THEME_COLORS[theme] ?? READER_THEME_COLORS.standard
+export const TYPE_STYLE_LABELS: Record<TypeStyleId, I18nKey> = {
+  book: 'typeBook',
+  classic: 'typeClassic',
+  elegant: 'typeElegant',
+  clear: 'typeClear',
+  ming: 'typeMing',
+  hei: 'typeHei'
+}
+
+export function paperColors(paper: PaperId, dark: boolean): ThemeColors {
+  const preset = PAPER_COLORS[paper] ?? PAPER_COLORS.white
   const c = dark ? preset.dark : preset.light
   return {
-    id: `${theme}-${dark ? 'dark' : 'light'}`,
-    theme,
+    id: `${paper}-${dark ? 'dark' : 'light'}`,
+    paper,
     bg: c.bg,
     text: c.text,
     secondary: c.secondary,
@@ -58,31 +67,21 @@ export function themeColors(theme: ReaderTheme, dark: boolean): ThemeColors {
 
 /** The page colours in use (the dark page while Pagewell is dark, with the Automatic background). */
 export function readerThemeColors(settings: ReaderSettings, systemDark: boolean): ThemeColors {
-  return themeColors(settings.theme, isDarkPage(settings, systemDark))
+  return paperColors(settings.paper, isDarkPage(settings, systemDark))
 }
 
-/** Default text layout of every theme. */
-export const THEME_TYPOGRAPHY: Record<ReaderTheme, Required<Typography>> = {
-  standard: { fontFamily: 'original', bold: false, lineSpacing: 0, characterSpacing: 0, wordSpacing: 0, margins: 2, justify: false, multipleColumns: true },
-  soft: { fontFamily: 'charis', bold: false, lineSpacing: 1.6, characterSpacing: 0, wordSpacing: 0, margins: 2, justify: false, multipleColumns: true },
-  paper: { fontFamily: 'georgia', bold: false, lineSpacing: 1.55, characterSpacing: 0, wordSpacing: 0, margins: 2, justify: true, multipleColumns: true },
-  strong: { fontFamily: 'inter', bold: true, lineSpacing: 1.5, characterSpacing: 0, wordSpacing: 0, margins: 2, justify: false, multipleColumns: true },
-  warm: { fontFamily: 'palatino', bold: false, lineSpacing: 1.6, characterSpacing: 0, wordSpacing: 0, margins: 2, justify: false, multipleColumns: true },
-  airy: { fontFamily: 'georgia', bold: false, lineSpacing: 1.75, characterSpacing: 0.01, wordSpacing: 0.05, margins: 3, justify: false, multipleColumns: false }
-}
-
-/** A theme's default text layout merged with the reader's "Customize" choices for it. */
-export function themeStyle(settings: ReaderSettings, theme: ReaderTheme = settings.theme): Required<Typography> {
-  const out = { ...(THEME_TYPOGRAPHY[theme] ?? THEME_TYPOGRAPHY.standard) }
-  for (const [k, v] of Object.entries(settings.customizations?.[theme] ?? {})) {
+/** A type style's default text layout merged with the reader's changes to it. */
+export function textStyle(settings: ReaderSettings, style: TypeStyleId = settings.typeStyle): Required<Typography> {
+  const out = { ...(TYPE_STYLE_TYPOGRAPHY[style] ?? TYPE_STYLE_TYPOGRAPHY.book) }
+  for (const [k, v] of Object.entries(settings.customizations?.[style] ?? {})) {
     if (v !== undefined) (out as Record<string, unknown>)[k] = v
   }
   out.fontFamily = normalizeFontKey(out.fontFamily)
   return out
 }
 
-export function isCustomized(settings: ReaderSettings, theme: ReaderTheme): boolean {
-  return Object.values(settings.customizations?.[theme] ?? {}).some((v) => v !== undefined)
+export function isCustomized(settings: ReaderSettings, style: TypeStyleId): boolean {
+  return Object.values(settings.customizations?.[style] ?? {}).some((v) => v !== undefined)
 }
 
 /** Everything the reading engines need, resolved from the persisted settings. */
@@ -103,7 +102,7 @@ export interface EngineSettings {
 }
 
 export function engineSettings(settings: ReaderSettings, kind: 'epub' | 'pdf' | null): EngineSettings {
-  const style = themeStyle(settings)
+  const style = textStyle(settings)
   // Horizontal scrolling is offered for PDFs only.
   const scrollMode: ScrollMode = settings.scrollMode === 'horizontal' && kind !== 'pdf' ? 'vertical' : settings.scrollMode
   return {
@@ -206,7 +205,7 @@ export const HIGHLIGHT_COLORS: Record<HighlightColor, string> = {
   blue: '#74b6ff',
   pink: '#ff8fbd',
   purple: '#c9a0ff',
-  underline: '#ff3b30'
+  underline: '#d8483b'
 }
 
 export const HIGHLIGHT_LABELS: Record<HighlightColor, I18nKey> = {

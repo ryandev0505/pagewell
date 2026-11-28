@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BookRecord } from '../src/shared/types'
 import { booksFinishedInYear, dayKey, minutesRead, streaks } from '../src/renderer/src/lib/goals'
-import { migrateReaderSettings } from '../src/main/library-store'
 import { finishedTimeline } from '../src/renderer/src/library/filter'
 
 const day = (y: number, m: number, d: number): Date => new Date(y, m - 1, d, 15)
@@ -37,27 +36,5 @@ describe('reading goals', () => {
     const books = [mk('a', day(2026, 2, 1).getTime()), mk('b', day(2025, 12, 31).getTime()), mk('c')]
     expect(booksFinishedInYear(books, 2026).map((b) => b.id)).toEqual(['a'])
     expect(finishedTimeline(books.filter((b) => b.finished)).map((g) => g.year)).toEqual([2026, 2025])
-  })
-})
-
-describe('settings migration', () => {
-  it('fills in defaults', () => {
-    expect(migrateReaderSettings(undefined)).toMatchObject({ theme: 'standard', background: 'light', fontSize: 100, scrollMode: 'paged', customizations: {} })
-  })
-
-  it('keeps settings that are already current', () => {
-    const current = { theme: 'paper', background: 'auto', customizations: { paper: { justify: false } }, fontSize: 120, scrollMode: 'vertical' }
-    expect(migrateReaderSettings(current as never)).toMatchObject(current)
-  })
-
-  it('drops values it does not know', () => {
-    const migrated = migrateReaderSettings({
-      theme: 'nonsense',
-      background: 'purple',
-      scrollMode: 'sideways',
-      fontSize: -3,
-      customizations: { nonsense: { bold: true }, warm: 'not an object', airy: { margins: 3 } }
-    } as never)
-    expect(migrated).toMatchObject({ theme: 'standard', background: 'light', scrollMode: 'paged', fontSize: 100, customizations: { airy: { margins: 3 } } })
   })
 })

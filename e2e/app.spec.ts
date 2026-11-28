@@ -100,18 +100,18 @@ test.describe.serial('Pagewell', () => {
     await library.click('nav >> text="全部"')
     await expect(library.locator('.settings-page')).toHaveCount(0)
 
-    // the reader: round back button, two capsules and a round bookmark button,
-    // ending before the caption buttons; the back button shows the library
+    // the reader: a command bar in the title bar. Back and the book title at the
+    // left, the commands at the right, ending before the caption buttons
     const reader = await openReader(app, library, 'Alice')
     await waitReady(reader)
     const rd = await overlay(reader)
     expect(rd.visible).toBe(true)
-    await expect(reader.locator('.reader-toolbar .tb-capsule')).toHaveCount(2)
-    const bookmark = await reader.locator('.reader-toolbar .bookmark-btn').boundingBox()
-    expect(bookmark!.x + bookmark!.width).toBeLessThanOrEqual(rd.x + rd.width)
     const back = await reader.locator('.reader-toolbar .back-btn').boundingBox()
-    const leftCapsule = await reader.locator('.reader-toolbar .tb-capsule').first().boundingBox()
-    expect(back!.x + back!.width).toBeLessThan(leftCapsule!.x)
+    const title = await reader.locator('.reader-toolbar .tb-title').boundingBox()
+    const commands = await reader.locator('.reader-toolbar .tb-commands').boundingBox()
+    expect(back!.x + back!.width).toBeLessThanOrEqual(title!.x + 1)
+    expect(title!.x).toBeLessThan(commands!.x)
+    expect(commands!.x + commands!.width).toBeLessThanOrEqual(rd.x + rd.width)
     await reader.click('button[aria-label="回到資料庫"]')
     await expect
       .poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getFocusedWindow()?.webContents.getURL() ?? ''))
@@ -191,22 +191,26 @@ test.describe.serial('Pagewell', () => {
     await reader.keyboard.press('ArrowRight')
     await expect.poll(async () => (await readerState(reader)).relocation.location).not.toBe(before.location)
 
-    // theme + font size
-    await reader.click('button[aria-label="顯示設定"]')
-    await reader.click('.theme-tile[aria-label="暖棕"]')
-    await expect(reader.locator('.reader-root')).toHaveClass(/theme-warm-light/)
-    // each theme brings its own text layout (Warm: Palatino, wider line spacing)
+    // paper, type style and text size in the Reading settings pane
+    await reader.click('button[aria-label="閱讀設定"]')
+    const pane = reader.locator('.reading-pane')
+    await expect(pane).toBeVisible()
+    await pane.locator('.paper-swatch[aria-label="牛皮紙"]').click()
+    await expect(reader.locator('.reader-root')).toHaveClass(/paper-kraft-light/)
+    // the paper doesn't change the text, the type style doesn't change the paper
+    expect(await reader.evaluate(() => (window as any).__folioReader.getEngine()?.settings?.fontFamily ?? '')).toBe('original')
+    await pane.locator('.type-item[aria-label="典雅"]').click()
+    // a type style brings its own text layout (Elegant: Palatino, wider line spacing)
     await expect
       .poll(() => reader.evaluate(() => (window as any).__folioReader.getEngine()?.settings?.fontFamily ?? ''))
       .toBe('palatino')
-    // the page background: light / dark / automatic
-    await reader.click('button[aria-label="背景"]')
-    await reader.click('.menu-item:has-text("深色")')
-    await expect(reader.locator('.reader-root')).toHaveClass(/theme-warm-dark/)
-    await reader.click('button[aria-label="背景"]')
-    await reader.click('.menu-item:has-text("淺色")')
-    await expect(reader.locator('.reader-root')).toHaveClass(/theme-warm-light/)
-    await reader.click('.size-btn.large-a')
+    await expect(reader.locator('.reader-root')).toHaveClass(/paper-kraft-light/)
+    // the page: light / dark / automatic
+    await pane.locator('button[role="radio"][aria-label="深色"]').click()
+    await expect(reader.locator('.reader-root')).toHaveClass(/paper-kraft-dark/)
+    await pane.locator('button[role="radio"][aria-label="淺色"]').click()
+    await expect(reader.locator('.reader-root')).toHaveClass(/paper-kraft-light/)
+    await pane.locator('.rp-size-step.large').click()
     await expect.poll(async () => ctx.library.evaluate(async () => (await window.folio.getLibrary()).settings.reader.fontSize)).toBe(110)
     await reader.keyboard.press('Escape')
 
@@ -270,8 +274,8 @@ test.describe.serial('Pagewell', () => {
     await expect.poll(() => reader.locator('g[ref="folio-hl"]').count()).toBe(1)
 
     // typography changes re-render the chapter without duplicating marks
-    for (const size of ['.size-btn.large-a', '.size-btn.small-a']) {
-      await reader.click('button[aria-label="顯示設定"]')
+    for (const size of ['.rp-size-step.large', '.rp-size-step.small']) {
+      await reader.click('button[aria-label="閱讀設定"]')
       await reader.click(size)
       await reader.keyboard.press('Escape')
       await reader.waitForTimeout(1200)
@@ -290,7 +294,7 @@ test.describe.serial('Pagewell', () => {
     await reader.keyboard.press('Escape')
 
     // scrolling view: one continuous vertical scroller
-    await reader.click('button[aria-label="顯示設定"]')
+    await reader.click('button[aria-label="閱讀設定"]')
     await reader.click('button[aria-label="垂直捲動"]')
     await reader.keyboard.press('Escape')
     await expect(reader.locator('.reader-root')).toHaveClass(/is-scrolled/)
@@ -305,10 +309,11 @@ test.describe.serial('Pagewell', () => {
     expect(scroll.after).toBeGreaterThan(scroll.before)
 
     // restore defaults for later tests
-    await reader.click('button[aria-label="顯示設定"]')
+    await reader.click('button[aria-label="閱讀設定"]')
     await reader.click('button[aria-label="翻頁"]')
-    await reader.click('.theme-tile[aria-label="標準"]')
-    await reader.click('.size-btn.small-a')
+    await reader.click('.paper-swatch[aria-label="白紙"]')
+    await reader.click('.type-item[aria-label="原書"]')
+    await reader.click('.rp-size-step.small')
     await reader.keyboard.press('Escape')
     await reader.waitForTimeout(800)
     const saved = (await readerState(reader)).relocation.location
@@ -341,7 +346,7 @@ test.describe.serial('Pagewell', () => {
     await reader.keyboard.press('ArrowRight')
     await expect.poll(async () => (await readerState(reader)).relocation.pageLeft).toBeGreaterThan(1)
 
-    await reader.click('button[aria-label="顯示設定"]')
+    await reader.click('button[aria-label="閱讀設定"]')
     await reader.click('button[aria-label="垂直捲動"]')
     await reader.keyboard.press('Escape')
     await expect(reader.locator('.pdf-scroller')).not.toHaveClass(/paginated/)
@@ -353,7 +358,7 @@ test.describe.serial('Pagewell', () => {
     await expect(reader.locator('.result-row').first()).toBeVisible({ timeout: 30_000 })
     await reader.keyboard.press('Escape')
 
-    await reader.click('button[aria-label="顯示設定"]')
+    await reader.click('button[aria-label="閱讀設定"]')
     await reader.click('button[aria-label="翻頁"]')
     await reader.keyboard.press('Escape')
     r = (await readerState(reader)).relocation
@@ -515,12 +520,12 @@ test.describe.serial('Pagewell', () => {
     await player.close()
   })
 
-  test('Reading fonts: Customize a theme with Windows and bundled fonts', async () => {
+  test('Reading fonts: adjust a type style with Windows and bundled fonts', async () => {
     const reader = await openReader(ctx.app, ctx.library, 'Alice')
     await waitReady(reader)
-    await reader.click('button[aria-label="顯示設定"]')
-    await reader.click('.ap-customize-btn')
-    const keys = await reader.locator('.ap-font').evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.font))
+    await reader.click('button[aria-label="閱讀設定"]')
+    await reader.click('.rp-expander')
+    const keys = await reader.locator('.rp-font').evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.font))
     expect(keys).toEqual([
       'original',
       'georgia',
@@ -538,7 +543,7 @@ test.describe.serial('Pagewell', () => {
       'notosans',
       'huninn'
     ])
-    await expect(reader.locator('.ap-font[data-font="original"]')).toHaveText('出版者字型')
+    await expect(reader.locator('.rp-font[data-font="original"]')).toHaveText('出版者字型')
     const bodyFont = (family: string): Promise<{ family: string; loaded: boolean }> =>
       reader.evaluate((name) => {
         for (const iframe of document.querySelectorAll('.reader-viewport iframe')) {
@@ -551,20 +556,25 @@ test.describe.serial('Pagewell', () => {
         return { family: '', loaded: false }
       }, family)
     // a bundled (OFL) font is loaded inside the book's pages
-    await reader.click('.ap-font[data-font="charis"]')
+    await reader.click('.rp-font[data-font="charis"]')
     await expect.poll(async () => (await bodyFont('Folio Charis')).loaded, { timeout: 15_000 }).toBe(true)
     expect((await bodyFont('Folio Charis')).family).toContain('Folio Charis')
     // a Windows font
-    await reader.click('.ap-font[data-font="georgia"]')
+    await reader.click('.rp-font[data-font="georgia"]')
     await expect.poll(async () => (await bodyFont('Georgia')).family, { timeout: 15_000 }).toMatch(/^Georgia/)
-    // the change belongs to this theme only; Reset Theme removes it
+    // the change belongs to this type style only, which is marked as adjusted; Reset removes it
     await expect
-      .poll(() => reader.evaluate(async () => (await window.folio.getLibrary()).settings.reader.customizations.standard?.fontFamily))
+      .poll(() => reader.evaluate(async () => (await window.folio.getLibrary()).settings.reader.customizations.book?.fontFamily))
       .toBe('georgia')
-    await reader.click('.ap-reset')
+    await expect(reader.locator('.type-item[data-type="book"] .type-adjusted')).toBeVisible()
+    await expect(reader.locator('.type-item[data-type="classic"] .type-adjusted')).toHaveCount(0)
+    await reader.click('.rp-reset')
     await expect
-      .poll(() => reader.evaluate(async () => (await window.folio.getLibrary()).settings.reader.customizations.standard))
+      .poll(() => reader.evaluate(async () => (await window.folio.getLibrary()).settings.reader.customizations.book))
       .toBeUndefined()
+    // Esc closes the pane
+    await reader.keyboard.press('Escape')
+    await expect(reader.locator('.reading-pane')).toHaveCount(0)
     await reader.close()
   })
 

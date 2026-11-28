@@ -1,8 +1,8 @@
 import {
   Add20Regular,
   ArrowDownload20Regular,
-  ArrowCircleLeft24Filled,
-  ArrowCircleRight24Filled,
+  ArrowRedo20Regular,
+  ArrowUndo20Regular,
   ArrowLeft20Regular,
   ArrowRight20Regular,
   ArrowSort20Regular,
@@ -129,8 +129,8 @@ export const IconReturn = (p: IconProps): React.JSX.Element => <ArrowRight20Regu
 export const IconPageBackground = (p: IconProps): React.JSX.Element => <DarkTheme20Regular {...p} />
 export const IconCustomize = (p: IconProps): React.JSX.Element => <Options20Regular {...p} />
 /** back to the page before a jump / return to it */
-export const IconJumpBack = (p: IconProps): React.JSX.Element => <ArrowCircleLeft24Filled {...p} />
-export const IconJumpForward = (p: IconProps): React.JSX.Element => <ArrowCircleRight24Filled {...p} />
+export const IconJumpBack = (p: IconProps): React.JSX.Element => <ArrowUndo20Regular {...p} />
+export const IconJumpForward = (p: IconProps): React.JSX.Element => <ArrowRedo20Regular {...p} />
 export const IconBookmark = ({ filled, ...p }: IconProps & { filled?: boolean }): React.JSX.Element =>
   filled ? <Bookmark20Filled {...p} /> : <Bookmark20Regular {...p} />
 

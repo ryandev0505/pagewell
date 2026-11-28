@@ -824,7 +824,7 @@ export class EpubEngine implements ReaderEngine {
     if (this.annotations.some((a) => a.cfi === result.location)) return
     try {
       this.rendition?.annotations.highlight(result.location, {}, undefined, 'folio-search', {
-        fill: this.theme.dark ? '#ffd60a' : '#ffcc00',
+        fill: this.theme.dark ? '#e3b524' : '#f2c230',
         'fill-opacity': '0.55',
         'mix-blend-mode': this.theme.dark ? 'normal' : 'multiply'
       })

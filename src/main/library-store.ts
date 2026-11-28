@@ -29,10 +29,11 @@ import {
   AudioTrack,
   ReadingStats,
   ReaderSettings,
-  ReaderTheme,
+  PaperId,
+  TypeStyleId,
   Typography
 } from '../shared/types'
-import { READER_THEMES } from '../shared/reader-themes'
+import { PAPERS, TYPE_STYLE_TYPOGRAPHY, TYPE_STYLES } from '../shared/reader-themes'
 
 interface LibraryFile {
   version: number
@@ -146,20 +147,72 @@ function typographyObject(value: unknown): Typography | null {
 }
 
 /**
+ * The six themes of 1.0: the paper and type style each one becomes, and its text
+ * layout. Where a theme's layout differs from its new type style, the difference is
+ * kept as the reader's own adjustment, so the page looks exactly as before.
+ */
+const THEMES_1_0: Record<string, { paper: PaperId; typeStyle: TypeStyleId; typography: Required<Typography> }> = {
+  standard: { paper: 'white', typeStyle: 'book', typography: TYPE_STYLE_TYPOGRAPHY.book },
+  soft: {
+    paper: 'mist',
+    typeStyle: 'classic',
+    typography: { ...TYPE_STYLE_TYPOGRAPHY.book, fontFamily: 'charis', lineSpacing: 1.6 }
+  },
+  paper: { paper: 'rice', typeStyle: 'classic', typography: TYPE_STYLE_TYPOGRAPHY.classic },
+  strong: { paper: 'contrast', typeStyle: 'clear', typography: TYPE_STYLE_TYPOGRAPHY.clear },
+  warm: { paper: 'kraft', typeStyle: 'elegant', typography: TYPE_STYLE_TYPOGRAPHY.elegant },
+  airy: {
+    paper: 'rice',
+    typeStyle: 'classic',
+    typography: {
+      ...TYPE_STYLE_TYPOGRAPHY.book,
+      fontFamily: 'georgia',
+      lineSpacing: 1.75,
+      characterSpacing: 0.01,
+      wordSpacing: 0.05,
+      margins: 3,
+      multipleColumns: false
+    }
+  }
+}
+
+/** The fields of `wanted` that differ from `base`. */
+function typographyDiff(wanted: Required<Typography>, base: Required<Typography>): Typography {
+  const diff: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(wanted)) {
+    if (value !== (base as Record<string, unknown>)[key]) diff[key] = value
+  }
+  return diff as Typography
+}
+
+/**
  * Reader settings as stored, with the defaults filled in and anything unknown
- * dropped. Decides from the *stored* values (defaults are merged afterwards).
+ * dropped. Settings from 1.0 (one of six themes) become a paper and a type style.
+ * Decides from the *stored* values (defaults are merged afterwards).
  */
 export function migrateReaderSettings(stored: Partial<ReaderSettings> | undefined): ReaderSettings {
   const r = (stored ?? {}) as Record<string, unknown>
   const out: ReaderSettings = { ...DEFAULT_READER_SETTINGS, ...(stored ?? {}) } as ReaderSettings
-  out.theme = READER_THEMES.includes(r.theme as ReaderTheme) ? (r.theme as ReaderTheme) : 'standard'
-  out.background = ['light', 'dark', 'auto'].includes(r.background as PageBackground) ? (r.background as PageBackground) : 'light'
-  const customizations: Partial<Record<ReaderTheme, Typography>> = {}
-  for (const [key, value] of Object.entries(typographyObject(r.customizations) ?? {})) {
-    const typography = typographyObject(value)
-    if (READER_THEMES.includes(key as ReaderTheme) && typography) customizations[key as ReaderTheme] = typography
+  const storedCustomizations = typographyObject(r.customizations) as Record<string, unknown> | null
+  const customizations: Partial<Record<TypeStyleId, Typography>> = {}
+  const theme = THEMES_1_0[String(r.theme ?? '')]
+  if (!('paper' in r) && theme) {
+    out.paper = theme.paper
+    out.typeStyle = theme.typeStyle
+    const typography = { ...theme.typography, ...(typographyObject(storedCustomizations?.[String(r.theme)]) ?? {}) } as Required<Typography>
+    const diff = typographyDiff(typography, TYPE_STYLE_TYPOGRAPHY[theme.typeStyle])
+    if (Object.keys(diff).length) customizations[theme.typeStyle] = diff
+  } else {
+    if (!PAPERS.includes(r.paper as PaperId)) out.paper = DEFAULT_READER_SETTINGS.paper
+    if (!TYPE_STYLES.includes(r.typeStyle as TypeStyleId)) out.typeStyle = DEFAULT_READER_SETTINGS.typeStyle
+    for (const [key, value] of Object.entries(storedCustomizations ?? {})) {
+      const typography = typographyObject(value)
+      if (TYPE_STYLES.includes(key as TypeStyleId) && typography) customizations[key as TypeStyleId] = typography
+    }
   }
+  delete (out as unknown as Record<string, unknown>).theme
   out.customizations = customizations
+  out.background = ['light', 'dark', 'auto'].includes(r.background as PageBackground) ? (r.background as PageBackground) : 'light'
   if (!['paged', 'vertical', 'horizontal'].includes(r.scrollMode as string)) out.scrollMode = 'paged'
   if (!(typeof out.fontSize === 'number' && out.fontSize > 0)) out.fontSize = 100
   return out

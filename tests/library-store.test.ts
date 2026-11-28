@@ -56,7 +56,7 @@ describe('LibraryStore', () => {
     expect(book.hash).not.toBe('evil') // not an editable field
     expect(reopened.getSettings().librarySort).toBe('title')
     expect(reopened.getSettings().reader.fontSize).toBe(120)
-    expect(reopened.getSettings().reader.theme).toBe('standard') // defaults merged
+    expect(reopened.getSettings().reader).toMatchObject({ paper: 'white', typeStyle: 'book' }) // defaults merged
     expect(reopened.getState().collections[0]).toMatchObject({ name: 'Fav', bookIds: [added[1].id, added[0].id] })
     expect(reopened.getBookData(added[0].id)).toMatchObject({
       location: 'epubcfi(/6/2)',

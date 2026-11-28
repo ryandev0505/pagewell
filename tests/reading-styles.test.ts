@@ -1,0 +1,114 @@
+import { describe, expect, it } from 'vitest'
+import { migrateReaderSettings } from '../src/main/library-store'
+import { PAPER_COLORS, TYPE_STYLE_TYPOGRAPHY } from '../src/shared/reader-themes'
+import { DEFAULT_READER_SETTINGS } from '../src/shared/types'
+import { textStyle } from '../src/renderer/src/reader/themes'
+
+/** WCAG contrast ratio of two #rrggbb colours. */
+function contrast(a: string, b: string): number {
+  const luminance = (hex: string): number => {
+    const n = parseInt(hex.slice(1), 16)
+    const [r, g, bl] = [n >> 16, (n >> 8) & 255, n & 255].map((v) => {
+      const s = v / 255
+      return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+    })
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl
+  }
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+  return (hi + 0.05) / (lo + 0.05)
+}
+
+describe('papers', () => {
+  it('keep body text readable (WCAG AAA) and links and notes legible on every paper', () => {
+    for (const [paper, variants] of Object.entries(PAPER_COLORS)) {
+      for (const [mode, c] of Object.entries(variants)) {
+        expect(contrast(c.text, c.bg), `${paper} ${mode} text`).toBeGreaterThanOrEqual(7)
+        expect(contrast(c.link, c.bg), `${paper} ${mode} link`).toBeGreaterThanOrEqual(4.5)
+        expect(contrast(c.secondary, c.bg), `${paper} ${mode} secondary`).toBeGreaterThanOrEqual(3)
+      }
+    }
+  })
+})
+
+/** The text layouts of the six themes in 1.0. */
+const LAYOUTS_1_0 = {
+  standard: TYPE_STYLE_TYPOGRAPHY.book,
+  soft: { ...TYPE_STYLE_TYPOGRAPHY.book, fontFamily: 'charis', lineSpacing: 1.6 },
+  paper: { ...TYPE_STYLE_TYPOGRAPHY.book, fontFamily: 'georgia', lineSpacing: 1.55, justify: true },
+  strong: { ...TYPE_STYLE_TYPOGRAPHY.book, fontFamily: 'inter', bold: true, lineSpacing: 1.5 },
+  warm: { ...TYPE_STYLE_TYPOGRAPHY.book, fontFamily: 'palatino', lineSpacing: 1.6 },
+  airy: {
+    ...TYPE_STYLE_TYPOGRAPHY.book,
+    fontFamily: 'georgia',
+    lineSpacing: 1.75,
+    characterSpacing: 0.01,
+    wordSpacing: 0.05,
+    margins: 3,
+    multipleColumns: false
+  }
+}
+
+describe('settings from 1.0', () => {
+  it('become a paper and a type style', () => {
+    expect(migrateReaderSettings({ theme: 'paper' } as never)).toMatchObject({ paper: 'rice', typeStyle: 'classic', customizations: {} })
+    expect(migrateReaderSettings({ theme: 'warm' } as never)).toMatchObject({ paper: 'kraft', typeStyle: 'elegant', customizations: {} })
+    expect(migrateReaderSettings({ theme: 'strong' } as never)).toMatchObject({ paper: 'contrast', typeStyle: 'clear', customizations: {} })
+    expect(migrateReaderSettings({ theme: 'standard' } as never)).toMatchObject({ paper: 'white', typeStyle: 'book', customizations: {} })
+    const migrated = migrateReaderSettings({ theme: 'warm', background: 'auto', fontSize: 120, scrollMode: 'vertical' } as never)
+    expect(migrated).toMatchObject({ background: 'auto', fontSize: 120, scrollMode: 'vertical' })
+    expect((migrated as unknown as Record<string, unknown>).theme).toBeUndefined()
+  })
+
+  it('keep every page looking exactly as before', () => {
+    for (const [theme, layout] of Object.entries(LAYOUTS_1_0)) {
+      const migrated = migrateReaderSettings({ theme } as never)
+      expect(textStyle(migrated), theme).toEqual(layout)
+    }
+  })
+
+  it('keep the reader’s own adjustments to the theme in use', () => {
+    const migrated = migrateReaderSettings({
+      theme: 'paper',
+      customizations: { paper: { fontFamily: 'charis', justify: false }, warm: { bold: true } }
+    } as never)
+    expect(migrated.customizations).toEqual({ classic: { fontFamily: 'charis', justify: false } })
+    expect(textStyle(migrated)).toEqual({ ...LAYOUTS_1_0.paper, fontFamily: 'charis', justify: false })
+  })
+})
+
+describe('current settings', () => {
+  it('fill in defaults', () => {
+    expect(migrateReaderSettings(undefined)).toEqual(DEFAULT_READER_SETTINGS)
+  })
+
+  it('are kept as they are', () => {
+    const current = {
+      paper: 'celadon',
+      typeStyle: 'ming',
+      background: 'dark',
+      customizations: { ming: { lineSpacing: 2 }, hei: { bold: true } },
+      fontSize: 135,
+      scrollMode: 'vertical'
+    }
+    expect(migrateReaderSettings(current as never)).toMatchObject(current)
+  })
+
+  it('drop values they do not know', () => {
+    const migrated = migrateReaderSettings({
+      paper: 'papyrus',
+      typeStyle: 'gothic',
+      background: 'purple',
+      scrollMode: 'sideways',
+      fontSize: -3,
+      customizations: { gothic: { bold: true }, ming: 'not an object', hei: { margins: 3 } }
+    } as never)
+    expect(migrated).toMatchObject({
+      paper: 'white',
+      typeStyle: 'book',
+      background: 'light',
+      scrollMode: 'paged',
+      fontSize: 100,
+      customizations: { hei: { margins: 3 } }
+    })
+  })
+})

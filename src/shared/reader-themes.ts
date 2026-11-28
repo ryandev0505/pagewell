@@ -1,49 +1,68 @@
-import type { ReaderSettings, ReaderTheme } from './types'
+import type { PaperId, ReaderSettings, TypeStyleId, Typography } from './types'
 
-/** Page colours of one theme variant (light or dark page). */
+/**
+ * How a page looks is chosen on two axes: the paper (page colours, light and dark)
+ * and the type style (font and text layout, which the reader can adjust).
+ */
+
+/** Page colours of one paper, on a light or a dark page. */
 export interface PageColors {
   bg: string
   text: string
   secondary: string
   link: string
-  /** override the publisher's text colours (every variant except the light Standard page) */
+  /** override the publisher's text colours (every paper except light White) */
   forceColors: boolean
-  /** subtle paper texture behind the page */
+  /** the rice paper's fibre texture behind the page */
   texture: boolean
   /** how PDF pages are tinted */
-  pdfTint: 'none' | 'soft' | 'paper' | 'warm' | 'airy' | 'dark'
+  pdfTint: 'none' | 'mist' | 'rice' | 'kraft' | 'celadon' | 'dark'
   /** caption-button symbols in the title bar, normal / while the toolbar is hidden */
   symbol: string
   idleSymbol: string
 }
 
-export const READER_THEMES: ReaderTheme[] = ['standard', 'soft', 'paper', 'strong', 'warm', 'airy']
+export const PAPERS: PaperId[] = ['white', 'rice', 'mist', 'kraft', 'celadon', 'contrast']
 
-export const READER_THEME_COLORS: Record<ReaderTheme, { light: PageColors; dark: PageColors }> = {
-  standard: {
-    light: { bg: '#ffffff', text: '#1d1d1f', secondary: '#8e8e93', link: '#0a64d8', forceColors: false, texture: false, pdfTint: 'none', symbol: '#333333', idleSymbol: '#c7c7cc' },
-    dark: { bg: '#1c1c1e', text: '#e5e5e7', secondary: '#8e8e93', link: '#7fb4ff', forceColors: true, texture: false, pdfTint: 'dark', symbol: '#d0d0d0', idleSymbol: '#48484a' }
+export const PAPER_COLORS: Record<PaperId, { light: PageColors; dark: PageColors }> = {
+  white: {
+    light: { bg: '#ffffff', text: '#1b1b1b', secondary: '#727272', link: '#0b5cad', forceColors: false, texture: false, pdfTint: 'none', symbol: '#2b2b2b', idleSymbol: '#c6c6c6' },
+    dark: { bg: '#1d1d1d', text: '#e3e3e3', secondary: '#9b9b9b', link: '#78b6f0', forceColors: true, texture: false, pdfTint: 'dark', symbol: '#d8d8d8', idleSymbol: '#4b4b4b' }
   },
-  soft: {
-    light: { bg: '#ebebeb', text: '#4a4a4c', secondary: '#8a8a8e', link: '#3a6fb5', forceColors: true, texture: false, pdfTint: 'soft', symbol: '#444444', idleSymbol: '#bdbdc1' },
-    dark: { bg: '#3a3a3c', text: '#c9c9cc', secondary: '#8e8e93', link: '#9ec5ff', forceColors: true, texture: false, pdfTint: 'dark', symbol: '#d0d0d0', idleSymbol: '#5a5a5d' }
-  },
-  paper: {
-    light: { bg: '#f6f3ea', text: '#2c2a26', secondary: '#8f8a7e', link: '#2f5f9e', forceColors: true, texture: true, pdfTint: 'paper', symbol: '#3a3732', idleSymbol: '#ccc6b8' },
+  rice: {
+    light: { bg: '#f6f3ea', text: '#2c2a26', secondary: '#8f8a7e', link: '#2f5f9e', forceColors: true, texture: true, pdfTint: 'rice', symbol: '#3a3732', idleSymbol: '#ccc6b8' },
     dark: { bg: '#262523', text: '#d6d2c8', secondary: '#8a857a', link: '#9cc2f0', forceColors: true, texture: true, pdfTint: 'dark', symbol: '#d6d2c8', idleSymbol: '#4a4843' }
   },
-  strong: {
-    light: { bg: '#ffffff', text: '#000000', secondary: '#6e6e73', link: '#0050c8', forceColors: true, texture: false, pdfTint: 'none', symbol: '#111111', idleSymbol: '#bdbdc1' },
-    dark: { bg: '#000000', text: '#ffffff', secondary: '#9a9aa0', link: '#8cc0ff', forceColors: true, texture: false, pdfTint: 'dark', symbol: '#f0f0f0', idleSymbol: '#3a3a3c' }
+  mist: {
+    light: { bg: '#e7eaee', text: '#31353b', secondary: '#788089', link: '#2b5c9b', forceColors: true, texture: false, pdfTint: 'mist', symbol: '#3a3f46', idleSymbol: '#bcc2ca' },
+    dark: { bg: '#2b2f35', text: '#cdd2d9', secondary: '#8a919a', link: '#9cc1f2', forceColors: true, texture: false, pdfTint: 'dark', symbol: '#d0d5dc', idleSymbol: '#4a5058' }
   },
-  warm: {
-    light: { bg: '#eee2cc', text: '#4b3a26', secondary: '#9a8668', link: '#8a4f1c', forceColors: true, texture: false, pdfTint: 'warm', symbol: '#4b3a26', idleSymbol: '#d0c0a2' },
-    dark: { bg: '#352d23', text: '#e0cfb2', secondary: '#9c8a6e', link: '#e3b27a', forceColors: true, texture: false, pdfTint: 'dark', symbol: '#e0cfb2', idleSymbol: '#584b3b' }
+  kraft: {
+    light: { bg: '#e8d9bd', text: '#43352a', secondary: '#806a4c', link: '#83481a', forceColors: true, texture: false, pdfTint: 'kraft', symbol: '#43352a', idleSymbol: '#cab796' },
+    dark: { bg: '#312820', text: '#dccaad', secondary: '#998568', link: '#e0ad74', forceColors: true, texture: false, pdfTint: 'dark', symbol: '#dccaad', idleSymbol: '#534637' }
   },
-  airy: {
-    light: { bg: '#fff7df', text: '#232323', secondary: '#8f8a78', link: '#2d5ea8', forceColors: true, texture: false, pdfTint: 'airy', symbol: '#2b2b2b', idleSymbol: '#d8cfb2' },
-    dark: { bg: '#2b281f', text: '#ece2c6', secondary: '#98907a', link: '#f0c46a', forceColors: true, texture: false, pdfTint: 'dark', symbol: '#ece2c6', idleSymbol: '#4d4839' }
+  celadon: {
+    light: { bg: '#e1e9da', text: '#2c372a', secondary: '#788672', link: '#276650', forceColors: true, texture: false, pdfTint: 'celadon', symbol: '#33402f', idleSymbol: '#b8c5b0' },
+    dark: { bg: '#1f261e', text: '#cad6c3', secondary: '#83917c', link: '#8ccfb0', forceColors: true, texture: false, pdfTint: 'dark', symbol: '#cad6c3', idleSymbol: '#3c4939' }
+  },
+  contrast: {
+    light: { bg: '#ffffff', text: '#000000', secondary: '#575757', link: '#0041a8', forceColors: true, texture: false, pdfTint: 'none', symbol: '#000000', idleSymbol: '#b3b3b3' },
+    dark: { bg: '#000000', text: '#ffffff', secondary: '#a8a8a8', link: '#8cc4ff', forceColors: true, texture: false, pdfTint: 'dark', symbol: '#ffffff', idleSymbol: '#3a3a3a' }
   }
+}
+
+export const TYPE_STYLES: TypeStyleId[] = ['book', 'classic', 'elegant', 'clear', 'ming', 'hei']
+
+/** Each type style's default text layout; the reader's changes are kept per style. */
+export const TYPE_STYLE_TYPOGRAPHY: Record<TypeStyleId, Required<Typography>> = {
+  // the publisher's own fonts and spacing
+  book: { fontFamily: 'original', bold: false, lineSpacing: 0, characterSpacing: 0, wordSpacing: 0, margins: 2, justify: false, multipleColumns: true },
+  classic: { fontFamily: 'georgia', bold: false, lineSpacing: 1.55, characterSpacing: 0, wordSpacing: 0, margins: 2, justify: true, multipleColumns: true },
+  elegant: { fontFamily: 'palatino', bold: false, lineSpacing: 1.6, characterSpacing: 0, wordSpacing: 0, margins: 2, justify: false, multipleColumns: true },
+  clear: { fontFamily: 'inter', bold: true, lineSpacing: 1.5, characterSpacing: 0, wordSpacing: 0, margins: 2, justify: false, multipleColumns: true },
+  // Chinese text reads better with more leading and justified lines
+  ming: { fontFamily: 'mingliu', bold: false, lineSpacing: 1.8, characterSpacing: 0.02, wordSpacing: 0, margins: 2, justify: true, multipleColumns: true },
+  hei: { fontFamily: 'notosans', bold: false, lineSpacing: 1.75, characterSpacing: 0.02, wordSpacing: 0, margins: 2, justify: true, multipleColumns: true }
 }
 
 /** Whether the page is dark: the Dark background, or Automatic while Pagewell is in dark mode. */
@@ -52,7 +71,7 @@ export function isDarkPage(settings: Pick<ReaderSettings, 'background'>, systemD
 }
 
 /** The page colours in use. */
-export function pageColors(settings: Pick<ReaderSettings, 'theme' | 'background'>, systemDark: boolean): PageColors {
-  const theme = READER_THEME_COLORS[settings.theme] ?? READER_THEME_COLORS.standard
-  return isDarkPage(settings, systemDark) ? theme.dark : theme.light
+export function pageColors(settings: Pick<ReaderSettings, 'paper' | 'background'>, systemDark: boolean): PageColors {
+  const paper = PAPER_COLORS[settings.paper] ?? PAPER_COLORS.white
+  return isDarkPage(settings, systemDark) ? paper.dark : paper.light
 }

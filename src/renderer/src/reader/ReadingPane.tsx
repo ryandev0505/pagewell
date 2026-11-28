@@ -1,0 +1,409 @@
+import { useEffect, useRef, useState } from 'react'
+import type { PageBackground, ScrollMode, Typography } from '@shared/types'
+import { isDarkPage } from '@shared/reader-themes'
+import { IconCheck, IconChevronDown, IconX } from '../components/Icons'
+import { ToggleSwitch } from '../components/ToggleSwitch'
+import { resetTypeStyle, updateReaderSettings, updateTypeStyle, useAppStore, useT } from '../lib/app-store'
+import { PdfEngine } from './engine/pdf-engine'
+import { getEngine, setPanel, useReader } from './reader-store'
+import {
+  FONT_CHOICES,
+  FONT_SIZES,
+  fontCss,
+  isCustomized,
+  PAPER_LABELS,
+  PAPER_ORDER,
+  paperColors,
+  textStyle,
+  TYPE_STYLE_LABELS,
+  TYPE_STYLE_ORDER
+} from './themes'
+
+function pdfEngine(): PdfEngine | null {
+  const e = getEngine()
+  return e instanceof PdfEngine ? e : null
+}
+
+/** A slider that previews locally while dragging and commits on release. */
+function Slider({
+  label,
+  value,
+  min,
+  max,
+  step,
+  display,
+  onCommit
+}: {
+  label: string
+  value: number
+  min: number
+  max: number
+  step: number
+  display: string
+  onCommit(v: number): void
+}): React.JSX.Element {
+  const [local, setLocal] = useState(value)
+  useEffect(() => setLocal(value), [value])
+  const commit = (): void => {
+    if (local !== value) onCommit(local)
+  }
+  return (
+    <label className="rp-slider">
+      <span className="rp-line">
+        <span>{label}</span>
+        <span className="rp-value">{display}</span>
+      </span>
+      <input
+        className="slider"
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={local}
+        aria-label={label}
+        style={{ '--fill': `${((local - min) / (max - min)) * 100}%` } as React.CSSProperties}
+        onChange={(e) => setLocal(Number(e.target.value))}
+        onPointerUp={commit}
+        onKeyUp={commit}
+        onBlur={commit}
+      />
+    </label>
+  )
+}
+
+/** Options shown as words with an underline under the chosen one (Fluent's selector bar). */
+function SelectorBar<K extends string>({
+  label,
+  value,
+  options,
+  onChange
+}: {
+  label: string
+  value: K
+  options: { key: K; label: string }[]
+  onChange(key: K): void
+}): React.JSX.Element {
+  return (
+    <div className="selector-bar" role="radiogroup" aria-label={label}>
+      {options.map((o) => (
+        <button
+          key={o.key}
+          className={value === o.key ? 'selected' : ''}
+          role="radio"
+          aria-checked={value === o.key}
+          aria-label={o.label}
+          onClick={() => onChange(o.key)}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function Toggle({ label, on, onChange }: { label: string; on: boolean; onChange(v: boolean): void }): React.JSX.Element {
+  return (
+    <div className="rp-line rp-toggle">
+      <span>{label}</span>
+      <ToggleSwitch on={on} label={label} onChange={onChange} />
+    </div>
+  )
+}
+
+/**
+ * Reading settings, docked at the right edge: text size, the paper (and a light,
+ * dark or automatic page), the type style with its layout, and page turning.
+ */
+export function ReadingPane(): React.JSX.Element {
+  const t = useT()
+  const reader = useAppStore((s) => s.settings.reader)
+  const systemDark = useAppStore((s) => s.systemDark)
+  const english = useAppStore((s) => s.settings.language) === 'en'
+  const kind = useReader((s) => s.engineKind)
+  const pdfZoom = useReader((s) => s.pdfZoom)
+  const book = useReader((s) => s.book)
+  const [moreOpen, setMoreOpen] = useState(false)
+  const paneRef = useRef<HTMLElement>(null)
+  const isPdf = kind === 'pdf'
+  const dark = isDarkPage(reader, systemDark)
+  const style = textStyle(reader)
+  const styleName = t(TYPE_STYLE_LABELS[reader.typeStyle])
+  const set = (patch: Partial<Typography>): void => void updateTypeStyle(reader.typeStyle, patch)
+
+  // Esc or a click on the page closes the pane
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') {
+        e.stopPropagation()
+        setPanel(null)
+      }
+    }
+    const onPointer = (e: PointerEvent): void => {
+      const target = e.target as Element | null
+      if (!target || paneRef.current?.contains(target)) return
+      if (target.closest('[data-pane-toggle], .menu, .menu-backdrop')) return
+      setPanel(null)
+    }
+    window.addEventListener('keydown', onKey, true)
+    window.addEventListener('pointerdown', onPointer, true)
+    return () => {
+      window.removeEventListener('keydown', onKey, true)
+      window.removeEventListener('pointerdown', onPointer, true)
+    }
+  }, [])
+
+  const sizeIndex = Math.max(0, FONT_SIZES.findIndex((s) => s >= reader.fontSize))
+  const backgrounds: { key: PageBackground; label: string }[] = [
+    { key: 'light', label: t('backgroundLight') },
+    { key: 'dark', label: t('backgroundDark') },
+    { key: 'auto', label: t('backgroundAuto') }
+  ]
+  const scrollModes: { key: ScrollMode; label: string }[] = [
+    { key: 'paged', label: t('scrollOff') },
+    { key: 'vertical', label: t('verticalScrolling') },
+    ...(isPdf ? [{ key: 'horizontal' as ScrollMode, label: t('horizontalScrolling') }] : [])
+  ]
+  const sample = book?.title || t('appName')
+
+  return (
+    <aside className="reading-pane" ref={paneRef} role="dialog" aria-label={t('readingSettings')}>
+      <header className="rp-head">
+        <h2>{t('readingSettings')}</h2>
+        <button className="rp-close" title={t('close')} aria-label={t('close')} onClick={() => setPanel(null)}>
+          <IconX />
+        </button>
+      </header>
+
+      <div className="rp-body">
+        <section className="rp-section">
+          {isPdf ? (
+            <>
+              <div className="rp-line">
+                <h3>{t('zoom')}</h3>
+                <span className="rp-value">{pdfZoom}%</span>
+              </div>
+              <div className="rp-zoom">
+                <button className="btn" title={t('zoomOut')} aria-label={t('zoomOut')} onClick={() => pdfEngine()?.zoom(-1)}>
+                  −
+                </button>
+                <button className="btn" onClick={() => pdfEngine()?.setScale(reader.scrollMode === 'vertical' ? 'page-width' : 'page-fit')}>
+                  {t('fitPage')}
+                </button>
+                <button className="btn" title={t('zoomIn')} aria-label={t('zoomIn')} onClick={() => pdfEngine()?.zoom(1)}>
+                  +
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="rp-line">
+                <h3>{t('textSize')}</h3>
+                <span className="rp-value">{reader.fontSize}%</span>
+              </div>
+              <div className="rp-size">
+                <button
+                  className="rp-size-step small"
+                  title={t('smallerText')}
+                  aria-label={t('smallerText')}
+                  disabled={sizeIndex <= 0}
+                  onClick={() => void updateReaderSettings({ fontSize: FONT_SIZES[sizeIndex - 1] })}
+                >
+                  A
+                </button>
+                <input
+                  className="slider"
+                  type="range"
+                  min={0}
+                  max={FONT_SIZES.length - 1}
+                  step={1}
+                  value={sizeIndex}
+                  aria-label={t('textSize')}
+                  aria-valuetext={`${reader.fontSize}%`}
+                  style={{ '--fill': `${(sizeIndex / (FONT_SIZES.length - 1)) * 100}%` } as React.CSSProperties}
+                  onChange={(e) => void updateReaderSettings({ fontSize: FONT_SIZES[Number(e.target.value)] })}
+                />
+                <button
+                  className="rp-size-step large"
+                  title={t('largerText')}
+                  aria-label={t('largerText')}
+                  disabled={sizeIndex >= FONT_SIZES.length - 1}
+                  onClick={() => void updateReaderSettings({ fontSize: FONT_SIZES[sizeIndex + 1] })}
+                >
+                  A
+                </button>
+              </div>
+            </>
+          )}
+        </section>
+
+        <section className="rp-section">
+          <div className="rp-line">
+            <h3>{t('paper')}</h3>
+            <span className="rp-value">{t(PAPER_LABELS[reader.paper])}</span>
+          </div>
+          <div className="paper-row" role="radiogroup" aria-label={t('paper')}>
+            {PAPER_ORDER.map((p) => {
+              const c = paperColors(p, dark)
+              const selected = reader.paper === p
+              const name = t(PAPER_LABELS[p])
+              return (
+                <button
+                  key={p}
+                  className={`paper-swatch${selected ? ' selected' : ''}${c.texture ? ' textured' : ''}`}
+                  data-paper={p}
+                  role="radio"
+                  aria-checked={selected}
+                  aria-label={name}
+                  title={name}
+                  style={{ '--paper-bg': c.bg, '--paper-ink': c.text } as React.CSSProperties}
+                  onClick={() => void updateReaderSettings({ paper: p })}
+                >
+                  <span className="paper-sheet" aria-hidden="true">
+                    <span />
+                    <span />
+                    <span />
+                    <span />
+                    <span />
+                  </span>
+                  <span className="paper-name">{name}</span>
+                </button>
+              )
+            })}
+          </div>
+          <SelectorBar
+            label={t('pageBackground')}
+            value={reader.background}
+            options={backgrounds}
+            onChange={(key) => void updateReaderSettings({ background: key })}
+          />
+        </section>
+
+        {!isPdf && (
+          <section className="rp-section">
+            <div className="rp-line">
+              <h3>{t('typeStyle')}</h3>
+            </div>
+            <div className="type-list" role="radiogroup" aria-label={t('typeStyle')}>
+              {TYPE_STYLE_ORDER.map((s) => {
+                const st = textStyle(reader, s)
+                const selected = reader.typeStyle === s
+                const name = t(TYPE_STYLE_LABELS[s])
+                return (
+                  <button
+                    key={s}
+                    className={`type-item${selected ? ' selected' : ''}`}
+                    data-type={s}
+                    role="radio"
+                    aria-checked={selected}
+                    aria-label={name}
+                    onClick={() => void updateReaderSettings({ typeStyle: s })}
+                  >
+                    <span className="type-sample" style={{ fontFamily: fontCss(st.fontFamily) || undefined, fontWeight: st.bold ? 700 : 400 }}>
+                      {sample}
+                    </span>
+                    <span className="type-name">
+                      {name}
+                      {isCustomized(reader, s) && <span className="type-adjusted">{t('adjusted')}</span>}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          </section>
+        )}
+
+        <section className="rp-section">
+          <div className="rp-line">
+            <h3>{t('layout')}</h3>
+          </div>
+          <SelectorBar
+            label={t('scrolling')}
+            value={reader.scrollMode}
+            options={scrollModes}
+            onChange={(key) => void updateReaderSettings({ scrollMode: key })}
+          />
+          {!isPdf && (
+            <>
+              <Slider
+                label={t('lineSpacing')}
+                value={style.lineSpacing || 1.2}
+                min={1}
+                max={2.4}
+                step={0.05}
+                display={style.lineSpacing ? style.lineSpacing.toFixed(2) : t('lineSpacingDefault')}
+                onCommit={(v) => set({ lineSpacing: v })}
+              />
+              <Slider
+                label={t('margins')}
+                value={style.margins}
+                min={0}
+                max={4}
+                step={1}
+                display={String(style.margins + 1)}
+                onCommit={(v) => set({ margins: v })}
+              />
+              <Toggle label={t('justifyText')} on={style.justify} onChange={(v) => set({ justify: v })} />
+              <Toggle label={t('allowMultipleColumns')} on={style.multipleColumns} onChange={(v) => set({ multipleColumns: v })} />
+            </>
+          )}
+        </section>
+
+        {!isPdf && (
+          <section className="rp-section rp-more">
+            <button className="rp-expander" aria-expanded={moreOpen} onClick={() => setMoreOpen((o) => !o)}>
+              <span>{t('moreTextSettings')}</span>
+              <IconChevronDown className="rp-chevron" />
+            </button>
+            {moreOpen && (
+              <div className="rp-more-body">
+                <div className="rp-fonts" role="listbox" aria-label={t('font')}>
+                  {FONT_CHOICES.map((f) => (
+                    <button
+                      key={f.key}
+                      className={`rp-font${style.fontFamily === f.key ? ' selected' : ''}`}
+                      data-font={f.key}
+                      role="option"
+                      aria-selected={style.fontFamily === f.key}
+                      style={{ fontFamily: fontCss(f.key) || undefined }}
+                      onClick={() => set({ fontFamily: f.key })}
+                    >
+                      <span>{f.key === 'original' ? t('fontOriginal') : english ? (f.labelEn ?? f.label) : f.label}</span>
+                      {style.fontFamily === f.key && <IconCheck />}
+                    </button>
+                  ))}
+                </div>
+                <Toggle label={t('boldText')} on={style.bold} onChange={(v) => set({ bold: v })} />
+                <Slider
+                  label={t('characterSpacing')}
+                  value={style.characterSpacing}
+                  min={0}
+                  max={0.2}
+                  step={0.01}
+                  display={`${Math.round(style.characterSpacing * 100)}%`}
+                  onCommit={(v) => set({ characterSpacing: v })}
+                />
+                <Slider
+                  label={t('wordSpacing')}
+                  value={style.wordSpacing}
+                  min={0}
+                  max={0.6}
+                  step={0.05}
+                  display={`${Math.round(style.wordSpacing * 100)}%`}
+                  onCommit={(v) => set({ wordSpacing: v })}
+                />
+              </div>
+            )}
+          </section>
+        )}
+
+        {!isPdf && (
+          <div className="rp-foot">
+            <button className="btn rp-reset" disabled={!isCustomized(reader, reader.typeStyle)} onClick={() => void resetTypeStyle(reader.typeStyle)}>
+              {t('resetTypeStyle', { name: styleName })}
+            </button>
+          </div>
+        )}
+      </div>
+    </aside>
+  )
+}
