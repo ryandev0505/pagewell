@@ -249,13 +249,16 @@ function handleKey(e: KeyboardEvent): void {
   }
   if (!engine || useReader.getState().status !== 'ready') return
 
+  // vertical text reads right to left: the left arrow goes on
+  const rtl = engine instanceof EpubEngine && !!useReader.getState().data.chinese?.vertical
   switch (key) {
     case 'ArrowRight':
     case 'PageDown':
       e.preventDefault()
       closeTransient()
       clearJump()
-      engine.next()
+      if (key === 'ArrowRight' && rtl) engine.prev()
+      else engine.next()
       hideChromeSoon()
       break
     case 'ArrowLeft':
@@ -263,7 +266,8 @@ function handleKey(e: KeyboardEvent): void {
       e.preventDefault()
       closeTransient()
       clearJump()
-      engine.prev()
+      if (key === 'ArrowLeft' && rtl) engine.next()
+      else engine.prev()
       hideChromeSoon()
       break
     case ' ':
@@ -472,7 +476,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
   const stageRef = useRef<HTMLDivElement>(null)
   const [stageWidth, setStageWidth] = useState(0)
   const margin =
-    kind === 'epub' && !engSettings.scrolled && stageWidth
+    kind === 'epub' && !engSettings.scrolled && !engSettings.vertical && stageWidth
       ? readingMarginPx(stageWidth, baseMargin, settings.fontSize, engSettings.multipleColumns)
       : baseMargin
   // Keep the paged viewport a multiple of 4 px wide and an even number of px
@@ -751,24 +755,27 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
           {traditionalPrompt && <TraditionalPrompt />}
           {!engSettings.scrolled && status === 'ready' && (
             <>
+              {/* vertical text reads right to left: the left arrow goes on */}
               <button
                 className="page-arrow left"
-                aria-label={t('previousPage')}
-                disabled={atStart}
+                aria-label={t(engSettings.vertical ? 'nextPage' : 'previousPage')}
+                disabled={engSettings.vertical ? atEnd : atStart}
                 onClick={() => {
                   clearJump()
-                  engine?.prev()
+                  if (engSettings.vertical) engine?.next()
+                  else engine?.prev()
                 }}
               >
                 <IconChevronLeft />
               </button>
               <button
                 className="page-arrow right"
-                aria-label={t('nextPage')}
-                disabled={atEnd}
+                aria-label={t(engSettings.vertical ? 'previousPage' : 'nextPage')}
+                disabled={engSettings.vertical ? atStart : atEnd}
                 onClick={() => {
                   clearJump()
-                  engine?.next()
+                  if (engSettings.vertical) engine?.prev()
+                  else engine?.next()
                 }}
               >
                 <IconChevronRight />

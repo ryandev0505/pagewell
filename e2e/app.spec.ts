@@ -716,7 +716,26 @@ test.describe.serial('Pagewell', () => {
     await pane.locator('.rp-chinese .rp-toggle:has-text("中英文間距") button').click()
     await expect.poll(spacing).toBe('no-autospace')
     await pane.locator('.rp-chinese .rp-toggle:has-text("中英文間距") button').click()
+
+    // vertical text: set in vertical lines, pages turn right to left, the highlight stays
+    await pane.locator('.rp-chinese .rp-toggle:has-text("直排") button').click()
+    const writingMode = (): Promise<string> =>
+      reader.evaluate(() => {
+        const doc = (document.querySelector('.reader-viewport iframe') as HTMLIFrameElement | null)?.contentDocument
+        return doc ? getComputedStyle(doc.documentElement).writingMode : ''
+      })
+    await expect.poll(writingMode, { timeout: 15_000 }).toBe('vertical-rl')
+    await expect(pane.locator('.segmented-pivot[aria-label="捲動方式"]')).toHaveCount(0)
+    await expect.poll(marked, { timeout: 15_000 }).toBe('东胜神洲')
     await reader.keyboard.press('Escape')
+    await expect.poll(async () => (await readerState(reader)).relocation?.location ?? '').not.toBe('')
+    const before = (await readerState(reader)).relocation
+    await reader.keyboard.press('ArrowLeft')
+    await expect.poll(async () => (await readerState(reader)).relocation.location).not.toBe(before.location)
+    // the left arrow went forward
+    expect((await readerState(reader)).relocation.pageLeft).toBeGreaterThan(before.pageLeft)
+    await reader.keyboard.press('ArrowRight')
+    await expect.poll(async () => (await readerState(reader)).relocation.location).toBe(before.location)
     await reader.close()
   })
 })

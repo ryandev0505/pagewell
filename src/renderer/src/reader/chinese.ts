@@ -104,3 +104,30 @@ export function convertDocument(doc: Document, convert: Convert): void {
     if (out !== node.data) node.data = out
   }
 }
+
+// ------------------------------------------------------------------ vertical text
+
+const VERTICAL_CSS = 'html { writing-mode: vertical-rl !important; -epub-writing-mode: vertical-rl !important; }'
+const CORNER_QUOTES: Record<string, string> = { '“': '「', '”': '」', '‘': '『', '’': '』' }
+const LATIN = /[A-Za-z]/
+
+/**
+ * Curly quotes as the corner brackets of vertical Chinese (“” as 「」, ‘’ as 『』), one
+ * character for one so offsets keep. An apostrophe inside a Latin word stays.
+ */
+export function cornerQuotes(text: string): string {
+  return text.replace(/[“”‘’]/g, (quote, i: number, s: string) =>
+    quote === '’' && LATIN.test(s[i - 1] ?? '') && LATIN.test(s[i + 1] ?? '') ? quote : CORNER_QUOTES[quote]
+  )
+}
+
+/**
+ * A chapter's markup set in vertical lines, with corner-bracket quotes in its text.
+ * epub.js reads a chapter's writing mode once, as it loads it, so this works on the
+ * markup it is about to load rather than on the page.
+ */
+export function verticalMarkup(xhtml: string): string {
+  const style = `<style>${VERTICAL_CSS}</style>`
+  const withStyle = xhtml.includes('</head>') ? xhtml.replace('</head>', `${style}</head>`) : xhtml.replace(/<body\b/, `${style}<body`)
+  return withStyle.replace(/>([^<]+)</g, (_, text: string) => `>${cornerQuotes(text)}<`)
+}

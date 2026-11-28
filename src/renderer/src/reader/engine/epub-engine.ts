@@ -4,7 +4,7 @@ import type Section from 'epubjs/types/section'
 import type { NavItem } from 'epubjs/types/navigation'
 import type { Annotation, Bookmark } from '@shared/types'
 import { estimateCharsPerPage, locationCountsBySection, PageEstimator } from '../pages'
-import { Convert, convertDocument, loadSimplified, loadTraditional } from '../chinese'
+import { Convert, convertDocument, loadSimplified, loadTraditional, verticalMarkup } from '../chinese'
 import { applyEpubPatches } from './epub-patches'
 import { Hyphenator, hyphenateDocument, loadHyphenator, stripSoftHyphens } from './hyphenation'
 import { buildEpubCss, EngineSettings, fontCss, HIGHLIGHT_COLORS, IMAGE_PAGE_CLASS, isImagePage, MIN_SPREAD_WIDTH, ThemeColors } from '../themes'
@@ -107,6 +107,14 @@ export class EpubEngine implements ReaderEngine {
     if (this.settings.hyphenate) await this.ensureHyphenator()
     await this.ensureConverter()
     this.cjk = this.opts.cjk ?? /^(zh|ja|ko)/i.test(md.language ?? '')
+    // Vertical text has to be in a chapter's markup before epub.js loads it (it reads
+    // the writing mode once). The serialize hook runs on every render, for the visible
+    // and the hidden pagination rendition alike, and leaves the cached chapter alone.
+    // (It reads section.output, not its argument: an earlier hook of epub.js has already
+    // replaced the resource URLs there.)
+    ;(this.book.spine as any).hooks.serialize.register((_output: string, section: { output: string }) => {
+      if (this.settings.vertical) section.output = verticalMarkup(section.output)
+    })
     const nav = await this.book.loaded.navigation
     this.navItems = nav.toc
     this.buildToc(nav.toc)
@@ -393,7 +401,8 @@ export class EpubEngine implements ReaderEngine {
           this.settings.wordSpacing,
           this.settings.bold,
           this.settings.justify,
-          this.settings.hyphenate
+          this.settings.hyphenate,
+          this.settings.vertical
         ].join('|')
         this.estimator.setLayout(cpp, key)
         this.schedulePagination(key)
@@ -600,7 +609,7 @@ export class EpubEngine implements ReaderEngine {
     if (!this.rendition) return
     const cfi = this.currentCfi()
 
-    if (prev.scrolled !== settings.scrolled || prev.multipleColumns !== settings.multipleColumns) {
+    if (prev.scrolled !== settings.scrolled || prev.multipleColumns !== settings.multipleColumns || prev.vertical !== settings.vertical) {
       this.rendition.destroy()
       this.rendition = null
       this.drawn.clear()

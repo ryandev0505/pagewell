@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { equalLengthTerms, isChineseText, lengthKeeping, loadSimplified, loadTraditional, looksSimplified } from '../src/renderer/src/reader/chinese'
+import { cornerQuotes, verticalMarkup, equalLengthTerms, isChineseText, lengthKeeping, loadSimplified, loadTraditional, looksSimplified } from '../src/renderer/src/reader/chinese'
 
 // The opening of Journey to the West (public domain), as printed in Traditional.
 const TRADITIONAL =
@@ -50,6 +50,23 @@ describe('Simplified books shown in Traditional', () => {
     expect(isChineseText(TRADITIONAL)).toBe(true)
     expect(isChineseText('吾輩は猫である。名前はまだ無い。どこで生れたかとんと見当がつかぬ。何でも薄暗いじめじめした所でニャーニャー泣いていた事だけは記憶している。')).toBe(false)
     expect(isChineseText('Chapter 1 東勝神洲')).toBe(false)
+  })
+
+  it('sets curly quotes as corner brackets for vertical text, one for one', () => {
+    const text = '他說：“好，‘就這樣’。”'
+    expect(cornerQuotes(text)).toBe('他說：「好，『就這樣』。」')
+    expect(cornerQuotes(text)).toHaveLength(text.length)
+    // an apostrophe inside a Latin word stays
+    expect(cornerQuotes('Alice’s 書')).toBe('Alice’s 書')
+  })
+
+  it('sets a chapter’s markup in vertical lines, changing only its text', () => {
+    const xhtml = '<html><head><title>“一”</title></head><body><p class="“x”">他說：“好。”</p></body></html>'
+    const out = verticalMarkup(xhtml)
+    expect(out).toContain('writing-mode: vertical-rl')
+    expect(out).toContain('<p class="“x”">他說：「好。」</p>')
+    expect(out.indexOf('<style>')).toBeLessThan(out.indexOf('</head>'))
+    expect(verticalMarkup('<html><body><p>“a”</p></body></html>')).toMatch(/<style>.*<\/style><body><p>「a」<\/p>/)
   })
 
   it('turns a query typed in Traditional into Simplified for searching', async () => {

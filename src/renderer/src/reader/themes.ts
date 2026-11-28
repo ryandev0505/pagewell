@@ -105,12 +105,15 @@ export interface EngineSettings {
   traditional: boolean
   /** ...with Taiwan terms */
   taiwanTerms: boolean
+  /** this book set in vertical lines, pages turning right to left (EPUB) */
+  vertical: boolean
 }
 
 export function engineSettings(settings: ReaderSettings, kind: 'epub' | 'pdf' | null, chinese?: ChineseDisplay): EngineSettings {
   const style = textStyle(settings)
-  // Horizontal scrolling is offered for PDFs only.
-  const scrollMode: ScrollMode = settings.scrollMode === 'horizontal' && kind !== 'pdf' ? 'vertical' : settings.scrollMode
+  const vertical = kind === 'epub' && !!chinese?.vertical
+  // Horizontal scrolling is offered for PDFs only; vertical text always turns pages.
+  const scrollMode: ScrollMode = vertical ? 'paged' : settings.scrollMode === 'horizontal' && kind !== 'pdf' ? 'vertical' : settings.scrollMode
   return {
     fontSize: settings.fontSize,
     fontFamily: style.fontFamily,
@@ -125,7 +128,8 @@ export function engineSettings(settings: ReaderSettings, kind: 'epub' | 'pdf' | 
     multipleColumns: style.multipleColumns,
     cjkSpacing: settings.cjkSpacing,
     traditional: kind === 'epub' && !!chinese?.traditional,
-    taiwanTerms: kind === 'epub' && !!chinese?.traditional && !!chinese.taiwanTerms
+    taiwanTerms: kind === 'epub' && !!chinese?.traditional && !!chinese.taiwanTerms,
+    vertical
   }
 }
 
@@ -300,7 +304,7 @@ export function buildEpubCss(settings: EngineSettings, theme: ThemeColors, scrol
   if (settings.justify) rules.push(`p { text-align: justify !important; }`)
   if (settings.hyphenate) rules.push(`p, li, blockquote { hyphens: auto !important; -webkit-hyphens: auto !important; }`)
   if (settings.cjkSpacing) rules.push(`html { text-autospace: normal; }`)
-  if (!scrolled) {
+  if (!scrolled && !settings.vertical) {
     // A page that is one picture (a cover, a plate) spans the whole spread and sits in its
     // middle, instead of filling the left page and leaving the right one blank. epub.js sets
     // the columns on <html> and pads it 20px top and bottom.

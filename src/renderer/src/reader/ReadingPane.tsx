@@ -323,6 +323,7 @@ export function ReadingPane(): React.JSX.Element {
             <div className="rp-line">
               <h3>{t('chineseText')}</h3>
             </div>
+            <Toggle label={t('verticalText')} on={!!chinese?.vertical} onChange={(v) => updateChineseDisplay({ vertical: v })} />
             <Toggle label={t('showTraditional')} on={!!chinese?.traditional} onChange={(v) => updateChineseDisplay({ traditional: v })} />
             {chinese?.traditional && (
               <>
@@ -338,12 +339,16 @@ export function ReadingPane(): React.JSX.Element {
           <div className="rp-line">
             <h3>{t('layout')}</h3>
           </div>
-          <Segmented
-            label={t('scrolling')}
-            value={reader.scrollMode}
-            options={scrollModes}
-            onChange={(key) => void updateReaderSettings({ scrollMode: key })}
-          />
+          {!isPdf && chinese?.vertical ? (
+            <p className="rp-hint">{t('verticalPagesHint')}</p>
+          ) : (
+            <Segmented
+              label={t('scrolling')}
+              value={reader.scrollMode}
+              options={scrollModes}
+              onChange={(key) => void updateReaderSettings({ scrollMode: key })}
+            />
+          )}
           {!isPdf && (
             <>
               <Slider
