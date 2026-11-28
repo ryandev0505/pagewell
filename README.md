@@ -1,130 +1,141 @@
-# Pagewell — Windows 電子書閱讀器
+# Pagewell
 
-Pagewell 是為 Windows 11 設計的桌面電子書閱讀器，使用 Windows 原生（Fluent）介面：Mica 視窗材質、原生標題列按鈕、系統強調色、Segoe UI 與 Fluent 圖示。
-支援 **EPUB / PDF / TXT** 與**有聲書**；除了翻頁，也能**垂直捲動（往下滑動連續閱讀）**。每本書在獨立視窗中開啟。
+[![CI](https://github.com/ryandev0505/pagewell/actions/workflows/ci.yml/badge.svg)](https://github.com/ryandev0505/pagewell/actions/workflows/ci.yml)
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
 
-![資料庫](docs/screenshots/library.png)
-![閱讀](docs/screenshots/reader.png)
-![主題與版面](docs/screenshots/themes.png)
+A free e-book reader for Windows 11. Pagewell reads **EPUB, PDF and TXT** books and plays **audiobooks**, in a native Fluent interface: the Mica material, the Windows caption buttons, your accent colour, Segoe UI and Fluent icons. Read page by page or **scroll** through a book, with every book in its own window.
 
-## 快速開始
+English · [繁體中文](README.zh-TW.md)
 
-| 方式 | 檔案 / 指令 |
+![Library](docs/screenshots/library-en.png)
+![Reader](docs/screenshots/reader-en.png)
+
+## Download
+
+Get the latest version from [Releases](https://github.com/ryandev0505/pagewell/releases):
+
+| File | What it is |
 | --- | --- |
-| 安裝版 | `release/Pagewell-Setup-1.0.0.exe`（可選安裝路徑、建立捷徑、關聯 .epub/.pdf） |
-| 免安裝版 | `release/Pagewell-1.0.0-portable.exe` |
-| 解壓縮版 | `release/win-unpacked/Pagewell.exe` |
-| 從原始碼執行 | `npm install` → `npm run dev` |
+| `Pagewell-Setup-<version>.exe` | Installer: choose the folder, add shortcuts, open .epub and .pdf files with Pagewell |
+| `Pagewell-<version>-portable.exe` | Portable copy, no installation |
+| `SHA256SUMS.txt` | Checksums, to check a download with `Get-FileHash` |
 
-加入書籍：頁首的「加入書籍」、`Ctrl+O`，或把檔案拖進視窗。雙擊封面打開。
-往下滑動閱讀：閱讀時按工具列的 **Aa**（主題與版面）→「捲動方式」選 **垂直捲動**。
+- Requires Windows 11 (64-bit). It should also run on Windows 10, which Electron supports, but it hasn't been tested there. The Mica material needs Windows 11 22H2 or later; older systems get a solid background.
+- The installers are not code-signed yet, so SmartScreen may warn you the first time. Choose **More info** → **Run anyway**.
 
-## 功能
+Add books with **Add Books**, `Ctrl+O`, or by dragging files into the window, and double-click a cover to open it. To scroll instead of turning pages, open **Aa** (Themes & Layout) in the reader and choose **Vertical Scrolling**.
 
-### 資料庫
-- **標題列**：置中的搜尋框（`Ctrl+F`），同時搜尋資料庫、免費書庫與有聲書庫
-- **導覽窗格**：首頁、免費書庫、有聲書庫｜全部、想讀、已讀完、書籍、有聲書、PDF、我的試讀本｜我的收藏（新增／重新命名／刪除，可把書拖進收藏）｜設定
-- **頁首命令列**：加入書籍、顯示方式（圖像／列表）、排序（最近、書名、作者、手動拖曳）
-- **首頁**：繼續閱讀、想讀、最近加入、已讀完、**閱讀目標**（今日閱讀分鐘與連續天數、今年讀完本數，可調整目標）
-- **免費書庫**：Project Gutenberg 的公有領域電子書（熱門、中文經典、冒險、兒童文學、詩歌），可取得完整版或試讀本
-- **有聲書庫**：LibriVox 志工朗讀的公有領域有聲書，依章節串流播放
-- **我的試讀本**：讀完試讀範圍會顯示「試讀本到此結束」與「取得完整版」
-- 每本書的「⋯」與右鍵選單：打開、標示為已讀完／仍在閱讀、加入想讀、加入收藏、編輯完成日期、在檔案總管中顯示、移除
-- 已讀完依年份分組；讀到最後一頁自動加入「已讀完」
-- 單擊選取、雙擊打開、`Ctrl`／`Shift` 多選、拖曳到收藏；重複匯入偵測
-- **設定**（`Ctrl+,`）：應用程式主題（跟隨系統／淺色／深色）、語言（繁體中文／English）、自動斷字、閱讀時保持螢幕開啟、閱讀目標、**同步**（把資料庫放在 OneDrive、Dropbox 或 Google 雲端硬碟的資料夾，多台電腦共用收藏、書籤、標示、進度與閱讀目標）
+## Features
 
-### 閱讀
-- **工具列**（在標題列中，閱讀時自動淡出）：圓形 ← 回到資料庫｜〔目錄、顯示書籤、標示與附註〕｜書名｜〔分享、Aa 主題與版面、搜尋〕、圓形書籤鈕；分享選單有拷貝、以電子郵件分享、在檔案總管中顯示、全螢幕
-- **翻頁**：寬視窗雙頁；邊緣箭頭、方向鍵、Page Up/Down、空白鍵、滾輪；頁面下方置中顯示頁碼，指標移到頁碼上顯示「第 x 頁，共 y 頁 · 本章還剩 n 頁」
-- **捲動**：EPUB 垂直捲動（跨章節連續）；PDF 垂直或水平捲動
-- **主題與版面**：A／A 文字大小（右鍵重設）、背景（淺色／深色／自動）、6 種主題、捲動方式。每種主題有自己的配色與排版：
-  - **標準**：出版者字型與原始排版
-  - **柔灰**：灰底、Charis SIL、行距 1.6
-  - **紙本**：紙張紋理、Georgia、行距 1.55、左右對齊
-  - **醒目**：高對比、Inter 粗體、行距 1.5
-  - **暖棕**：暖色底、Palatino、行距 1.6
-  - **寬鬆**：米黃底、Georgia、行距 1.75、較寬邊界、單欄
-- **自訂主題**（雙擊主題或按「自訂」）：字型、粗體、行距、字元間距、字詞間距、邊界、左右對齊、允許多欄、重設主題；每種主題各自記住
-- **字型**：出版者字型；Windows 字型（Georgia、Palatino Linotype、Times New Roman、Segoe UI、微軟正黑體、新細明體、標楷體）；內附開源字型（Charis SIL、Crimson Pro、Source Serif 4、Inter、Fira Sans、思源黑體、jf open 粉圓）
-- 目錄（含頁碼與目前章節）、PDF 縮圖、書籤清單
-- 選取文字：快速選單與右鍵選單（5 色標示、底線、加入附註、拷貝、在書中搜尋、翻譯、搜尋網頁、朗讀）；點擊標示可換色、編輯附註或移除
-- 標示與附註窗格（依章節分組，點擊跳轉）
-- 搜尋字詞、片語或**頁碼**；跳頁後左下出現圓形「返回第 N 頁」鈕，返回後右下出現「回到第 N 頁」鈕
-- 朗讀（Windows 語音）、自動斷字；自動記住位置與設定
-- TXT：自動判斷編碼（UTF-8 / UTF-16 / Big5 / GBK…）並依「第X章 / 第X回 / Chapter X」切章
+**Library**
+- Search in the title bar (`Ctrl+F`) across your books, Free Books and Free Audiobooks.
+- Home with Continue, Want to Read, Recently Added, Finished and **Reading Goals**: minutes read today with your streak, and books finished this year.
+- Views for All, Want to Read, Finished, Books, Audiobooks, PDFs and My Samples, plus your own collections (drag books into them).
+- Grid or list, sorted by recent, title, author or by hand.
+- **Free Books** from Project Gutenberg and **Free Audiobooks** from LibriVox, all in the public domain. Get a sample first if you like.
+- **Sync**: keep the library in a OneDrive, Dropbox or Google Drive folder, and share collections, bookmarks, highlights, progress and goals between PCs.
+- English and Traditional Chinese, light and dark.
 
-### 有聲書
-- 匯入 MP3、M4A、M4B、AAC、WAV、OGG、FLAC；讀取 MP3 的書名、作者與封面
-- 播放器：上一章／下一章、倒退／快轉 15 秒、播放速度、睡眠計時器、音量、記住播放位置；聆聽時間計入閱讀目標
+**Reading**
+- Two pages side by side on a wide window. Turn pages with the arrows, the keyboard or the mouse wheel. Hover the page number to see the pages left in the chapter.
+- Scroll through an EPUB continuously across chapters; scroll a PDF vertically or horizontally.
+- Six themes, each with its own colours and typography: Standard, Soft Gray, Parchment (with a paper texture), Strong, Warm and Airy, on a light, dark or automatic background.
+- Customize any theme: font, bold, line spacing, character and word spacing, margins, justification and columns.
+- Fonts: the publisher's, Windows fonts (Georgia, Palatino Linotype, Microsoft JhengHei and more), and bundled open fonts (Charis SIL, Crimson Pro, Source Serif 4, Inter, Fira Sans, Noto Sans TC, jf open huninn).
+- Highlights in five colours, underlines and notes, collected in the Notes & Highlights pane. Bookmarks.
+- Contents with page numbers, PDF thumbnails, and search for words, phrases or a page number. After a jump, a round button takes you back.
+- Read aloud with Windows voices, auto-hyphenation, and your place remembered.
+- TXT files: the encoding (UTF-8, UTF-16, Big5, GBK…) is detected and the text is split into chapters.
 
-## 鍵盤快捷鍵
+**Audiobooks**
+- MP3, M4A, M4B, AAC, WAV, OGG and FLAC, with the title, author and cover read from MP3 tags.
+- Chapters, 15-second skips, playback speed, a sleep timer, and your position remembered. Listening counts towards your reading goal.
 
-| 動作 | 快捷鍵 |
+| | | |
+| --- | --- | --- |
+| ![Notes](docs/screenshots/notes.png) | ![PDF](docs/screenshots/pdf.png) | ![Audiobook player](docs/screenshots/audio-player.png) |
+| ![Dark library](docs/screenshots/library-dark.png) | ![Customize a theme](docs/screenshots/customize.png) | ![A Chinese book](docs/screenshots/chinese.png) |
+
+## Keyboard shortcuts
+
+| Action | Keys |
 | --- | --- |
-| 下一頁 / 上一頁 | `→` `↓` `PageDown` `空白鍵` / `←` `↑` `PageUp` `Shift+空白鍵` |
-| 目錄 / 縮圖（PDF） | `Ctrl+T` / `Ctrl+Shift+T` |
-| 加入書籤 / 顯示書籤 | `Ctrl+D` / `Ctrl+Shift+D` |
-| 標示與附註 | `Ctrl+Shift+N` |
-| 搜尋（資料庫 / 書中） | `Ctrl+F` |
-| 放大 / 縮小 / 重設文字 | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` |
-| 跳到開頭 / 結尾 | `Home` / `End` |
-| 全螢幕 | `F11`（`Esc` 離開） |
-| 匯入 / 新增收藏 / 設定 | `Ctrl+O` / `Ctrl+N` / `Ctrl+,` |
-| 關閉視窗 / 結束 | `Ctrl+W` / `Ctrl+Q` |
-| 有聲書：播放/暫停、停止、±15 秒、換章、音量 | `空白鍵`、`Ctrl+.`、`Ctrl+←/→`、`Ctrl+Shift+←/→`、`Ctrl+↑/↓` |
+| Next / previous page | `→` `↓` `PageDown` `Space` / `←` `↑` `PageUp` `Shift+Space` |
+| Contents / thumbnails (PDF) | `Ctrl+T` / `Ctrl+Shift+T` |
+| Add bookmark / show bookmarks | `Ctrl+D` / `Ctrl+Shift+D` |
+| Notes & Highlights | `Ctrl+Shift+N` |
+| Search (library / book) | `Ctrl+F` |
+| Bigger / smaller / reset text | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` |
+| Go to the start / end | `Home` / `End` |
+| Full screen | `F11` (`Esc` to leave) |
+| Add books / new collection / Settings | `Ctrl+O` / `Ctrl+N` / `Ctrl+,` |
+| Close window / quit | `Ctrl+W` / `Ctrl+Q` |
+| Audiobooks: play/pause, stop, ±15 s, chapter, volume | `Space`, `Ctrl+.`, `Ctrl+←/→`, `Ctrl+Shift+←/→`, `Ctrl+↑/↓` |
 
-## 開發
+## Privacy
+
+Pagewell has no accounts, no ads and no telemetry. Your books, highlights, notes and reading history stay on your PC, in `%APPDATA%\Pagewell\library\`, or in the sync folder you choose.
+
+It goes online only when:
+- you browse Free Books or Free Audiobooks (gutendex.com, gutenberg.org, librivox.org and archive.org);
+- you choose **Translate** or **Search Web** for selected text, which opens Google in your browser.
+
+## Building from source
+
+You need Windows 10 or 11 and Node.js 22.
 
 ```bash
 npm install
-npm run dev          # 開發模式
-npm run typecheck    # 型別檢查
-npm test             # 單元測試（vitest）
-npm run e2e          # 建置後以 Playwright 驅動 Electron 跑端對端測試
-npm run dist         # 產生 release/ 安裝檔與免安裝版
-npm run icons        # 由 build/icon.svg 產生 App 圖示（png / ico）
-PAGEWELL_EXE=release/win-unpacked/Pagewell.exe npx playwright test   # 對打包後的程式跑 E2E
-npx tsx e2e/tour.ts         # 視覺巡檢：自動操作並截圖到 e2e/screenshots/
-npx tsx e2e/look.ts         # 深色、英文、窄視窗、設定、閱讀目標、有聲書
-npx tsx e2e/desktop-shot.ts # 真實桌面截圖（Mica、原生標題列按鈕）
-npx tsx e2e/docs-shots.ts   # 重新產生 docs/screenshots/
+npm run dev          # run in development mode
+npm run typecheck    # TypeScript checks
+npm test             # unit tests (vitest)
+npm run e2e          # build, then run the end-to-end tests (Playwright driving Electron)
+npm run dist         # installer and portable copy in release/
+npm run notices      # regenerate THIRD_PARTY_NOTICES.md from what the build bundles
+npm run icons        # app icons (png, ico) from build/icon.svg
+PAGEWELL_EXE=release/win-unpacked/Pagewell.exe npx playwright test   # E2E against the packaged app
+npx playwright test --grep network   # the online test (needs Project Gutenberg and LibriVox)
+npx tsx e2e/docs-shots.ts            # regenerate docs/screenshots/
 ```
 
-### 架構
+Every push runs [CI](.github/workflows/ci.yml) on Windows: typecheck, unit tests, the third-party notices check and the end-to-end tests. Pushing a tag such as `v1.0.1` (it must match the version in package.json) runs [Release](.github/workflows/release.yml), which builds the installers, tests the packaged app and drafts a GitHub release.
+
+### Project structure
 
 ```
-src/main/            主行程：視窗（標題列、Mica、強調色）、IPC、資料庫儲存（library-store.ts）、書檔串流（folio://book，支援 Range）
-src/preload/         contextBridge 暴露 window.folio API（sandbox）
-src/shared/          共用型別、IPC 名稱、閱讀主題色
+src/main/            main process: windows (title bar, Mica, accent colour), IPC, library storage, book file streaming
+src/preload/         the window.folio API exposed through contextBridge (sandboxed)
+src/shared/          types, IPC channel names and reader theme colours shared by both sides
 src/renderer/src/
-  library/           資料庫視窗（導覽窗格、書架、首頁、閱讀目標、免費書庫、搜尋、設定頁、匯入）
-  reader/            閱讀視窗（工具列、主題與版面、目錄、搜尋、附註、右鍵選單、跳轉歷史）
-    engine/          閱讀引擎：EPUB（epub.js，含修補與背景分頁）、PDF（pdf.js）
-  audio/             有聲書播放器
-  components/        共用元件（Fluent 圖示、選單、彈出面板、對話框、切換開關）
-  lib/               i18n、書目、TXT→EPUB、ID3、閱讀目標計算、pdf.js 設定、設定 store
-tests/               vitest 單元測試
-e2e/                 Playwright（Electron）端對端測試、巡檢與截圖腳本、公有領域測試書籍
-docs/screenshots/    說明用截圖
+  library/           library window: navigation, shelves, Home, reading goals, free books, search, Settings, import
+  reader/            reader window: toolbar, themes and layout, contents, search, notes, context menu, jump history
+    engine/          reading engines: EPUB (epub.js, patched, with background pagination) and PDF (pdf.js)
+  audio/             audiobook player
+  components/        shared components (Fluent icons, menus, popovers, dialogs, toggle switch)
+  lib/               i18n, catalogues, TXT to EPUB, ID3 tags, reading goals, pdf.js setup, settings store
+tests/               unit tests (vitest)
+e2e/                 end-to-end tests (Playwright for Electron), screenshot scripts and test books
+scripts/             build helpers: fonts, pdf.js assets, icons, the sample PDF, third-party notices
+docs/screenshots/    screenshots for this README
 ```
 
-資料存放於 `%APPDATA%\Pagewell\library\`（`library.json`、`books\`、`covers\`、`data\`）；開啟同步後改放在所選的雲端資料夾（`%APPDATA%\Pagewell\library-location.json` 記錄位置）。匯入時複製一份書檔，移除只刪副本。
+The library is stored in `%APPDATA%\Pagewell\library\` (`library.json`, `books\`, `covers\`, `data\`). With sync on, it lives in the chosen cloud folder, and `%APPDATA%\Pagewell\library-location.json` points to it. Importing copies the book file; removing a book deletes only that copy.
 
-Pagewell 早期名為 Folio：第一次啟動時會把 `%APPDATA%\Folio` 的資料庫複製過來，舊資料夾保留不動（`src/main/legacy-data.ts`）。程式內部的識別名稱沿用舊名，例如 `folio://` 協定、`window.folio` API、`'Folio …'` 字型名稱。
+Pagewell used to be called Folio. On its first start it copies the library from `%APPDATA%\Folio` and leaves the old folder untouched (`src/main/legacy-data.ts`). Some internal names still use the old one, such as the `folio://` protocol, the `window.folio` API and the `'Folio …'` font families.
 
-## 說明與限制
+## Limitations
 
-- Mica 需要 Windows 11 22H2（組建 22621）以上；較舊的系統使用實色背景。
-- 自動斷字（預設開啟）以 TeX 斷字規則實作，因為 Electron 在 Windows 不支援 CSS 斷字。
-- 不支援有 DRM 保護的電子書，也不支援 MOBI／AZW。
-- 安裝檔未經程式碼簽章，首次執行時 SmartScreen 可能提示「仍要執行」。
+- Auto-hyphenation uses TeX hyphenation patterns, because Electron doesn't support CSS hyphenation on Windows.
+- Books with DRM, and MOBI/AZW files, are not supported.
 
-## 授權與素材
+## Contributing
 
-- Pagewell 是自由軟體，以 GNU General Public License 第 3 版或其後任何版本（GPL-3.0-or-later）授權，全文見 [`LICENSE`](LICENSE)。本程式不提供任何擔保。
-- App 內含的第三方程式庫、字型與資料各自的授權，列在 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)（由 `npm run notices` 依實際打包的程式碼產生）。
-- 測試用的書（`e2e/fixtures/`）是 Project Gutenberg 的公有領域作品，以及由它產生的範例 PDF；來源見 [`e2e/fixtures/README.md`](e2e/fixtures/README.md)。這些檔案不會打包進 App。
-- 內附字型（建置時由 `scripts/copy-fonts.mjs` 從 @fontsource 複製到 `src/renderer/public/fonts/`）皆採 SIL Open Font License 1.1，授權檔隨程式一併散布。
-- 介面圖示來自 Microsoft Fluent UI System Icons（MIT 授權）。App 圖示為本專案原創（`build/icon.svg`）。
-- 免費書目來自 Gutendex（Project Gutenberg）與 LibriVox 的公開 API。
+Bug reports and pull requests are welcome; please read [CONTRIBUTING.md](CONTRIBUTING.md) first. To report a security problem, follow [SECURITY.md](SECURITY.md) instead of opening a public issue.
+
+## License
+
+- Pagewell is free software under the GNU General Public License, version 3 or (at your option) any later version. See [LICENSE](LICENSE). It comes with absolutely no warranty.
+- The libraries, fonts and data included in the app keep their own licences, listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and under Settings → About in the app. `npm run notices` generates that file from what the build actually bundles.
+- The test books in `e2e/fixtures/` are public-domain works from Project Gutenberg and a PDF made from one of them; see [e2e/fixtures/README.md](e2e/fixtures/README.md). They are not part of the app.
+- The interface icons are Microsoft's Fluent UI System Icons (MIT). The app icon is original to this project (`build/icon.svg`).
+- Free Books and Free Audiobooks use the public APIs of Gutendex (Project Gutenberg) and LibriVox. Pagewell is not affiliated with Project Gutenberg or LibriVox. Project Gutenberg is a registered trademark of the Project Gutenberg Literary Archive Foundation. Windows is a trademark of Microsoft Corporation.
