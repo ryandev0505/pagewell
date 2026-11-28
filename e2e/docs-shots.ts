@@ -219,6 +219,25 @@ async function main(): Promise<void> {
     await audio.waitForTimeout(800)
     await captureWindow(app, 'audio', 'audio-player')
     await audio.close()
+
+    // ------------------------------------------- English interface (README.md)
+    await library.evaluate(async () => {
+      const s = await window.folio.getLibrary()
+      const classics = s.collections?.find((c: any) => c.name === '經典名著')
+      if (classics) await window.folio.renameCollection(classics.id, 'Classics')
+      await window.folio.updateSettings({ language: 'en' })
+    })
+    await library.click('nav >> text="Home"')
+    await library.evaluate(() => document.querySelectorAll('*').forEach((el) => el.scrollTop && (el.scrollTop = 0)))
+    await library.waitForTimeout(400)
+    await captureWindow(app, 'library', 'library-en')
+    const en = await openReader(app, library, 'Alice')
+    await waitReady(en)
+    await placeWindow(app, 'reader', 1240, 820)
+    await en.waitForTimeout(1200)
+    await wake(en)
+    await captureWindow(app, 'reader', 'reader-en')
+    await en.close()
   } finally {
     await app.close()
   }
