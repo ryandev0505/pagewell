@@ -28,7 +28,8 @@
     "dist:dir": "npm run build && electron-builder --win --x64 --dir",
     "icons": "electron scripts/make-icons.cjs",
     "notices": "node scripts/third-party-notices.mjs",
-    "notices:check": "node scripts/third-party-notices.mjs --check"
+    "notices:check": "node scripts/third-party-notices.mjs --check",
+    "dist:store": "node scripts/dist-store.mjs"
   },
   "build": {
     "appId": "com.pagewell.reader",
@@ -100,7 +101,20 @@
         "role": "Viewer",
         "icon": "build/icon.ico"
       }
-    ]
+    ],
+    "appx": {
+      "publisherDisplayName": "ryandev0505",
+      "applicationId": "Pagewell",
+      "displayName": "頁頁 Pagewell",
+      "backgroundColor": "transparent",
+      "languages": [
+        "zh-TW",
+        "en-US"
+      ],
+      "artifactName": "Pagewell-${version}.appx",
+      "minVersion": "10.0.17763.0",
+      "maxVersionTested": "10.0.26100.0"
+    }
   },
   "devDependencies": {
     "@fluentui/react-icons": "^2.0.347",
