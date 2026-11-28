@@ -39,7 +39,7 @@ function page(chapters) {
   body { font: 11.5pt/1.55 Georgia, 'Times New Roman', serif; color: #1b1b1b; }
   .title-page { height: 230mm; display: flex; flex-direction: column; justify-content: center; text-align: center; break-after: page; }
   .title-page h1 { font-size: 30pt; font-weight: normal; letter-spacing: 0.02em; margin: 0 0 8mm; }
-  .title-page p { margin: 0 0 3mm; color: #555; }
+  .title-page p { margin: 0 0 3mm; color: #555; text-align: center; text-indent: 0; }
   .chapter { break-before: page; }
   h2 { font-size: 15pt; font-weight: normal; text-align: center; line-height: 1.4; margin: 0 0 9mm; }
   p { margin: 0; text-indent: 1.4em; text-align: justify; hyphens: auto; }
