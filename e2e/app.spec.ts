@@ -710,7 +710,8 @@ test.describe.serial('Pagewell', () => {
       reader.evaluate(() => {
         // the page may be re-rendering for a moment
         const doc = (document.querySelector('.reader-viewport iframe') as HTMLIFrameElement | null)?.contentDocument
-        return doc ? getComputedStyle(doc.documentElement).getPropertyValue('text-autospace') : ''
+        const root = doc?.documentElement
+        return root ? getComputedStyle(root).getPropertyValue('text-autospace') : ''
       })
     await expect.poll(spacing).toBe('normal')
     await pane.locator('.rp-chinese .rp-toggle:has-text("中英文間距") button').click()
@@ -722,22 +723,36 @@ test.describe.serial('Pagewell', () => {
     const writingMode = (): Promise<string> =>
       reader.evaluate(() => {
         const doc = (document.querySelector('.reader-viewport iframe') as HTMLIFrameElement | null)?.contentDocument
-        return doc ? getComputedStyle(doc.documentElement).writingMode : ''
+        // the page may be re-rendering for a moment
+        const root = doc?.documentElement
+        return root ? getComputedStyle(root).writingMode : ''
       })
     await expect.poll(writingMode, { timeout: 15_000 }).toBe('vertical-rl')
     await expect(pane.locator('.segmented-pivot[aria-label="捲動方式"]')).toHaveCount(0)
     await expect.poll(marked, { timeout: 15_000 }).toBe('东胜神洲')
     await reader.keyboard.press('Escape')
-    await expect.poll(async () => (await readerState(reader)).relocation?.location ?? '').not.toBe('')
-    const before = (await readerState(reader)).relocation
+    // the page settles after the switch: the same place twice in a row
+    const settled = async (): Promise<string> => {
+      let last = ''
+      for (let i = 0; i < 30; i++) {
+        const now = (await readerState(reader)).relocation?.location ?? ''
+        if (now && now === last) return now
+        last = now
+        await reader.waitForTimeout(300)
+      }
+      return last
+    }
+    const before = await settled()
     await reader.keyboard.press('ArrowLeft')
-    await expect.poll(async () => (await readerState(reader)).relocation.location).not.toBe(before.location)
-    // the left arrow went forward
-    expect((await readerState(reader)).relocation.pageLeft).toBeGreaterThan(before.pageLeft)
+    await expect.poll(async () => (await readerState(reader)).relocation.location).not.toBe(before)
+    const after = await settled()
+    // the left arrow went forward (page numbers can be refined meanwhile, so compare places)
+    expect(await reader.evaluate(([a, b]) => (window as any).__folioReader.getEngine().cfiHelper.compare(a, b), [after, before])).toBe(1)
     await reader.keyboard.press('ArrowRight')
-    await expect.poll(async () => (await readerState(reader)).relocation.location).toBe(before.location)
+    await expect.poll(async () => (await readerState(reader)).relocation.location).toBe(before)
     await reader.close()
   })
+
 })
 
 test.describe.serial('Pagewell sync folder', () => {
