@@ -5,7 +5,7 @@ import { IconCheck, IconChevronDown, IconX } from '../components/Icons'
 import { ToggleSwitch } from '../components/ToggleSwitch'
 import { resetTypeStyle, updateReaderSettings, updateTypeStyle, useAppStore, useT } from '../lib/app-store'
 import { PdfEngine } from './engine/pdf-engine'
-import { getEngine, setPanel, useReader } from './reader-store'
+import { getEngine, setPanel, updateChineseDisplay, useReader } from './reader-store'
 import {
   FONT_CHOICES,
   FONT_SIZES,
@@ -126,6 +126,9 @@ export function ReadingPane(): React.JSX.Element {
   const kind = useReader((s) => s.engineKind)
   const pdfZoom = useReader((s) => s.pdfZoom)
   const book = useReader((s) => s.book)
+  const chineseBook = useReader((s) => s.chineseBook)
+  const shownTitle = useReader((s) => s.shownTitle)
+  const chinese = useReader((s) => s.data.chinese)
   const [moreOpen, setMoreOpen] = useState(false)
   const paneRef = useRef<HTMLElement>(null)
   const isPdf = kind === 'pdf'
@@ -167,7 +170,7 @@ export function ReadingPane(): React.JSX.Element {
     { key: 'vertical', label: t('verticalScrolling') },
     ...(isPdf ? [{ key: 'horizontal' as ScrollMode, label: t('horizontalScrolling') }] : [])
   ]
-  const sample = sampleTitle(book?.title || t('appName'))
+  const sample = sampleTitle(shownTitle || book?.title || t('appName'))
 
   return (
     <aside className="reading-pane" ref={paneRef} role="dialog" aria-label={t('readingSettings')}>
@@ -312,6 +315,21 @@ export function ReadingPane(): React.JSX.Element {
                 )
               })}
             </div>
+          </section>
+        )}
+
+        {!isPdf && chineseBook && (
+          <section className="rp-section rp-chinese">
+            <div className="rp-line">
+              <h3>{t('chineseText')}</h3>
+            </div>
+            <Toggle label={t('showTraditional')} on={!!chinese?.traditional} onChange={(v) => updateChineseDisplay({ traditional: v })} />
+            {chinese?.traditional && (
+              <>
+                <Toggle label={t('taiwanTerms')} on={!!chinese.taiwanTerms} onChange={(v) => updateChineseDisplay({ taiwanTerms: v })} />
+                <p className="rp-hint">{t('taiwanTermsHint')}</p>
+              </>
+            )}
           </section>
         )}
 

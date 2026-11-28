@@ -131,7 +131,8 @@
     "zustand": "^5.1.0"
   },
   "dependencies": {
-    "hyphen": "^1.14.1"
+    "hyphen": "^1.14.1",
+    "opencc-js": "1.4.2"
   },
   "overrides": {
     "@xmldom/xmldom": "0.8.15"

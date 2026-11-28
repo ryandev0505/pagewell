@@ -104,6 +104,8 @@ export interface ReaderEngine {
   goToPage(page: number): Promise<void>
   /** text currently visible on screen (for Speech) */
   visibleText(): string
+  /** the text of the book's first sections with CJK characters, for telling Simplified from Traditional */
+  sampleText?(limit?: number): Promise<string>
   applySettings(settings: EngineSettings, theme: ThemeColors): Promise<void>
   setAnnotations(list: Annotation[]): void
   search(query: string, onResults: (results: SearchResult[]) => void, signal: AbortSignal): Promise<void>

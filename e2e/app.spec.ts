@@ -626,6 +626,88 @@ test.describe.serial('Pagewell', () => {
     expect(toc.some((t) => t.label.startsWith('第一回'))).toBe(true)
     await reader.close()
   })
+
+  test('Chinese: a Simplified book shown in Traditional, searched in Traditional, highlights kept', async () => {
+    const { app, library } = ctx
+    await importFixtures(library, ['xiyouji-simplified.epub'])
+    const reader = await openReader(app, library, '西游记')
+    await waitReady(reader)
+    const pageText = (): Promise<string> =>
+      reader.evaluate(() =>
+        [...document.querySelectorAll('.reader-viewport iframe')].map((f) => (f as HTMLIFrameElement).contentDocument?.body?.textContent ?? '').join('')
+      )
+
+    // asked once, on the page
+    const prompt = reader.locator('.zh-prompt')
+    await expect(prompt).toBeVisible({ timeout: 20_000 })
+    await prompt.locator('button:has-text("以繁體顯示")').click()
+    await expect(prompt).toHaveCount(0)
+    await expect.poll(async () => (await readerState(reader)).data.chinese).toEqual({ traditional: true, asked: true })
+
+    // a search typed in Traditional finds the Simplified text, and the page shows Traditional
+    await reader.keyboard.press('Control+f')
+    await reader.fill('.search-panel input', '東勝神洲')
+    await expect(reader.locator('.result-row').first()).toBeVisible({ timeout: 20_000 })
+    await expect(reader.locator('.result-row').first()).toContainText('東勝神洲')
+    await reader.locator('.result-row').first().click()
+    await reader.keyboard.press('Escape')
+    await expect.poll(pageText, { timeout: 15_000 }).toContain('東勝神洲')
+    expect(await pageText()).not.toContain('东胜神洲')
+
+    // a highlight made on the Traditional page stays on the same words in Simplified
+    const selected = await reader.evaluate(() => {
+      for (const iframe of document.querySelectorAll('.reader-viewport iframe')) {
+        const doc = (iframe as HTMLIFrameElement).contentDocument
+        const win = (iframe as HTMLIFrameElement).contentWindow
+        if (!doc || !win) continue
+        const fr = iframe.getBoundingClientRect()
+        const p = [...doc.querySelectorAll('p')].find((el) => {
+          const r = el.getBoundingClientRect()
+          return (el.textContent ?? '').includes('東勝神洲') && fr.left + r.left >= 0 && fr.left + r.left < window.innerWidth
+        })
+        const node = p && doc.createTreeWalker(p, NodeFilter.SHOW_TEXT).nextNode()
+        if (!node) continue
+        const start = node.textContent!.indexOf('東勝神洲')
+        if (start < 0) continue
+        const range = doc.createRange()
+        range.setStart(node, start)
+        range.setEnd(node, start + 4)
+        win.getSelection()!.removeAllRanges()
+        win.getSelection()!.addRange(range)
+        doc.dispatchEvent(new Event('selectionchange'))
+        return true
+      }
+      return false
+    })
+    expect(selected).toBe(true)
+    await expect(reader.locator('.selection-menu')).toBeVisible()
+    await reader.click('.sel-color >> nth=0')
+    await expect.poll(async () => (await readerState(reader)).data.annotations.map((a: any) => a.text)).toEqual(['東勝神洲'])
+    await reader.click('button[aria-label="閱讀設定"]')
+    const pane = reader.locator('.reading-pane')
+    await expect(pane.locator('.rp-chinese')).toBeVisible()
+    await pane.locator('.rp-chinese .rp-toggle:has-text("以繁體顯示") button').click()
+    await expect.poll(pageText, { timeout: 15_000 }).toContain('东胜神洲')
+    const marked = (): Promise<string> =>
+      reader.evaluate(() => {
+        const s = (window as any).__folioReader.useReader.getState()
+        const a = s.data.annotations[0]
+        for (const iframe of document.querySelectorAll('.reader-viewport iframe')) {
+          const contents = (window as any).__folioReader.getEngine().rendition.getContents().find((c: any) => c.document === (iframe as HTMLIFrameElement).contentDocument)
+          if (!contents) continue
+          try {
+            return contents.range(a.cfi).toString()
+          } catch {
+            // not in this section
+          }
+        }
+        return ''
+      })
+    await expect.poll(marked).toBe('东胜神洲')
+
+    await reader.keyboard.press('Escape')
+    await reader.close()
+  })
 })
 
 test.describe.serial('Pagewell sync folder', () => {

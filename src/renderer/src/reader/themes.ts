@@ -1,4 +1,4 @@
-import type { HighlightColor, PaperId, ReaderSettings, ScrollMode, Typography, TypeStyleId } from '@shared/types'
+import type { ChineseDisplay, HighlightColor, PaperId, ReaderSettings, ScrollMode, Typography, TypeStyleId } from '@shared/types'
 import { isDarkPage, PageColors, PAPER_COLORS, PAPERS, TYPE_STYLE_TYPOGRAPHY, TYPE_STYLES } from '@shared/reader-themes'
 import type { I18nKey } from '../lib/i18n'
 
@@ -99,9 +99,13 @@ export interface EngineSettings {
   scrolled: boolean
   /** two pages side by side when the window is wide enough */
   multipleColumns: boolean
+  /** this book's Simplified text shown in Traditional characters (EPUB) */
+  traditional: boolean
+  /** ...with Taiwan terms */
+  taiwanTerms: boolean
 }
 
-export function engineSettings(settings: ReaderSettings, kind: 'epub' | 'pdf' | null): EngineSettings {
+export function engineSettings(settings: ReaderSettings, kind: 'epub' | 'pdf' | null, chinese?: ChineseDisplay): EngineSettings {
   const style = textStyle(settings)
   // Horizontal scrolling is offered for PDFs only.
   const scrollMode: ScrollMode = settings.scrollMode === 'horizontal' && kind !== 'pdf' ? 'vertical' : settings.scrollMode
@@ -116,7 +120,9 @@ export function engineSettings(settings: ReaderSettings, kind: 'epub' | 'pdf' | 
     hyphenate: settings.autoHyphenation,
     scrollMode,
     scrolled: scrollMode !== 'paged',
-    multipleColumns: style.multipleColumns
+    multipleColumns: style.multipleColumns,
+    traditional: kind === 'epub' && !!chinese?.traditional,
+    taiwanTerms: kind === 'epub' && !!chinese?.traditional && !!chinese.taiwanTerms
   }
 }
 

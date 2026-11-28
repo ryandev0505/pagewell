@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { Annotation, BookData, BookRecord, Bookmark, HighlightColor } from '@shared/types'
+import type { Annotation, BookData, Bookmark, BookRecord, ChineseDisplay, HighlightColor } from '@shared/types'
 import type { ReaderEngine, Relocation, SearchResult, SelectionInfo, TocItem } from './engine/types'
 
 export type ReaderPanel = 'toc' | 'appearance' | 'search' | null
@@ -42,6 +42,12 @@ interface ReaderState {
   /** jump history: "Go Back" (lower left) and "Return" (lower right) */
   jump: { back?: JumpTarget; forward?: JumpTarget } | null
   speaking: boolean
+  /** the book's text is Chinese (the Reading settings pane shows the Chinese options) */
+  chineseBook: boolean
+  /** ask once whether to show a Simplified book in Traditional */
+  traditionalPrompt: boolean
+  /** the book's title as shown: in Traditional when the book is */
+  shownTitle: string
 }
 
 export const useReader = create<ReaderState>(() => ({
@@ -68,6 +74,9 @@ export const useReader = create<ReaderState>(() => ({
   pdfZoom: 100,
   tocVersion: 0,
   tocTab: 'toc',
+  chineseBook: false,
+  traditionalPrompt: false,
+  shownTitle: '',
   jump: null,
   speaking: false
 }))
@@ -134,6 +143,13 @@ export function togglePanel(panel: Exclude<ReaderPanel, null>): void {
 function persist(patch: Partial<BookData>): void {
   const { bookId } = useReader.getState()
   if (bookId) void window.folio.saveBookData(bookId, patch)
+}
+
+/** Changes how this book's Chinese text is shown, and remembers the reader answered. */
+export function updateChineseDisplay(patch: Partial<ChineseDisplay>): void {
+  const chinese: ChineseDisplay = { ...useReader.getState().data.chinese, ...patch, asked: true }
+  useReader.setState((s) => ({ data: { ...s.data, chinese }, traditionalPrompt: false }))
+  persist({ chinese })
 }
 
 function setAnnotations(annotations: Annotation[]): void {

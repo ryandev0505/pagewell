@@ -42,7 +42,8 @@ export function Toolbar({ refs, title, bookmarked, onHoverChange }: ToolbarProps
 
   const more = (el: HTMLElement): void => {
     if (!book) return
-    const text = book.author ? `${book.title}, ${book.author}` : book.title
+    // the title as shown (in Traditional when the book is shown so)
+    const text = book.author ? `${title}, ${book.author}` : title
     openMenuBelow(el, [
       {
         label: t('copyBookTitle'),
@@ -53,7 +54,7 @@ export function Toolbar({ refs, title, bookmarked, onHoverChange }: ToolbarProps
       },
       {
         label: t('shareMail'),
-        onSelect: () => void window.folio.openExternal(`mailto:?subject=${encodeURIComponent(book.title)}&body=${encodeURIComponent(text)}`)
+        onSelect: () => void window.folio.openExternal(`mailto:?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(text)}`)
       },
       { label: t('showInExplorer'), onSelect: () => void window.folio.showInFolder(book.id) },
       { separator: true },

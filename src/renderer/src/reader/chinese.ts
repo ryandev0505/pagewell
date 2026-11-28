@@ -1,0 +1,106 @@
+/**
+ * Simplified Chinese books shown in Traditional characters. Only the page is
+ * converted, never the book file, and every converted string keeps its length: CFIs,
+ * highlights and search offsets taken on the converted page point at the same text
+ * in the book.
+ *
+ * The converters (opencc-js, about 1 MB of dictionaries) load only when a book needs
+ * them.
+ */
+
+export type Convert = (text: string) => string
+
+/** Han ideographs: CJK Unified (with Extension A) and Compatibility Ideographs. */
+const HAN = /[㐀-䶿一-鿿豈-﫿]/
+
+/** A share of changed Han characters above which a sample reads as Simplified. */
+const SIMPLIFIED_SHARE = 0.03
+
+let traditional: Promise<Convert> | null = null
+let traditionalTaiwan: Promise<Convert> | null = null
+let simplified: Promise<Convert> | null = null
+
+/** Keeps a converter's output only where it is as long as its input. */
+export function lengthKeeping(convert: Convert): Convert {
+  return (text) => {
+    const out = convert(text)
+    return out.length === text.length ? out : text
+  }
+}
+
+/**
+ * Taiwan terms (資訊 for 信息, 軟體 for 軟件) whose replacement is as long as the
+ * term, from OpenCC's "source replacement|..." dictionary text. Terms that change
+ * length (隨身碟 for U盤) are left out so the text keeps its offsets.
+ */
+export function equalLengthTerms(dict: string): [string, string][] {
+  const terms: [string, string][] = []
+  for (const entry of dict.split('|')) {
+    const [term, replacement] = entry.split(' ')
+    if (term && replacement && term.length === replacement.length && term !== replacement) terms.push([term, replacement])
+  }
+  return terms
+}
+
+/** Simplified to Traditional, optionally with Taiwan terms. */
+export function loadTraditional(taiwanTerms: boolean): Promise<Convert> {
+  traditional ??= import('opencc-js/cn2t').then(({ Converter }) => lengthKeeping(Converter({ from: 'cn', to: 'tw' })))
+  if (!taiwanTerms) return traditional
+  traditionalTaiwan ??= Promise.all([traditional, import('opencc-js/cn2t'), import('opencc-js/dict/TWPhrases')]).then(
+    ([toTraditional, { CustomConverter }, { default: dict }]) => {
+      const terms = CustomConverter(equalLengthTerms(dict))
+      return lengthKeeping((text) => terms(toTraditional(text)))
+    }
+  )
+  return traditionalTaiwan
+}
+
+/** Traditional to Simplified: a query typed in Traditional, to search a Simplified book. */
+export function loadSimplified(): Promise<Convert> {
+  simplified ??= import('opencc-js/t2cn').then(({ Converter }) => Converter({ from: 'tw', to: 'cn' }))
+  return simplified
+}
+
+/** Whether text has Han characters. */
+export function hasHan(text: string): boolean {
+  return HAN.test(text)
+}
+
+/** Whether a sample of a book is Chinese: Han characters, and hardly any kana (Japanese). */
+export function isChineseText(sample: string): boolean {
+  let han = 0
+  let kana = 0
+  for (const c of sample) {
+    if (HAN.test(c)) han++
+    else if (/[぀-ヿ]/.test(c)) kana++
+  }
+  return han >= 20 && kana < han * 0.05
+}
+
+/** Whether a sample of a book reads as Simplified: enough of its Han characters change in Traditional. */
+export function looksSimplified(sample: string, toTraditional: Convert): boolean {
+  const han = [...sample].filter((c) => HAN.test(c)).slice(0, 4000)
+  if (han.length < 40) return false
+  // in short runs, so one run the converter leaves alone doesn't hide the rest
+  let changed = 0
+  for (let i = 0; i < han.length; i += 100) {
+    const run = han.slice(i, i + 100).join('')
+    const out = toTraditional(run)
+    for (let j = 0; j < run.length; j++) if (run[j] !== out[j]) changed++
+  }
+  return changed / han.length > SIMPLIFIED_SHARE
+}
+
+/** Converts the text of a content document in place, one text node at a time. */
+export function convertDocument(doc: Document, convert: Convert): void {
+  const root = doc.body ?? doc.documentElement
+  if (!root) return
+  const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode: (node) => (node.parentElement?.closest('script, style') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)
+  })
+  for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+    if (!HAN.test(node.data)) continue
+    const out = convert(node.data)
+    if (out !== node.data) node.data = out
+  }
+}

@@ -4,6 +4,7 @@ import type Section from 'epubjs/types/section'
 import type { NavItem } from 'epubjs/types/navigation'
 import type { Annotation, Bookmark } from '@shared/types'
 import { estimateCharsPerPage, locationCountsBySection, PageEstimator } from '../pages'
+import { Convert, convertDocument, loadSimplified, loadTraditional } from '../chinese'
 import { applyEpubPatches } from './epub-patches'
 import { Hyphenator, hyphenateDocument, loadHyphenator, stripSoftHyphens } from './hyphenation'
 import { buildEpubCss, EngineSettings, fontCss, HIGHLIGHT_COLORS, IMAGE_PAGE_CLASS, isImagePage, MIN_SPREAD_WIDTH, ThemeColors } from '../themes'
@@ -72,6 +73,9 @@ export class EpubEngine implements ReaderEngine {
   /** soft-hyphen inserter for the book's language (Auto-hyphenation) */
   private hyphenator: Hyphenator | null = null
   private hyphenatorLoaded = false
+  /** Simplified to Traditional for this book's pages, when the reader asked for it */
+  private converter: Convert | null = null
+  private navItems: NavItem[] = []
   private annotations: Annotation[] = []
   private drawn = new Map<string, Annotation>()
   private searchMark: string | null = null
@@ -101,8 +105,10 @@ export class EpubEngine implements ReaderEngine {
     const md = await this.book.loaded.metadata
     this.metadata = { title: md.title, author: md.creator, language: md.language }
     if (this.settings.hyphenate) await this.ensureHyphenator()
+    await this.ensureConverter()
     this.cjk = this.opts.cjk ?? /^(zh|ja|ko)/i.test(md.language ?? '')
     const nav = await this.book.loaded.navigation
+    this.navItems = nav.toc
     this.buildToc(nav.toc)
 
     if (this.opts.cachedLocations) {
@@ -157,7 +163,7 @@ export class EpubEngine implements ReaderEngine {
       list.map((nav) => {
         const item: TocItem = {
           id: nav.id || `toc-${counter++}`,
-          label: (nav.label ?? '').replace(/\s+/g, ' ').trim(),
+          label: this.shownText((nav.label ?? '').replace(/\s+/g, ' ').trim()),
           target: nav.href,
           level,
           children: convert(nav.subitems ?? [], level + 1)
@@ -271,6 +277,7 @@ export class EpubEngine implements ReaderEngine {
     }
     style.textContent = buildEpubCss(this.settings, this.theme, this.settings.scrolled)
     doc.documentElement.classList.toggle(IMAGE_PAGE_CLASS, isImagePage(doc))
+    if (this.converter) convertDocument(doc, this.converter)
     if (this.settings.hyphenate && this.hyphenator) hyphenateDocument(doc, this.hyphenator)
 
     doc.addEventListener(
@@ -533,6 +540,34 @@ export class EpubEngine implements ReaderEngine {
     return stripSoftHyphens(parts.join(' ')).replace(/\s+/g, ' ').trim()
   }
 
+  private async ensureConverter(): Promise<void> {
+    this.converter = this.settings.traditional ? await loadTraditional(this.settings.taiwanTerms) : null
+  }
+
+  /** Text from the book as it is shown: in Traditional when the reader asked for it. */
+  private shownText(text: string): string {
+    return this.converter ? this.converter(text) : text
+  }
+
+  /** The text of the first sections with CJK characters, up to about `limit` characters. */
+  async sampleText(limit = 6000): Promise<string> {
+    const items = ((this.book.spine as any).spineItems ?? []) as Section[]
+    let sample = ''
+    for (const item of items) {
+      if (sample.length >= limit || this.destroyed) break
+      try {
+        const loaded = (await item.load(this.book.load.bind(this.book))) as unknown as Node
+        const text = (loaded.ownerDocument ?? (loaded as Document)).body?.textContent ?? loaded.textContent ?? ''
+        if (/[㐀-鿿]/.test(text)) sample += text.replace(/\s+/g, '').slice(0, limit - sample.length)
+      } catch {
+        // skip a section that doesn't load
+      } finally {
+        item.unload()
+      }
+    }
+    return sample
+  }
+
   private async ensureHyphenator(): Promise<void> {
     if (this.hyphenatorLoaded) return
     this.hyphenatorLoaded = true
@@ -575,7 +610,14 @@ export class EpubEngine implements ReaderEngine {
       return
     }
 
+    const chineseChanged = prev.traditional !== settings.traditional || prev.taiwanTerms !== settings.taiwanTerms
+    if (chineseChanged) {
+      await this.ensureConverter()
+      this.buildToc(this.navItems)
+      this.updateTocPages()
+    }
     const typographyChanged =
+      chineseChanged ||
       prev.fontSize !== settings.fontSize ||
       prev.fontFamily !== settings.fontFamily ||
       prev.bold !== settings.bold ||
@@ -786,25 +828,37 @@ export class EpubEngine implements ReaderEngine {
     const items = ((this.book.spine as any).spineItems ?? []) as (Section & {
       find(q: string): { cfi: string; excerpt: string }[]
     })[]
-    const lower = q.toLowerCase()
+    // A Simplified book shown in Traditional: the reader types what they see, the book
+    // holds Simplified, so look for both.
+    const queries = [q]
+    if (this.converter) {
+      const simplified = (await loadSimplified())(q)
+      if (simplified !== q) queries.push(simplified)
+    }
     for (const item of items) {
       if (signal.aborted || this.destroyed) return
       try {
         await item.load(this.book.load.bind(this.book))
-        const found = item.find(q) as unknown as { cfi: string; excerpt: string }[]
         const chapter = this.chapterFor(item.index)?.item.label
-        for (const f of found) {
-          const excerpt = f.excerpt.replace(/\s+/g, ' ').trim()
-          const matchIndex = excerpt.toLowerCase().indexOf(lower)
-          results.push({
-            id: `${item.index}:${f.cfi}`,
-            location: f.cfi,
-            excerpt,
-            matchIndex: Math.max(0, matchIndex),
-            matchLength: matchIndex >= 0 ? q.length : 0,
-            chapter,
-            page: this.estimator ? this.estimator.pagesBefore(item.index) + 1 : undefined
-          })
+        const seen = new Set<string>()
+        for (const query of queries) {
+          const lower = query.toLowerCase()
+          for (const f of item.find(query) as unknown as { cfi: string; excerpt: string }[]) {
+            if (seen.has(f.cfi)) continue
+            seen.add(f.cfi)
+            const excerpt = f.excerpt.replace(/\s+/g, ' ').trim()
+            const matchIndex = excerpt.toLowerCase().indexOf(lower)
+            results.push({
+              id: `${item.index}:${f.cfi}`,
+              location: f.cfi,
+              // converting keeps the length, so the match stays where it was found
+              excerpt: this.shownText(excerpt),
+              matchIndex: Math.max(0, matchIndex),
+              matchLength: matchIndex >= 0 ? query.length : 0,
+              chapter,
+              page: this.estimator ? this.estimator.pagesBefore(item.index) + 1 : undefined
+            })
+          }
         }
       } catch (err) {
         console.warn('search failed in section', item.href, err)

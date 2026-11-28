@@ -1,0 +1,59 @@
+import { describe, expect, it } from 'vitest'
+import { equalLengthTerms, isChineseText, lengthKeeping, loadSimplified, loadTraditional, looksSimplified } from '../src/renderer/src/reader/chinese'
+
+// The opening of Journey to the West (public domain), as printed in Traditional.
+const TRADITIONAL =
+  '蓋聞天地之數，有十二萬九千六百歲為一元。將一元分為十二會，乃子、丑、寅、卯、辰、巳、午、未、申、酉、戌、亥之十二支也。' +
+  '每會該一萬八百歲。且就一日而論：子時得陽氣，而丑則雞鳴；寅不通光，而卯則日出；辰時食後，而巳則挨排；日午天中，而未則西蹉。' +
+  '感盤古開闢，三皇治世，五帝定倫，世界之間，遂分為四大部洲：曰東勝神洲，曰西牛賀洲，曰南贍部洲，曰北俱蘆洲。'
+
+describe('Simplified books shown in Traditional', () => {
+  it('converts characters without changing the length of the text', async () => {
+    const toSimplified = await loadSimplified()
+    const toTraditional = await loadTraditional(false)
+    const simplified = toSimplified(TRADITIONAL)
+    expect(simplified).toContain('东胜神洲')
+    const back = toTraditional(simplified)
+    expect(back).toHaveLength(simplified.length)
+    expect(back).toContain('東勝神洲')
+  })
+
+  it('tells a Simplified book from a Traditional one', async () => {
+    const toSimplified = await loadSimplified()
+    const toTraditional = await loadTraditional(false)
+    expect(looksSimplified(TRADITIONAL, toTraditional)).toBe(false)
+    expect(looksSimplified(toSimplified(TRADITIONAL), toTraditional)).toBe(true)
+    // too little Chinese to judge
+    expect(looksSimplified('Chapter 1 东', toTraditional)).toBe(false)
+  })
+
+  it('uses Taiwan terms only where they keep the length', async () => {
+    expect(equalLengthTerms('U盤 隨身碟|軟件 軟體|信息 資訊|一樣 一樣')).toEqual([
+      ['軟件', '軟體'],
+      ['信息', '資訊']
+    ])
+    const plain = await loadTraditional(false)
+    const taiwan = await loadTraditional(true)
+    expect(plain('软件和信息')).toBe('軟件和信息')
+    expect(taiwan('软件和信息')).toBe('軟體和資訊')
+    // 隨身碟 would be longer than U盘: the characters convert, the term stays
+    expect(taiwan('U盘')).toBe('U盤')
+  })
+
+  it('leaves text alone where a converter would change its length', () => {
+    const grow = lengthKeeping((t) => t.replace('盘', '隨身碟'))
+    expect(grow('U盘')).toBe('U盘')
+    expect(lengthKeeping((t) => t.toUpperCase())('abc')).toBe('ABC')
+  })
+
+  it('tells Chinese from Japanese and from text with only a few Han characters', () => {
+    expect(isChineseText(TRADITIONAL)).toBe(true)
+    expect(isChineseText('吾輩は猫である。名前はまだ無い。どこで生れたかとんと見当がつかぬ。何でも薄暗いじめじめした所でニャーニャー泣いていた事だけは記憶している。')).toBe(false)
+    expect(isChineseText('Chapter 1 東勝神洲')).toBe(false)
+  })
+
+  it('turns a query typed in Traditional into Simplified for searching', async () => {
+    const toSimplified = await loadSimplified()
+    expect(toSimplified('東勝神洲')).toBe('东胜神洲')
+  })
+})

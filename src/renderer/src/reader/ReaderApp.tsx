@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { BookRecord } from '@shared/types'
+import type { BookRecord, ChineseDisplay } from '@shared/types'
 import { DialogHost, showToast } from '../components/Dialogs'
 import { IconChevronLeft, IconChevronRight } from '../components/Icons'
 import { MenuHost, openMenu } from '../components/Menu'
 import { updateReaderSettings, useAppStore, useT } from '../lib/app-store'
 import { t, translate } from '../lib/i18n'
 import { txtToEpub } from '../lib/txt'
+import { isChineseText, loadTraditional, looksSimplified } from './chinese'
 import '../styles/reader.css'
 import { ReadingPane } from './ReadingPane'
 import { EpubEngine } from './engine/epub-engine'
@@ -21,6 +22,7 @@ import {
   toggleBookmark,
   toggleNotes,
   togglePanel,
+  updateChineseDisplay,
   useReader,
   visibleBookmark
 } from './reader-store'
@@ -416,18 +418,52 @@ function Footer(): React.JSX.Element | null {
   )
 }
 
+/**
+ * A Chinese book gets the Chinese options in Reading settings; a Simplified one is
+ * offered in Traditional once.
+ */
+async function detectChinese(engine: ReaderEngine, chinese: ChineseDisplay | undefined): Promise<void> {
+  if (!engine.sampleText) return
+  const sample = await engine.sampleText()
+  if (!isChineseText(sample) || getEngine() !== engine) return
+  useReader.setState({ chineseBook: true })
+  if (chinese?.asked) return
+  if (looksSimplified(sample, await loadTraditional(false)) && getEngine() === engine) useReader.setState({ traditionalPrompt: true })
+}
+
+/** "This book is in Simplified Chinese. Show it in Traditional?", over the top of the page. */
+function TraditionalPrompt(): React.JSX.Element {
+  const t = useT()
+  return (
+    <div className="zh-prompt" role="status">
+      <span>{t('simplifiedPrompt')}</span>
+      <div className="zh-prompt-actions">
+        <button className="btn accent" onClick={() => updateChineseDisplay({ traditional: true })}>
+          {t('showTraditional')}
+        </button>
+        <button className="btn" onClick={() => updateChineseDisplay({ traditional: false })}>
+          {t('keepSimplified')}
+        </button>
+      </div>
+    </div>
+  )
+}
+
 export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Element {
   const t = useT()
   const settings = useAppStore((s) => s.settings.reader)
   const systemDark = useAppStore((s) => s.systemDark)
   const kindForSettings = useReader((s) => s.engineKind)
+  const chinese = useReader((s) => s.data.chinese)
   const theme = useMemo(() => readerThemeColors(settings, systemDark), [settings, systemDark])
-  const engSettings = useMemo(() => engineSettings(settings, kindForSettings), [settings, kindForSettings])
+  const engSettings = useMemo(() => engineSettings(settings, kindForSettings, chinese), [settings, kindForSettings, chinese])
+  const shownTitle = useReader((s) => s.shownTitle)
   const baseMargin = marginPx(textStyle(settings).margins)
   const status = useReader((s) => s.status)
   const book = useReader((s) => s.book)
   const panel = useReader((s) => s.panel)
   const notesOpen = useReader((s) => s.notesOpen)
+  const traditionalPrompt = useReader((s) => s.traditionalPrompt)
   const chromeVisible = useReader((s) => s.chromeVisible)
   const relocation = useReader((s) => s.relocation)
   const bookmarks = useReader((s) => s.data.bookmarks)
@@ -481,7 +517,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
       if (disposed || !viewportRef.current) return
       const app = useAppStore.getState()
       const kind = record.format === 'pdf' ? 'pdf' : 'epub'
-      const readerSettings = engineSettings(app.settings.reader, kind)
+      const readerSettings = engineSettings(app.settings.reader, kind, data.chinese)
       const th = readerThemeColors(app.settings.reader, app.systemDark)
       const events = makeEvents(bookId)
       const container = viewportRef.current
@@ -528,6 +564,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
       if (disposed) return
       created.setAnnotations(data.annotations)
       useReader.setState({ status: 'ready', toc: created.getToc() })
+      void detectChinese(created, data.chinese)
       if (created instanceof PdfEngine) useReader.setState({ pdfZoom: created.scalePercent })
       if (!record.metadataReady) {
         const md = created.getMetadata()
@@ -581,8 +618,29 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
   // Apply appearance changes to the engine.
   useEffect(() => {
     if (status !== 'ready') return
-    void getEngine()?.applySettings(engSettings, theme)
+    const engine = getEngine()
+    void engine?.applySettings(engSettings, theme).then(() => {
+      // showing a book in Traditional relabels its contents
+      if (engine.getToc() !== useReader.getState().toc) useReader.setState({ toc: engine.getToc() })
+    })
   }, [engSettings, theme, status])
+
+  // A book shown in Traditional has its title shown in Traditional too.
+  const { traditional, taiwanTerms } = engSettings
+  const title = book?.title ?? ''
+  useEffect(() => {
+    let live = true
+    const show = (shown: string): void => {
+      if (!live) return
+      useReader.setState({ shownTitle: shown })
+      if (shown) document.title = shown
+    }
+    if (traditional) void loadTraditional(taiwanTerms).then((convert) => show(convert(title)))
+    else show(title)
+    return () => {
+      live = false
+    }
+  }, [title, traditional, taiwanTerms])
 
   // Theme → chrome colours + native caption buttons.
   useEffect(() => {
@@ -678,7 +736,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
     >
       <Toolbar
         refs={{ toc: tocRef, appearance: appearanceRef, search: searchRef }}
-        title={book?.title ?? ''}
+        title={shownTitle}
         bookmarked={bookmarked}
         onHoverChange={(h) => {
           pointerOverToolbar = h
@@ -690,6 +748,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
         {notesOpen && <NotesSidebar />}
         <div className="reader-stage" ref={stageRef}>
           <div className="reader-viewport" ref={viewportRef} />
+          {traditionalPrompt && <TraditionalPrompt />}
           {!engSettings.scrolled && status === 'ready' && (
             <>
               <button

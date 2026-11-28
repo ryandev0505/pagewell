@@ -238,6 +238,18 @@ export interface BookData {
   locations?: string
   /** PDF zoom value ('auto', 'page-fit', 'page-width' or a number as string) */
   pdfScale?: string
+  /** how this book's Chinese text is shown */
+  chinese?: ChineseDisplay
+}
+
+/** How a Chinese book is shown. Only the page changes, never the book file. */
+export interface ChineseDisplay {
+  /** Simplified text shown in Traditional characters */
+  traditional?: boolean
+  /** with Taiwan terms (軟體 for 軟件), where they keep the text's length */
+  taiwanTerms?: boolean
+  /** the reader has answered the "show in Traditional?" question for this book */
+  asked?: boolean
 }
 
 /** Seconds read per local day, keyed YYYY-MM-DD. */
