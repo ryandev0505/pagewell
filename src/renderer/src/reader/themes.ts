@@ -261,3 +261,23 @@ export function buildEpubCss(settings: EngineSettings, theme: ThemeColors, scrol
   }
   return rules.join('\n')
 }
+
+const SMALL_WORDS = new Set(['a', 'an', 'and', 'at', 'by', 'for', 'from', 'in', 'of', 'on', 'or', 'the', 'to', 'with', '&'])
+
+/**
+ * The book's title, short enough to set whole in a type-style row: the main title
+ * without its subtitle, cut at a word (Latin) or after eight characters (CJK),
+ * never with an ellipsis.
+ */
+export function sampleTitle(title: string): string {
+  const main = title.split(/\s*[:：;；(（]\s*|\s+[-–—]\s+/)[0].trim() || title.trim()
+  if (/[\u3040-\u30ff\u3400-\u9fff]/.test(main)) return [...main.replace(/\s+/g, '')].slice(0, 8).join('')
+  const words = main.split(/\s+/)
+  const kept: string[] = []
+  for (const w of words) {
+    if (kept.length && [...kept, w].join(' ').length > 20) break
+    kept.push(w)
+  }
+  while (kept.length > 1 && SMALL_WORDS.has(kept[kept.length - 1].toLowerCase())) kept.pop()
+  return kept.join(' ')
+}

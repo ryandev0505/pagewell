@@ -16,7 +16,8 @@ import {
   paperColors,
   textStyle,
   TYPE_STYLE_LABELS,
-  TYPE_STYLE_ORDER
+  TYPE_STYLE_ORDER,
+  sampleTitle
 } from './themes'
 
 function pdfEngine(): PdfEngine | null {
@@ -166,7 +167,7 @@ export function ReadingPane(): React.JSX.Element {
     { key: 'vertical', label: t('verticalScrolling') },
     ...(isPdf ? [{ key: 'horizontal' as ScrollMode, label: t('horizontalScrolling') }] : [])
   ]
-  const sample = book?.title || t('appName')
+  const sample = sampleTitle(book?.title || t('appName'))
 
   return (
     <aside className="reading-pane" ref={paneRef} role="dialog" aria-label={t('readingSettings')}>

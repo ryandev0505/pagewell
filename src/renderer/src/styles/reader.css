@@ -912,7 +912,7 @@
   font-size: 17px;
   white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
+  text-overflow: clip;
 }
 .type-name {
   flex: none;
