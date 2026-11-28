@@ -24,7 +24,7 @@ const WORDS = {
     usually: '常讀',
     longestWith: '最久',
     readingDays: '讀書日',
-    daysRead: '日讀書，共',
+    readFor: '讀書',
     contents: '讀畢書目',
     noReading: '這段期間還沒有閱讀紀錄',
     noBooks: '還沒有讀完的書',
@@ -48,7 +48,7 @@ const WORDS = {
     longestWith: '最久',
     // 读书日 alone reads as World Book Day (23 April)
     readingDays: '读书日历',
-    daysRead: '日读书，共',
+    readFor: '读书',
     contents: '读毕书目',
     noReading: '这段时间还没有阅读记录',
     noBooks: '还没有读完的书',

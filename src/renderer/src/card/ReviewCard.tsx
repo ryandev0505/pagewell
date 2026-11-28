@@ -182,7 +182,7 @@ export function ReviewCard({ spec, onReady }: { spec: ReviewCardSpec; onReady?()
         <div className="rc-foot">
           <p className="rc-caption">
             {zh
-              ? `${num(r.daysRead)}${words.daysRead}${chineseTime(r.seconds, script)}`
+              ? `${words.readFor}${num(r.daysRead)}日，共${chineseTime(r.seconds, script)}`
               : `${r.daysRead} days of reading, ${readingTime(r.seconds, 'en')} in all`}
           </p>
           {seal}
