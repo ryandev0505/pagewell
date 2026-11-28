@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cornerQuotes, verticalMarkup, equalLengthTerms, isChineseText, lengthKeeping, loadSimplified, loadTraditional, looksSimplified } from '../src/renderer/src/reader/chinese'
+import { cornerQuotes, tidyCjkSpaces, verticalMarkup, equalLengthTerms, isChineseText, lengthKeeping, loadSimplified, loadTraditional, looksSimplified } from '../src/renderer/src/reader/chinese'
 
 // The opening of Journey to the West (public domain), as printed in Traditional.
 const TRADITIONAL =
@@ -67,6 +67,15 @@ describe('Simplified books shown in Traditional', () => {
     expect(out).toContain('<p class="“x”">他說：「好。」</p>')
     expect(out.indexOf('<style>')).toBeLessThan(out.indexOf('</head>'))
     expect(verticalMarkup('<html><body><p>“a”</p></body></html>')).toMatch(/<style>.*<\/style><body><p>「a」<\/p>/)
+  })
+
+  it('closes the gaps that stray spaces and line breaks leave between Chinese characters', () => {
+    const wrapped = '且就\n一日而論：明明 朗朗，怎麼  樣'
+    const tidy = tidyCjkSpaces(wrapped)
+    expect(tidy).toBe('且就\u200b一日而論：明明\u200b朗朗，怎麼\u200b\u200b樣')
+    expect(tidy).toHaveLength(wrapped.length)
+    // spaces next to Latin text, and ideographic spaces (indents), stay
+    expect(tidyCjkSpaces('第 1 回　花果山 Mountain')).toBe('第 1 回　花果山 Mountain')
   })
 
   it('turns a query typed in Traditional into Simplified for searching', async () => {

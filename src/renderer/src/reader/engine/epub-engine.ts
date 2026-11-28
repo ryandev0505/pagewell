@@ -4,7 +4,7 @@ import type Section from 'epubjs/types/section'
 import type { NavItem } from 'epubjs/types/navigation'
 import type { Annotation, Bookmark } from '@shared/types'
 import { estimateCharsPerPage, locationCountsBySection, PageEstimator } from '../pages'
-import { Convert, convertDocument, loadSimplified, loadTraditional, verticalMarkup } from '../chinese'
+import { Convert, convertDocument, loadSimplified, loadTraditional, tidyDocumentSpaces, verticalMarkup } from '../chinese'
 import { applyEpubPatches } from './epub-patches'
 import { Hyphenator, hyphenateDocument, loadHyphenator, stripSoftHyphens } from './hyphenation'
 import { buildEpubCss, EngineSettings, fontCss, HIGHLIGHT_COLORS, IMAGE_PAGE_CLASS, isImagePage, MIN_SPREAD_WIDTH, ThemeColors } from '../themes'
@@ -286,6 +286,7 @@ export class EpubEngine implements ReaderEngine {
     style.textContent = buildEpubCss(this.settings, this.theme, this.settings.scrolled)
     doc.documentElement.classList.toggle(IMAGE_PAGE_CLASS, isImagePage(doc))
     if (this.converter) convertDocument(doc, this.converter)
+    if (this.cjk) tidyDocumentSpaces(doc)
     if (this.settings.hyphenate && this.hyphenator) hyphenateDocument(doc, this.hyphenator)
 
     doc.addEventListener(

@@ -59,8 +59,12 @@ export function hyphenateDocument(doc: Document, hyphenate: Hyphenator): void {
   body.setAttribute('data-folio-hyphenated', '')
 }
 
+/**
+ * Text as the reader means it: without the soft hyphens hyphenation adds, or the
+ * zero-width spaces that stand in for stray spaces between Chinese characters.
+ */
 export function stripSoftHyphens(text: string): string {
-  return text.replace(/­/g, '')
+  return text.replace(/[\u00ad\u200b]/g, '')
 }
 
 /** Offset in `data` counted without soft hyphens. */

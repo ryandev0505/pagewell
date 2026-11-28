@@ -61,6 +61,33 @@ export function loadSimplified(): Promise<Convert> {
   return simplified
 }
 
+const ZERO_WIDTH_SPACE = '\u200b'
+
+/** Han characters and the CJK punctuation around them. */
+const CJK_CHAR = String.raw`[\u3001-\u303f\u3400-\u9fff\uf900-\ufaff\uff01-\uff60]`
+
+/**
+ * Spaces and line breaks left between Chinese characters (from scans, and from plain
+ * text wrapped at a fixed width, which a browser shows as a space: 明明 朗朗) as
+ * zero-width spaces: the gap goes, the length stays, so highlights keep their place.
+ * Ideographic spaces (indents, verse) are not touched.
+ */
+export function tidyCjkSpaces(text: string): string {
+  return text.replace(new RegExp(`(?<=${CJK_CHAR})[ \t\r\n]+(?=${CJK_CHAR})`, 'g'), (spaces) => ZERO_WIDTH_SPACE.repeat(spaces.length))
+}
+
+/** Tidies the stray spaces between Chinese characters in a content document. */
+export function tidyDocumentSpaces(doc: Document): void {
+  const root = doc.body ?? doc.documentElement
+  if (!root) return
+  const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+  for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+    if (!/[ \t\r\n]/.test(node.data)) continue
+    const out = tidyCjkSpaces(node.data)
+    if (out !== node.data) node.data = out
+  }
+}
+
 /** Whether text has Han characters. */
 export function hasHan(text: string): boolean {
   return HAN.test(text)
