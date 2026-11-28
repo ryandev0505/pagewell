@@ -645,6 +645,9 @@
   color: var(--r-text);
   border-left: 1px solid var(--r-separator);
   box-shadow: -12px 0 28px rgba(0, 0, 0, 0.07);
+  /* the shadow falls on the page only: above, it would tint the title bar but not the
+     caption buttons, which Windows draws on a plain backdrop */
+  clip-path: inset(0 0 0 -48px);
   animation: pane-in-right 0.2s cubic-bezier(0, 0, 0, 1);
 }
 @keyframes pane-in-right {
