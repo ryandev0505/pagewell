@@ -770,6 +770,40 @@ input[type='range'].slider:hover::-webkit-slider-thumb {
   flex: 1;
 }
 
+/* a dialog that shows a long text (the licence, the third-party notices) */
+.dialog.legal-dialog {
+  width: 760px;
+  max-height: calc(100vh - 96px);
+  display: flex;
+  flex-direction: column;
+}
+.legal-dialog .dialog-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.legal-text {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 12px;
+  overflow: auto;
+  border: 1px solid var(--divider);
+  border-radius: 4px;
+  background: var(--window-bg);
+  color: var(--text);
+  font: 12px/18px 'Cascadia Mono', Consolas, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.legal-dialog .dialog-buttons {
+  justify-content: flex-end;
+}
+.legal-dialog .dialog-buttons .push-btn {
+  flex: 0 0 120px;
+}
+
 /* ------------------------------------------------------- toast (info bar) */
 
 .toast {

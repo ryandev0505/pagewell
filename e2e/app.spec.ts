@@ -119,6 +119,26 @@ test.describe.serial('Pagewell', () => {
     await reader.close()
   })
 
+  test('About in Settings: licence, third-party notices, source code', async () => {
+    const { library } = ctx
+    await library.keyboard.press('Control+,')
+    const settings = library.locator('.settings-page')
+    await expect(settings).toContainText('GPL-3.0-or-later')
+    await expect(settings).toContainText('Copyright © 2026 ryandev0505')
+    await expect(settings).toContainText('https://github.com/ryandev0505/pagewell')
+    // the full licence and the notices are read from the copies that ship with the app
+    const dialog = library.locator('.legal-dialog')
+    await settings.getByRole('button', { name: '檢視授權條款' }).click()
+    await expect(dialog.locator('.legal-text')).toContainText('GNU GENERAL PUBLIC LICENSE')
+    await library.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    await settings.getByRole('button', { name: '檢視', exact: true }).click()
+    await expect(dialog.locator('.legal-text')).toContainText('pdfjs-dist')
+    await dialog.getByRole('button', { name: '關閉' }).click()
+    await expect(dialog).toHaveCount(0)
+    await library.click('nav >> text="全部"')
+  })
+
   test('collections and want-to-read', async () => {
     const { library } = ctx
     const alice = await bookByTitle('Alice')

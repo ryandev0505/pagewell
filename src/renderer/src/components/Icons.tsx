@@ -26,7 +26,10 @@ import {
   DesktopPulse20Regular,
   Dismiss20Regular,
   DocumentPdf20Regular,
+  Certificate20Regular,
+  Code20Regular,
   DocumentText20Regular,
+  DocumentBulletList20Regular,
   FolderOpen20Regular,
   FullScreenMaximize20Regular,
   Globe20Regular,
@@ -94,6 +97,9 @@ export const IconKeepAwake = (p: IconProps): React.JSX.Element => <DesktopPulse2
 export const IconGoal = (p: IconProps): React.JSX.Element => <Target20Regular {...p} />
 export const IconSync = (p: IconProps): React.JSX.Element => <CloudSync20Regular {...p} />
 export const IconInfo = (p: IconProps): React.JSX.Element => <Info20Regular {...p} />
+export const IconLicense = (p: IconProps): React.JSX.Element => <Certificate20Regular {...p} />
+export const IconNotices = (p: IconProps): React.JSX.Element => <DocumentBulletList20Regular {...p} />
+export const IconSourceCode = (p: IconProps): React.JSX.Element => <Code20Regular {...p} />
 
 export const IconSearch = (p: IconProps): React.JSX.Element => <Search20Regular {...p} />
 export const IconX = (p: IconProps): React.JSX.Element => <Dismiss20Regular {...p} />

@@ -36,6 +36,7 @@ const api: FolioApi = {
   showLibrary: () => ipcRenderer.invoke(IPC.showLibrary),
   showInFolder: (id) => ipcRenderer.invoke(IPC.showInFolder, id),
   openExternal: (url) => ipcRenderer.invoke(IPC.openExternal, url),
+  readLegalText: (doc) => ipcRenderer.invoke(IPC.readLegalText, doc),
   setTitleBarColors: (colors) => ipcRenderer.send(IPC.setTitleBarColors, colors),
   toggleFullScreen: () => ipcRenderer.send(IPC.toggleFullScreen),
   isFullScreen: () => ipcRenderer.invoke(IPC.isFullScreen),

@@ -285,6 +285,8 @@ export interface FolioApi {
   showLibrary(): Promise<void>
   showInFolder(id: string): Promise<void>
   openExternal(url: string): Promise<void>
+  /** the text of the licence or of the third-party notices that ship with the app */
+  readLegalText(doc: LegalDocument): Promise<string>
   setTitleBarColors(colors: TitleBarColors): void
   toggleFullScreen(): void
   isFullScreen(): Promise<boolean>
@@ -340,6 +342,7 @@ export const IPC = {
   showLibrary: 'window:show-library',
   showInFolder: 'shell:show-in-folder',
   openExternal: 'shell:open-external',
+  readLegalText: 'app:read-legal-text',
   setTitleBarColors: 'window:titlebar-colors',
   toggleFullScreen: 'window:toggle-fullscreen',
   isFullScreen: 'window:is-fullscreen',
@@ -377,3 +380,9 @@ export interface SyncInfo {
   /** the synced folder could not be reached at startup (the local library is shown) */
   unavailable?: string
 }
+
+/** The licence (LICENSE) or the third-party notices (THIRD_PARTY_NOTICES.md). */
+export type LegalDocument = 'license' | 'notices'
+
+export const SOURCE_CODE_URL = 'https://github.com/ryandev0505/pagewell'
+export const COPYRIGHT = 'Copyright © 2026 ryandev0505'

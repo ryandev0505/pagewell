@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
-import type { AppearanceMode, Language, SyncInfo } from '@shared/types'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { COPYRIGHT, SOURCE_CODE_URL } from '@shared/types'
+import type { AppearanceMode, Language, LegalDocument, SyncInfo } from '@shared/types'
 import { confirmDialog } from '../components/Dialogs'
 import {
   IconAppTheme,
@@ -8,6 +9,9 @@ import {
   IconInfo,
   IconKeepAwake,
   IconLanguage,
+  IconLicense,
+  IconNotices,
+  IconSourceCode,
   IconSync,
   IconTrash
 } from '../components/Icons'
@@ -43,6 +47,8 @@ export function SettingsPage(): React.JSX.Element {
   const t = useT()
   const settings = useAppStore((s) => s.settings)
   const [sync, setSync] = useState<SyncInfo | null>(null)
+  const [legal, setLegal] = useState<LegalDocument | null>(null)
+  const closeLegal = useCallback(() => setLegal(null), [])
 
   useEffect(() => {
     void window.folio.getSyncInfo().then(setSync)
@@ -136,8 +142,74 @@ export function SettingsPage(): React.JSX.Element {
       </SettingsCard>
 
       <h2 className="settings-group">{t('about')}</h2>
-      <SettingsCard icon={<IconInfo />} title={t('appName')} description={t('versionN', { v: __APP_VERSION__ })} />
+      <SettingsCard
+        icon={<IconInfo />}
+        title={t('appName')}
+        description={`${t('versionN', { v: __APP_VERSION__ })} · ${COPYRIGHT}`}
+      />
+      <SettingsCard icon={<IconLicense />} title={t('licenseTitle')} description={t('licenseDesc')}>
+        <button className="btn" onClick={() => setLegal('license')}>
+          {t('viewLicense')}
+        </button>
+      </SettingsCard>
+      <SettingsCard icon={<IconNotices />} title={t('thirdPartyTitle')} description={t('thirdPartyDesc')}>
+        <button className="btn" onClick={() => setLegal('notices')}>
+          {t('viewAction')}
+        </button>
+      </SettingsCard>
+      <SettingsCard icon={<IconSourceCode />} title={t('sourceCode')} description={SOURCE_CODE_URL}>
+        <button className="btn" onClick={() => void window.folio.openExternal(SOURCE_CODE_URL)}>
+          {t('open')}
+        </button>
+      </SettingsCard>
       <p className="settings-credits">{t('aboutCredits')}</p>
+      {legal && <LegalTextDialog doc={legal} onClose={closeLegal} />}
+    </div>
+  )
+}
+
+/** The licence or the third-party notices, read from the copies that ship with the app. */
+function LegalTextDialog({ doc, onClose }: { doc: LegalDocument; onClose(): void }): React.JSX.Element {
+  const t = useT()
+  const [text, setText] = useState<string | null>(null)
+  const closeRef = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => {
+    let live = true
+    window.folio
+      .readLegalText(doc)
+      .then((value) => live && setText(value))
+      .catch((err) => live && setText(String(err)))
+    closeRef.current?.focus()
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') {
+        e.stopPropagation()
+        onClose()
+      }
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => {
+      live = false
+      window.removeEventListener('keydown', onKey, true)
+    }
+  }, [doc, onClose])
+
+  const title = doc === 'license' ? t('licenseTitle') : t('thirdPartyTitle')
+  return (
+    <div className="dialog-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="dialog legal-dialog" role="dialog" aria-modal="true" aria-label={title}>
+        <div className="dialog-body">
+          <h3>{title}</h3>
+          <pre className="legal-text" tabIndex={0}>
+            {text ?? '…'}
+          </pre>
+        </div>
+        <div className="dialog-buttons">
+          <button ref={closeRef} type="button" className="push-btn primary" onClick={onClose}>
+            {t('close')}
+          </button>
+        </div>
+      </div>
     </div>
   )
 }

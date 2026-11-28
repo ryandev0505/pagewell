@@ -28,6 +28,7 @@ import {
   BookData,
   BookRecord,
   IPC,
+  LegalDocument,
   StoreGetRequest,
   SyncInfo,
   SUPPORTED_EXTENSIONS,
@@ -302,6 +303,17 @@ function openReader(bookId: string): void {
 let syncState: SyncInfo = { enabled: false, path: '' }
 /** The old Folio library, used in place for this session when copying it failed. */
 let legacyLibraryInUse: string | null = null
+
+/**
+ * The licence and the third-party notices. An installed or portable copy has them next
+ * to Pagewell.exe (electron-builder's extraFiles); run from source, they are in the project root.
+ */
+function legalFile(doc: LegalDocument): string {
+  if (app.isPackaged) {
+    return join(dirname(process.execPath), doc === 'license' ? 'LICENSE.txt' : 'THIRD_PARTY_NOTICES.md')
+  }
+  return join(app.getAppPath(), doc === 'license' ? 'LICENSE' : 'THIRD_PARTY_NOTICES.md')
+}
 
 function localLibraryPath(): string {
   return legacyLibraryInUse ?? join(app.getPath('userData'), 'library')
@@ -802,6 +814,9 @@ function registerIpc(): void {
     const u = str(url)
     if (/^https?:\/\//i.test(u)) await shell.openExternal(u)
   })
+  ipcMain.handle(IPC.readLegalText, (_e, doc: unknown) =>
+    readFileSync(legalFile(doc === 'notices' ? 'notices' : 'license'), 'utf8')
+  )
 
   ipcMain.on(IPC.setTitleBarColors, (event, colors: unknown) => {
     const win = senderWindow(event)
