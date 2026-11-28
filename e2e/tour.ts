@@ -146,9 +146,9 @@ async function main(): Promise<void> {
       await r.keyboard.type('Remember this passage.')
       await shot(r, '19-epub-note-editor')
       await r.click('.note-actions .btn')
-      await r.click('button[aria-label="標示與附註"]')
+      await r.click('button[aria-label="筆記與書籤"]')
       await shot(r, '20-epub-notes-sidebar')
-      await r.click('button[aria-label="標示與附註"]')
+      await r.click('button[aria-label="筆記與書籤"]')
 
       await r.click('.bookmark-btn')
       await r.waitForTimeout(300)

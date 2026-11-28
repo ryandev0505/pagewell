@@ -3,6 +3,7 @@ import { IconNotes, IconX } from '../components/Icons'
 import { openMenu } from '../components/Menu'
 import { useAppStore, useT } from '../lib/app-store'
 import { getEngine, recordJump, removeAnnotation, updateAnnotation, useReader } from './reader-store'
+import { BookmarkList } from './TocPanel'
 import { HIGHLIGHT_COLORS, HIGHLIGHT_LABELS, HIGHLIGHT_ORDER } from './themes'
 
 function sortKey(a: Annotation): number {
@@ -18,6 +19,8 @@ export function NotesSidebar(): React.JSX.Element {
   const t = useT()
   const lang = useAppStore((s) => s.settings.language)
   const annotations = useReader((s) => s.data.annotations)
+  const bookmarkCount = useReader((s) => s.data.bookmarks.length)
+  const tab = useReader((s) => s.notesTab)
   const sorted = [...annotations].sort((a, b) => sortKey(a) - sortKey(b) || a.createdAt - b.createdAt)
 
   const groups: { chapter: string; items: Annotation[] }[] = []
@@ -60,13 +63,36 @@ export function NotesSidebar(): React.JSX.Element {
   return (
     <aside className="notes-sidebar">
       <div className="notes-head">
-        <h2>{t('highlightsAndNotes')}</h2>
-        <span className="notes-count">{annotations.length || ''}</span>
-        <button className="tb-btn" aria-label={t('close')} title={t('close')} onClick={() => useReader.setState({ notesOpen: false })}>
-          <IconX style={{ width: 12, height: 12 }} />
+        <div className="segmented-pivot notes-tabs" role="tablist" aria-label={t('notesAndBookmarks')}>
+          {(
+            [
+              ['notes', t('highlightsAndNotes'), annotations.length],
+              ['bookmarks', t('bookmarks'), bookmarkCount]
+            ] as const
+          ).map(([key, label, count]) => (
+            <button
+              key={key}
+              role="tab"
+              data-tab={key}
+              aria-selected={tab === key}
+              className={tab === key ? 'selected' : undefined}
+              onClick={() => useReader.setState({ notesTab: key })}
+            >
+              {label}
+              {count > 0 && <span className="notes-count">{count}</span>}
+            </button>
+          ))}
+        </div>
+        <button className="rp-close" aria-label={t('close')} title={t('close')} onClick={() => useReader.setState({ notesOpen: false })}>
+          <IconX />
         </button>
       </div>
-      <div className="notes-scroll">
+      {tab === 'bookmarks' ? (
+        <div className="notes-scroll" role="tabpanel">
+          <BookmarkList />
+        </div>
+      ) : (
+      <div className="notes-scroll" role="tabpanel">
         {!annotations.length && (
           <div className="panel-empty">
             <IconNotes />
@@ -113,6 +139,7 @@ export function NotesSidebar(): React.JSX.Element {
           </section>
         ))}
       </div>
+      )}
     </aside>
   )
 }

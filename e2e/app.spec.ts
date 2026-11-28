@@ -392,10 +392,12 @@ test.describe.serial('Pagewell', () => {
       })
       .toBe(true)
 
-    // Shift+Ctrl+D shows the bookmarks
+    // Shift+Ctrl+D shows the bookmarks: the notes pane on its Bookmarks tab, and again to close it
     await reader.keyboard.press('Control+Shift+D')
-    await expect(reader.locator('.bookmarks-panel')).toBeVisible()
-    await reader.keyboard.press('Escape')
+    await expect(reader.locator('.notes-sidebar [role="tab"][data-tab="bookmarks"]')).toHaveAttribute('aria-selected', 'true')
+    await expect(reader.locator('.notes-sidebar .bm-row, .notes-sidebar .panel-empty').first()).toBeVisible()
+    await reader.keyboard.press('Control+Shift+D')
+    await expect(reader.locator('.notes-sidebar')).toHaveCount(0)
 
     // right-click selected text: colours, Underline, Add Note, Search, Translate…
     const point = await reader.evaluate(() => {

@@ -405,6 +405,9 @@
   line-height: 20px;
   color: var(--text);
 }
+.panel-empty span {
+  text-wrap: balance;
+}
 
 /* list rows shared by contents, bookmarks and search */
 .toc-row,
@@ -1111,7 +1114,13 @@
 
 /* ------------------------------------------------------------- notes pane */
 
+/* the shared list styles (bookmarks, empty states) take the paper's colours in here */
 .notes-sidebar {
+  --text: var(--r-text);
+  --text-secondary: var(--r-secondary);
+  --text-tertiary: var(--r-secondary);
+  --subtle-hover: var(--tb-hover);
+  --subtle-pressed: var(--tb-pressed);
   width: 320px;
   flex: none;
   display: flex;
@@ -1132,22 +1141,15 @@
   gap: 8px;
   padding: 12px 8px 8px 16px;
 }
-.notes-head h2 {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: 20px;
-  line-height: 28px;
-  font-weight: 600;
-}
-.notes-count {
+.notes-tabs {
   flex: 1;
+  margin: 0 0 0 -10px;
+}
+.notes-tabs .notes-count {
+  margin-left: 6px;
+  font-weight: 400;
   color: var(--r-secondary);
-}
-.notes-head .tb-btn {
-  color: var(--r-text);
-}
-.notes-head .tb-btn:hover {
-  background: var(--tb-hover);
+  font-variant-numeric: tabular-nums;
 }
 .notes-scroll {
   flex: 1;

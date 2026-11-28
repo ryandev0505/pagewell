@@ -19,6 +19,7 @@ import {
   saveLocation,
   setEngine,
   toggleBookmark,
+  toggleNotes,
   togglePanel,
   useReader,
   visibleBookmark
@@ -26,7 +27,7 @@ import {
 import { SearchPanel } from './SearchPanel'
 import { NoteEditor, SelectionMenu } from './SelectionMenu'
 import { engineSettings, marginPx, readerThemeColors, stepFontSize, textStyle } from './themes'
-import { BookmarksPanel, TocPanel } from './TocPanel'
+import { TocPanel } from './TocPanel'
 import { contextMenuItems, stopSpeaking } from './reader-actions'
 import { JumpHistory } from './JumpHistory'
 import { Toolbar } from './Toolbar'
@@ -233,14 +234,14 @@ function handleKey(e: KeyboardEvent): void {
       void window.folio.showLibrary()
     } else if (lower === 'n' && e.shiftKey) {
       e.preventDefault()
-      useReader.setState((s) => ({ notesOpen: !s.notesOpen }))
+      toggleNotes('notes')
     } else if (lower === 't') {
       e.preventDefault()
       useReader.setState({ tocTab: e.shiftKey ? 'thumbs' : 'toc' })
       togglePanel('toc')
     } else if (lower === 'd' && e.shiftKey) {
       e.preventDefault()
-      togglePanel('bookmarks')
+      toggleNotes('bookmarks')
     }
     return
   }
@@ -454,7 +455,6 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
   const tocRef = useRef<HTMLButtonElement>(null)
   const appearanceRef = useRef<HTMLButtonElement>(null)
   const searchRef = useRef<HTMLButtonElement>(null)
-  const bookmarksRef = useRef<HTMLButtonElement>(null)
   const [, setHover] = useState(false)
 
   // Load the book and create the reading engine.
@@ -671,7 +671,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
       style={rootStyle}
     >
       <Toolbar
-        refs={{ toc: tocRef, appearance: appearanceRef, search: searchRef, bookmarks: bookmarksRef }}
+        refs={{ toc: tocRef, appearance: appearanceRef, search: searchRef }}
         title={book?.title ?? ''}
         bookmarked={bookmarked}
         onHoverChange={(h) => {
@@ -733,7 +733,6 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
       {panel === 'toc' && <TocPanel anchorRef={tocRef} />}
       {panel === 'appearance' && <ReadingPane />}
       {panel === 'search' && <SearchPanel anchorRef={searchRef} />}
-      {panel === 'bookmarks' && <BookmarksPanel anchorRef={bookmarksRef} />}
       <SelectionMenu />
       <NoteEditor />
       <MenuHost />

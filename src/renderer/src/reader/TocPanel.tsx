@@ -103,7 +103,6 @@ export function BookmarkList(): React.JSX.Element {
             onClick={() => {
               recordJump()
               void getEngine()?.goTo(b.cfi ?? String(b.page))
-              setPanel(null)
             }}
           >
             <IconBookmark filled className="bm-icon" />
@@ -121,21 +120,6 @@ export function BookmarkList(): React.JSX.Element {
         </div>
       ))}
     </div>
-  )
-}
-
-/** "Show Bookmarks" popover (Shift-Ctrl-D). */
-export function BookmarksPanel({ anchorRef }: { anchorRef: RefObject<HTMLElement | null> }): React.JSX.Element {
-  const t = useT()
-  return (
-    <Popover anchorRef={anchorRef} onClose={() => setPanel(null)} width={340} className="toc-panel bookmarks-panel">
-      <div className="panel-head">
-        <div className="panel-book-title">{t('bookmarks')}</div>
-      </div>
-      <div className="panel-scroll">
-        <BookmarkList />
-      </div>
-    </Popover>
   )
 }
 

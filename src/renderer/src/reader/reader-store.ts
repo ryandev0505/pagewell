@@ -2,7 +2,8 @@ import { create } from 'zustand'
 import type { Annotation, BookData, BookRecord, Bookmark, HighlightColor } from '@shared/types'
 import type { ReaderEngine, Relocation, SearchResult, SelectionInfo, TocItem } from './engine/types'
 
-export type ReaderPanel = 'toc' | 'appearance' | 'search' | 'bookmarks' | null
+export type ReaderPanel = 'toc' | 'appearance' | 'search' | null
+export type NotesTab = 'notes' | 'bookmarks'
 
 /** A place to return to after a jump (Go Back / Return). */
 export interface JumpTarget {
@@ -21,6 +22,8 @@ interface ReaderState {
   relocation: Relocation | null
   panel: ReaderPanel
   notesOpen: boolean
+  /** the notes pane shows highlights and notes, or bookmarks */
+  notesTab: NotesTab
   selection: SelectionInfo | null
   activeAnnotation: { id: string; rect: DOMRect } | null
   noteEditor: { id: string; rect: DOMRect } | null
@@ -51,6 +54,7 @@ export const useReader = create<ReaderState>(() => ({
   relocation: null,
   panel: null,
   notesOpen: false,
+  notesTab: 'notes',
   selection: null,
   activeAnnotation: null,
   noteEditor: null,
@@ -114,6 +118,11 @@ export function clearJump(): void {
 
 export function setPanel(panel: ReaderPanel): void {
   useReader.setState({ panel })
+}
+
+/** Opens the notes pane on a tab, or closes it when it already shows that tab. */
+export function toggleNotes(tab: NotesTab): void {
+  useReader.setState((s) => (s.notesOpen && s.notesTab === tab ? { notesOpen: false } : { notesOpen: true, notesTab: tab, panel: null }))
 }
 
 export function togglePanel(panel: Exclude<ReaderPanel, null>): void {

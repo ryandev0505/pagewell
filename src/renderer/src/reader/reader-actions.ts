@@ -11,6 +11,7 @@ import {
   getEngine,
   removeAnnotation,
   toggleBookmark,
+  toggleNotes,
   togglePanel,
   updateAnnotation,
   useReader,
@@ -183,7 +184,7 @@ export function contextMenuItems(info: ContextInfo, t: Translate): MenuItem[] {
     { label: speaking ? t('stopSpeaking') : t('speakPage'), onSelect: () => (speaking ? stopSpeaking() : void speakPage()) },
     { separator: true },
     { label: t('tableOfContents'), onSelect: () => togglePanel('toc') },
-    { label: t('showBookmarks'), onSelect: () => togglePanel('bookmarks') },
-    { label: t('highlights'), onSelect: () => useReader.setState((s) => ({ notesOpen: !s.notesOpen })) }
+    { label: t('showBookmarks'), onSelect: () => toggleNotes('bookmarks') },
+    { label: t('highlights'), onSelect: () => toggleNotes('notes') }
   ]
 }

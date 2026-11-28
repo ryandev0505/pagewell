@@ -2,7 +2,6 @@ import type { RefObject } from 'react'
 import { showToast } from '../components/Dialogs'
 import {
   IconBookmark,
-  IconBookmarksList,
   IconEllipsis,
   IconGoBack,
   IconHighlightsPanel,
@@ -18,7 +17,6 @@ export interface ToolbarRefs {
   toc: RefObject<HTMLButtonElement | null>
   appearance: RefObject<HTMLButtonElement | null>
   search: RefObject<HTMLButtonElement | null>
-  bookmarks: RefObject<HTMLButtonElement | null>
 }
 
 interface ToolbarProps {
@@ -30,8 +28,8 @@ interface ToolbarProps {
 
 /**
  * The reader's title bar, laid out like a Windows command bar: Back and the book
- * title on the left; Contents, Search, Notes and Bookmarks, then Bookmark this
- * page, Reading settings and More on the right, before the caption buttons. It
+ * title on the left; Contents, Search and Notes (with the bookmark list), then
+ * Bookmark this page, Reading settings and More on the right, before the caption buttons. It
  * fades while reading.
  */
 export function Toolbar({ refs, title, bookmarked, onHoverChange }: ToolbarProps): React.JSX.Element {
@@ -98,10 +96,9 @@ export function Toolbar({ refs, title, bookmarked, onHoverChange }: ToolbarProps
       <div className="tb-commands">
         {command(t('tableOfContents'), <IconToc />, () => togglePanel('toc'), { ref: refs.toc, active: panel === 'toc' })}
         {command(t('search'), <IconSearch />, () => togglePanel('search'), { ref: refs.search, active: panel === 'search' })}
-        {command(t('highlights'), <IconHighlightsPanel />, () => useReader.setState((s) => ({ notesOpen: !s.notesOpen, panel: null })), {
+        {command(t('notesAndBookmarks'), <IconHighlightsPanel />, () => useReader.setState((s) => ({ notesOpen: !s.notesOpen, panel: null })), {
           active: notesOpen
         })}
-        {command(t('showBookmarks'), <IconBookmarksList />, () => togglePanel('bookmarks'), { ref: refs.bookmarks, active: panel === 'bookmarks' })}
         <span className="tb-sep" aria-hidden="true" />
         {command(bookmarked ? t('removeBookmark') : t('addBookmark'), <IconBookmark filled={bookmarked} />, () => void toggleBookmark(), {
           className: `bookmark-btn${bookmarked ? ' on' : ''}`,
