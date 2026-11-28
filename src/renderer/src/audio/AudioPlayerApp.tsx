@@ -117,7 +117,7 @@ export default function AudioPlayerApp({ bookId }: { bookId: string }): React.JS
   // position saving, listening time (counts toward Reading Goals) and the sleep timer
   useEffect(() => {
     const saveTimer = setInterval(() => playing && save(), 5000)
-    const listenTimer = setInterval(() => playing && window.folio.addReadingTime(15), 15000)
+    const listenTimer = setInterval(() => playing && window.folio.addReadingTime(15, bookId), 15000)
     const sleepTimer = setInterval(() => {
       if (sleepAt && Date.now() >= sleepAt) {
         audioRef.current?.pause()

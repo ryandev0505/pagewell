@@ -556,11 +556,11 @@ function setKeepAwake(webContentsId: number, on: boolean): void {
 function registerIpc(): void {
   ipcMain.handle(IPC.getLibrary, () => store.getState())
 
-  ipcMain.on(IPC.addReadingTime, (_e, seconds: unknown) => {
+  ipcMain.on(IPC.addReadingTime, (_e, seconds: unknown, bookId: unknown) => {
     if (typeof seconds !== 'number') return
     const goals = store.getSettings().goals
     const before = store.todaySeconds()
-    store.addReadingTime(seconds)
+    store.addReadingTime(seconds, new Date(), typeof bookId === 'string' ? bookId : undefined)
     broadcastLibrary()
     // Reading goal completion notification
     const goal = goals.dailyMinutes * 60

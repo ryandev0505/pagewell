@@ -230,7 +230,55 @@ function mergeSettings(stored: Partial<AppSettings> | undefined): AppSettings {
 }
 
 function emptyStats(): ReadingStats {
-  return { days: {} }
+  return { days: {}, books: {}, hours: {} }
+}
+
+/** Positive numbers from a stored map; anything else is dropped. */
+function numberMap(value: unknown): Record<string, number> {
+  const out: Record<string, number> = {}
+  if (!value || typeof value !== 'object') return out
+  for (const [key, n] of Object.entries(value)) if (typeof n === 'number' && Number.isFinite(n) && n > 0) out[key] = n
+  return out
+}
+
+/** Reading statistics from library.json, keeping only well-formed entries. */
+export function parseStats(value: unknown): ReadingStats {
+  const stats = emptyStats()
+  if (!value || typeof value !== 'object') return stats
+  const raw = value as Partial<Record<keyof ReadingStats, unknown>>
+  stats.days = numberMap(raw.days)
+  if (raw.books && typeof raw.books === 'object') {
+    for (const [id, days] of Object.entries(raw.books)) {
+      const map = numberMap(days)
+      if (Object.keys(map).length) stats.books![id] = map
+    }
+  }
+  if (raw.hours && typeof raw.hours === 'object') {
+    for (const [month, hours] of Object.entries(raw.hours)) {
+      if (Array.isArray(hours) && hours.length === 24) stats.hours![month] = hours.map((n) => (typeof n === 'number' && n > 0 ? n : 0))
+    }
+  }
+  return stats
+}
+
+/**
+ * Reading time from either PC is never lost: the larger value wins, per day, per book
+ * and day, and per month and hour. `bookId` maps the other side's book ids to ours.
+ */
+export function mergeStats(into: ReadingStats, from: ReadingStats, bookId: (id: string) => string | undefined = (id) => id): void {
+  for (const [day, seconds] of Object.entries(from.days)) into.days[day] = Math.max(into.days[day] ?? 0, seconds)
+  for (const [id, days] of Object.entries(from.books ?? {})) {
+    const target = bookId(id)
+    if (!target) continue
+    const mine = ((into.books ??= {})[target] ??= {})
+    for (const [day, seconds] of Object.entries(days)) mine[day] = Math.max(mine[day] ?? 0, seconds)
+  }
+  for (const [month, hours] of Object.entries(from.hours ?? {})) {
+    const mine = ((into.hours ??= {})[month] ??= new Array<number>(24).fill(0))
+    hours.forEach((seconds, hour) => {
+      mine[hour] = Math.max(mine[hour] ?? 0, seconds)
+    })
+  }
 }
 
 /** Local calendar day, YYYY-MM-DD. */
@@ -291,7 +339,7 @@ export class LibraryStore {
         books: (Array.isArray(parsed.books) ? parsed.books : []).filter(isBookRecord).filter((b) => !(b as { storeOnly?: boolean }).storeOnly),
         collections: (Array.isArray(parsed.collections) ? parsed.collections : []).filter(isCollection),
         settings: mergeSettings(parsed.settings),
-        stats: parsed.stats && typeof parsed.stats.days === 'object' ? { days: { ...parsed.stats.days } } : emptyStats()
+        stats: parseStats(parsed.stats)
       }
     } catch (err) {
       console.error('Failed to parse', path, err)
@@ -404,10 +452,8 @@ export class LibraryStore {
     if (json === this.written.get(this.libraryFile)) return false
     const next = this.parseLibrary(this.libraryFile)
     if (!next) return false
-    // reading time from either PC is never lost: keep the larger value per day
-    for (const [day, seconds] of Object.entries(this.state.stats.days)) {
-      next.stats.days[day] = Math.max(next.stats.days[day] ?? 0, seconds)
-    }
+    // reading time from either PC is never lost
+    mergeStats(next.stats, this.state.stats)
     this.state = next
     this.written.set(this.libraryFile, json)
     return true
@@ -491,9 +537,7 @@ export class LibraryStore {
       if (mine) mine.bookIds = [...new Set([...mine.bookIds, ...ids])]
       else this.state.collections.push({ ...c, bookIds: ids })
     }
-    for (const [day, seconds] of Object.entries(other.stats.days)) {
-      this.state.stats.days[day] = Math.max(this.state.stats.days[day] ?? 0, seconds)
-    }
+    mergeStats(this.state.stats, other.stats, (id) => idMap.get(id))
     if (options.takeSettings) this.state.settings = other.settings
     this.flushLibrary()
     return added
@@ -525,10 +569,19 @@ export class LibraryStore {
 
   // ---- reading statistics -------------------------------------------------
 
-  addReadingTime(seconds: number, date = new Date()): void {
+  /** Adds reading (or listening) time to the day, the hour of the day and, when known, the book. */
+  addReadingTime(seconds: number, date = new Date(), bookId?: string): void {
     if (!(seconds > 0) || seconds > 3600) return
+    const add = Math.round(seconds)
+    const stats = this.state.stats
     const key = dayKey(date)
-    this.state.stats.days[key] = (this.state.stats.days[key] ?? 0) + Math.round(seconds)
+    stats.days[key] = (stats.days[key] ?? 0) + add
+    const hours = ((stats.hours ??= {})[key.slice(0, 7)] ??= new Array<number>(24).fill(0))
+    hours[date.getHours()] += add
+    if (bookId && this.getBook(bookId)) {
+      const book = ((stats.books ??= {})[bookId] ??= {})
+      book[key] = (book[key] ?? 0) + add
+    }
     this.scheduleSave()
   }
 
@@ -644,6 +697,8 @@ export class LibraryStore {
     const removed = this.state.books.filter((b) => set.has(b.id))
     this.state.books = this.state.books.filter((b) => !set.has(b.id))
     for (const c of this.state.collections) c.bookIds = c.bookIds.filter((id) => !set.has(id))
+    // a removed book takes its reading time with it; the daily totals stay
+    for (const id of set) delete this.state.stats.books?.[id]
     this.scheduleSave()
     for (const book of removed) {
       const timer = this.dataTimers.get(book.id)

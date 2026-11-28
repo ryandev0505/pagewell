@@ -684,7 +684,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
     const tick = setInterval(() => {
       const ready = useReader.getState().status === 'ready'
       if (ready && document.hasFocus() && Date.now() - lastActivity < ACTIVE_WINDOW_MS) {
-        window.folio.addReadingTime(TICK_SECONDS)
+        window.folio.addReadingTime(TICK_SECONDS, useReader.getState().bookId)
       }
     }, TICK_SECONDS * 1000)
     return () => {

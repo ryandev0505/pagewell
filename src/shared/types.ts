@@ -255,9 +255,14 @@ export interface ChineseDisplay {
   asked?: boolean
 }
 
-/** Seconds read per local day, keyed YYYY-MM-DD. */
+/** Reading time, kept on this PC (and the sync folder) only. */
 export interface ReadingStats {
+  /** seconds read per local day, keyed YYYY-MM-DD */
   days: Record<string, number>
+  /** seconds per book per day: book id, then YYYY-MM-DD (since 1.3) */
+  books?: Record<string, Record<string, number>>
+  /** seconds per hour of the day (24 numbers, 0 = midnight) per month YYYY-MM (since 1.3) */
+  hours?: Record<string, number[]>
 }
 
 export interface LibraryState {
@@ -317,7 +322,8 @@ export interface FolioApi {
   onBookDataChanged(cb: (id: string, data: BookData) => void): () => void
   onFullScreenChanged(cb: (full: boolean) => void): () => void
   /** add seconds of active reading time to today's statistics */
-  addReadingTime(seconds: number): void
+  /** seconds of reading or listening, and the book */
+  addReadingTime(seconds: number, bookId?: string): void
   clearReadingStats(): Promise<void>
   /** keep the display awake (Settings > Reading) */
   setKeepAwake(on: boolean): void
