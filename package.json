@@ -2,10 +2,18 @@
   "name": "pagewell",
   "productName": "Pagewell",
   "version": "1.0.0",
-  "description": "Pagewell — Windows 11 電子書閱讀器（EPUB / PDF / TXT / 有聲書）",
+  "description": "An e-book reader for Windows 11: EPUB, PDF, TXT and audiobooks",
   "main": "./out/main/index.js",
-  "author": "Pagewell",
-  "license": "MIT",
+  "author": "ryandev0505",
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/ryandev0505/pagewell#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ryandev0505/pagewell.git"
+  },
+  "bugs": {
+    "url": "https://github.com/ryandev0505/pagewell/issues"
+  },
   "private": true,
   "scripts": {
     "predev": "node scripts/copy-pdfjs-assets.mjs && node scripts/copy-fonts.mjs",
@@ -23,7 +31,7 @@
   "build": {
     "appId": "com.pagewell.reader",
     "productName": "Pagewell",
-    "copyright": "Pagewell",
+    "copyright": "Copyright © 2026 ryandev0505",
     "directories": {
       "output": "release",
       "buildResources": "build"

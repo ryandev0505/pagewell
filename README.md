@@ -122,6 +122,7 @@ Pagewell 早期名為 Folio：第一次啟動時會把 `%APPDATA%\Folio` 的資�
 
 ## 授權與素材
 
+- Pagewell 是自由軟體，以 GNU General Public License 第 3 版或其後任何版本（GPL-3.0-or-later）授權，全文見 [`LICENSE`](LICENSE)。本程式不提供任何擔保。
 - 範例書籍（`e2e/fixtures/`）來自 Project Gutenberg 與 pdf.js 測試檔，皆為公有領域或開放授權，僅供測試。
 - 內附字型（建置時由 `scripts/copy-fonts.mjs` 從 @fontsource 複製到 `src/renderer/public/fonts/`）皆採 SIL Open Font License 1.1，授權檔隨程式一併散布。
 - 介面圖示來自 Microsoft Fluent UI System Icons（MIT 授權）。App 圖示為本專案原創（`build/icon.svg`）。
