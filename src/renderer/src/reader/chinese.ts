@@ -1,8 +1,8 @@
 /**
- * Simplified Chinese books shown in Traditional characters. Only the page is
- * converted, never the book file, and every converted string keeps its length: CFIs,
- * highlights and search offsets taken on the converted page point at the same text
- * in the book.
+ * Chinese books shown in the other set of characters: Simplified books in Traditional,
+ * Traditional books in Simplified. Only the page is converted, never the book file, and
+ * every converted string keeps its length: CFIs, highlights and search offsets taken on
+ * the converted page point at the same text in the book.
  *
  * The converters (opencc-js, about 1 MB of dictionaries) load only when a book needs
  * them.
@@ -16,12 +16,14 @@ export type Convert = (text: string) => string
 /** Han ideographs: CJK Unified (with Extension A) and Compatibility Ideographs. */
 const HAN = /[㐀-䶿一-鿿豈-﫿]/
 
-/** A share of changed Han characters above which a sample reads as Simplified. */
-const SIMPLIFIED_SHARE = 0.03
+/** A share of changed Han characters above which a sample reads as the other set of characters. */
+const CHANGED_SHARE = 0.03
 
 let traditional: Promise<Convert> | null = null
 let traditionalTaiwan: Promise<Convert> | null = null
 let simplified: Promise<Convert> | null = null
+let simplifiedShown: Promise<Convert> | null = null
+let simplifiedMainland: Promise<Convert> | null = null
 
 /** Where a sentence ends, or a clause: a text that can't be converted whole is converted in these pieces. */
 const PIECE_END = /(?<=[。！？；，、：\n])/
@@ -77,6 +79,35 @@ export function loadSimplified(): Promise<Convert> {
   return simplified
 }
 
+/**
+ * Traditional to Simplified, for showing a Traditional book in Simplified, optionally
+ * with mainland terms (软件 for 軟體). The terms are changed while the text is still
+ * Traditional, as OpenCC's Taiwan-to-mainland dictionary has them.
+ */
+export function loadSimplifiedDisplay(mainlandTerms: boolean): Promise<Convert> {
+  simplifiedShown ??= loadSimplified().then(lengthKeeping)
+  if (!mainlandTerms) return simplifiedShown
+  simplifiedMainland ??= Promise.all([loadSimplified(), import('opencc-js/t2cn'), import('opencc-js/dict/TWPhrasesRev')]).then(
+    ([toSimplified, { CustomConverter }, { default: dict }]) => {
+      const terms = CustomConverter(equalLengthTerms(dict))
+      return lengthKeeping((text) => toSimplified(terms(text)))
+    }
+  )
+  return simplifiedMainland
+}
+
+/** The converter for how a book is shown, or null when it is shown as it is. */
+export function loadDisplayConverter(display: {
+  traditional: boolean
+  taiwanTerms: boolean
+  simplified: boolean
+  mainlandTerms: boolean
+}): Promise<Convert | null> {
+  if (display.traditional) return loadTraditional(display.taiwanTerms)
+  if (display.simplified) return loadSimplifiedDisplay(display.mainlandTerms)
+  return Promise.resolve(null)
+}
+
 /** What a book's opening sections showed of its Chinese. */
 export interface BookChinese {
   /** the text is Chinese */
@@ -92,8 +123,22 @@ export interface BookChinese {
  */
 export function shownScript(book: BookChinese, display: ChineseDisplay | undefined, language: Language): ChineseScript {
   if (book.simplified) return display?.traditional ? 'hant' : 'hans'
-  if (book.chinese) return 'hant'
+  if (book.chinese) return display?.simplified ? 'hans' : 'hant'
   return languageScript(language)
+}
+
+/**
+ * The other characters a book is offered in, once, as it opens: a Simplified book in
+ * Traditional (unless the interface is in Simplified Chinese), a Traditional book in
+ * Simplified under the Simplified Chinese interface.
+ */
+export function offeredConversion(
+  book: BookChinese & { traditional: boolean },
+  language: Language
+): 'traditional' | 'simplified' | null {
+  if (book.simplified) return language === 'zh-CN' ? null : 'traditional'
+  if (book.traditional) return language === 'zh-CN' ? 'simplified' : null
+  return null
 }
 
 const ZERO_WIDTH_SPACE = '\u200b'
@@ -139,18 +184,28 @@ export function isChineseText(sample: string): boolean {
   return han >= 20 && kana < han * 0.05
 }
 
-/** Whether a sample of a book reads as Simplified: enough of its Han characters change in Traditional. */
-export function looksSimplified(sample: string, toTraditional: Convert): boolean {
+/** Whether enough of a sample's Han characters change under a converter. */
+function changesUnder(sample: string, convert: Convert): boolean {
   const han = [...sample].filter((c) => HAN.test(c)).slice(0, 4000)
   if (han.length < 40) return false
   // in short runs, so one run the converter leaves alone doesn't hide the rest
   let changed = 0
   for (let i = 0; i < han.length; i += 100) {
     const run = han.slice(i, i + 100).join('')
-    const out = toTraditional(run)
+    const out = convert(run)
     for (let j = 0; j < run.length; j++) if (run[j] !== out[j]) changed++
   }
-  return changed / han.length > SIMPLIFIED_SHARE
+  return changed / han.length > CHANGED_SHARE
+}
+
+/** Whether a sample of a book reads as Simplified: enough of its Han characters change in Traditional. */
+export function looksSimplified(sample: string, toTraditional: Convert): boolean {
+  return changesUnder(sample, toTraditional)
+}
+
+/** Whether a sample of a book reads as Traditional: enough of its Han characters change in Simplified. */
+export function looksTraditional(sample: string, toSimplified: Convert): boolean {
+  return changesUnder(sample, toSimplified)
 }
 
 /** Converts the text of a content document in place, one text node at a time. */

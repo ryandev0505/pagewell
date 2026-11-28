@@ -4,7 +4,16 @@ import type Section from 'epubjs/types/section'
 import type { NavItem } from 'epubjs/types/navigation'
 import type { Annotation, Bookmark } from '@shared/types'
 import { estimateCharsPerPage, locationCountsBySection, PageEstimator } from '../pages'
-import { Convert, convertDocument, loadSimplified, loadTraditional, tidyDocumentSpaces, verticalMarkup } from '../chinese'
+import { scriptLang } from '@shared/language'
+import {
+  Convert,
+  convertDocument,
+  loadDisplayConverter,
+  loadSimplified,
+  loadTraditional,
+  tidyDocumentSpaces,
+  verticalMarkup
+} from '../chinese'
 import { applyEpubPatches } from './epub-patches'
 import { Hyphenator, hyphenateDocument, loadHyphenator, stripSoftHyphens } from './hyphenation'
 import { buildEpubCss, EngineSettings, fontCss, HIGHLIGHT_COLORS, IMAGE_PAGE_CLASS, isImagePage, MIN_SPREAD_WIDTH, ThemeColors } from '../themes'
@@ -23,6 +32,7 @@ applyEpubPatches()
 
 const CHARS_PER_LOCATION = 1024
 const STYLE_ID = 'folio-reader-style'
+const XML_NS = 'http://www.w3.org/XML/1998/namespace'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type AnyRendition = Rendition & { manager?: any; _layout?: any; location?: any }
@@ -73,7 +83,7 @@ export class EpubEngine implements ReaderEngine {
   /** soft-hyphen inserter for the book's language (Auto-hyphenation) */
   private hyphenator: Hyphenator | null = null
   private hyphenatorLoaded = false
-  /** Simplified to Traditional for this book's pages, when the reader asked for it */
+  /** Simplified to Traditional (or Traditional to Simplified) for this book's pages, when the reader asked for it */
   private converter: Convert | null = null
   private navItems: NavItem[] = []
   private annotations: Annotation[] = []
@@ -285,7 +295,13 @@ export class EpubEngine implements ReaderEngine {
     }
     style.textContent = buildEpubCss(this.settings, this.theme, this.settings.scrolled)
     doc.documentElement.classList.toggle(IMAGE_PAGE_CLASS, isImagePage(doc))
-    if (this.converter) convertDocument(doc, this.converter)
+    if (this.converter) {
+      convertDocument(doc, this.converter)
+      // the page is now in the other characters: say so, for the fonts the browser falls back to
+      const lang = scriptLang(this.settings.script)
+      doc.documentElement.setAttribute('lang', lang)
+      doc.documentElement.setAttributeNS(XML_NS, 'xml:lang', lang)
+    }
     if (this.cjk) tidyDocumentSpaces(doc)
     if (this.settings.hyphenate && this.hyphenator) hyphenateDocument(doc, this.hyphenator)
 
@@ -552,10 +568,10 @@ export class EpubEngine implements ReaderEngine {
   }
 
   private async ensureConverter(): Promise<void> {
-    this.converter = this.settings.traditional ? await loadTraditional(this.settings.taiwanTerms) : null
+    this.converter = await loadDisplayConverter(this.settings)
   }
 
-  /** Text from the book as it is shown: in Traditional when the reader asked for it. */
+  /** Text from the book as it is shown: in the other characters when the reader asked for it. */
   private shownText(text: string): string {
     return this.converter ? this.converter(text) : text
   }
@@ -621,7 +637,11 @@ export class EpubEngine implements ReaderEngine {
       return
     }
 
-    const chineseChanged = prev.traditional !== settings.traditional || prev.taiwanTerms !== settings.taiwanTerms
+    const chineseChanged =
+      prev.traditional !== settings.traditional ||
+      prev.taiwanTerms !== settings.taiwanTerms ||
+      prev.simplified !== settings.simplified ||
+      prev.mainlandTerms !== settings.mainlandTerms
     if (chineseChanged) {
       await this.ensureConverter()
       this.buildToc(this.navItems)
@@ -841,12 +861,13 @@ export class EpubEngine implements ReaderEngine {
     const items = ((this.book.spine as any).spineItems ?? []) as (Section & {
       find(q: string): { cfi: string; excerpt: string }[]
     })[]
-    // A Simplified book shown in Traditional: the reader types what they see, the book
-    // holds Simplified, so look for both.
+    // A book shown in the other characters: the reader types what they see, the book
+    // holds its own characters, so look for both.
     const queries = [q]
     if (this.converter) {
-      const simplified = (await loadSimplified())(q)
-      if (simplified !== q) queries.push(simplified)
+      const back = this.settings.traditional ? await loadSimplified() : await loadTraditional(false)
+      const asInBook = back(q)
+      if (asInBook !== q) queries.push(asInBook)
     }
     for (const item of items) {
       if (signal.aborted || this.destroyed) return

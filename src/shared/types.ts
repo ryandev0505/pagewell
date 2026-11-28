@@ -253,9 +253,13 @@ export interface ChineseDisplay {
   traditional?: boolean
   /** with Taiwan terms (軟體 for 軟件), where they keep the text's length */
   taiwanTerms?: boolean
+  /** Traditional text shown in Simplified characters */
+  simplified?: boolean
+  /** with mainland terms (软件 for 软体), where they keep the text's length */
+  mainlandTerms?: boolean
   /** set in vertical lines, read right to left (直排) */
   vertical?: boolean
-  /** the reader has answered the "show in Traditional?" question for this book */
+  /** the reader has answered the "show in Traditional?" (or Simplified) question for this book */
   asked?: boolean
 }
 

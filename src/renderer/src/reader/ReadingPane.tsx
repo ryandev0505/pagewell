@@ -348,13 +348,25 @@ export function ReadingPane(): React.JSX.Element {
               <h3>{t('chineseText')}</h3>
             </div>
             <Toggle label={t('verticalText')} on={!!chinese?.vertical} onChange={(v) => updateChineseDisplay({ vertical: v })} />
-            {(simplifiedBook || chinese?.traditional) && (
-              <Toggle label={t('showTraditional')} on={!!chinese?.traditional} onChange={(v) => updateChineseDisplay({ traditional: v })} />
-            )}
-            {chinese?.traditional && (
+            {simplifiedBook ? (
               <>
-                <Toggle label={t('taiwanTerms')} on={!!chinese.taiwanTerms} onChange={(v) => updateChineseDisplay({ taiwanTerms: v })} />
-                <p className="rp-hint">{t('taiwanTermsHint')}</p>
+                <Toggle label={t('showTraditional')} on={!!chinese?.traditional} onChange={(v) => updateChineseDisplay({ traditional: v })} />
+                {chinese?.traditional && (
+                  <>
+                    <Toggle label={t('taiwanTerms')} on={!!chinese.taiwanTerms} onChange={(v) => updateChineseDisplay({ taiwanTerms: v })} />
+                    <p className="rp-hint">{t('taiwanTermsHint')}</p>
+                  </>
+                )}
+              </>
+            ) : (
+              <>
+                <Toggle label={t('showSimplified')} on={!!chinese?.simplified} onChange={(v) => updateChineseDisplay({ simplified: v })} />
+                {chinese?.simplified && (
+                  <>
+                    <Toggle label={t('mainlandTerms')} on={!!chinese.mainlandTerms} onChange={(v) => updateChineseDisplay({ mainlandTerms: v })} />
+                    <p className="rp-hint">{t('mainlandTermsHint')}</p>
+                  </>
+                )}
               </>
             )}
             <Toggle label={t('cjkSpacing')} on={reader.cjkSpacing} onChange={(v) => void updateReaderSettings({ cjkSpacing: v })} />

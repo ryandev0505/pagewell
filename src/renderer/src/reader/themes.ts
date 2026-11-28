@@ -106,6 +106,10 @@ export interface EngineSettings {
   traditional: boolean
   /** ...with Taiwan terms */
   taiwanTerms: boolean
+  /** this book's Traditional text shown in Simplified characters (EPUB) */
+  simplified: boolean
+  /** ...with mainland terms */
+  mainlandTerms: boolean
   /** the characters the page shows, which pick the face of a Chinese font */
   script: ChineseScript
   /** this book set in vertical lines, pages turning right to left (EPUB) */
@@ -123,6 +127,9 @@ export function engineSettings(
 ): EngineSettings {
   const style = textStyle(settings)
   const vertical = kind === 'epub' && !!chinese?.vertical
+  // one conversion at a time: a book is Simplified or Traditional
+  const traditional = kind === 'epub' && !!chinese?.traditional
+  const simplified = kind === 'epub' && !traditional && !!chinese?.simplified
   // Horizontal scrolling is offered for PDFs only; vertical text always turns pages.
   const scrollMode: ScrollMode = vertical ? 'paged' : settings.scrollMode === 'horizontal' && kind !== 'pdf' ? 'vertical' : settings.scrollMode
   return {
@@ -138,8 +145,10 @@ export function engineSettings(
     scrolled: scrollMode !== 'paged',
     multipleColumns: style.multipleColumns,
     cjkSpacing: settings.cjkSpacing,
-    traditional: kind === 'epub' && !!chinese?.traditional,
-    taiwanTerms: kind === 'epub' && !!chinese?.traditional && !!chinese.taiwanTerms,
+    traditional,
+    taiwanTerms: traditional && !!chinese?.taiwanTerms,
+    simplified,
+    mainlandTerms: simplified && !!chinese?.mainlandTerms,
     script,
     vertical
   }

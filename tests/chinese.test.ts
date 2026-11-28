@@ -7,8 +7,11 @@ import {
   isChineseText,
   lengthKeeping,
   loadSimplified,
+  loadSimplifiedDisplay,
   loadTraditional,
   looksSimplified,
+  looksTraditional,
+  offeredConversion,
   shownScript
 } from '../src/renderer/src/reader/chinese'
 
@@ -96,6 +99,23 @@ describe('Simplified books shown in Traditional', () => {
 })
 
 describe('Simplified and Traditional characters', () => {
+  it('converts characters, and mainland terms where they keep the length', async () => {
+    const plain = await loadSimplifiedDisplay(false)
+    const mainland = await loadSimplifiedDisplay(true)
+    expect(plain(TRADITIONAL)).toHaveLength(TRADITIONAL.length)
+    expect(plain(TRADITIONAL)).toContain('东胜神洲')
+    expect(plain('這個軟體的資訊')).toBe('这个软体的资讯')
+    expect(mainland('這個軟體的資訊')).toBe('这个软件的信息')
+    // 隨身碟 would be shorter as U盘: the characters convert, the term stays
+    expect(mainland('隨身碟')).toBe('随身碟')
+  })
+
+  it('tells a Traditional book from a Simplified one', async () => {
+    const toSimplified = await loadSimplified()
+    expect(looksTraditional(TRADITIONAL, toSimplified)).toBe(true)
+    expect(looksTraditional(toSimplified(TRADITIONAL), toSimplified)).toBe(false)
+  })
+
   it('converts a text that changes length a sentence at a time', () => {
     const grow = lengthKeeping((t) => t.replace(/盘/g, '隨身碟').replace(/书/g, '書'))
     // the sentence with the longer term stays; the next one converts
@@ -109,8 +129,20 @@ describe('Simplified and Traditional characters', () => {
     expect(shownScript(simplifiedBook, undefined, 'zh-TW')).toBe('hans')
     expect(shownScript(simplifiedBook, { traditional: true }, 'zh-CN')).toBe('hant')
     expect(shownScript(traditionalBook, undefined, 'zh-CN')).toBe('hant')
+    expect(shownScript(traditionalBook, { simplified: true }, 'zh-TW')).toBe('hans')
     // a book that isn't Chinese follows the interface
     expect(shownScript(other, undefined, 'zh-CN')).toBe('hans')
     expect(shownScript(other, undefined, 'en')).toBe('hant')
+  })
+
+  it('offers the other characters once, to the readers who would want them', () => {
+    const simplifiedBook = { chinese: true, simplified: true, traditional: false }
+    const traditionalBook = { chinese: true, simplified: false, traditional: true }
+    expect(offeredConversion(simplifiedBook, 'zh-TW')).toBe('traditional')
+    expect(offeredConversion(simplifiedBook, 'en')).toBe('traditional')
+    expect(offeredConversion(simplifiedBook, 'zh-CN')).toBeNull()
+    expect(offeredConversion(traditionalBook, 'zh-CN')).toBe('simplified')
+    expect(offeredConversion(traditionalBook, 'zh-TW')).toBeNull()
+    expect(offeredConversion({ chinese: true, simplified: false, traditional: false }, 'zh-CN')).toBeNull()
   })
 })

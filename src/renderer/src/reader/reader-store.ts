@@ -51,9 +51,11 @@ interface ReaderState {
   /** the book's text reads as Simplified (Reading settings offers Traditional); before the
    * text is read, what the book's metadata says (zh-CN) */
   simplifiedBook: boolean
-  /** ask once whether to show a Simplified book in Traditional */
-  traditionalPrompt: boolean
-  /** the book's title as shown: in Traditional when the book is */
+  /** the book's text reads as Traditional */
+  traditionalBook: boolean
+  /** the other characters the book is offered in, once: in Traditional, or in Simplified */
+  conversionPrompt: 'traditional' | 'simplified' | null
+  /** the book's title as shown: in the other characters when the book is */
   shownTitle: string
   /** the passage being made into a quote card */
   cardDraft: CardDraft | null
@@ -93,7 +95,8 @@ export const useReader = create<ReaderState>(() => ({
   tocTab: 'toc',
   chineseBook: false,
   simplifiedBook: false,
-  traditionalPrompt: false,
+  traditionalBook: false,
+  conversionPrompt: null,
   shownTitle: '',
   cardDraft: null,
   jump: null,
@@ -191,7 +194,7 @@ export function usePageScript(): ChineseScript {
 /** Changes how this book's Chinese text is shown, and remembers the reader answered. */
 export function updateChineseDisplay(patch: Partial<ChineseDisplay>): void {
   const chinese: ChineseDisplay = { ...useReader.getState().data.chinese, ...patch, asked: true }
-  useReader.setState((s) => ({ data: { ...s.data, chinese }, traditionalPrompt: false }))
+  useReader.setState((s) => ({ data: { ...s.data, chinese }, conversionPrompt: null }))
   persist({ chinese })
 }
 

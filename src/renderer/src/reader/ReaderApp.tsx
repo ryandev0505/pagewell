@@ -6,7 +6,7 @@ import { MenuHost, openMenu } from '../components/Menu'
 import { updateReaderSettings, useAppStore, useT } from '../lib/app-store'
 import { t, translate } from '../lib/i18n'
 import { txtToEpub } from '../lib/txt'
-import { isChineseText, loadTraditional, looksSimplified } from './chinese'
+import { isChineseText, loadDisplayConverter, loadSimplified, loadTraditional, looksSimplified, looksTraditional, offeredConversion } from './chinese'
 import '../styles/reader.css'
 import { CardComposer } from './CardComposer'
 import { ReadingPane } from './ReadingPane'
@@ -426,30 +426,43 @@ function Footer(): React.JSX.Element | null {
 }
 
 /**
- * A Chinese book gets the Chinese options in Reading settings; a Simplified one is
- * offered in Traditional once.
+ * A Chinese book gets the Chinese options in Reading settings, and is offered once in
+ * the other characters: a Simplified book in Traditional, or under the Simplified Chinese
+ * interface, a Traditional one in Simplified.
  */
 async function detectChinese(engine: ReaderEngine, chinese: ChineseDisplay | undefined): Promise<void> {
   if (!engine.sampleText) return
   const sample = await engine.sampleText()
-  if (!isChineseText(sample) || getEngine() !== engine) return
-  const simplified = looksSimplified(sample, await loadTraditional(false))
   if (getEngine() !== engine) return
-  useReader.setState({ chineseBook: true, simplifiedBook: simplified, traditionalPrompt: simplified && !chinese?.asked })
+  if (!isChineseText(sample)) {
+    useReader.setState({ chineseBook: false, simplifiedBook: false, traditionalBook: false })
+    return
+  }
+  const simplified = looksSimplified(sample, await loadTraditional(false))
+  const traditional = !simplified && looksTraditional(sample, await loadSimplified())
+  if (getEngine() !== engine) return
+  const offer = offeredConversion({ chinese: true, simplified, traditional }, useAppStore.getState().settings.language)
+  useReader.setState({
+    chineseBook: true,
+    simplifiedBook: simplified,
+    traditionalBook: traditional,
+    conversionPrompt: chinese?.asked ? null : offer
+  })
 }
 
-/** "This book is in Simplified Chinese. Show it in Traditional?", over the top of the page. */
-function TraditionalPrompt(): React.JSX.Element {
+/** "This book is in Simplified Chinese. Show it in Traditional?" (or the other way), over the top of the page. */
+function ConversionPrompt({ to }: { to: 'traditional' | 'simplified' }): React.JSX.Element {
   const t = useT()
+  const traditional = to === 'traditional'
   return (
     <div className="zh-prompt" role="status">
-      <span>{t('simplifiedPrompt')}</span>
+      <span>{t(traditional ? 'simplifiedPrompt' : 'traditionalBookPrompt')}</span>
       <div className="zh-prompt-actions">
-        <button className="btn accent" onClick={() => updateChineseDisplay({ traditional: true })}>
-          {t('showTraditional')}
+        <button className="btn accent" onClick={() => updateChineseDisplay(traditional ? { traditional: true } : { simplified: true })}>
+          {t(traditional ? 'showTraditional' : 'showSimplified')}
         </button>
-        <button className="btn" onClick={() => updateChineseDisplay({ traditional: false })}>
-          {t('keepSimplified')}
+        <button className="btn" onClick={() => updateChineseDisplay(traditional ? { traditional: false } : { simplified: false })}>
+          {t(traditional ? 'keepSimplified' : 'keepTraditional')}
         </button>
       </div>
     </div>
@@ -474,7 +487,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
   const book = useReader((s) => s.book)
   const panel = useReader((s) => s.panel)
   const notesOpen = useReader((s) => s.notesOpen)
-  const traditionalPrompt = useReader((s) => s.traditionalPrompt)
+  const conversionPrompt = useReader((s) => s.conversionPrompt)
   const cardDraft = useReader((s) => s.cardDraft)
   const chromeVisible = useReader((s) => s.chromeVisible)
   const relocation = useReader((s) => s.relocation)
@@ -645,22 +658,21 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
     })
   }, [engSettings, theme, status])
 
-  // A book shown in Traditional has its title shown in Traditional too.
-  const { traditional, taiwanTerms } = engSettings
+  // A book shown in the other characters has its title shown in them too.
+  const { traditional, taiwanTerms, simplified, mainlandTerms } = engSettings
   const title = book?.title ?? ''
   useEffect(() => {
     let live = true
-    const show = (shown: string): void => {
+    void loadDisplayConverter({ traditional, taiwanTerms, simplified, mainlandTerms }).then((convert) => {
       if (!live) return
+      const shown = convert ? convert(title) : title
       useReader.setState({ shownTitle: shown })
       if (shown) document.title = shown
-    }
-    if (traditional) void loadTraditional(taiwanTerms).then((convert) => show(convert(title)))
-    else show(title)
+    })
     return () => {
       live = false
     }
-  }, [title, traditional, taiwanTerms])
+  }, [title, traditional, taiwanTerms, simplified, mainlandTerms])
 
   // Theme → chrome colours + native caption buttons.
   useEffect(() => {
@@ -769,7 +781,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
         {notesOpen && <NotesSidebar />}
         <div className="reader-stage" ref={stageRef}>
           <div className="reader-viewport" ref={viewportRef} />
-          {traditionalPrompt && <TraditionalPrompt />}
+          {conversionPrompt && <ConversionPrompt to={conversionPrompt} />}
           {!engSettings.scrolled && status === 'ready' && (
             <>
               {/* vertical text reads right to left: the left arrow goes on */}

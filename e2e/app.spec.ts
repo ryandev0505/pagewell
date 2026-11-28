@@ -862,6 +862,74 @@ test.describe.serial('Pagewell', () => {
     await library.keyboard.press('Escape')
     await expect(dialog).toHaveCount(0)
   })
+
+  test('简体中文: the interface, a Traditional book shown in Simplified, the review in Simplified', async () => {
+    const { app, library } = ctx
+    await library.keyboard.press('Control+,')
+    await library.locator('select[aria-label="語言"]').selectOption('zh-CN')
+    await expect(library.locator('.app-titlebar-brand')).toHaveText('页页')
+    await expect(library.locator('select[aria-label="语言"]')).toBeVisible()
+    expect(await library.evaluate(() => document.documentElement.lang)).toBe('zh-Hans')
+    expect(await library.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--font-ui'))).toContain('Microsoft YaHei UI')
+    await library.click('nav >> text="全部"')
+    await expect(library.locator('.nav-item:has-text("首页")')).toBeVisible()
+    const typeStyle = (await library.evaluate(() => window.folio.getLibrary())).settings.reader.typeStyle
+    await library.evaluate(() => window.folio.updateSettings({ reader: { typeStyle: 'ming' } } as never))
+
+    // a Traditional book is offered in Simplified, once
+    const reader = await openReader(app, library, '西遊記')
+    await waitReady(reader)
+    const prompt = reader.locator('.zh-prompt')
+    await expect(prompt).toContainText('这本书是繁体中文', { timeout: 20_000 })
+    await prompt.locator('button:has-text("以简体显示")').click()
+    await expect(prompt).toHaveCount(0)
+    await expect.poll(async () => (await readerState(reader)).data.chinese).toEqual({ simplified: true, asked: true })
+    // set in the Simplified face of 思源宋體, the page marked as Simplified
+    await expect.poll(() => reader.evaluate(() => (window as any).__folioReader.getEngine().fontStack)).toContain('Folio Noto Serif SC')
+
+    // a search typed in Simplified finds the Traditional text, and the page shows Simplified
+    const pageText = (): Promise<string> =>
+      reader.evaluate(() =>
+        [...document.querySelectorAll('.reader-viewport iframe')].map((f) => (f as HTMLIFrameElement).contentDocument?.body?.textContent ?? '').join('')
+      )
+    await reader.keyboard.press('Control+f')
+    await reader.fill('.search-panel input', '东胜神洲')
+    await expect(reader.locator('.result-row').first()).toBeVisible({ timeout: 20_000 })
+    await reader.locator('.result-row').first().click()
+    await reader.keyboard.press('Escape')
+    await expect.poll(pageText, { timeout: 15_000 }).toContain('东胜神洲')
+    expect(await pageText()).not.toContain('東勝神洲')
+    expect(
+      await reader.evaluate(() =>
+        [...document.querySelectorAll('.reader-viewport iframe')].map((f) => (f as HTMLIFrameElement).contentDocument?.documentElement.lang)
+      )
+    ).toContain('zh-Hans')
+
+    // Reading settings: the Simplified option, and the fonts by the faces they set
+    await reader.click('button[aria-label="阅读设置"]')
+    const pane = reader.locator('.reading-pane')
+    await expect(pane.locator('.rp-chinese .rp-toggle:has-text("以简体显示")')).toBeVisible()
+    await expect(pane.locator('.rp-chinese .rp-toggle:has-text("大陆用语")')).toBeVisible()
+    await pane.locator('button:has-text("更多文字设置")').click()
+    await expect(pane.locator('.rp-font[data-font="mingliu"]')).toHaveText('宋体')
+    await expect(pane.locator('.rp-font[data-font="kai"]')).toHaveText('楷体')
+    await reader.close()
+
+    // the reading review in Simplified
+    await library.click('.nav-item:has-text("首页")')
+    await library.click('[data-testid="open-review"]')
+    const dialog = library.locator('.review-dialog')
+    await expect(dialog).toBeVisible()
+    await expect(dialog.locator('.rc-title')).toContainText('阅读录')
+    const colophon = dialog.locator('.rc-colophon')
+    await expect(colophon).toContainText('读毕一册')
+    await expect(colophon).toContainText('开卷')
+    await expect(dialog.locator('.card.rc')).toHaveAttribute('lang', 'zh-Hans')
+    await library.keyboard.press('Escape')
+
+    await library.evaluate((style) => window.folio.updateSettings({ language: 'zh-TW', reader: { typeStyle: style } } as never), typeStyle)
+    await expect(library.locator('.app-titlebar-brand')).toHaveText('頁頁')
+  })
 })
 
 test.describe.serial('Pagewell sync folder', () => {
