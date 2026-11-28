@@ -12,9 +12,14 @@ const DOCS = join(ROOT, 'docs', 'screenshots')
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Kind = 'library' | 'reader' | 'audio'
 
-/** Copies the window's area of the screen (the window is kept on top while capturing). */
+/**
+ * Copies the window's area of the screen (the window is kept on top while capturing).
+ * The area is the window's client area in physical pixels, which for this frameless
+ * window is exactly what the app draws: scaling the window's bounds by the display
+ * scale, or DWM's frame bounds, can take in a pixel or two of the window behind it.
+ */
 async function captureWindow(app: ElectronApplication, kind: Kind, name: string): Promise<void> {
-  const rect = await app.evaluate(({ BrowserWindow, screen }, k) => {
+  const hwnd = await app.evaluate(({ BrowserWindow }, k) => {
     const win = BrowserWindow.getAllWindows().find((w) => {
       const url = w.webContents.getURL()
       return k === 'library' ? !url.includes('window=reader') && !url.includes('window=audio') : url.includes(`window=${k}`)
@@ -22,9 +27,7 @@ async function captureWindow(app: ElectronApplication, kind: Kind, name: string)
     // the highest level, so other always-on-top windows on the desktop don't end up in the shot
     win.setAlwaysOnTop(true, 'screen-saver')
     win.focus()
-    const b = win.getBounds()
-    const s = screen.getDisplayMatching(b).scaleFactor
-    return { x: Math.round(b.x * s), y: Math.round(b.y * s), w: Math.round(b.width * s), h: Math.round(b.height * s) }
+    return win.getNativeWindowHandle().readBigUInt64LE(0).toString()
   }, kind)
   await new Promise((r) => setTimeout(r, 700))
   const file = join(DOCS, `${name}.png`)
@@ -35,9 +38,21 @@ using System; using System.Runtime.InteropServices;
 public class DPI { [DllImport("user32.dll")] public static extern bool SetProcessDPIAware(); }
 "@
 [DPI]::SetProcessDPIAware() | Out-Null
-$bmp = New-Object System.Drawing.Bitmap ${rect.w}, ${rect.h}
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+public struct RECT { public int Left, Top, Right, Bottom; }
+public struct POINT { public int X, Y; }
+public class Client {
+  [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h, ref POINT p);
+}
+"@
+$h = [IntPtr]${hwnd}
+$r = New-Object RECT; [Client]::GetClientRect($h, [ref]$r) | Out-Null
+$p = New-Object POINT; [Client]::ClientToScreen($h, [ref]$p) | Out-Null
+$bmp = New-Object System.Drawing.Bitmap $r.Right, $r.Bottom
 $g = [System.Drawing.Graphics]::FromImage($bmp)
-$g.CopyFromScreen(${rect.x}, ${rect.y}, 0, 0, $bmp.Size)
+$g.CopyFromScreen($p.X, $p.Y, 0, 0, $bmp.Size)
 $bmp.Save('${file.replace(/\\/g, '\\\\')}')
 `
   execFileSync('powershell.exe', ['-NoProfile', '-Command', ps])
@@ -68,6 +83,12 @@ async function wake(page: Page): Promise<void> {
   await page.mouse.move(500, 420)
   await page.mouse.move(520, 440)
   await page.waitForTimeout(250)
+}
+
+/** move off a toolbar button just clicked, so its tooltip isn't in the shot */
+async function rest(page: Page): Promise<void> {
+  await page.mouse.move(300, 640)
+  await page.waitForTimeout(400)
 }
 
 async function selectText(page: Page): Promise<void> {
@@ -155,6 +176,7 @@ async function main(): Promise<void> {
     await captureWindow(app, 'reader', 'reader')
     await r.click('button[aria-label="閱讀設定"]')
     await r.waitForTimeout(500)
+    await rest(r)
     await captureWindow(app, 'reader', 'reading-settings')
     await r.click('.paper-swatch[aria-label="宣紙"]')
     await r.click('.type-item[aria-label="書卷"]')
@@ -167,6 +189,7 @@ async function main(): Promise<void> {
     await r.click('.paper-swatch[aria-label="牛皮紙"]')
     await r.keyboard.press('Escape')
     await r.click('button[aria-label="目錄"]')
+    await rest(r)
     await captureWindow(app, 'reader', 'table-of-contents')
     await r.keyboard.press('Escape')
     await r.click('button[aria-label="搜尋"]')
@@ -174,6 +197,7 @@ async function main(): Promise<void> {
     await r.waitForTimeout(2000)
     await r.click('.result-row >> nth=4')
     await r.waitForTimeout(1000)
+    await rest(r)
     await captureWindow(app, 'reader', 'search-in-book')
     await r.keyboard.press('Escape')
     await r.click('button[aria-label="閱讀設定"]')
