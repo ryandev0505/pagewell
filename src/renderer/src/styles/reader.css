@@ -808,6 +808,11 @@
   height: 1.5px;
   background: color-mix(in srgb, var(--paper-ink) 55%, transparent);
 }
+.reader-root[class*='-dark'] .paper-sheet::after {
+  width: 15px;
+  height: 15px;
+  background: linear-gradient(225deg, var(--rp-bg) 50%, var(--paper-face) 50%);
+}
 .paper-sheet > span:first-child {
   margin-left: 4px;
 }

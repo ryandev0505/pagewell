@@ -243,7 +243,6 @@ export function ReadingPane(): React.JSX.Element {
         <section className="rp-section">
           <div className="rp-line">
             <h3>{t('paper')}</h3>
-            <span className="rp-value">{t(PAPER_LABELS[reader.paper])}</span>
           </div>
           <div className="paper-row" role="radiogroup" aria-label={t('paper')}>
             {PAPER_ORDER.map((p) => {
@@ -259,7 +258,7 @@ export function ReadingPane(): React.JSX.Element {
                   aria-checked={selected}
                   aria-label={name}
                   title={name}
-                  style={{ '--paper-bg': c.bg, '--paper-ink': c.text } as React.CSSProperties}
+                  style={{ '--paper-bg': c.bg, '--paper-ink': c.text, '--paper-face': paperColors(p, false).bg } as React.CSSProperties}
                   onClick={() => void updateReaderSettings({ paper: p })}
                 >
                   <span className="paper-sheet" aria-hidden="true">
