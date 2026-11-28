@@ -5,6 +5,7 @@ import './styles/base.css'
 const LibraryApp = lazy(() => import('./library/LibraryApp'))
 const ReaderApp = lazy(() => import('./reader/ReaderApp'))
 const AudioPlayerApp = lazy(() => import('./audio/AudioPlayerApp'))
+const CardWindow = lazy(() => import('./card/CardWindow'))
 
 const params = new URLSearchParams(window.location.search)
 const windowKind = params.get('window') ?? 'library'
@@ -50,6 +51,8 @@ createRoot(document.getElementById('root')!).render(
       <ReaderApp bookId={bookId} />
     ) : windowKind === 'audio' ? (
       <AudioPlayerApp bookId={bookId} />
+    ) : windowKind === 'card' ? (
+      <CardWindow />
     ) : (
       <LibraryApp />
     )}

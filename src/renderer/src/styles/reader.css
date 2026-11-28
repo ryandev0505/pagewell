@@ -1394,3 +1394,45 @@
   display: flex;
   gap: 8px;
 }
+
+/* ------------------------------------------------------------- quote cards */
+
+.card-dialog {
+  width: 880px;
+  /* the paper samples' folded corner shows the dialog behind it */
+  --rp-bg: var(--layer-solid);
+}
+.card-layout {
+  display: flex;
+  gap: 28px;
+  align-items: flex-start;
+}
+.card-preview {
+  flex: none;
+  overflow: hidden;
+  border-radius: 4px;
+  box-shadow:
+    0 0 0 1px var(--divider),
+    0 4px 16px rgba(0, 0, 0, 0.1);
+}
+.card-options {
+  flex: 1;
+  min-width: 0;
+  max-height: 440px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 0 4px 0 10px;
+}
+.card-options section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.card-options h4 {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}

@@ -753,6 +753,72 @@ test.describe.serial('Pagewell', () => {
     await reader.close()
   })
 
+  test('Quote card: a passage made into an image, copied and saved at the card size', async () => {
+    const { app, library } = ctx
+    const reader = await openReader(app, library, 'Alice')
+    await waitReady(reader)
+    const selected = await reader.evaluate(() => {
+      for (const iframe of document.querySelectorAll('.reader-viewport iframe')) {
+        const doc = (iframe as HTMLIFrameElement).contentDocument
+        const win = (iframe as HTMLIFrameElement).contentWindow
+        if (!doc || !win) continue
+        const fr = iframe.getBoundingClientRect()
+        const p = [...doc.querySelectorAll('p')].find((el) => {
+          const r = el.getBoundingClientRect()
+          return (el.textContent ?? '').length > 80 && fr.left + r.left >= 0 && fr.left + r.left < window.innerWidth
+        })
+        const node = p && doc.createTreeWalker(p, NodeFilter.SHOW_TEXT).nextNode()
+        if (!node) continue
+        const range = doc.createRange()
+        range.setStart(node, 0)
+        range.setEnd(node, Math.min(60, node.textContent!.length))
+        win.getSelection()!.removeAllRanges()
+        win.getSelection()!.addRange(range)
+        doc.dispatchEvent(new Event('selectionchange'))
+        return true
+      }
+      return false
+    })
+    expect(selected).toBe(true)
+    await expect(reader.locator('.selection-menu')).toBeVisible()
+    await reader.click('.sel-actions button:has-text("做成卡片")')
+    const dialog = reader.locator('.card-dialog')
+    await expect(dialog).toBeVisible()
+    await expect(dialog.locator('.qc-quote')).not.toBeEmpty()
+    // a quote without Chinese has no vertical option
+    await expect(dialog.locator('[role="radio"][aria-label="直排"]')).toHaveCount(0)
+    await dialog.locator('[role="radio"][aria-label="方形 1:1"]').click()
+
+    await dialog.locator('button:has-text("複製圖片")').click()
+    await expect(reader.locator('.toast:has-text("已複製圖片")')).toBeVisible({ timeout: 20_000 })
+    const copied = await app.evaluate(async ({ clipboard, nativeImage }) => {
+      // an off-screen test run keeps the image out of the PC's clipboard
+      const held = (globalThis as { __pagewellCard?: Buffer }).__pagewellCard
+      if (held) return nativeImage.createFromBuffer(held).getSize()
+      for (const item of await clipboard.read()) {
+        if (!item.types.includes('image/png')) continue
+        const blob = (await item.getType('image/png')) as Blob
+        return nativeImage.createFromBuffer(Buffer.from(await blob.arrayBuffer())).getSize()
+      }
+      return null
+    })
+    expect(copied).toEqual({ width: 1080, height: 1080 })
+
+    const file = join(mkdtempSync(join(tmpdir(), 'pagewell-card-')), 'card.png')
+    await app.evaluate((_electron, path) => {
+      process.env.PAGEWELL_CARD_SAVE_PATH = path
+    }, file)
+    await dialog.locator('[role="radio"][aria-label="貼文 4:5"]').click()
+    await dialog.locator('button:has-text("另存圖片")').click()
+    await expect(reader.locator('.toast:has-text("已儲存圖片")')).toBeVisible({ timeout: 20_000 })
+    const png = readFileSync(file)
+    expect(png.subarray(1, 4).toString()).toBe('PNG')
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1080, 1350])
+
+    await reader.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    await reader.close()
+  })
 })
 
 test.describe.serial('Pagewell sync folder', () => {

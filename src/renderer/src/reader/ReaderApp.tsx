@@ -8,6 +8,7 @@ import { t, translate } from '../lib/i18n'
 import { txtToEpub } from '../lib/txt'
 import { isChineseText, loadTraditional, looksSimplified } from './chinese'
 import '../styles/reader.css'
+import { CardComposer } from './CardComposer'
 import { ReadingPane } from './ReadingPane'
 import { EpubEngine } from './engine/epub-engine'
 import { PdfEngine } from './engine/pdf-engine'
@@ -468,6 +469,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
   const panel = useReader((s) => s.panel)
   const notesOpen = useReader((s) => s.notesOpen)
   const traditionalPrompt = useReader((s) => s.traditionalPrompt)
+  const cardDraft = useReader((s) => s.cardDraft)
   const chromeVisible = useReader((s) => s.chromeVisible)
   const relocation = useReader((s) => s.relocation)
   const bookmarks = useReader((s) => s.data.bookmarks)
@@ -808,6 +810,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
       <SelectionMenu />
       <NoteEditor />
       <MenuHost />
+      {cardDraft && <CardComposer key={cardDraft.id} draft={cardDraft} />}
       <DialogHost />
     </div>
   )

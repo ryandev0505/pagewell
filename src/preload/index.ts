@@ -48,6 +48,7 @@ const api: FolioApi = {
   onBookDataChanged: (cb) => subscribe<[string, BookData]>(IPC.bookDataChanged, cb),
   onFullScreenChanged: (cb) => subscribe<[boolean]>(IPC.fullScreenChanged, cb),
   addReadingTime: (seconds, bookId) => ipcRenderer.send(IPC.addReadingTime, seconds, bookId),
+  renderCard: (spec, action) => ipcRenderer.invoke(IPC.renderCard, spec, action),
   clearReadingStats: () => ipcRenderer.invoke(IPC.clearReadingStats),
   setKeepAwake: (on) => ipcRenderer.send(IPC.setKeepAwake, on),
   bookFileUrl: (id) => `folio://book/${encodeURIComponent(id)}`,

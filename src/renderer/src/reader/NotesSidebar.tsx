@@ -2,7 +2,7 @@ import type { Annotation } from '@shared/types'
 import { IconNotes, IconX } from '../components/Icons'
 import { openMenu } from '../components/Menu'
 import { useAppStore, useT } from '../lib/app-store'
-import { getEngine, recordJump, removeAnnotation, updateAnnotation, useReader } from './reader-store'
+import { getEngine, openCard, recordJump, removeAnnotation, updateAnnotation, useReader } from './reader-store'
 import { BookmarkList } from './TocPanel'
 import { HIGHLIGHT_COLORS, HIGHLIGHT_LABELS, MARK_STYLES } from './themes'
 
@@ -54,6 +54,7 @@ export function NotesSidebar(): React.JSX.Element {
           useReader.setState({ noteEditor: { id: a.id, rect: el?.getBoundingClientRect() ?? new DOMRect(e.clientX, e.clientY, 1, 1) } })
         }
       },
+      { label: t('makeCard'), onSelect: () => openCard({ quote: a.text, note: a.note, ink: HIGHLIGHT_COLORS[a.color] }) },
       { label: t('copy'), onSelect: () => void navigator.clipboard.writeText(a.text) },
       { separator: true },
       { label: t('removeHighlight'), danger: true, onSelect: () => removeAnnotation(a.id) }

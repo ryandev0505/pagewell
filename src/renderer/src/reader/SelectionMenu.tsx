@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { HighlightColor } from '@shared/types'
 import { showToast } from '../components/Dialogs'
-import { IconCopy, IconGlobe, IconNote, IconSearch, IconTrash, IconUnderline } from '../components/Icons'
+import { IconCopy, IconGlobe, IconNote, IconQuoteCard, IconSearch, IconTrash, IconUnderline } from '../components/Icons'
 import { Popover } from '../components/Popover'
 import { useT } from '../lib/app-store'
 import { runSearch } from './SearchPanel'
@@ -9,6 +9,7 @@ import {
   addHighlight,
   getEngine,
   lastHighlightColor,
+  openCard,
   removeAnnotation,
   updateAnnotation,
   useReader
@@ -83,6 +84,15 @@ export function SelectionMenu(): React.JSX.Element | null {
           </button>
           <button
             onClick={() => {
+              getEngine()?.clearSelection()
+              openCard({ quote: text, ink: HIGHLIGHT_COLORS[lastHighlightColor()] })
+            }}
+          >
+            <IconQuoteCard />
+            {t('makeCard')}
+          </button>
+          <button
+            onClick={() => {
               void copyText(text, t)
               getEngine()?.clearSelection()
               close()
@@ -123,6 +133,10 @@ export function SelectionMenu(): React.JSX.Element | null {
           <button onClick={() => useReader.setState({ noteEditor: { id: annotation.id, rect: active.rect }, activeAnnotation: null })}>
             <IconNote />
             {annotation.note ? t('editNote') : t('addNote')}
+          </button>
+          <button onClick={() => openCard({ quote: annotation.text, note: annotation.note, ink: HIGHLIGHT_COLORS[annotation.color] })}>
+            <IconQuoteCard />
+            {t('makeCard')}
           </button>
           <button
             onClick={() => {

@@ -50,6 +50,18 @@ interface ReaderState {
   traditionalPrompt: boolean
   /** the book's title as shown: in Traditional when the book is */
   shownTitle: string
+  /** the passage being made into a quote card */
+  cardDraft: CardDraft | null
+}
+
+/** A passage to make a quote card of. */
+export interface CardDraft {
+  /** tells one opening of the card maker from the next */
+  id: number
+  quote: string
+  note?: string
+  /** the highlight's ink (#rrggbb) */
+  ink: string
 }
 
 export const useReader = create<ReaderState>(() => ({
@@ -80,6 +92,7 @@ export const useReader = create<ReaderState>(() => ({
   simplifiedBook: false,
   traditionalPrompt: false,
   shownTitle: '',
+  cardDraft: null,
   jump: null,
   speaking: false
 }))
@@ -146,6 +159,15 @@ export function togglePanel(panel: Exclude<ReaderPanel, null>): void {
 function persist(patch: Partial<BookData>): void {
   const { bookId } = useReader.getState()
   if (bookId) void window.folio.saveBookData(bookId, patch)
+}
+
+/** Opens the card maker on a passage. */
+export function openCard(draft: Omit<CardDraft, 'id'>): void {
+  useReader.setState({ cardDraft: { ...draft, id: Date.now() }, selection: null, activeAnnotation: null })
+}
+
+export function closeCard(): void {
+  useReader.setState({ cardDraft: null })
 }
 
 /** Changes how this book's Chinese text is shown, and remembers the reader answered. */

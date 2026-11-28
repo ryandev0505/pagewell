@@ -2,6 +2,8 @@ import {
   app,
   BrowserWindow,
   BrowserWindowConstructorOptions,
+  clipboard,
+  ClipboardItem,
   dialog,
   ipcMain,
   IpcMainInvokeEvent,
@@ -37,6 +39,8 @@ import {
   WindowBounds
 } from '../shared/types'
 import { gutenbergMirror } from '../shared/gutenberg-mirror'
+import { cardFileName, isQuoteCardSpec } from '../shared/quote-card'
+import { renderCardPng } from './cards'
 import { pageColors } from '../shared/reader-themes'
 import { migrateLegacyData, syncTarget } from './legacy-data'
 import { formatFromPath, LibraryStore } from './library-store'
@@ -555,6 +559,32 @@ function setKeepAwake(webContentsId: number, on: boolean): void {
 
 function registerIpc(): void {
   ipcMain.handle(IPC.getLibrary, () => store.getState())
+
+  ipcMain.handle(IPC.renderCard, async (event, spec: unknown, action: unknown) => {
+    if (!isQuoteCardSpec(spec) || (action !== 'copy' && action !== 'save')) return false
+    const options = baseOptions(libraryColors(), { width: 540, height: 675 })
+    const png = await renderCardPng(spec, options, (win) => {
+      hardenWebContents(win)
+      loadRenderer(win, { window: 'card' })
+    })
+    if (action === 'copy') {
+      // a hidden test run leaves the clipboard of whoever is using the PC alone
+      if (hiddenWindows) (globalThis as { __pagewellCard?: Buffer }).__pagewellCard = png
+      else await clipboard.write([new ClipboardItem({ 'image/png': new Blob([new Uint8Array(png)], { type: 'image/png' }) })])
+      return true
+    }
+    const testPath = isTest ? process.env.PAGEWELL_CARD_SAVE_PATH : undefined
+    let filePath = testPath
+    if (!filePath) {
+      const parent = BrowserWindow.fromWebContents(event.sender)
+      const options = { defaultPath: join(app.getPath('pictures'), cardFileName(spec.title)), filters: [{ name: 'PNG', extensions: ['png'] }] }
+      const result = parent ? await dialog.showSaveDialog(parent, options) : await dialog.showSaveDialog(options)
+      if (result.canceled || !result.filePath) return false
+      filePath = result.filePath
+    }
+    writeFileSync(filePath, png)
+    return true
+  })
 
   ipcMain.on(IPC.addReadingTime, (_e, seconds: unknown, bookId: unknown) => {
     if (typeof seconds !== 'number') return

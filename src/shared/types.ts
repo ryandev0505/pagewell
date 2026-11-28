@@ -1,3 +1,4 @@
+import type { QuoteCardSpec } from './quote-card'
 // Types shared between the main process, preload and renderer.
 
 export type BookFormat = 'epub' | 'pdf' | 'txt' | 'audio'
@@ -326,6 +327,8 @@ export interface FolioApi {
   /** add seconds of active reading time to today's statistics */
   /** seconds of reading or listening, and the book */
   addReadingTime(seconds: number, bookId?: string): void
+  /** renders a quote card and copies it, or saves it where the reader chooses; false if cancelled */
+  renderCard(spec: QuoteCardSpec, action: 'copy' | 'save'): Promise<boolean>
   clearReadingStats(): Promise<void>
   /** keep the display awake (Settings > Reading) */
   setKeepAwake(on: boolean): void
@@ -380,6 +383,7 @@ export const IPC = {
   bookDataChanged: 'event:bookdata-changed',
   fullScreenChanged: 'event:fullscreen-changed',
   addReadingTime: 'stats:add',
+  renderCard: 'card:render',
   clearReadingStats: 'stats:clear',
   setKeepAwake: 'power:keep-awake',
   openSettings: 'window:open-settings',
