@@ -41,47 +41,23 @@ describe('reading goals', () => {
 })
 
 describe('settings migration', () => {
-  it('maps the v1 white/sepia/gray/night themes', () => {
-    expect(migrateReaderSettings({ theme: 'sepia', scrolled: true } as never)).toMatchObject({ theme: 'warm', background: 'light', scrollMode: 'vertical' })
-    expect(migrateReaderSettings({ theme: 'night' } as never)).toMatchObject({ theme: 'standard', background: 'dark' })
-    expect(migrateReaderSettings({ theme: 'white', autoNight: true } as never)).toMatchObject({ theme: 'standard', background: 'auto', scrollMode: 'paged' })
-    const migrated = migrateReaderSettings({ theme: 'gray', pageLayout: 'single', lineHeight: 1.4 } as never) as unknown as Record<string, unknown>
-    expect(migrated).toMatchObject({ theme: 'soft', background: 'dark' })
-    expect(migrated.pageLayout).toBeUndefined()
-    expect(migrateReaderSettings(undefined)).toMatchObject({ theme: 'standard', background: 'light', fontSize: 100, customizations: {} })
-  })
-
-  it('renames the six themes of the earlier version and keeps their options', () => {
-    const migrated = migrateReaderSettings({
-      theme: 'calm',
-      background: 'auto',
-      customizations: { calm: { fontFamily: 'charter', lineSpacing: 1.6 }, quiet: { bold: true } }
-    } as never)
-    expect(migrated).toMatchObject({
-      theme: 'warm',
-      background: 'auto',
-      customizations: { warm: { fontFamily: 'charter', lineSpacing: 1.6 }, soft: { bold: true } }
-    })
-    expect(migrateReaderSettings({ theme: 'original', background: 'dark' } as never)).toMatchObject({ theme: 'standard', background: 'dark' })
-    expect(migrateReaderSettings({ theme: 'focus' } as never)).toMatchObject({ theme: 'airy', background: 'light' })
-    expect(migrateReaderSettings({ theme: 'bold' } as never)).toMatchObject({ theme: 'strong' })
-  })
-
-  it('maps the colour-only themes with one text layout', () => {
-    const migrated = migrateReaderSettings({ theme: 'sepia', followSystemDark: true, typography: { justify: true }, fontSize: 120 } as never) as unknown as Record<string, unknown>
-    expect(migrated).toMatchObject({ theme: 'warm', background: 'auto', customizations: { warm: { justify: true } }, fontSize: 120 })
-    expect(migrated.typography).toBeUndefined()
-    expect(migrated.followSystemDark).toBeUndefined()
-    expect(migrateReaderSettings({ theme: 'light', followSystemDark: false, typography: {} } as never)).toMatchObject({
-      theme: 'standard',
-      background: 'light',
-      customizations: {}
-    })
-    expect(migrateReaderSettings({ theme: 'black', followSystemDark: false, typography: {} } as never)).toMatchObject({ theme: 'standard', background: 'dark' })
+  it('fills in defaults', () => {
+    expect(migrateReaderSettings(undefined)).toMatchObject({ theme: 'standard', background: 'light', fontSize: 100, scrollMode: 'paged', customizations: {} })
   })
 
   it('keeps settings that are already current', () => {
     const current = { theme: 'paper', background: 'auto', customizations: { paper: { justify: false } }, fontSize: 120, scrollMode: 'vertical' }
     expect(migrateReaderSettings(current as never)).toMatchObject(current)
+  })
+
+  it('drops values it does not know', () => {
+    const migrated = migrateReaderSettings({
+      theme: 'nonsense',
+      background: 'purple',
+      scrollMode: 'sideways',
+      fontSize: -3,
+      customizations: { nonsense: { bold: true }, warm: 'not an object', airy: { margins: 3 } }
+    } as never)
+    expect(migrated).toMatchObject({ theme: 'standard', background: 'light', scrollMode: 'paged', fontSize: 100, customizations: { airy: { margins: 3 } } })
   })
 })

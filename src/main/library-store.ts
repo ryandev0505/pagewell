@@ -141,90 +141,27 @@ function isCollection(value: unknown): value is Collection {
   return !!c && typeof c === 'object' && typeof c.id === 'string' && Array.isArray(c.bookIds)
 }
 
-/** Theme ids of the six-theme versions before the reading themes were renamed. */
-const RENAMED_THEMES: Record<string, ReaderTheme> = {
-  original: 'standard',
-  quiet: 'soft',
-  paper: 'paper',
-  bold: 'strong',
-  calm: 'warm',
-  focus: 'airy'
-}
-
-/** The five colour-only themes (one global text layout) → theme + dark page. */
-const COLOUR_THEMES: Record<string, [ReaderTheme, boolean]> = {
-  light: ['standard', false],
-  green: ['standard', false],
-  sepia: ['warm', false],
-  dark: ['standard', true],
-  black: ['standard', true]
-}
-
-/** The first version's page themes → theme + dark page. */
-const V1_THEMES: Record<string, [ReaderTheme, boolean]> = {
-  white: ['standard', false],
-  sepia: ['warm', false],
-  gray: ['soft', true],
-  night: ['standard', true]
-}
-
-const BACKGROUNDS: PageBackground[] = ['light', 'dark', 'auto']
-
 function typographyObject(value: unknown): Typography | null {
   return value && typeof value === 'object' && !Array.isArray(value) ? { ...(value as Typography) } : null
 }
 
 /**
- * Reader settings from any earlier version become the current shape: six
- * themes with a light / dark / automatic page and per-theme text layout.
- * Decides from the *stored* values (defaults are merged afterwards).
+ * Reader settings as stored, with the defaults filled in and anything unknown
+ * dropped. Decides from the *stored* values (defaults are merged afterwards).
  */
 export function migrateReaderSettings(stored: Partial<ReaderSettings> | undefined): ReaderSettings {
   const r = (stored ?? {}) as Record<string, unknown>
   const out: ReaderSettings = { ...DEFAULT_READER_SETTINGS, ...(stored ?? {}) } as ReaderSettings
-  const storedTheme = String(r.theme ?? '')
-  const storedBackground = BACKGROUNDS.includes(r.background as PageBackground) ? (r.background as PageBackground) : null
-  const storedCustomizations = typographyObject(r.customizations) as Record<string, unknown> | null
-  let theme: ReaderTheme = 'standard'
-  let background: PageBackground = storedBackground ?? 'light'
+  out.theme = READER_THEMES.includes(r.theme as ReaderTheme) ? (r.theme as ReaderTheme) : 'standard'
+  out.background = ['light', 'dark', 'auto'].includes(r.background as PageBackground) ? (r.background as PageBackground) : 'light'
   const customizations: Partial<Record<ReaderTheme, Typography>> = {}
-
-  if (READER_THEMES.includes(storedTheme as ReaderTheme)) {
-    theme = storedTheme as ReaderTheme
-    for (const [key, value] of Object.entries(storedCustomizations ?? {})) {
-      const typography = typographyObject(value)
-      if (READER_THEMES.includes(key as ReaderTheme) && typography) customizations[key as ReaderTheme] = typography
-    }
-  } else if ('typography' in r || 'followSystemDark' in r) {
-    // colour-only themes with one text layout for every theme
-    const [mapped, dark] = COLOUR_THEMES[storedTheme] ?? ['standard', false]
-    theme = mapped
-    background = dark ? 'dark' : r.followSystemDark === true ? 'auto' : 'light'
-    const typography = typographyObject(r.typography)
-    if (typography && Object.values(typography).some((v) => v !== undefined)) customizations[theme] = typography
-  } else if (RENAMED_THEMES[storedTheme]) {
-    theme = RENAMED_THEMES[storedTheme]
-    for (const [key, value] of Object.entries(storedCustomizations ?? {})) {
-      const typography = typographyObject(value)
-      if (RENAMED_THEMES[key] && typography) customizations[RENAMED_THEMES[key]] = typography
-    }
-    if (!storedBackground) background = r.autoNight === true ? 'auto' : 'light'
-  } else {
-    const [mapped, dark] = V1_THEMES[storedTheme] ?? ['standard', false]
-    theme = mapped
-    if (!storedBackground) background = r.autoNight === true ? 'auto' : dark ? 'dark' : 'light'
+  for (const [key, value] of Object.entries(typographyObject(r.customizations) ?? {})) {
+    const typography = typographyObject(value)
+    if (READER_THEMES.includes(key as ReaderTheme) && typography) customizations[key as ReaderTheme] = typography
   }
-
-  out.theme = theme
-  out.background = background
   out.customizations = customizations
-  if (!['paged', 'vertical', 'horizontal'].includes(r.scrollMode as string)) {
-    out.scrollMode = r.scrolled ? 'vertical' : 'paged'
-  }
+  if (!['paged', 'vertical', 'horizontal'].includes(r.scrollMode as string)) out.scrollMode = 'paged'
   if (!(typeof out.fontSize === 'number' && out.fontSize > 0)) out.fontSize = 100
-  for (const legacyKey of ['followSystemDark', 'typography', 'autoNight', 'scrolled', 'pageLayout', 'fontFamily', 'lineHeight', 'justify']) {
-    delete (out as unknown as Record<string, unknown>)[legacyKey]
-  }
   return out
 }
 
