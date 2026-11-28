@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { PageBackground, ScrollMode, Typography } from '@shared/types'
+import type { PageBackground, PaperId, ScrollMode, Typography } from '@shared/types'
 import { isDarkPage } from '@shared/reader-themes'
 import { IconCheck, IconChevronDown, IconX } from '../components/Icons'
 import { ToggleSwitch } from '../components/ToggleSwitch'
@@ -76,7 +76,7 @@ function Slider({
  * A choice of 2–3 options as words with a short accent line under the chosen one:
  * the Windows Community Toolkit's Segmented control in its Pivot style.
  */
-function Segmented<K extends string>({
+export function Segmented<K extends string>({
   label,
   value,
   options,
@@ -105,11 +105,60 @@ function Segmented<K extends string>({
   )
 }
 
-function Toggle({ label, on, onChange }: { label: string; on: boolean; onChange(v: boolean): void }): React.JSX.Element {
+export function Toggle({ label, on, onChange }: { label: string; on: boolean; onChange(v: boolean): void }): React.JSX.Element {
   return (
     <div className="rp-line rp-toggle">
       <span>{label}</span>
       <ToggleSwitch on={on} label={label} onChange={onChange} />
+    </div>
+  )
+}
+
+/**
+ * The papers as small printed sheets, each in its light or dark page. On a dark page
+ * the folded corner shows the paper's light face, so the six stay apart.
+ */
+export function PaperSwatches({
+  value,
+  dark,
+  label,
+  onChange
+}: {
+  value: PaperId
+  dark: boolean
+  label: string
+  onChange(paper: PaperId): void
+}): React.JSX.Element {
+  const t = useT()
+  return (
+    <div className={`paper-row${dark ? ' dark' : ''}`} role="radiogroup" aria-label={label}>
+      {PAPER_ORDER.map((p) => {
+        const c = paperColors(p, dark)
+        const selected = value === p
+        const name = t(PAPER_LABELS[p])
+        return (
+          <button
+            key={p}
+            className={`paper-swatch${selected ? ' selected' : ''}${c.texture ? ' textured' : ''}`}
+            data-paper={p}
+            role="radio"
+            aria-checked={selected}
+            aria-label={name}
+            title={name}
+            style={{ '--paper-bg': c.bg, '--paper-ink': c.text, '--paper-face': paperColors(p, false).bg } as React.CSSProperties}
+            onClick={() => onChange(p)}
+          >
+            <span className="paper-sheet" aria-hidden="true">
+              <span />
+              <span />
+              <span />
+              <span />
+              <span />
+            </span>
+            <span className="paper-name">{name}</span>
+          </button>
+        )
+      })}
     </div>
   )
 }
@@ -248,35 +297,7 @@ export function ReadingPane(): React.JSX.Element {
           <div className="rp-line">
             <h3>{t('paper')}</h3>
           </div>
-          <div className="paper-row" role="radiogroup" aria-label={t('paper')}>
-            {PAPER_ORDER.map((p) => {
-              const c = paperColors(p, dark)
-              const selected = reader.paper === p
-              const name = t(PAPER_LABELS[p])
-              return (
-                <button
-                  key={p}
-                  className={`paper-swatch${selected ? ' selected' : ''}${c.texture ? ' textured' : ''}`}
-                  data-paper={p}
-                  role="radio"
-                  aria-checked={selected}
-                  aria-label={name}
-                  title={name}
-                  style={{ '--paper-bg': c.bg, '--paper-ink': c.text, '--paper-face': paperColors(p, false).bg } as React.CSSProperties}
-                  onClick={() => void updateReaderSettings({ paper: p })}
-                >
-                  <span className="paper-sheet" aria-hidden="true">
-                    <span />
-                    <span />
-                    <span />
-                    <span />
-                    <span />
-                  </span>
-                  <span className="paper-name">{name}</span>
-                </button>
-              )
-            })}
-          </div>
+          <PaperSwatches value={reader.paper} dark={dark} label={t('paper')} onChange={(p) => void updateReaderSettings({ paper: p })} />
           <Segmented
             label={t('pageBackground')}
             value={reader.background}
