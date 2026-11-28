@@ -1,5 +1,5 @@
 // Copies the open-licensed (SIL OFL 1.1) reading fonts that come with Pagewell
-// (Charis SIL, Crimson Pro, Source Serif 4, Inter, Fira Sans, jf open 粉圓,
+// (Charis SIL, Crimson Pro, Source Serif 4, Inter, Fira Sans, jf open 粉圓, 思源宋體,
 // 思源黑體) into the renderer's public dir and writes fonts/folio-fonts.css with
 // their @font-face rules (relative URLs, so EPUB content documents can @import it).
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'fs'
@@ -65,6 +65,19 @@ const notoCss = readFileSync(join(noto, 'wght.css'), 'utf8')
 if (!notoCss.includes('noto-sans-tc/') || notoCss.includes('./files/')) throw new Error('unexpected Noto Sans TC CSS format')
 css.push(notoCss)
 copyFileSync(join(noto, 'LICENSE'), join(dest, 'noto-sans-tc-LICENSE.txt'))
+
+// 思源宋體 (Noto Serif TC, variable, split by unicode-range): the serif Chinese books are set in
+const notoSerif = join(root, 'node_modules', '@fontsource-variable', 'noto-serif-tc')
+mkdirSync(join(dest, 'noto-serif-tc'), { recursive: true })
+for (const file of readdirSync(join(notoSerif, 'files')).filter((f) => f.endsWith('-wght-normal.woff2'))) {
+  copyFileSync(join(notoSerif, 'files', file), join(dest, 'noto-serif-tc', file))
+}
+const notoSerifCss = readFileSync(join(notoSerif, 'wght.css'), 'utf8')
+  .replace(/font-family: 'Noto Serif TC Variable'/g, "font-family: 'Folio Noto Serif TC'")
+  .replace(/url\(\.\/files\/([\w.-]+\.woff2)\)/g, 'url(noto-serif-tc/$1)')
+if (!notoSerifCss.includes('noto-serif-tc/') || notoSerifCss.includes('./files/')) throw new Error('unexpected Noto Serif TC CSS format')
+css.push(notoSerifCss)
+copyFileSync(join(notoSerif, 'LICENSE'), join(dest, 'noto-serif-tc-LICENSE.txt'))
 
 writeFileSync(join(dest, 'folio-fonts.css'), css.join('\n') + '\n')
 console.log('fonts copied to', dest)

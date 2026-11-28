@@ -559,6 +559,7 @@ test.describe.serial('Pagewell', () => {
       'inter',
       'fira',
       'jhenghei',
+      'notoserif',
       'mingliu',
       'kai',
       'notosans',

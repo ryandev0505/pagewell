@@ -15,6 +15,7 @@ describe('reading fonts', () => {
       'Inter',
       'Fira Sans',
       'Microsoft JhengHei',
+      'Noto Serif TC',
       'PMingLiU',
       'DFKai-SB',
       'Noto Sans TC',
@@ -23,7 +24,10 @@ describe('reading fonts', () => {
   })
 
   it('builds font stacks with a CJK fallback', () => {
-    expect(fontCss('charis')).toBe("'Folio Charis', PMingLiU, MingLiU, serif")
+    // Chinese in a Latin serif falls back to the bundled 思源宋體 first
+    expect(fontCss('charis')).toBe("'Folio Charis', 'Folio Noto Serif TC', PMingLiU, MingLiU, serif")
+    expect(fontCss('notoserif')).toBe("'Folio Noto Serif TC', PMingLiU, MingLiU, serif")
+    expect(fontCss('mingliu')).toBe('PMingLiU, MingLiU, serif')
     expect(fontCss('inter')).toBe("'Folio Inter', 'Microsoft JhengHei', 'Microsoft JhengHei UI', sans-serif")
     expect(fontCss('kai')).toBe('DFKai-SB, KaiTi, serif')
     expect(fontCss('original')).toBe('')

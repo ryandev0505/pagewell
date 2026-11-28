@@ -145,6 +145,7 @@
     "zustand": "^5.1.0"
   },
   "dependencies": {
+    "@fontsource-variable/noto-serif-tc": "^5.3.1",
     "hyphen": "^1.14.1",
     "opencc-js": "1.4.2"
   },

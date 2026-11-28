@@ -149,7 +149,8 @@ export interface FontChoice {
   css: string
 }
 
-const SERIF = 'PMingLiU, MingLiU, serif'
+// Chinese text in a Latin serif falls back to 思源宋體 (bundled) before the older 新細明體
+const SERIF = "'Folio Noto Serif TC', PMingLiU, MingLiU, serif"
 const SANS = "'Microsoft JhengHei', 'Microsoft JhengHei UI', sans-serif"
 
 /** Reading fonts: Windows fonts and the open-licensed (SIL OFL) fonts that come with Pagewell ('Folio …' family names are internal, from the app's earlier name). */
@@ -165,7 +166,8 @@ export const FONT_CHOICES: FontChoice[] = [
   { key: 'inter', label: 'Inter', css: `'Folio Inter', ${SANS}` },
   { key: 'fira', label: 'Fira Sans', css: `'Folio Fira Sans', ${SANS}` },
   { key: 'jhenghei', label: '微軟正黑體', labelEn: 'Microsoft JhengHei', css: SANS },
-  { key: 'mingliu', label: '新細明體', labelEn: 'PMingLiU', css: SERIF },
+  { key: 'notoserif', label: '思源宋體', labelEn: 'Noto Serif TC', css: SERIF },
+  { key: 'mingliu', label: '新細明體', labelEn: 'PMingLiU', css: 'PMingLiU, MingLiU, serif' },
   { key: 'kai', label: '標楷體', labelEn: 'DFKai-SB', css: 'DFKai-SB, KaiTi, serif' },
   { key: 'notosans', label: '思源黑體', labelEn: 'Noto Sans TC', css: `'Folio Noto Sans TC', ${SANS}` },
   { key: 'huninn', label: 'jf open 粉圓', labelEn: 'jf open Huninn', css: `'Folio Huninn', ${SANS}` }
