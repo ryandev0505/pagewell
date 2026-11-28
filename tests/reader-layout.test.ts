@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { maxMeasurePx, MIN_SPREAD_WIDTH, readingMarginPx, sampleTitle } from '../src/renderer/src/reader/themes'
+import { maxMeasurePx, MIN_SPREAD_WIDTH, readingMarginPx, sampleTitle, verticalPageBox } from '../src/renderer/src/reader/themes'
 
 describe('type-style samples', () => {
   it('keep a short title whole', () => {
@@ -42,5 +42,25 @@ describe('reading margins', () => {
     expect(readingMarginPx(600, base, 100, true)).toBe(base)
     // large text widens the measure with it
     expect(readingMarginPx(900, base, 200, true)).toBe(base)
+  })
+})
+
+describe('a page of vertical text', () => {
+  it('is a page-shaped block in the middle of a large window, not the whole window', () => {
+    const box = verticalPageBox(1860, 1180, 100, 1.8)
+    const width = 1860 - 2 * box.side
+    const height = 1180 - box.top - box.bottom
+    // lines of about 30 characters, and up to about 32 lines across, at 19.2 px text
+    expect(height).toBeLessThanOrEqual(Math.round(30 * 19.2) + 40)
+    expect(width).toBeLessThanOrEqual(Math.round(32 * 19.2 * 1.85) + 40)
+    expect(box.side).toBeGreaterThan(300)
+    expect(box.top).toBeGreaterThanOrEqual(56)
+  })
+
+  it('fits a small window', () => {
+    const box = verticalPageBox(700, 520, 100, 1.8)
+    expect(700 - 2 * box.side).toBeLessThanOrEqual(700 - 2 * 72)
+    expect(520 - box.top - box.bottom).toBeLessThanOrEqual(520 - 64 - 88)
+    expect(box.bottom).toBeGreaterThan(0)
   })
 })

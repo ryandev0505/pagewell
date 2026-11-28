@@ -109,6 +109,9 @@ export interface EngineSettings {
   vertical: boolean
 }
 
+/** Vertical lines need room between them: at least this line spacing. */
+export const VERTICAL_LINE_SPACING = 1.85
+
 export function engineSettings(settings: ReaderSettings, kind: 'epub' | 'pdf' | null, chinese?: ChineseDisplay): EngineSettings {
   const style = textStyle(settings)
   const vertical = kind === 'epub' && !!chinese?.vertical
@@ -118,7 +121,7 @@ export function engineSettings(settings: ReaderSettings, kind: 'epub' | 'pdf' | 
     fontSize: settings.fontSize,
     fontFamily: style.fontFamily,
     bold: style.bold,
-    lineSpacing: style.lineSpacing,
+    lineSpacing: kind === 'epub' && chinese?.vertical ? Math.max(style.lineSpacing || 0, VERTICAL_LINE_SPACING) : style.lineSpacing,
     characterSpacing: style.characterSpacing,
     wordSpacing: style.wordSpacing,
     justify: style.justify,
@@ -253,6 +256,27 @@ export const MIN_SPREAD_WIDTH = 880
  */
 export function maxMeasurePx(fontSize: number): number {
   return Math.round(36 * 16 * TEXT_SCALE * (fontSize / 100))
+}
+
+/**
+ * Where a page of vertical text sits in the stage: lines of about 30 characters (the
+ * column's height), centred, with room above and below, and across the window with
+ * margins at the sides, up to about 32 lines (an open book's two pages). A whole window
+ * of vertical lines is a wall of text.
+ */
+export function verticalPageBox(
+  stageWidth: number,
+  stageHeight: number,
+  fontSize: number,
+  lineSpacing: number
+): { top: number; bottom: number; side: number } {
+  const em = 16 * TEXT_SCALE * (fontSize / 100)
+  const pitch = em * Math.max(lineSpacing, VERTICAL_LINE_SPACING)
+  // epub.js pads a vertical page by 20px at each end of its lines and at its sides
+  const height = Math.min(stageHeight - 64 - 88, Math.round(30 * em) + 40)
+  const width = Math.min(stageWidth - 2 * Math.max(72, Math.round(stageWidth * 0.07)), Math.round(32 * pitch) + 40)
+  const top = Math.max(56, Math.round((stageHeight - height) / 2) - 12)
+  return { top, bottom: Math.max(0, stageHeight - top - height), side: Math.max(24, Math.ceil((stageWidth - width) / 2)) }
 }
 
 /**

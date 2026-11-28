@@ -29,7 +29,7 @@ import {
 } from './reader-store'
 import { SearchPanel } from './SearchPanel'
 import { NoteEditor, SelectionMenu } from './SelectionMenu'
-import { engineSettings, marginPx, readerThemeColors, readingMarginPx, stepFontSize, textStyle } from './themes'
+import { engineSettings, marginPx, readerThemeColors, readingMarginPx, stepFontSize, textStyle, verticalPageBox } from './themes'
 import { TocPanel } from './TocPanel'
 import { contextMenuItems, stopSpeaking } from './reader-actions'
 import { JumpHistory } from './JumpHistory'
@@ -477,6 +477,11 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
   const viewportRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
   const [stageWidth, setStageWidth] = useState(0)
+  const [stageHeight, setStageHeight] = useState(0)
+  const verticalBox =
+    kind === 'epub' && engSettings.vertical && stageWidth && stageHeight
+      ? verticalPageBox(stageWidth, stageHeight, settings.fontSize, engSettings.lineSpacing)
+      : null
   const margin =
     kind === 'epub' && !engSettings.scrolled && !engSettings.vertical && stageWidth
       ? readingMarginPx(stageWidth, baseMargin, settings.fontSize, engSettings.multipleColumns)
@@ -491,6 +496,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
     const update = (): void => {
       const r = stage.getBoundingClientRect()
       setStageWidth(Math.round(r.width))
+      setStageHeight(Math.round(r.height))
       const w = (((r.width - 2 * margin) % 4) + 4) % 4
       const h = ((r.height % 2) + 2) % 2
       setViewportTrim((prev) => (Math.abs(prev.w - w) < 0.01 && Math.abs(prev.h - h) < 0.01 ? prev : { w, h }))
@@ -728,14 +734,15 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
     '--r-bg': theme.bg,
     '--r-text': theme.text,
     '--r-secondary': theme.secondary,
-    '--margin-x': `${margin}px`,
+    '--margin-x': `${verticalBox ? verticalBox.side : margin}px`,
+    ...(verticalBox ? { '--v-top': `${verticalBox.top}px`, '--v-bottom': `${verticalBox.bottom}px` } : {}),
     '--viewport-trim-w': `${viewportTrim.w}px`,
     '--viewport-trim-h': `${viewportTrim.h}px`
   } as React.CSSProperties
 
   return (
     <div
-      className={`reader-root paper-${theme.id}${theme.texture ? ' textured' : ''}${engSettings.scrolled ? ` is-scrolled scroll-${engSettings.scrollMode}` : ' is-paginated'}${kind ? ` kind-${kind}` : ''}${
+      className={`reader-root paper-${theme.id}${theme.texture ? ' textured' : ''}${engSettings.scrolled ? ` is-scrolled scroll-${engSettings.scrollMode}` : ' is-paginated'}${verticalBox ? ' is-vertical' : ''}${kind ? ` kind-${kind}` : ''}${
         chromeVisible ? '' : ' chrome-idle'
       }`}
       style={rootStyle}

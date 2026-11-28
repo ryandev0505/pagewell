@@ -151,6 +151,13 @@
   right: calc(var(--margin-x) + var(--viewport-trim-w, 0px));
   bottom: calc(64px + var(--viewport-trim-h, 0px));
 }
+/* vertical text: a page-shaped block in the middle of the stage (see verticalPageBox) */
+.reader-root.is-vertical.is-paginated .reader-viewport {
+  top: var(--v-top);
+  bottom: var(--v-bottom);
+  left: var(--margin-x);
+  right: var(--margin-x);
+}
 .is-scrolled .reader-viewport {
   top: 0;
   bottom: 0;
