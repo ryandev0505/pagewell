@@ -6,7 +6,7 @@ import type { Annotation, Bookmark } from '@shared/types'
 import { estimateCharsPerPage, locationCountsBySection, PageEstimator } from '../pages'
 import { applyEpubPatches } from './epub-patches'
 import { Hyphenator, hyphenateDocument, loadHyphenator, stripSoftHyphens } from './hyphenation'
-import { buildEpubCss, EngineSettings, fontCss, HIGHLIGHT_COLORS, MIN_SPREAD_WIDTH, ThemeColors } from '../themes'
+import { buildEpubCss, EngineSettings, fontCss, HIGHLIGHT_COLORS, IMAGE_PAGE_CLASS, isImagePage, MIN_SPREAD_WIDTH, ThemeColors } from '../themes'
 import type {
   BookMetadata,
   BookmarkSnapshot,
@@ -270,6 +270,7 @@ export class EpubEngine implements ReaderEngine {
       doc.head.appendChild(style)
     }
     style.textContent = buildEpubCss(this.settings, this.theme, this.settings.scrolled)
+    doc.documentElement.classList.toggle(IMAGE_PAGE_CLASS, isImagePage(doc))
     if (this.settings.hyphenate && this.hyphenator) hyphenateDocument(doc, this.hyphenator)
 
     doc.addEventListener(

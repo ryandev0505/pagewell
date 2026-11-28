@@ -253,6 +253,17 @@ export function readingMarginPx(stageWidth: number, baseMargin: number, fontSize
   return Math.max(baseMargin, Math.ceil((stageWidth - maxMeasurePx(fontSize)) / 2))
 }
 
+/** Marks an EPUB document that is a single picture with little or no text. */
+export const IMAGE_PAGE_CLASS = 'folio-image-page'
+
+/** Whether a content document is one picture: a cover or a full-page plate. */
+export function isImagePage(doc: Document): boolean {
+  const body = doc.body
+  if (!body) return false
+  const pictures = [...body.querySelectorAll('img, svg')].filter((el) => !el.parentElement?.closest('svg'))
+  return pictures.length === 1 && (body.textContent ?? '').replace(/s+/g, '').length <= 40
+}
+
 /** CSS injected into every EPUB content document. */
 export function buildEpubCss(settings: EngineSettings, theme: ThemeColors, scrolled: boolean): string {
   const font = fontCss(settings.fontFamily)
@@ -279,6 +290,18 @@ export function buildEpubCss(settings: EngineSettings, theme: ThemeColors, scrol
   if (settings.wordSpacing) rules.push(`body { word-spacing: ${settings.wordSpacing}em !important; }`)
   if (settings.justify) rules.push(`p { text-align: justify !important; }`)
   if (settings.hyphenate) rules.push(`p, li, blockquote { hyphens: auto !important; -webkit-hyphens: auto !important; }`)
+  if (!scrolled) {
+    // A page that is one picture (a cover, a plate) spans the whole spread and sits in its
+    // middle, instead of filling the left page and leaving the right one blank. epub.js sets
+    // the columns on <html> and pads it 20px top and bottom.
+    const h = 'calc(100vh - 40px)'
+    rules.push(
+      `html.${IMAGE_PAGE_CLASS} body { column-span: all !important; height: ${h} !important; margin: 0 !important; padding: 0 !important; display: flex !important; flex-direction: column !important; justify-content: center !important; text-align: center !important; overflow: hidden !important; }`,
+      `html.${IMAGE_PAGE_CLASS} body > * { width: 100% !important; margin: 0 auto !important; }`,
+      `html.${IMAGE_PAGE_CLASS} img { width: auto !important; height: auto !important; max-width: 100% !important; max-height: ${h} !important; object-fit: contain; }`,
+      `html.${IMAGE_PAGE_CLASS} svg { width: 100% !important; height: ${h} !important; }`
+    )
+  }
   if (scrolled) {
     rules.push(
       `body { box-sizing: border-box !important; max-width: 38em !important; margin-left: auto !important; margin-right: auto !important; padding-left: 40px !important; padding-right: 40px !important; }`

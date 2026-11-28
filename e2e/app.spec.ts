@@ -168,6 +168,25 @@ test.describe.serial('Pagewell', () => {
     const toc = (await readerState(reader)).toc
     expect(toc.length).toBeGreaterThan(10)
 
+    // the book opens on its cover: a page that is one picture spans the two-page spread
+    // and sits in its middle, rather than on the left page with the right one blank
+    const coverOffset = (): Promise<number> =>
+      reader.evaluate(() => {
+        const vp = document.querySelector('.reader-viewport')!.getBoundingClientRect()
+        for (const f of document.querySelectorAll('.reader-viewport iframe')) {
+          const doc = (f as HTMLIFrameElement).contentDocument
+          // the drawn picture: an <img>, or the <image> inside a cover <svg>
+          const el = doc?.querySelector('body svg image') ?? doc?.querySelector('body img, body svg')
+          if (!el) continue
+          const fr = f.getBoundingClientRect()
+          const pic = el.getBoundingClientRect()
+          if (fr.left + pic.right <= vp.left || fr.left + pic.left >= vp.right) continue
+          return Math.abs(fr.left + pic.left + pic.width / 2 - (vp.left + vp.width / 2))
+        }
+        return 9999
+      })
+    await expect.poll(coverOffset).toBeLessThan(12)
+
     // jump to chapter 1 via the TOC popover
     await reader.click('button[aria-label="目錄"]')
     await reader.click('.toc-row:has-text("CHAPTER I.")')
