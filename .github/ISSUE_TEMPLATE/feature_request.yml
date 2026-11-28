@@ -1,0 +1,16 @@
+name: Feature request
+description: An idea for Pagewell.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like to do?
+      description: Describe what you are trying to do and why it is hard today.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could Pagewell help?
+      description: Your idea of how it could work. Mock-ups are welcome.
