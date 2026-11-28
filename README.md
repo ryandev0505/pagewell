@@ -37,12 +37,12 @@ Add books with **Add Books**, `Ctrl+O`, or by dragging files into the window, an
 - English and Traditional Chinese, light and dark.
 
 **Reading**
-- Two pages side by side on a wide window. Turn pages with the arrows, the keyboard or the mouse wheel. A running footer shows the chapter and the page; hover the page number to see the pages left in the chapter.
+- Two pages side by side on a wide window; a single column keeps to about 70 characters a line. Turn pages with the arrows, the keyboard or the mouse wheel. A running footer shows the chapter and the page; hover the page number to see the pages left in the chapter.
 - Scroll through an EPUB continuously across chapters; scroll a PDF vertically or horizontally.
 - Pick the paper and the type separately. Six papers, each with a light and a dark page (or automatic): White, Rice Paper (with a fibre texture), Mist, Kraft, Celadon and High Contrast. Six type styles, each previewed with the book's own title: As Published, Classic, Elegant, Clear, and a Chinese serif and sans with more leading for Chinese text.
 - Adjust any type style: font, bold, line spacing, character and word spacing, margins, justification and columns. Each style remembers its own changes.
 - Fonts: the publisher's, Windows fonts (Georgia, Palatino Linotype, Microsoft JhengHei and more), and bundled open fonts (Charis SIL, Crimson Pro, Source Serif 4, Inter, Fira Sans, Noto Sans TC, jf open huninn).
-- Highlights in five colours, underlines and notes, collected in the Notes & Highlights pane. Bookmarks.
+- Highlight in five marker colours or underline, and add notes. The notes pane lists them by chapter, with your bookmarks on a second tab.
 - Contents with page numbers, PDF thumbnails, and search for words, phrases or a page number. After a jump, a "Back to page N" button in the footer takes you back.
 - Read aloud with Windows voices, auto-hyphenation, and your place remembered.
 - TXT files: the encoding (UTF-8, UTF-16, Big5, GBK…) is detected and the text is split into chapters.
@@ -64,7 +64,7 @@ Add books with **Add Books**, `Ctrl+O`, or by dragging files into the window, an
 | Next / previous page | `→` `↓` `PageDown` `Space` / `←` `↑` `PageUp` `Shift+Space` |
 | Contents / thumbnails (PDF) | `Ctrl+T` / `Ctrl+Shift+T` |
 | Add bookmark / show bookmarks | `Ctrl+D` / `Ctrl+Shift+D` |
-| Notes & Highlights | `Ctrl+Shift+N` |
+| Notes and highlights | `Ctrl+Shift+N` |
 | Search (library / book) | `Ctrl+F` |
 | Bigger / smaller / reset text | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` |
 | Go to the start / end | `Home` / `End` |
