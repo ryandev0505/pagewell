@@ -23,11 +23,24 @@ let traditional: Promise<Convert> | null = null
 let traditionalTaiwan: Promise<Convert> | null = null
 let simplified: Promise<Convert> | null = null
 
-/** Keeps a converter's output only where it is as long as its input. */
+/** Where a sentence ends, or a clause: a text that can't be converted whole is converted in these pieces. */
+const PIECE_END = /(?<=[。！？；，、：\n])/
+
+/**
+ * Keeps a converter's output only where it is as long as its input. A text the converter
+ * lengthens or shortens is converted a sentence at a time, so one term that changes length
+ * (a character outside the Basic Multilingual Plane, say) leaves only its own sentence as
+ * it was.
+ */
 export function lengthKeeping(convert: Convert): Convert {
-  return (text) => {
+  const piece = (text: string): string => {
     const out = convert(text)
     return out.length === text.length ? out : text
+  }
+  return (text) => {
+    const out = convert(text)
+    if (out.length === text.length) return out
+    return text.split(PIECE_END).map(piece).join('')
   }
 }
 

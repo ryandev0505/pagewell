@@ -96,6 +96,12 @@ describe('Simplified books shown in Traditional', () => {
 })
 
 describe('Simplified and Traditional characters', () => {
+  it('converts a text that changes length a sentence at a time', () => {
+    const grow = lengthKeeping((t) => t.replace(/盘/g, '隨身碟').replace(/书/g, '書'))
+    // the sentence with the longer term stays; the next one converts
+    expect(grow('U盘里的书，桌上的书。')).toBe('U盘里的书，桌上的書。')
+  })
+
   it('sets a page in the faces for the characters it shows', () => {
     const simplifiedBook = { chinese: true, simplified: true }
     const traditionalBook = { chinese: true, simplified: false }
