@@ -5,6 +5,7 @@ dist
 src/renderer/public/pdfjs
 test-results
 playwright-report
+.playwright-mcp
 e2e/screenshots
 *.log
 src/renderer/public/fonts
