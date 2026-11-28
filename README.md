@@ -3,7 +3,7 @@
 [![CI](https://github.com/ryandev0505/pagewell/actions/workflows/ci.yml/badge.svg)](https://github.com/ryandev0505/pagewell/actions/workflows/ci.yml)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
 
-A free e-book reader for Windows 11, called 頁頁 (*yè yè*, "page after page") in Chinese. Pagewell reads **EPUB, PDF and TXT** books and plays **audiobooks**, in a native Fluent interface: the Mica material, the Windows caption buttons, your accent colour, Segoe UI and Fluent icons. Read page by page or **scroll** through a book, with every book in its own window.
+A free e-book reader for Windows 11, called 頁頁 (*yè yè*, "page after page") in Chinese. Pagewell reads **EPUB, PDF and TXT** books and plays **audiobooks**, in a native Fluent interface: the Mica material, the Windows caption buttons, your accent colour, Segoe UI and Fluent icons. It takes Chinese typesetting seriously: **vertical text** for any Chinese book, and Simplified books shown in **Traditional** characters. Make a **quote card** of a passage, or a **reading review** of your year, to share.
 
 English · [繁體中文](README.zh-TW.md)
 
@@ -21,18 +21,19 @@ Get the latest version from [Releases](https://github.com/ryandev0505/pagewell/r
 | `SHA256SUMS.txt` | Checksums, to check a download with `Get-FileHash` |
 
 - Requires Windows 11 (64-bit). It should also run on Windows 10, which Electron supports, but it hasn't been tested there. The Mica material needs Windows 11 22H2 or later; older systems get a solid background.
-- The installers are not code-signed yet, so SmartScreen may warn you the first time. Choose **More info** → **Run anyway**.
+- The installers are not code-signed yet, so SmartScreen may warn you the first time. Choose **More info**, then **Run anyway**.
 
-Add books with **Add Books**, `Ctrl+O`, or by dragging files into the window, and double-click a cover to open it. To scroll instead of turning pages, open **Reading Settings** in the reader and choose **Vertical Scrolling**.
+Add books with **Add books**, `Ctrl+O`, or by dragging files into the window, and double-click a cover to open it. To scroll instead of turning pages, open **Reading settings** in the reader and choose **Vertical scrolling**.
 
 ## Features
 
 **Library**
 - Search in the title bar (`Ctrl+F`) across your books, Free Books and Free Audiobooks.
-- Home with Continue, Want to Read, Recently Added, Finished and **Reading Goals**: minutes read today with your streak, and books finished this year.
-- Views for All, Want to Read, Finished, Books, Audiobooks, PDFs and My Samples, plus your own collections (drag books into them).
+- Home with Continue, Want to read, Recently added, Finished and **Reading goals**: minutes read today with your streak, and books finished this year.
+- **Reading review**: a year or a month of reading as cards to share: what it came to, in sentences; a calendar with a vermilion seal on each day you read; and the covers of the books you finished.
+- Views for All, Want to read, Finished, Books, Audiobooks, PDFs and My samples, plus your own collections (drag books into them).
 - Grid or list, sorted by recent, title, author or by hand.
-- **Free Books** from Project Gutenberg and **Free Audiobooks** from LibriVox, all in the public domain. Get a sample first if you like.
+- **Free books** from Project Gutenberg and **Free audiobooks** from LibriVox, all in the public domain. Get a sample first if you like.
 - **Sync**: keep the library in a OneDrive, Dropbox or Google Drive folder, and share collections, bookmarks, highlights, progress and goals between PCs.
 - English and Traditional Chinese, light and dark.
 
@@ -42,7 +43,9 @@ Add books with **Add Books**, `Ctrl+O`, or by dragging files into the window, an
 - Pick the paper and the type separately. Six papers, each with a light and a dark page (or automatic): White, Rice Paper (with a fibre texture), Mist, Kraft, Celadon and High Contrast. Six type styles, each previewed with the book's own title: As Published, Classic, Elegant, Clear, and a Chinese serif and sans with more leading for Chinese text.
 - Adjust any type style: font, bold, line spacing, character and word spacing, margins, justification and columns. Each style remembers its own changes.
 - Fonts: the publisher's, Windows fonts (Georgia, Palatino Linotype, Microsoft JhengHei and more), and bundled open fonts (Charis SIL, Crimson Pro, Source Serif 4, Inter, Fira Sans, Noto Sans TC, jf open huninn).
+- **Chinese books**: set any Chinese book in **vertical lines**, read right to left. Show a Simplified book in **Traditional** characters (Pagewell asks once, and remembers per book); highlights and notes stay on their words. Taiwan terms are an option. A narrow space sets Chinese apart from Latin letters and digits.
 - Highlight in five marker colours or underline, and add notes. The notes pane lists them by chapter, with your bookmarks on a second tab.
+- **Quote cards**: make a card of a passage, on your paper and in your type, in horizontal or vertical lines, as a post (4:5), a story (9:16) or a square, then copy it or save it as a PNG.
 - Contents with page numbers, PDF thumbnails, and search for words, phrases or a page number. After a jump, a "Back to page N" button in the footer takes you back.
 - Read aloud with Windows voices, auto-hyphenation, and your place remembered.
 - TXT files: the encoding (UTF-8, UTF-16, Big5, GBK…) is detected and the text is split into chapters.
@@ -55,7 +58,8 @@ Add books with **Add Books**, `Ctrl+O`, or by dragging files into the window, an
 | --- | --- | --- |
 | ![Notes](docs/screenshots/notes.png) | ![PDF](docs/screenshots/pdf.png) | ![Audiobook player](docs/screenshots/audio-player.png) |
 | ![Dark library](docs/screenshots/library-dark.png) | ![Reading settings](docs/screenshots/reading-settings.png) | ![A Chinese book on rice paper](docs/screenshots/chinese.png) |
-| ![Free Books](docs/screenshots/free-books.png) | ![Search](docs/screenshots/search.png) | |
+| ![Free books](docs/screenshots/free-books.png) | ![Search](docs/screenshots/search.png) | ![Vertical text](docs/screenshots/vertical.png) |
+| ![A quote card](docs/screenshots/quote-card.png) | ![A reading review: the year in sentences](docs/screenshots/review-summary.png) | ![A reading review: a calendar of seals](docs/screenshots/review-calendar.png) |
 
 ## Keyboard shortcuts
 
@@ -98,6 +102,7 @@ PAGEWELL_EXE=release/win-unpacked/Pagewell.exe npx playwright test   # E2E again
 npx playwright test --grep network   # the online test (needs Project Gutenberg and LibriVox)
 PAGEWELL_HIDDEN=1 npx playwright test   # windows render off screen: no window appears or takes focus
 npx tsx e2e/docs-shots.ts            # regenerate docs/screenshots/
+npx tsx e2e/card-shots.ts            # the quote card and reading review images in docs/screenshots/ (off screen)
 ```
 
 Every push runs [CI](.github/workflows/ci.yml) on Windows: typecheck, unit tests, the third-party notices check and the end-to-end tests. Pushing a tag such as `v1.0.1` (it must match the version in package.json) runs [Release](.github/workflows/release.yml), which builds the installers, tests the packaged app and drafts a GitHub release.

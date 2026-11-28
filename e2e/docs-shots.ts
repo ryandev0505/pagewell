@@ -229,6 +229,18 @@ async function main(): Promise<void> {
     await zh.waitForTimeout(800)
     await wake(zh)
     await captureWindow(app, 'reader', 'chinese')
+    // the same book in vertical lines, a few pages on
+    await zh.click('button[aria-label="閱讀設定"]')
+    await zh.locator('.rp-chinese .rp-toggle:has-text("直排") button').click()
+    await zh.keyboard.press('Escape')
+    await zh.waitForTimeout(1500)
+    for (let i = 0; i < 2; i++) await zh.keyboard.press('ArrowLeft')
+    await zh.waitForTimeout(1000)
+    await wake(zh)
+    await rest(zh)
+    await captureWindow(app, 'reader', 'vertical')
+    await zh.click('button[aria-label="閱讀設定"]')
+    await zh.locator('.rp-chinese .rp-toggle:has-text("直排") button').click()
     await zh.close()
     await library.evaluate(() => window.folio.updateSettings({ reader: { paper: 'white', typeStyle: 'book' } as any }))
 

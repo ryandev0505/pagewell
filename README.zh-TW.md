@@ -34,6 +34,7 @@
 - **導覽窗格**：首頁、免費書庫、有聲書庫｜全部、想讀、已讀完、書籍、有聲書、PDF、我的試讀本｜我的收藏（新增／重新命名／刪除，可把書拖進收藏）｜設定
 - **頁首命令列**：加入書籍、顯示方式（圖像／列表）、排序（最近、書名、作者、手動拖曳）
 - **首頁**：繼續閱讀、想讀、最近加入、已讀完、**閱讀目標**（今日閱讀分鐘與連續天數、今年讀完本數，可調整目標）
+- **閱讀回顧**（在閱讀目標旁邊）：把一年或一個月的閱讀做成可分享的卡片：用句子寫出讀了多久、幾天、最長連讀、讀完幾本、最常幾點讀、讀最久的書；每個讀書的日子蓋一個朱印的日曆；讀完的書封
 - **免費書庫**：Project Gutenberg 的公有領域電子書（熱門、中文經典、冒險、兒童文學、詩歌），可取得完整版或試讀本
 - **有聲書庫**：LibriVox 志工朗讀的公有領域有聲書，依章節串流播放
 - **我的試讀本**：讀完試讀範圍會顯示「試讀本到此結束」與「取得完整版」
@@ -53,7 +54,12 @@
 - **調整字體**：「更多文字設定」可改字型、粗體、字元間距、字詞間距；每種字體各自記住，已調整的會標示「已調整」，可一鍵還原
 - **字型**：出版者字型；Windows 字型（Georgia、Palatino Linotype、Times New Roman、Segoe UI、微軟正黑體、新細明體、標楷體）；內附開源字型（Charis SIL、Crimson Pro、Source Serif 4、Inter、Fira Sans、思源黑體、jf open 粉圓）
 - 目錄（含頁碼與目前章節）、PDF 縮圖
-- 選取文字：快速選單與右鍵選單（5 色螢光筆畫線、底線、加入筆記、複製、在書中搜尋、翻譯、在網路上搜尋、朗讀）；點擊畫線可換色、編輯筆記或移除
+- **中文書**（閱讀設定的「中文」）：
+  - **直排**：任何中文書都能改成直書，由右往左翻頁（← 是下一頁），彎引號換成「」『』
+  - **以繁體顯示**：簡體書會詢問一次要不要以繁體顯示，每本書各自記住；只改顯示、不改檔案，畫線與筆記的位置不變；可加開「台灣用語」（只換字數相同的詞，例如軟件→軟體）
+  - **中英文間距**：中文和英文、數字之間自動留一點空隙
+- 選取文字：快速選單與右鍵選單（5 色螢光筆畫線、底線、加入筆記、做成卡片、複製、在書中搜尋、翻譯、在網路上搜尋、朗讀）；點擊畫線可換色、編輯筆記、做成卡片或移除
+- **書摘卡片**：把一段文字放在你的紙張上、用你的字體，橫排或直排，做成貼文 4:5、限時動態 9:16 或方形 1:1 的圖片，複製或存成 PNG
 - 筆記窗格：「畫線與筆記」依章節分組，「書籤」列出所有書籤，點擊跳轉；單欄時每行約 70 字元
 - 搜尋字詞、片語或**頁碼**；跳頁後頁尾左邊出現「返回第 N 頁」，返回後出現「回到第 N 頁」
 - 朗讀（Windows 語音）、自動斷字；自動記住位置與設定
@@ -67,7 +73,8 @@
 | --- | --- | --- |
 | ![畫線與筆記](docs/screenshots/notes.png) | ![PDF](docs/screenshots/pdf.png) | ![有聲書](docs/screenshots/audio-player.png) |
 | ![深色資料庫](docs/screenshots/library-dark.png) | ![宣紙與書卷](docs/screenshots/paper-rice.png) | ![中文書：宣紙與明體](docs/screenshots/chinese.png) |
-| ![免費書庫](docs/screenshots/free-books.png) | ![搜尋](docs/screenshots/search.png) | |
+| ![免費書庫](docs/screenshots/free-books.png) | ![搜尋](docs/screenshots/search.png) | ![直排](docs/screenshots/vertical.png) |
+| ![書摘卡片](docs/screenshots/quote-card.png) | ![閱讀回顧：用句子寫出這一年](docs/screenshots/review-summary.png) | ![閱讀回顧：朱印日曆](docs/screenshots/review-calendar.png) |
 
 ## 鍵盤快捷鍵
 
@@ -112,6 +119,7 @@ npx tsx e2e/tour.ts         # 視覺巡檢：自動操作並截圖到 e2e/screen
 npx tsx e2e/look.ts         # 深色、英文、窄視窗、設定、閱讀目標、有聲書
 npx tsx e2e/desktop-shot.ts # 真實桌面截圖（Mica、原生標題列按鈕）
 npx tsx e2e/docs-shots.ts   # 重新產生 docs/screenshots/
+npx tsx e2e/card-shots.ts   # 書摘卡片與閱讀回顧的圖（不開視窗）
 ```
 
 每次推送到 GitHub，[CI](.github/workflows/ci.yml) 會在 Windows 上跑型別檢查、單元測試、第三方授權檢查與 E2E。推送 `v*` 標籤（例如 `v1.0.1`，需與 package.json 的版本相同）時，[Release](.github/workflows/release.yml) 會建置安裝檔、對打包後的程式跑 E2E，並建立 Release 草稿。
