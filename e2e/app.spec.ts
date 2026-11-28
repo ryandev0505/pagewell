@@ -260,7 +260,7 @@ test.describe.serial('Pagewell', () => {
     await reader.mouse.click(mark!.x + 4, mark!.y + mark!.height / 2)
     await expect(reader.locator('.selection-menu')).toBeVisible()
     const pageBeforeNote = (await readerState(reader)).relocation.location
-    await reader.click('.sel-actions button:has-text("加入附註")')
+    await reader.click('.sel-actions button:has-text("加入筆記")')
     await reader.keyboard.type('Remember this passage.')
     await reader.click('.note-actions .btn')
     await expect.poll(async () => (await readerState(reader)).data.annotations[0].note).toBe('Remember this passage.')
@@ -425,7 +425,7 @@ test.describe.serial('Pagewell', () => {
     expect(point).not.toBeNull()
     const before = (await readerState(reader)).data.annotations.length
     await reader.mouse.click(point!.x, point!.y, { button: 'right' })
-    await expect(reader.locator('.menu .menu-item:has-text("加入附註")')).toBeVisible()
+    await expect(reader.locator('.menu .menu-item:has-text("加入筆記")')).toBeVisible()
     await expect(reader.locator('.menu .menu-swatch')).toHaveCount(6)
     await expect(reader.locator('.menu .menu-item:has-text("翻譯")')).toBeVisible()
     await reader.click('.menu .menu-item:has-text("綠色")')
