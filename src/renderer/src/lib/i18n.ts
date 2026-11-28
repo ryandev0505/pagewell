@@ -1,4 +1,6 @@
+import { languageScript, scriptLang } from '@shared/language'
 import { APP_NAME, type Language } from '@shared/types'
+import { zhCN } from './i18n-zh-cn'
 
 const zh = {
   appName: APP_NAME['zh-TW'],
@@ -717,13 +719,13 @@ const en: Record<I18nKey, string> = {
   delete: 'Delete'
 }
 
-const dictionaries: Record<Language, Record<I18nKey, string>> = { 'zh-TW': zh, en }
+const dictionaries: Record<Language, Record<I18nKey, string>> = { 'zh-TW': zh, 'zh-CN': zhCN, en }
 
 let currentLanguage: Language = 'zh-TW'
 
 export function setLanguage(lang: Language): void {
   currentLanguage = lang
-  document.documentElement.lang = lang === 'en' ? 'en' : 'zh-Hant'
+  document.documentElement.lang = lang === 'en' ? 'en' : scriptLang(languageScript(lang))
 }
 
 export function getLanguage(): Language {

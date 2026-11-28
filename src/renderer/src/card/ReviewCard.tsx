@@ -1,10 +1,12 @@
 import { useLayoutEffect } from 'react'
+import { type ChineseScript, isChinese, languageScript, scriptLang } from '@shared/language'
 import { TYPE_STYLE_TYPOGRAPHY } from '@shared/reader-themes'
 import { CARD_SIZES, ReviewCardSpec } from '@shared/quote-card'
+import type { Language } from '@shared/types'
 import { periodDays } from '@shared/review'
 import { fontCss, paperColors } from '../reader/themes'
 import { BrushCircle, Ledger, LedgerRow, PageFrame, Seal, VERMILION } from './parts'
-import { chineseNumber, chineseTime, chineseYear, colophonEntries, colophonTitle, readingTime, typographic } from './review-text'
+import { chineseNumber, chinesePeriod, chineseTime, colophonEntries, colophonTitle, readingTime, reviewWords, typographic } from './review-text'
 import '../styles/card.css'
 
 /** a day read for less than this has a lighter circle */
@@ -14,20 +16,29 @@ const LONG_TITLE = 12
 /** vertical lines across a card: the title's line and this many more */
 const VERTICAL_ROWS = 7
 
-const WEEKDAYS: Record<'zh-TW' | 'en', string[]> = {
+/** The weekdays from the first of the week: Monday in mainland China, as its calendars have it; Sunday in Taiwan and in English. */
+const WEEKDAYS: Record<Language, string[]> = {
   'zh-TW': ['日', '一', '二', '三', '四', '五', '六'],
+  'zh-CN': ['一', '二', '三', '四', '五', '六', '日'],
   en: ['S', 'M', 'T', 'W', 'T', 'F', 'S']
 }
 
 /** the same slight slant every time for the same day */
 const tilt = (day: string): number => (((Number(day.slice(8)) * 37 + Number(day.slice(5, 7)) * 11) % 9) - 4) * 4
 
-const monthName = (year: number, month: number, zh: boolean): string =>
-  zh ? `${chineseNumber(month)}月` : new Date(year, month - 1, 1).toLocaleDateString('en-US', { month: 'long' })
+/** A month's name: 十一月; November. Chinese only when a script is given. */
+const monthName = (year: number, month: number, script?: ChineseScript): string =>
+  script ? `${chineseNumber(month, script)}月` : new Date(year, month - 1, 1).toLocaleDateString('en-US', { month: 'long' })
+
+/** The empty days before the 1st of a month: one fewer in a week that starts on Monday. */
+function leadDays(year: number, month: number, language: Language): number {
+  const firstDay = new Date(year, month - 1, 1).getDay()
+  return language === 'zh-CN' ? (firstDay + 6) % 7 : firstDay
+}
 
 /** How many weeks a month spans on the calendar. */
-function weeksIn(year: number, month: number): number {
-  return Math.ceil((new Date(year, month - 1, 1).getDay() + periodDays({ year, month }).length) / 7)
+function weeksIn(year: number, month: number, language: Language): number {
+  return Math.ceil((leadDays(year, month, language) + periodDays({ year, month }).length) / 7)
 }
 
 /** One month as a calendar: the dates under their weekdays, a vermilion circle round each day read. */
@@ -35,21 +46,21 @@ function MonthGrid({
   year,
   month,
   days,
-  zh,
+  language,
   weekdays
 }: {
   year: number
   month: number
   days: Record<string, number>
-  zh: boolean
+  language: Language
   weekdays: boolean
 }): React.JSX.Element {
   const dates = periodDays({ year, month })
-  const lead = new Date(year, month - 1, 1).getDay()
+  const lead = leadDays(year, month, language)
   return (
     <div className="rc-month">
       {weekdays &&
-        WEEKDAYS[zh ? 'zh-TW' : 'en'].map((w, i) => (
+        WEEKDAYS[language].map((w, i) => (
           <span key={`w${i}`} className="rc-weekday">
             {w}
           </span>
@@ -80,7 +91,10 @@ export function ReviewCard({ spec, onReady }: { spec: ReviewCardSpec; onReady?()
   const typography = TYPE_STYLE_TYPOGRAPHY[spec.typeStyle]
   const vermilion = spec.dark ? VERMILION.dark : VERMILION.light
   const r = spec.review
-  const zh = spec.language === 'zh-TW'
+  const zh = isChinese(spec.language)
+  const script = languageScript(spec.language)
+  const words = reviewWords(script)
+  const num = (n: number): string => chineseNumber(n, script)
   const { year, month } = r.period
 
   useLayoutEffect(() => {
@@ -117,12 +131,12 @@ export function ReviewCard({ spec, onReady }: { spec: ReviewCardSpec; onReady?()
     const entries = colophonEntries(r, spec.language)
     const rows: LedgerRow[] = entries.length
       ? entries.map(([label, value]) => ({ key: label, head: label, tail: value }))
-      : [{ key: 'none', main: zh ? '這段期間還沒有閱讀紀錄' : 'No reading recorded in this period yet.' }]
+      : [{ key: 'none', main: zh ? words.noReading : 'No reading recorded in this period yet.' }]
     page = zh ? (
       // the colophon (版權頁) in vertical lines: the title, then a line for each entry
       <div className="rc-vertical">
         <div className="rc-title-line">
-          <p className="rc-title">{colophonTitle(r.period)}</p>
+          <p className="rc-title">{colophonTitle(r.period, script)}</p>
           {seal}
         </div>
         <Ledger rows={rows} vertical className="rc-colophon" />
@@ -130,7 +144,7 @@ export function ReviewCard({ spec, onReady }: { spec: ReviewCardSpec; onReady?()
     ) : (
       <div className="rc-page">
         <div className="rc-masthead">
-          <p className="rc-year">{month ? `${monthName(year, month, false)} ${year}` : year}</p>
+          <p className="rc-year">{month ? `${monthName(year, month)} ${year}` : year}</p>
           <p className="rc-sub">A {month ? 'month' : 'year'} of reading</p>
         </div>
         <Ledger rows={rows} vertical={false} className="rc-colophon" />
@@ -141,27 +155,25 @@ export function ReviewCard({ spec, onReady }: { spec: ReviewCardSpec; onReady?()
     const columns = spec.size === 'square' ? 4 : 3
     // the weeks down the page: in each row of months, the most weeks any of them spans
     const weekRows = Array.from({ length: 12 / columns }, (_, row) =>
-      Math.max(...Array.from({ length: columns }, (_, c) => weeksIn(year, row * columns + c + 1)))
+      Math.max(...Array.from({ length: columns }, (_, c) => weeksIn(year, row * columns + c + 1, spec.language)))
     ).reduce((sum, weeks) => sum + weeks, 0)
     const yearStyle = { '--cols': columns, '--month-rows': 12 / columns, '--week-rows': weekRows } as React.CSSProperties
     page = (
       <div className="rc-page">
         <p className="rc-head">
-          {zh
-            ? `${chineseYear(year)}年${month ? `${chineseNumber(month)}月` : ''}讀書日`
-            : `${month ? `${monthName(year, month, false)} ` : ''}${year}: the days I read`}
+          {zh ? `${chinesePeriod(r.period, script)}${words.readingDays}` : `${month ? `${monthName(year, month)} ` : ''}${year}: the days I read`}
         </p>
         {month ? (
           <div className="rc-one-month">
-            <MonthGrid year={year} month={month} days={r.days} zh={zh} weekdays />
+            <MonthGrid year={year} month={month} days={r.days} language={spec.language} weekdays />
           </div>
         ) : (
           <div className="rc-year-calendar">
             <div className="rc-year-grid" style={yearStyle}>
               {Array.from({ length: 12 }, (_, i) => (
                 <div key={i} className="rc-year-month">
-                  <p className="rc-month-name">{monthName(year, i + 1, zh)}</p>
-                  <MonthGrid year={year} month={i + 1} days={r.days} zh={zh} weekdays={false} />
+                  <p className="rc-month-name">{monthName(year, i + 1, zh ? script : undefined)}</p>
+                  <MonthGrid year={year} month={i + 1} days={r.days} language={spec.language} weekdays={false} />
                 </div>
               ))}
             </div>
@@ -169,7 +181,9 @@ export function ReviewCard({ spec, onReady }: { spec: ReviewCardSpec; onReady?()
         )}
         <div className="rc-foot">
           <p className="rc-caption">
-            {zh ? `${chineseNumber(r.daysRead)}日讀書，共${chineseTime(r.seconds)}` : `${r.daysRead} days of reading, ${readingTime(r.seconds, 'en')} in all`}
+            {zh
+              ? `${num(r.daysRead)}${words.daysRead}${chineseTime(r.seconds, script)}`
+              : `${r.daysRead} days of reading, ${readingTime(r.seconds, 'en')} in all`}
           </p>
           {seal}
         </div>
@@ -182,18 +196,18 @@ export function ReviewCard({ spec, onReady }: { spec: ReviewCardSpec; onReady?()
     const rows: LedgerRow[] = shown.length
       ? shown.map((b, i) => ({
           key: b.id,
-          head: zh ? chineseNumber(i + 1) : String(i + 1),
+          head: zh ? num(i + 1) : String(i + 1),
           main: zh ? `《${b.title}》` : typographic(b.title),
           tail: b.author ? (zh ? b.author : typographic(b.author)) : undefined,
           long: zh && [...b.title].length > LONG_TITLE
         }))
-      : [{ key: 'none', main: zh ? '還沒有讀完的書' : 'No books finished yet.' }]
-    const moreLine = more > 0 ? <p className="rc-more">{zh ? `另有${chineseNumber(more)}冊` : `and ${more} more`}</p> : null
+      : [{ key: 'none', main: zh ? words.noBooks : 'No books finished yet.' }]
+    const moreLine = more > 0 ? <p className="rc-more">{zh ? `${words.more}${num(more)}${words.volumes}` : `and ${more} more`}</p> : null
     page = zh ? (
       // a contents page in vertical lines: the number, the title, and the author at the foot
       <div className="rc-vertical">
         <div className="rc-title-line">
-          <p className="rc-title">{`${chineseYear(year)}年${month ? `${chineseNumber(month)}月` : ''}讀畢書目`}</p>
+          <p className="rc-title">{`${chinesePeriod(r.period, script)}${words.contents}`}</p>
           {moreLine}
           {seal}
         </div>
@@ -202,7 +216,7 @@ export function ReviewCard({ spec, onReady }: { spec: ReviewCardSpec; onReady?()
     ) : (
       <div className="rc-page">
         <div className="rc-masthead">
-          <p className="rc-year">{month ? `${monthName(year, month, false)} ${year}` : year}</p>
+          <p className="rc-year">{month ? `${monthName(year, month)} ${year}` : year}</p>
           <p className="rc-sub">Books finished</p>
         </div>
         <Ledger rows={rows} vertical={false} className="rc-contents" />
@@ -216,7 +230,7 @@ export function ReviewCard({ spec, onReady }: { spec: ReviewCardSpec; onReady?()
     <div
       className={`card rc rc-${spec.face} size-${spec.size}${colors.texture ? ' textured' : ''}`}
       style={style}
-      lang={zh ? 'zh-Hant' : 'en'}
+      lang={zh ? scriptLang(script) : 'en'}
     >
       <PageFrame>{page}</PageFrame>
     </div>

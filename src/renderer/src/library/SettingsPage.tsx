@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { LANGUAGE_NAMES, LANGUAGES } from '@shared/language'
 import { COPYRIGHT, SOURCE_CODE_URL } from '@shared/types'
 import type { AppearanceMode, Language, LegalDocument, SyncInfo } from '@shared/types'
 import { confirmDialog } from '../components/Dialogs'
@@ -99,8 +100,11 @@ export function SettingsPage(): React.JSX.Element {
           aria-label={t('language')}
           onChange={(e) => void updateSettings({ language: e.target.value as Language })}
         >
-          <option value="zh-TW">繁體中文</option>
-          <option value="en">English</option>
+          {LANGUAGES.map((l) => (
+            <option key={l} value={l}>
+              {LANGUAGE_NAMES[l]}
+            </option>
+          ))}
         </select>
       </SettingsCard>
 

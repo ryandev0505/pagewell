@@ -147,7 +147,7 @@
 .qc-hang {
   margin-left: -0.42em;
 }
-.qc.horizontal .qc-text:lang(zh-Hant) {
+.qc.horizontal .qc-text:lang(zh) {
   line-height: 1.8;
   text-align: justify;
   letter-spacing: 0.03em;
@@ -159,7 +159,7 @@
   font-style: italic;
   color: var(--vermilion);
 }
-.qc.horizontal .qc-note:lang(zh-Hant) {
+.qc.horizontal .qc-note:lang(zh) {
   font-family: DFKai-SB, KaiTi, 'Folio Noto Serif TC', serif;
   font-style: normal;
   font-size: 0.56em;

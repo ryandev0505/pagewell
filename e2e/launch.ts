@@ -18,8 +18,11 @@ export async function launchApp(userData?: string): Promise<Launched> {
   const dir = userData ?? mkdtempSync(join(tmpdir(), 'pagewell-e2e-'))
   // PAGEWELL_EXE=path/to/Pagewell.exe runs the tests against a packaged build.
   const exe = process.env.PAGEWELL_EXE
+  // The tests read the Traditional Chinese interface: a first start would otherwise speak
+  // the system's language (English on CI).
+  const lang = '--lang=zh-TW'
   const app = await electron.launch({
-    ...(exe ? { executablePath: exe, args: [] } : { args: [ROOT] }),
+    ...(exe ? { executablePath: exe, args: [lang] } : { args: [ROOT, lang] }),
     cwd: ROOT,
     env: { ...process.env, PAGEWELL_USER_DATA: dir, PAGEWELL_TEST: '1', ELECTRON_RENDERER_URL: '' }
   })

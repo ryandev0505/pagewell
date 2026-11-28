@@ -39,6 +39,7 @@ import {
   WindowBounds
 } from '../shared/types'
 import { gutenbergMirror } from '../shared/gutenberg-mirror'
+import { inLanguage, languageFromLocales } from '../shared/language'
 import { cardImageName, isCardSpec } from '../shared/quote-card'
 import { renderCardPng } from './cards'
 import { pageColors } from '../shared/reader-themes'
@@ -595,11 +596,14 @@ function registerIpc(): void {
     // Reading goal completion notification
     const goal = goals.dailyMinutes * 60
     if (goals.enabled && before < goal && store.todaySeconds() >= goal && Notification.isSupported() && !hiddenWindows) {
-      const en = store.getSettings().language === 'en'
-      new Notification({
-        title: en ? 'Reading goal met' : '已達成今日閱讀目標',
-        body: en ? `You read ${goals.dailyMinutes} minutes today.` : `你今天已閱讀 ${goals.dailyMinutes} 分鐘。`
-      }).show()
+      const n = goals.dailyMinutes
+      new Notification(
+        inLanguage(store.getSettings().language, {
+          'zh-TW': { title: '已達成今日閱讀目標', body: `你今天已閱讀 ${n} 分鐘。` },
+          'zh-CN': { title: '已完成今日阅读目标', body: `你今天已阅读 ${n} 分钟。` },
+          en: { title: 'Reading goal met', body: `You read ${n} minutes today.` }
+        })
+      ).show()
     }
   })
   ipcMain.on(IPC.openSettings, () => {
@@ -710,7 +714,7 @@ function registerIpc(): void {
     const target = syncTarget(chosen)
     if (resolve(target).toLowerCase() === resolve(store.root).toLowerCase()) return false
     await settleForSwitch()
-    const dest = new LibraryStore(target)
+    const dest = new LibraryStore(target, store.getSettings().language)
     dest.mergeFrom(store.root, { takeSettings: dest.isEmpty })
     dest.flushAll()
     writeFileSync(locationFile(), JSON.stringify({ path: target }), 'utf8')
@@ -757,7 +761,7 @@ function registerIpc(): void {
     if (paths === undefined || paths === null) {
       const win = senderWindow(event)
       const options: Electron.OpenDialogOptions = {
-        title: store.getSettings().language === 'en' ? 'Add to Library' : '加入資料庫',
+        title: inLanguage(store.getSettings().language, { 'zh-TW': '加入資料庫', 'zh-CN': '添加到书库', en: 'Add to Library' }),
         properties: ['openFile', 'multiSelections'],
         filters: [
           { name: 'Books', extensions: [...SUPPORTED_EXTENSIONS] },
@@ -919,8 +923,10 @@ if (gotLock) {
     Menu.setApplicationMenu(null)
     migrateFromFolio()
     const synced = syncedLibraryPath()
+    // a first start speaks the system's language; a library that has one keeps it
+    const language = languageFromLocales([app.getLocale(), ...app.getPreferredSystemLanguages()])
     if (synced && existsSync(synced)) {
-      store = new LibraryStore(synced)
+      store = new LibraryStore(synced, language)
       syncState = { enabled: true, path: synced }
       // another PC changed the shared folder: reload and refresh every window
       store.watchExternalChanges((change) => {
@@ -928,7 +934,7 @@ if (gotLock) {
         if (change.bookId) broadcastBookData(change.bookId, store.getBookData(change.bookId))
       })
     } else {
-      store = new LibraryStore(localLibraryPath())
+      store = new LibraryStore(localLibraryPath(), language)
       syncState = { enabled: false, path: store.root, unavailable: synced ?? undefined }
     }
     try {

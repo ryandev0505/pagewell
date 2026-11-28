@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { sortLocale } from '@shared/language'
 import type { LibrarySort, LibraryViewMode } from '@shared/types'
 import appIcon from '../../../../build/icon.svg'
 import { DialogHost } from '../components/Dialogs'
@@ -121,7 +122,7 @@ export default function LibraryApp(): React.JSX.Element {
 
   const sort: LibrarySort = settings.librarySort
   const visible = useMemo(
-    () => booksForSection(books, collections, section, query, sort, settings.language === 'en' ? 'en' : 'zh-Hant'),
+    () => booksForSection(books, collections, section, query, sort, sortLocale(settings.language)),
     [books, collections, section, query, sort, settings.language]
   )
 

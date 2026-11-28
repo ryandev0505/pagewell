@@ -1,4 +1,5 @@
-import type { Annotation } from '@shared/types'
+import type { Annotation, Language } from '@shared/types'
+import { languageLocale } from '@shared/language'
 import { IconNotes, IconX } from '../components/Icons'
 import { openMenu } from '../components/Menu'
 import { useAppStore, useT } from '../lib/app-store'
@@ -11,8 +12,8 @@ function sortKey(a: Annotation): number {
   return (a.progress ?? 0) * 1e6
 }
 
-function formatDate(ts: number, lang: string): string {
-  return new Date(ts).toLocaleDateString(lang === 'en' ? 'en-US' : 'zh-TW', { month: 'short', day: 'numeric', year: 'numeric' })
+function formatDate(ts: number, lang: Language): string {
+  return new Date(ts).toLocaleDateString(languageLocale(lang), { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
 export function NotesSidebar(): React.JSX.Element {

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from 'react'
+import { languageScript, scriptLang } from '@shared/language'
 import { TYPE_STYLE_TYPOGRAPHY } from '@shared/reader-themes'
 import { CARD_SIZES, QuoteCardSpec } from '@shared/quote-card'
 import { fontCss, paperColors } from '../reader/themes'
@@ -28,6 +29,7 @@ export function QuoteCard({ spec, onReady }: { spec: QuoteCardSpec; onReady?(): 
   const colors = paperColors(spec.paper, spec.dark)
   const typography = TYPE_STYLE_TYPOGRAPHY[spec.typeStyle]
   const cjk = HAN.test(spec.quote + spec.title)
+  const script = languageScript(spec.language)
   const vertical = spec.vertical && cjk
   const vermilion = spec.dark ? VERMILION.dark : VERMILION.light
   const boxRef = useRef<HTMLDivElement>(null)
@@ -87,7 +89,7 @@ export function QuoteCard({ spec, onReady }: { spec: QuoteCardSpec; onReady?(): 
   )
 
   return (
-    <div className={`card qc ${vertical ? 'vertical' : 'horizontal'} size-${spec.size}${colors.texture ? ' textured' : ''}`} style={style} lang={cjk ? 'zh-Hant' : 'en'}>
+    <div className={`card qc ${vertical ? 'vertical' : 'horizontal'} size-${spec.size}${colors.texture ? ' textured' : ''}`} style={style} lang={cjk ? scriptLang(script) : 'en'}>
       <PageFrame>
         {vertical ? (
           <>

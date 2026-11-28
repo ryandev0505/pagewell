@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import type { BookRecord, LibrarySort } from '@shared/types'
+import { languageLocale } from '@shared/language'
+import type { BookRecord, Language, LibrarySort } from '@shared/types'
 import { BookCover } from '../components/BookCover'
 import { IconEllipsis } from '../components/Icons'
 import { openMenu, openMenuBelow } from '../components/Menu'
@@ -126,15 +127,15 @@ export function BookGrid({ books, reorderable }: GridProps): React.JSX.Element {
   )
 }
 
-function formatDate(ts: number, lang: string): string {
-  return new Date(ts).toLocaleDateString(lang === 'en' ? 'en-US' : 'zh-TW', {
+function formatDate(ts: number, lang: Language): string {
+  return new Date(ts).toLocaleDateString(languageLocale(lang), {
     year: 'numeric',
     month: 'short',
     day: 'numeric'
   })
 }
 
-export function BookList({ books, lang }: { books: BookRecord[]; lang: string }): React.JSX.Element {
+export function BookList({ books, lang }: { books: BookRecord[]; lang: Language }): React.JSX.Element {
   const t = useT()
   const selection = useLibrary((s) => s.selection)
   return (

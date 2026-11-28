@@ -88,15 +88,21 @@ export async function copyText(text: string, t: Translate): Promise<void> {
   }
 }
 
+// Google can't be reached from mainland China, so the Simplified Chinese interface uses Bing.
+
 export function translateText(text: string): void {
-  const target = getLanguage() === 'en' ? 'en' : 'zh-TW'
+  const q = encodeURIComponent(text.slice(0, 2000))
+  const language = getLanguage()
   void window.folio.openExternal(
-    `https://translate.google.com/?sl=auto&tl=${target}&text=${encodeURIComponent(text.slice(0, 2000))}&op=translate`
+    language === 'zh-CN'
+      ? `https://www.bing.com/translator?from=auto&to=zh-Hans&text=${q}`
+      : `https://translate.google.com/?sl=auto&tl=${language === 'en' ? 'en' : 'zh-TW'}&text=${q}&op=translate`
   )
 }
 
 export function searchWeb(text: string): void {
-  void window.folio.openExternal(`https://www.google.com/search?q=${encodeURIComponent(text.slice(0, 200))}`)
+  const q = encodeURIComponent(text.slice(0, 200))
+  void window.folio.openExternal(getLanguage() === 'zh-CN' ? `https://www.bing.com/search?q=${q}` : `https://www.google.com/search?q=${q}`)
 }
 
 function shortQuote(text: string): string {

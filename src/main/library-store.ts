@@ -24,6 +24,7 @@ import {
   DEFAULT_SETTINGS,
   EXTENSION_FORMATS,
   ImportResult,
+  Language,
   LibraryState,
   PageBackground,
   AudioTrack,
@@ -33,6 +34,7 @@ import {
   TypeStyleId,
   Typography
 } from '../shared/types'
+import { isLanguage } from '../shared/language'
 import { PAPERS, TYPE_STYLE_TYPOGRAPHY, TYPE_STYLES } from '../shared/reader-themes'
 
 interface LibraryFile {
@@ -219,11 +221,13 @@ export function migrateReaderSettings(stored: Partial<ReaderSettings> | undefine
   return out
 }
 
-function mergeSettings(stored: Partial<AppSettings> | undefined): AppSettings {
+/** Stored settings over the defaults; a library without a language gets `language` (the system's). */
+export function mergeSettings(stored: Partial<AppSettings> | undefined, language: Language = DEFAULT_SETTINGS.language): AppSettings {
   const s = stored ?? {}
   return {
     ...DEFAULT_SETTINGS,
     ...s,
+    language: isLanguage(s.language) ? s.language : language,
     reader: migrateReaderSettings(s.reader),
     goals: { ...DEFAULT_SETTINGS.goals, ...(s.goals ?? {}) }
   }
@@ -305,8 +309,12 @@ export class LibraryStore {
   private saveTimer: NodeJS.Timeout | null = null
   private dataTimers = new Map<string, NodeJS.Timeout>()
 
-  constructor(root: string) {
+  /** the interface language for a library that has none yet: the system's */
+  private readonly defaultLanguage: Language
+
+  constructor(root: string, defaultLanguage: Language = DEFAULT_SETTINGS.language) {
     this.root = root
+    this.defaultLanguage = defaultLanguage
     for (const dir of [root, this.booksDir, this.coversDir, this.dataDir]) {
       if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
     }
@@ -338,7 +346,7 @@ export class LibraryStore {
         // (store-only entries from an earlier version have no file of their own: dropped)
         books: (Array.isArray(parsed.books) ? parsed.books : []).filter(isBookRecord).filter((b) => !(b as { storeOnly?: boolean }).storeOnly),
         collections: (Array.isArray(parsed.collections) ? parsed.collections : []).filter(isCollection),
-        settings: mergeSettings(parsed.settings),
+        settings: mergeSettings(parsed.settings, this.defaultLanguage),
         stats: parseStats(parsed.stats)
       }
     } catch (err) {
@@ -373,7 +381,7 @@ export class LibraryStore {
         return recovered
       }
     }
-    return { version: 1, books: [], collections: [], settings: mergeSettings(undefined), stats: emptyStats() }
+    return { version: 1, books: [], collections: [], settings: mergeSettings(undefined, this.defaultLanguage), stats: emptyStats() }
   }
 
   /** Schedule a debounced write of library.json */
@@ -844,6 +852,7 @@ export class LibraryStore {
     this.state.settings = {
       ...current,
       ...patch,
+      language: isLanguage(patch.language) ? patch.language : current.language,
       reader: migrateReaderSettings({ ...current.reader, ...(patch.reader ?? {}) }),
       goals: { ...current.goals, ...(patch.goals ?? {}) }
     }

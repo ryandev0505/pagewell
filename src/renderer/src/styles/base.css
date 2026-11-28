@@ -80,6 +80,13 @@
   color-scheme: light;
 }
 
+/* the Simplified Chinese interface in the Simplified UI font */
+:root:lang(zh-Hans) {
+  --font-ui: 'Segoe UI Variable Text', 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif;
+  --font-display: 'Segoe UI Variable Display', 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif;
+  --font-serif: Georgia, 'Palatino Linotype', SimSun, serif;
+}
+
 :root[data-appearance='dark'] {
   --accent: color-mix(in srgb, var(--accent-base) 55%, #fff);
   --accent-hover: color-mix(in srgb, var(--accent-base) 62%, #fff);

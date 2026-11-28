@@ -4,6 +4,7 @@ import { showToast } from '../components/Dialogs'
 import { IconCopy, IconGlobe, IconNote, IconQuoteCard, IconSearch, IconTrash, IconUnderline } from '../components/Icons'
 import { Popover } from '../components/Popover'
 import { useT } from '../lib/app-store'
+import { searchWeb } from './reader-actions'
 import { runSearch } from './SearchPanel'
 import {
   addHighlight,
@@ -113,7 +114,7 @@ export function SelectionMenu(): React.JSX.Element | null {
           </button>
           <button
             onClick={() => {
-              void window.folio.openExternal(`https://www.google.com/search?q=${encodeURIComponent(text.slice(0, 200))}`)
+              searchWeb(text)
               close()
             }}
           >

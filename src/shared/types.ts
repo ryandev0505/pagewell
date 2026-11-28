@@ -150,7 +150,8 @@ export interface ReadingGoals {
 
 export type LibrarySort = 'recent' | 'title' | 'author' | 'manual'
 export type LibraryViewMode = 'grid' | 'list'
-export type Language = 'zh-TW' | 'en'
+/** The interface language: Traditional Chinese, Simplified Chinese or English. */
+export type Language = 'zh-TW' | 'zh-CN' | 'en'
 export type AppearanceMode = 'system' | 'light' | 'dark'
 
 export interface WindowBounds {
@@ -421,4 +422,4 @@ export const COPYRIGHT = 'Copyright © 2026 ryandev0505'
  * The name shown in each interface language. The product itself (installer, files,
  * shortcuts, the user-data folder) is always "Pagewell".
  */
-export const APP_NAME: Record<Language, string> = { 'zh-TW': '頁頁', en: 'Pagewell' }
+export const APP_NAME: Record<Language, string> = { 'zh-TW': '頁頁', 'zh-CN': '页页', en: 'Pagewell' }

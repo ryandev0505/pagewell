@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { cardFileName, cardImageName, clampText, isCardSpec, isQuoteCardSpec, MAX_QUOTE_LENGTH, QuoteCardSpec, ReviewCardSpec } from '../src/shared/quote-card'
 import { readingReview } from '../src/shared/review'
-import { chineseNumber, chineseYear, colophonEntries, colophonTitle, hourOfDay, readingTime, typographic } from '../src/renderer/src/card/review-text'
+import { chineseNumber, chineseYear, colophonEntries, colophonTitle, hourOfDay, periodHeading, readingTime, typographic } from '../src/renderer/src/card/review-text'
 
 const spec: QuoteCardSpec = {
   quote: '花果山福地，水簾洞洞天。',
@@ -71,6 +71,35 @@ describe('quote cards', () => {
     expect(colophonEntries(review, 'en')[2]).toEqual(['Longest run', '2 days'])
     expect(colophonEntries(readingReview({ days: {} }, [], { year: 2026 }), 'en')).toEqual([])
     expect(colophonTitle({ year: 2026, month: 11 })).toBe('二〇二六年十一月閱讀錄')
+  })
+
+  it('put a reading review in Simplified Chinese, in its own words', () => {
+    expect(readingTime(1200, 'zh-CN')).toBe('20 分钟')
+    expect(readingTime(5400, 'zh-CN')).toBe('1.5 小时')
+    expect(hourOfDay(21, 'zh-CN')).toBe('晚上 9 点')
+    expect(periodHeading({ year: 2026, month: 11 }, 'zh-CN')).toBe('2026 年 11 月的阅读')
+    expect(periodHeading({ year: 2026 }, 'zh-TW')).toBe('2026 年的閱讀')
+    const book = { id: 'b1', title: '西游记', author: '吴承恩', hasCover: false, coverVersion: 0, finished: true, finishedAt: new Date(2026, 10, 28).getTime() }
+    const review = readingReview(
+      {
+        days: { '2026-11-27': 600, '2026-11-28': 600 },
+        books: { b1: { '2026-11-28': 1200 } },
+        hours: { '2026-11': Object.assign(new Array(24).fill(0), { 21: 1200 }) }
+      },
+      [book] as never,
+      { year: 2026 }
+    )
+    expect(colophonEntries(review, 'zh-CN')).toEqual([
+      ['阅读', '二十分钟'],
+      ['开卷', '二日'],
+      ['连读', '最长二日'],
+      ['读毕', '一册'],
+      ['常读', '晚上九时'],
+      ['最久', '《西游记》']
+    ])
+    expect(colophonTitle({ year: 2026, month: 11 }, 'hans')).toBe('二〇二六年十一月阅读录')
+    expect(chineseNumber(12000, 'hans')).toBe('一万二千')
+    expect(chineseNumber(12000)).toBe('一萬二千')
   })
 
   it('set quotes and apostrophes as a typesetter does', () => {

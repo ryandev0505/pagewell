@@ -1,3 +1,4 @@
+import { isLanguage } from './language'
 import { PAPERS, TYPE_STYLES } from './reader-themes'
 import type { ReadingReview, ReviewBook } from './review'
 import type { Language, PaperId, TypeStyleId } from './types'
@@ -59,7 +60,7 @@ export function isQuoteCardSpec(value: unknown): value is QuoteCardSpec {
     typeof s.vertical === 'boolean' &&
     Object.prototype.hasOwnProperty.call(CARD_SIZES, s.size as string) &&
     typeof s.showSource === 'boolean' &&
-    (s.language === 'zh-TW' || s.language === 'en')
+    isLanguage(s.language)
   )
 }
 
@@ -151,7 +152,7 @@ export function isReviewCardSpec(value: unknown): value is ReviewCardSpec {
     TYPE_STYLES.includes(s.typeStyle as TypeStyleId) &&
     s.typeStyle !== 'book' &&
     Object.prototype.hasOwnProperty.call(CARD_SIZES, s.size as string) &&
-    (s.language === 'zh-TW' || s.language === 'en')
+    isLanguage(s.language)
   )
 }
 

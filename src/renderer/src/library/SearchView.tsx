@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { sortLocale } from '@shared/language'
 import { useAppStore, useT } from '../lib/app-store'
 import { gutenbergBooks, librivoxBooks, StoreItem } from '../lib/catalog'
 import { BookGrid } from './BookViews'
@@ -20,7 +21,7 @@ export function SearchView(): React.JSX.Element {
 
   const q = query.trim()
   const local = useMemo(
-    () => (q ? booksForSection(books, collections, 'all', q, 'title', lang === 'en' ? 'en' : 'zh-Hant') : []),
+    () => (q ? booksForSection(books, collections, 'all', q, 'title', sortLocale(lang)) : []),
     [books, collections, q, lang]
   )
 

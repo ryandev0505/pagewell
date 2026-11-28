@@ -109,6 +109,7 @@
       "backgroundColor": "transparent",
       "languages": [
         "zh-TW",
+        "zh-CN",
         "en-US"
       ],
       "artifactName": "Pagewell-${version}.appx",
