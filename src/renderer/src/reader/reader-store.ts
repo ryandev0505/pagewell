@@ -60,8 +60,6 @@ export interface CardDraft {
   id: number
   quote: string
   note?: string
-  /** the highlight's ink (#rrggbb) */
-  ink: string
 }
 
 export const useReader = create<ReaderState>(() => ({

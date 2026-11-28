@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { cardFileName, cardImageName, clampText, isCardSpec, isQuoteCardSpec, MAX_QUOTE_LENGTH, QuoteCardSpec, ReviewCardSpec } from '../src/shared/quote-card'
 import { readingReview } from '../src/shared/review'
-import { hourOfDay, readingTime, summarySentences } from '../src/renderer/src/card/review-text'
+import { chineseNumber, chineseYear, colophonEntries, colophonTitle, hourOfDay, readingTime, typographic } from '../src/renderer/src/card/review-text'
 
 const spec: QuoteCardSpec = {
   quote: '花果山福地，水簾洞洞天。',
-  ink: '#ffd43b',
   title: '西遊記',
   author: '吳承恩',
   paper: 'rice',
@@ -33,7 +32,6 @@ describe('quote cards', () => {
     expect(isQuoteCardSpec({ ...spec, note: '筆記' })).toBe(true)
     expect(isQuoteCardSpec({ ...spec, quote: '  ' })).toBe(false)
     expect(isQuoteCardSpec({ ...spec, quote: '一'.repeat(MAX_QUOTE_LENGTH + 1) })).toBe(false)
-    expect(isQuoteCardSpec({ ...spec, ink: 'red' })).toBe(false)
     expect(isQuoteCardSpec({ ...spec, paper: 'parchment' })).toBe(false)
     expect(isQuoteCardSpec({ ...spec, typeStyle: 'book' })).toBe(false)
     expect(isQuoteCardSpec({ ...spec, size: 'poster' })).toBe(false)
@@ -54,7 +52,7 @@ describe('quote cards', () => {
     expect(cardImageName({ ...card, review: { ...review, period: { year: 2026, month: 3 } } })).toBe('Pagewell 2026-03.png')
   })
 
-  it('put a reading review in sentences, in either language', () => {
+  it('put a reading review as the entries of a colophon, in either language', () => {
     expect(readingTime(1200, 'zh-TW')).toBe('20 分鐘')
     expect(readingTime(5400, 'zh-TW')).toBe('1.5 小時')
     expect(readingTime(3600 * 86.4, 'en')).toBe('86 hours')
@@ -63,9 +61,38 @@ describe('quote cards', () => {
     expect(hourOfDay(0, 'zh-TW')).toBe('深夜 12 點')
     expect(hourOfDay(12, 'en')).toBe('12 pm')
     const review = readingReview({ days: { '2026-11-27': 600, '2026-11-28': 600 }, hours: { '2026-11': Object.assign(new Array(24).fill(0), { 21: 1200 }) } }, [], { year: 2026 })
-    expect(summarySentences(review, 'zh-TW')).toEqual(['讀了 20 分鐘。', '2 天翻開書，最長連讀 2 天。', '還沒有讀完的書。', '最常在晚上 9 點讀書。'])
-    expect(summarySentences(review, 'en')[1]).toBe('You opened a book on 2 days, 2 in a row at most.')
-    expect(summarySentences(readingReview({ days: {} }, [], { year: 2026 }), 'en')).toEqual(['No reading recorded in this period yet.'])
+    expect(colophonEntries(review, 'zh-TW')).toEqual([
+      ['閱讀', '二十分鐘'],
+      ['開卷', '二日'],
+      ['連讀', '最長二日'],
+      ['讀畢', '尚無'],
+      ['常讀', '晚上九時']
+    ])
+    expect(colophonEntries(review, 'en')[2]).toEqual(['Longest run', '2 days'])
+    expect(colophonEntries(readingReview({ days: {} }, [], { year: 2026 }), 'en')).toEqual([])
+    expect(colophonTitle({ year: 2026, month: 11 })).toBe('二〇二六年十一月閱讀錄')
+  })
+
+  it('set quotes and apostrophes as a typesetter does', () => {
+    expect(typographic("Alice's Adventures")).toBe('Alice\u2019s Adventures')
+    expect(typographic('"Begin," he said, \'twice\'')).toBe('\u201cBegin,\u201d he said, \u2018twice\u2019')
+  })
+
+  it('write numbers in Chinese numerals, as a colophon does', () => {
+    expect([0, 9, 10, 11, 20, 43, 101, 109, 110, 1005, 1464].map(chineseNumber)).toEqual([
+      '〇',
+      '九',
+      '十',
+      '十一',
+      '二十',
+      '四十三',
+      '一百零一',
+      '一百零九',
+      '一百一十',
+      '一千零五',
+      '一千四百六十四'
+    ])
+    expect(chineseYear(2026)).toBe('二〇二六')
   })
 
   it('name the saved image after the book, without characters Windows refuses', () => {

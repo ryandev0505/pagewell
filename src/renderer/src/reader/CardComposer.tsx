@@ -55,7 +55,6 @@ export function CardComposer({ draft }: { draft: CardDraft }): React.JSX.Element
   const spec: QuoteCardSpec = {
     quote,
     note: showNote && draft.note?.trim() ? clampText(draft.note, MAX_NOTE_LENGTH) : undefined,
-    ink: draft.ink,
     title: shownTitle || book?.title || '',
     author: book?.author || undefined,
     paper,

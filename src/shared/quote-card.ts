@@ -21,8 +21,6 @@ export interface QuoteCardSpec {
   kind?: 'quote'
   quote: string
   note?: string
-  /** the highlight's ink, drawn as a marker stroke beside the quote (#rrggbb) */
-  ink: string
   title: string
   author?: string
   paper: PaperId
@@ -52,8 +50,6 @@ export function isQuoteCardSpec(value: unknown): value is QuoteCardSpec {
     text(s.quote, MAX_QUOTE_LENGTH) &&
     (s.quote as string).trim().length > 0 &&
     (s.note === undefined || text(s.note, MAX_NOTE_LENGTH)) &&
-    typeof s.ink === 'string' &&
-    /^#[0-9a-f]{6}$/i.test(s.ink) &&
     text(s.title, 300) &&
     (s.author === undefined || text(s.author, 300)) &&
     PAPERS.includes(s.paper as PaperId) &&
@@ -79,7 +75,7 @@ export function cardFileName(title: string): string {
 
 // ------------------------------------------------------------- reading reviews
 
-/** A reading review card: the summary in sentences, the calendar, or the books finished. */
+/** A reading review card: the summary as a colophon, the calendar, or the books finished. */
 export type ReviewFace = 'summary' | 'calendar' | 'books'
 
 export interface ReviewCardSpec {

@@ -821,7 +821,7 @@ test.describe.serial('Pagewell', () => {
     await reader.close()
   })
 
-  test('Reading review: the year in sentences, a calendar and the books finished, as an image', async () => {
+  test('Reading review: the year as a colophon, a calendar and the books finished, as an image', async () => {
     const { app, library } = ctx
     const alice = await bookByTitle('Alice')
     // twenty minutes of Alice today, and Alice finished today
@@ -831,14 +831,15 @@ test.describe.serial('Pagewell', () => {
     await library.click('[data-testid="open-review"]')
     const dialog = library.locator('.review-dialog')
     await expect(dialog).toBeVisible()
-    await expect(dialog.locator('.rc-lead')).toContainText('讀了')
-    await expect(dialog.locator('.rc-letter')).toContainText('讀完 1 本書')
-    await expect(dialog.locator('.rc-letter')).toContainText("讀得最久的是《Alice's Adventures in Wonderland》")
+    const colophon = dialog.locator('.rc-colophon')
+    await expect(colophon).toContainText('閱讀')
+    await expect(colophon).toContainText('讀畢一冊')
+    await expect(colophon).toContainText("最久《Alice's Adventures in Wonderland》")
 
     await dialog.locator('.review-tabs [role="radio"]:has-text("日曆")').click()
-    await expect(dialog.locator('.rc-day.read').first()).toBeVisible()
+    await expect(dialog.locator('.rc-date.read').first()).toBeVisible()
     await dialog.locator('.review-tabs [role="radio"]:has-text("讀完的書")').click()
-    await expect(dialog.locator('.rc-book').first()).toBeVisible()
+    await expect(dialog.locator('.rc-contents .ledger-main').first()).toContainText('Alice')
 
     // a month: the calendar is a month with dates
     await dialog.locator('.review-tabs [role="radio"]', { hasText: /^月$/ }).click()

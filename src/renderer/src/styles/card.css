@@ -1,20 +1,28 @@
-/* Quote cards, at their full pixel size (1080 px wide). */
+/* Cards to share, at their full pixel size (1080 px wide): each one a page of a
+   well-made book. Ink and vermilion only; vermilion means something (the seal, a
+   comment in the margin, a circled day). */
 
-.qc {
+.card {
   position: relative;
   overflow: hidden;
   box-sizing: border-box;
   -webkit-font-smoothing: antialiased;
   text-autospace: normal;
-  text-align: start;
+  --frame: color-mix(in srgb, var(--ink) 88%, transparent);
+  --frame-fine: color-mix(in srgb, var(--ink) 70%, transparent);
+  --rule: color-mix(in srgb, var(--ink) 22%, transparent);
+  --label: color-mix(in srgb, var(--ink) 62%, transparent);
 }
-.qc *,
-.qc *::before {
+.card *,
+.card *::before {
   box-sizing: border-box;
+}
+.card p {
+  margin: 0;
 }
 
 /* rice paper's fibres, as on the page */
-.qc.textured::before {
+.card.textured::before {
   content: '';
   position: absolute;
   inset: 0;
@@ -22,290 +30,417 @@
   background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.45  0 0 0 0 0.4  0 0 0 0 0.3  0 0 0 0.07 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
 }
 
-/* the corner turned down, as on the paper samples; on a dark page it shows the paper's
-   light face */
-.qc-fold {
+/* the frame of an old book's page (文武邊): heavier outside, fine inside */
+.card-frame {
   position: absolute;
-  top: 0;
-  right: 0;
-  width: 112px;
-  height: 112px;
-  background: linear-gradient(
-    225deg,
-    color-mix(in srgb, currentColor 14%, transparent) 50%,
-    color-mix(in srgb, var(--qc-face) 88%, currentColor) 50%
-  );
+  inset: 60px;
+  border: 5px solid var(--frame);
 }
-.qc.dark .qc-fold {
-  background: linear-gradient(225deg, color-mix(in srgb, currentColor 10%, transparent) 50%, var(--qc-face) 50%);
-}
-
-/* the highlighter's stroke, in the passage's ink, at the head of the quote: above it,
-   or to its right in vertical lines (logical sizes turn with the writing mode) */
-.qc-text::before {
-  content: '';
-  display: block;
-  inline-size: 104px;
-  block-size: 30px;
-  margin-block-end: 48px;
-  border-radius: 2px 7px 2px 7px;
-  background: var(--qc-ink);
-  opacity: 0.92;
-}
-.qc.horizontal .qc-text::before {
-  margin-inline-start: 6px;
-  transform: skewX(-14deg);
-}
-.qc.vertical .qc-text::before {
-  margin-inline-start: 4px;
-  transform: skewY(-14deg);
-}
-
-.qc-box {
+.card-frame-inner {
   position: absolute;
-  overflow: hidden;
-}
-.qc.horizontal .qc-box {
-  top: 150px;
-  left: 112px;
-  right: 112px;
-  bottom: 270px;
+  inset: 9px;
+  border: 1.5px solid var(--frame-fine);
   display: flex;
-  flex-direction: column;
-  justify-content: center;
 }
-.qc.horizontal.no-source .qc-box {
-  bottom: 220px;
+
+.card-seal {
+  display: block;
+  flex: none;
+  /* not the vertical lines around it: the seal's characters stand one above the other */
+  writing-mode: horizontal-tb;
+}
+.card-name {
+  font-size: 30px;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.12em;
+  color: var(--label);
+}
+
+/* ---------------------------------------------------------- quote, vertical */
+
+.qc.vertical .card-frame-inner {
+  flex-direction: row-reverse;
 }
 .qc.vertical .qc-box {
-  top: 150px;
-  bottom: 230px;
-  right: 136px;
-  left: 210px;
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  margin: 52px 44px 52px 0;
   display: flex;
   justify-content: flex-end;
+  overflow: hidden;
 }
-.qc.vertical.no-source .qc-box {
-  left: 112px;
-}
-
-.qc-text {
-  line-height: 1.6;
-}
-.qc-text:lang(zh-Hant) {
-  line-height: 1.75;
+/* the rules between the lines (界行), one line apart, from the right */
+.qc-rules {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(to left, var(--rule) 0 1px, transparent 1px var(--pitch));
 }
 .qc.vertical .qc-text {
+  position: relative;
   writing-mode: vertical-rl;
   height: 100%;
   width: max-content;
-  line-height: 1.9;
+  line-height: var(--pitch);
   letter-spacing: 0.06em;
 }
-.qc-quote {
-  margin: 0;
+.qc.vertical .qc-note {
+  /* a comment in the margin in vermilion and a brush hand (朱批), set lower than the
+     text, still on the rules */
+  padding-top: 2em;
+  font-family: DFKai-SB, KaiTi, 'Folio Noto Serif TC', serif;
+  font-size: 0.62em;
+  /* two lines of a comment come out even, not a line and a word */
+  text-wrap: balance;
+  font-weight: 400;
+  color: var(--vermilion);
+  letter-spacing: 0.04em;
 }
-.qc-note {
-  margin: 0;
-  margin-block-start: 0.9em;
-  padding-block-start: 0.7em;
-  border-block-start: 2px solid color-mix(in srgb, var(--qc-secondary) 40%, transparent);
+.qc-colophon {
+  flex: none;
+  width: 120px;
+  padding: 52px 0 44px 40px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 30px;
+}
+.qc-source {
+  writing-mode: vertical-rl;
+  font-size: 30px;
+  line-height: 1.4;
+  letter-spacing: 0.1em;
+  color: var(--ink-soft);
+}
+.qc.vertical .qc-author {
+  margin-inline-start: 0.9em;
+  font-size: 0.86em;
+}
+
+/* -------------------------------------------------------- quote, horizontal */
+
+.qc.horizontal .card-frame-inner {
+  flex-direction: column;
+  padding: 46px 64px 40px;
+}
+.qc-head {
+  text-align: center;
+  font-size: 26px;
+  line-height: 1.4;
+  letter-spacing: 0.04em;
+  color: var(--ink-soft);
+}
+.qc.horizontal .qc-box {
+  flex: 1;
+  min-height: 0;
+  margin: 36px 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  /* visible, for the opening quote mark that hangs in the margin */
+  overflow: visible;
+}
+.qc.horizontal .qc-text {
+  line-height: 1.42;
+}
+.qc-hang {
+  margin-left: -0.42em;
+}
+.qc.horizontal .qc-text:lang(zh-Hant) {
+  line-height: 1.8;
+  text-align: justify;
+  letter-spacing: 0.03em;
+}
+.qc.horizontal .qc-note {
+  margin-top: 0.9em;
   font-size: 0.5em;
   line-height: 1.6;
-  color: var(--qc-secondary);
+  font-style: italic;
+  color: var(--vermilion);
 }
-
-.qc-source {
-  position: absolute;
-  display: flex;
-  flex-direction: column;
-  color: var(--qc-secondary);
-  font-size: 30px;
-  line-height: 1.5;
+.qc.horizontal .qc-note:lang(zh-Hant) {
+  font-family: DFKai-SB, KaiTi, 'Folio Noto Serif TC', serif;
+  font-style: normal;
+  font-size: 0.56em;
 }
-.qc.horizontal .qc-source {
-  left: 112px;
-  right: 380px;
-  bottom: 140px;
-}
-.qc.vertical .qc-source {
-  left: 112px;
-  top: 150px;
-  bottom: 230px;
-  writing-mode: vertical-rl;
-}
-.qc-title {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  color: color-mix(in srgb, var(--qc-text) 75%, var(--qc-secondary));
-}
-.qc-author {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  margin-block-start: 0.2em;
-  font-size: 0.85em;
-}
-
-.qc-mark {
-  position: absolute;
-  right: 112px;
-  bottom: 140px;
-  font: 500 26px 'Segoe UI Variable Text', 'Segoe UI', 'Microsoft JhengHei UI', sans-serif;
-  letter-spacing: 0.08em;
-  color: var(--qc-secondary);
-  writing-mode: horizontal-tb;
-}
-
-/* ------------------------------------------------------------ reading reviews */
-
-.rc-head {
-  position: absolute;
-  top: 150px;
-  left: 112px;
-  right: 220px;
-  margin: 0;
-  font-size: 34px;
-  line-height: 1.4;
-  color: var(--qc-secondary);
-}
-.rc-body {
-  position: absolute;
-  top: 260px;
-  left: 112px;
-  right: 112px;
-  bottom: 240px;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  container-type: size;
-}
-
-/* the summary: sentences, the first one large */
-.rc-letter p {
-  margin: 0 0 0.9em;
-  font-size: 0.46em;
-  line-height: 1.65;
-}
-.rc-letter .rc-lead {
-  margin-bottom: 0.55em;
-  font-size: 1em;
-  line-height: 1.3;
-}
-.rc-letter p:last-child {
-  margin-bottom: 0;
-}
-
-/* the calendar: a vermilion seal on every day read, deeper for more reading */
-.rc-year {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.rc-year-row {
+.qc-foot {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 18px;
 }
-.rc-year-month {
-  flex: none;
-  width: 72px;
-  font-size: 22px;
-  color: var(--qc-secondary);
+
+/* ----------------------------------------------------------------- review */
+
+.rc .card-frame-inner {
+  flex-direction: column;
+  padding: 48px 56px 40px;
 }
-.rc-year-days {
+.rc-page {
   flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.rc-signature {
+  margin-top: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+}
+.rc-more {
+  font-size: 30px;
+  letter-spacing: 0.08em;
+  color: var(--label);
+  text-align: center;
+}
+
+/* in Chinese, a page in vertical lines ruled apart, from the right: the title's line
+   (with the seal at its foot), then the ledger */
+.rc-vertical {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: row-reverse;
+  --col: 100px;
+}
+.rc-title-line {
+  flex: none;
+  writing-mode: vertical-rl;
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  padding: 6px 30px 0 34px;
+  border-left: 1px solid var(--rule);
+}
+.rc-title-line > :nth-child(2) {
+  margin-top: auto;
+}
+.rc-title {
+  font-size: 60px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0.18em;
+}
+.size-square .rc-title {
+  font-size: 50px;
+}
+
+/* the masthead of a page in horizontal lines */
+.rc-masthead {
+  padding-top: 20px;
+  text-align: center;
+}
+.rc-year {
+  font-size: 150px;
+  line-height: 1;
+}
+.rc-sub {
+  margin-top: 22px !important;
+  font-size: 38px;
+  font-style: italic;
+  color: var(--ink-soft);
+}
+
+/* a ledger: label, a row of dots, value (a colophon, a contents page) */
+.ledger {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ledger-dots {
+  opacity: 0.5;
+}
+.ledger.vertical {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: row-reverse;
+  /* every line ruled, the empty ones too, as on a page of ruled paper */
+  background: repeating-linear-gradient(to left, transparent 0 calc(var(--col) - 1px), var(--rule) calc(var(--col) - 1px) var(--col));
+}
+.ledger.vertical li {
+  flex: none;
+  width: var(--col);
+  writing-mode: vertical-rl;
+  display: flex;
+  align-items: center;
+  padding: 8px 0 4px;
+}
+.ledger.vertical .ledger-head {
+  font-size: 30px;
+  letter-spacing: 0.12em;
+  color: var(--label);
+}
+.ledger.vertical .ledger-main {
+  min-height: 0;
+  font-size: 42px;
+  line-height: 1.15;
+  letter-spacing: 0.06em;
+  /* a long title runs on into a second line rather than being cut */
+  overflow-x: visible;
+  overflow-y: clip;
+}
+.ledger.vertical .ledger-main.long {
+  font-size: 32px;
+}
+.ledger.vertical .ledger-head + .ledger-main {
+  margin-top: 18px;
+}
+.ledger.vertical .ledger-dots {
+  flex: 1 1 0;
+  min-height: 24px;
+  width: 4px;
+  margin: 18px 0;
+  background: radial-gradient(circle, var(--ink) 1.3px, transparent 1.8px) center top / 4px 22px repeat-y;
+}
+.ledger.vertical .ledger-tail {
+  flex: none;
+  font-size: 50px;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+.rc-contents.vertical .ledger-tail {
+  font-size: 30px;
+  color: var(--label);
+}
+
+.ledger.horizontal {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  font-size: 40px;
+  line-height: 1.35;
+}
+.ledger.horizontal li {
+  display: flex;
+  align-items: baseline;
+  gap: 18px;
+  padding: 16px 0;
+}
+.ledger.horizontal li:has(> .ledger-main:only-child) {
+  justify-content: center;
+  color: var(--ink-soft);
+}
+.ledger.horizontal .ledger-head {
+  flex: none;
+  font-style: italic;
+  color: var(--label);
+}
+.ledger.horizontal .ledger-main {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ledger.horizontal .ledger-dots {
+  flex: 1 1 0;
+  min-width: 32px;
+  height: 4px;
+  background: radial-gradient(circle, var(--ink) 1.3px, transparent 1.8px) left center / 20px 4px repeat-x;
+}
+.ledger.horizontal .ledger-tail {
+  flex: none;
+  max-width: 55%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rc-contents.horizontal .ledger-head {
+  width: 1.4em;
+  text-align: right;
+  font-style: normal;
+}
+.rc-contents.horizontal .ledger-main {
+  font-style: italic;
+}
+.rc-contents.horizontal .ledger-tail {
+  font-size: 0.8em;
+  color: var(--label);
+}
+
+/* a calendar: a quick vermilion circle round each day read (圈點) */
+.rc-head {
+  font-size: 40px;
+  line-height: 1.4;
+  letter-spacing: 0.1em;
+  margin-bottom: 36px !important;
+}
+.rc-foot {
+  margin-top: 28px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+}
+.rc-caption {
+  font-size: 40px;
+  line-height: 1.4;
+  letter-spacing: 0.06em;
+}
+.rc-year-grid {
+  flex: 1;
+  min-height: 0;
   display: grid;
-  grid-template-columns: repeat(31, 1fr);
-  gap: 4px;
+  column-gap: 44px;
+  row-gap: 22px;
+  align-content: center;
 }
-/* a day not read is a small dot; a day read is a seal, stamped a little askew, with the
-   pale rim a stamp leaves */
-.rc-day {
-  position: relative;
-  aspect-ratio: 1;
+.rc-month-name {
+  margin-bottom: 6px !important;
+  font-size: 22px;
+  letter-spacing: 0.12em;
+  color: var(--ink-soft);
 }
-.rc-day::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 5px;
-  height: 5px;
-  margin: -2.5px 0 0 -2.5px;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--qc-text) 18%, transparent);
-}
-.rc-day.read::after {
-  content: none;
-}
-.rc-day.read,
-.rc-date.read {
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--rc-seal) calc(var(--seal-strength) * 100%), transparent);
-  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--qc-face) 30%, transparent);
-  transform: rotate(var(--tilt, 0deg));
-}
-.rc-month-grid {
-  /* seven columns and up to seven rows (with the weekdays) in the space there is */
-  width: min(100cqw, 92cqh);
-  margin-inline: auto;
+.rc-month {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
-  gap: 2cqh;
-}
-.rc-weekday {
-  text-align: center;
-  font-size: 26px;
-  color: var(--qc-secondary);
 }
 .rc-date {
+  position: relative;
   aspect-ratio: 1;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 30px;
-  color: var(--qc-secondary);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in srgb, var(--ink) 50%, transparent);
 }
 .rc-date.read {
-  color: color-mix(in srgb, #fff 92%, var(--rc-seal));
+  color: var(--ink);
 }
-
-/* the books finished */
-.rc-books {
-  display: grid;
-  /* five a row; a few books get larger covers */
-  grid-template-columns: repeat(var(--cols, 5), minmax(0, 230px));
-  justify-content: center;
-  gap: 24px;
+.rc-day-no {
+  position: relative;
 }
-.rc-book {
-  aspect-ratio: 2 / 3;
-  overflow: hidden;
+.brush-circle {
+  position: absolute;
+  left: 6%;
+  top: 6%;
+  width: 88%;
+  height: 88%;
+}
+.rc-one-month {
+  flex: 1;
   display: flex;
-  align-items: flex-end;
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--qc-text) 8%, transparent);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+  align-items: center;
 }
-.rc-book img {
-  display: block;
+.rc-one-month .rc-month {
   width: 100%;
-  height: 100%;
-  object-fit: cover;
+  row-gap: 18px;
+  column-gap: 8px;
 }
-.rc-book-title {
-  padding: 10px;
-  font-size: 18px;
-  line-height: 1.3;
+.rc-one-month .rc-date {
+  font-size: 38px;
 }
-.rc-caption {
-  margin: 28px 0 0;
+.rc-weekday {
+  padding-bottom: 10px;
   text-align: center;
   font-size: 26px;
-  line-height: 1.5;
-  color: var(--qc-secondary);
+  color: var(--ink-soft);
 }
 
 /* a card scaled down as a preview in a dialog */

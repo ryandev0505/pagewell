@@ -85,7 +85,7 @@ export function SelectionMenu(): React.JSX.Element | null {
           <button
             onClick={() => {
               getEngine()?.clearSelection()
-              openCard({ quote: text, ink: HIGHLIGHT_COLORS[lastHighlightColor()] })
+              openCard({ quote: text })
             }}
           >
             <IconQuoteCard />
@@ -134,7 +134,7 @@ export function SelectionMenu(): React.JSX.Element | null {
             <IconNote />
             {annotation.note ? t('editNote') : t('addNote')}
           </button>
-          <button onClick={() => openCard({ quote: annotation.text, note: annotation.note, ink: HIGHLIGHT_COLORS[annotation.color] })}>
+          <button onClick={() => openCard({ quote: annotation.text, note: annotation.note })}>
             <IconQuoteCard />
             {t('makeCard')}
           </button>

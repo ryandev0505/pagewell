@@ -1,56 +1,86 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect } from 'react'
 import { TYPE_STYLE_TYPOGRAPHY } from '@shared/reader-themes'
 import { CARD_SIZES, ReviewCardSpec } from '@shared/quote-card'
 import { periodDays } from '@shared/review'
 import { fontCss, paperColors } from '../reader/themes'
-import { periodHeading, readingTime, summarySentences } from './review-text'
+import { BrushCircle, Ledger, LedgerRow, PageFrame, Seal, VERMILION } from './parts'
+import { chineseNumber, chineseTime, chineseYear, colophonEntries, colophonTitle, readingTime, typographic } from './review-text'
 import '../styles/card.css'
 
-const MAX_LEAD = 96
-const MIN_LEAD = 40
-/** a day's seal is fully inked from this much reading */
-const FULL_SEAL_SECONDS = 45 * 60
+/** a day read for less than this has a lighter circle */
+const SHORT_READ_SECONDS = 20 * 60
+/** a book title longer than this is set smaller in a vertical contents page */
+const LONG_TITLE = 12
+/** vertical lines across a card: the title's line and this many more */
+const VERTICAL_ROWS = 7
 
 const WEEKDAYS: Record<'zh-TW' | 'en', string[]> = {
   'zh-TW': ['日', '一', '二', '三', '四', '五', '六'],
   en: ['S', 'M', 'T', 'W', 'T', 'F', 'S']
 }
 
-/** How strongly a day's seal is inked: a little reading shows, more reading shows more. */
-const sealStrength = (seconds: number): number => Math.min(1, 0.35 + 0.65 * (seconds / FULL_SEAL_SECONDS))
+/** the same slight slant every time for the same day */
+const tilt = (day: string): number => (((Number(day.slice(8)) * 37 + Number(day.slice(5, 7)) * 11) % 9) - 4) * 4
+
+const monthName = (year: number, month: number, zh: boolean): string =>
+  zh ? `${chineseNumber(month)}月` : new Date(year, month - 1, 1).toLocaleDateString('en-US', { month: 'long' })
+
+/** One month as a calendar: the dates under their weekdays, a vermilion circle round each day read. */
+function MonthGrid({
+  year,
+  month,
+  days,
+  zh,
+  weekdays
+}: {
+  year: number
+  month: number
+  days: Record<string, number>
+  zh: boolean
+  weekdays: boolean
+}): React.JSX.Element {
+  const dates = periodDays({ year, month })
+  const lead = new Date(year, month - 1, 1).getDay()
+  return (
+    <div className="rc-month">
+      {weekdays &&
+        WEEKDAYS[zh ? 'zh-TW' : 'en'].map((w, i) => (
+          <span key={`w${i}`} className="rc-weekday">
+            {w}
+          </span>
+        ))}
+      {Array.from({ length: lead }, (_, i) => (
+        <span key={`b${i}`} />
+      ))}
+      {dates.map((day) => (
+        <span key={day} className={`rc-date${days[day] ? ' read' : ''}`}>
+          {days[day] ? <BrushCircle light={days[day] < SHORT_READ_SECONDS} tilt={tilt(day)} /> : null}
+          <span className="rc-day-no">{Number(day.slice(8))}</span>
+        </span>
+      ))}
+    </div>
+  )
+}
 
 /**
- * A reading review card at its full pixel size, on the reader's paper: the period in
- * sentences, a calendar with a vermilion seal on every day read, or the books
- * finished. The library shows it scaled down; the card window renders it for the image.
+ * A reading review card at its full pixel size, as one of the pages a book has: the
+ * colophon (版權頁) of the year or month; a calendar with a quick vermilion circle round
+ * each day read (圈點); or the contents page of the books finished. In Chinese the
+ * colophon and the contents run in vertical lines, ruled apart. Framed like the quote
+ * cards, with the 頁頁 seal.
  */
 export function ReviewCard({ spec, onReady }: { spec: ReviewCardSpec; onReady?(): void }): React.JSX.Element {
   const { width, height } = CARD_SIZES[spec.size]
   const colors = paperColors(spec.paper, spec.dark)
-  const face = paperColors(spec.paper, false).bg
   const typography = TYPE_STYLE_TYPOGRAPHY[spec.typeStyle]
+  const vermilion = spec.dark ? VERMILION.dark : VERMILION.light
   const r = spec.review
   const zh = spec.language === 'zh-TW'
-  const bodyRef = useRef<HTMLDivElement>(null)
-  const letterRef = useRef<HTMLDivElement>(null)
+  const { year, month } = r.period
 
-  // the summary as large as fits; then wait for fonts and covers
   useLayoutEffect(() => {
     let live = true
-    const fit = (): void => {
-      const body = bodyRef.current
-      const letter = letterRef.current
-      if (!body || !letter) return
-      for (let size = MAX_LEAD; size >= MIN_LEAD; size -= 2) {
-        letter.style.fontSize = `${size}px`
-        if (letter.offsetHeight <= body.clientHeight) break
-      }
-    }
-    fit()
-    const images = [...(bodyRef.current?.querySelectorAll('img') ?? [])]
-    void Promise.all([document.fonts.ready, ...images.map((img) => img.decode().catch(() => undefined))]).then(() => {
-      if (!live) return
-      fit()
+    void document.fonts.ready.then(() => {
       requestAnimationFrame(() => requestAnimationFrame(() => live && onReady?.()))
     })
     return () => {
@@ -64,112 +94,119 @@ export function ReviewCard({ spec, onReady }: { spec: ReviewCardSpec; onReady?()
     background: colors.bg,
     color: colors.text,
     fontFamily: fontCss(typography.fontFamily) || 'serif',
-    '--qc-text': colors.text,
-    '--qc-secondary': colors.secondary,
-    '--qc-face': face,
-    '--rc-seal': spec.dark ? '#e0574b' : '#c4312a'
+    '--ink': colors.text,
+    '--ink-soft': colors.secondary,
+    '--vermilion': vermilion
   } as React.CSSProperties
 
-  let body: React.ReactNode
+  const seal = <Seal height={112} color={vermilion} paper={colors.bg} />
+  const signature = (
+    <div className="rc-signature">
+      {seal}
+      <span className="card-name">Pagewell</span>
+    </div>
+  )
+  let page: React.ReactNode
+
   if (spec.face === 'summary') {
-    const [lead, ...rest] = summarySentences(r, spec.language)
-    body = (
-      <div className="rc-letter" ref={letterRef}>
-        <p className="rc-lead">{lead}</p>
-        {rest.map((line, i) => (
-          <p key={i}>{line}</p>
-        ))}
+    const entries = colophonEntries(r, spec.language)
+    const rows: LedgerRow[] = entries.length
+      ? entries.map(([label, value]) => ({ key: label, head: label, tail: value }))
+      : [{ key: 'none', main: zh ? '這段期間還沒有閱讀紀錄' : 'No reading recorded in this period yet.' }]
+    page = zh ? (
+      // the colophon (版權頁) in vertical lines: the title, then a line for each entry
+      <div className="rc-vertical">
+        <div className="rc-title-line">
+          <p className="rc-title">{colophonTitle(r.period)}</p>
+          {seal}
+        </div>
+        <Ledger rows={rows} vertical className="rc-colophon" />
+      </div>
+    ) : (
+      <div className="rc-page">
+        <div className="rc-masthead">
+          <p className="rc-year">{month ? `${monthName(year, month, false)} ${year}` : year}</p>
+          <p className="rc-sub">A {month ? 'month' : 'year'} of reading</p>
+        </div>
+        <Ledger rows={rows} vertical={false} className="rc-colophon" />
+        {signature}
       </div>
     )
   } else if (spec.face === 'calendar') {
-    const days = periodDays(r.period)
-    // each seal stamped a little askew, the same way every time for the same day
-    const seal = (day: string): React.CSSProperties | undefined =>
-      r.days[day]
-        ? ({ '--seal-strength': sealStrength(r.days[day]), '--tilt': `${(((Number(day.slice(8)) * 37 + Number(day.slice(5, 7)) * 11) % 7) - 3) * 1.4}deg` } as React.CSSProperties)
-        : undefined
-    if (r.period.month) {
-      const lead = new Date(r.period.year, r.period.month - 1, 1).getDay()
-      body = (
-        <div className="rc-month-grid">
-          {WEEKDAYS[spec.language].map((w, i) => (
-            <span key={`w${i}`} className="rc-weekday">
-              {w}
-            </span>
-          ))}
-          {Array.from({ length: lead }, (_, i) => (
-            <span key={`b${i}`} />
-          ))}
-          {days.map((day) => (
-            <span key={day} className={`rc-date${r.days[day] ? ' read' : ''}`} style={seal(day)}>
-              {Number(day.slice(8))}
-            </span>
-          ))}
-        </div>
-      )
-    } else {
-      const months = Array.from({ length: 12 }, (_, m) => days.filter((d) => Number(d.slice(5, 7)) === m + 1))
-      body = (
-        <div className="rc-year">
-          {months.map((monthDays, m) => (
-            <div key={m} className="rc-year-row">
-              <span className="rc-year-month">
-                {zh ? `${m + 1} 月` : new Date(r.period.year, m, 1).toLocaleDateString('en-US', { month: 'short' })}
-              </span>
-              <span className="rc-year-days">
-                {monthDays.map((day) => (
-                  <span key={day} className={`rc-day${r.days[day] ? ' read' : ''}`} style={seal(day)} />
-                ))}
-              </span>
-            </div>
-          ))}
-        </div>
-      )
-    }
-    body = (
-      <>
-        {body}
-        <p className="rc-caption">
-          {zh ? `${r.daysRead} 天有閱讀，共 ${readingTime(r.seconds, spec.language)}` : `${r.daysRead} days of reading, ${readingTime(r.seconds, spec.language)} in all`}
+    const columns = spec.size === 'square' ? 4 : 3
+    page = (
+      <div className="rc-page">
+        <p className="rc-head">
+          {zh
+            ? `${chineseYear(year)}年${month ? `${chineseNumber(month)}月` : ''}讀書日`
+            : `${month ? `${monthName(year, month, false)} ` : ''}${year}: the days I read`}
         </p>
-      </>
+        {month ? (
+          <div className="rc-one-month">
+            <MonthGrid year={year} month={month} days={r.days} zh={zh} weekdays />
+          </div>
+        ) : (
+          <div className="rc-year-grid" style={{ gridTemplateColumns: `repeat(${columns}, 1fr)` }}>
+            {Array.from({ length: 12 }, (_, i) => (
+              <div key={i} className="rc-year-month">
+                <p className="rc-month-name">{monthName(year, i + 1, zh)}</p>
+                <MonthGrid year={year} month={i + 1} days={r.days} zh={zh} weekdays={false} />
+              </div>
+            ))}
+          </div>
+        )}
+        <div className="rc-foot">
+          <p className="rc-caption">
+            {zh ? `${chineseNumber(r.daysRead)}日讀書，共${chineseTime(r.seconds)}` : `${r.daysRead} days of reading, ${readingTime(r.seconds, 'en')} in all`}
+          </p>
+          {seal}
+        </div>
+      </div>
     )
   } else {
-    // as many covers as the card has rows for
-    const shown = r.finished.slice(0, spec.size === 'story' ? 20 : spec.size === 'square' ? 10 : 15)
-    body = r.finished.length ? (
-      <>
-        <div className="rc-books" style={{ '--cols': Math.min(5, Math.max(3, shown.length)) } as React.CSSProperties}>
-          {shown.map((b) => (
-            <div key={b.id} className="rc-book">
-              {b.hasCover ? <img src={`folio://cover/${b.id}?v=${b.coverVersion}`} alt="" /> : <span className="rc-book-title">{b.title}</span>}
-            </div>
-          ))}
+    const max = zh ? VERTICAL_ROWS - 1 : spec.size === 'story' ? 16 : spec.size === 'square' ? 7 : 10
+    const shown = r.finished.slice(0, max)
+    const more = r.finished.length - shown.length
+    const rows: LedgerRow[] = shown.length
+      ? shown.map((b, i) => ({
+          key: b.id,
+          head: zh ? chineseNumber(i + 1) : String(i + 1),
+          main: zh ? `《${b.title}》` : typographic(b.title),
+          tail: b.author ? (zh ? b.author : typographic(b.author)) : undefined,
+          long: zh && [...b.title].length > LONG_TITLE
+        }))
+      : [{ key: 'none', main: zh ? '還沒有讀完的書' : 'No books finished yet.' }]
+    const moreLine = more > 0 ? <p className="rc-more">{zh ? `另有${chineseNumber(more)}冊` : `and ${more} more`}</p> : null
+    page = zh ? (
+      // a contents page in vertical lines: the number, the title, and the author at the foot
+      <div className="rc-vertical">
+        <div className="rc-title-line">
+          <p className="rc-title">{`${chineseYear(year)}年${month ? `${chineseNumber(month)}月` : ''}讀畢書目`}</p>
+          {moreLine}
+          {seal}
         </div>
-        <p className="rc-caption">
-          {zh ? `讀完 ${r.finished.length} 本書` : `${r.finished.length} book${r.finished.length === 1 ? '' : 's'} finished`}
-          {r.finished.length > shown.length && (zh ? `，這裡放了前 ${shown.length} 本` : `; the first ${shown.length} shown`)}
-        </p>
-      </>
+        <Ledger rows={rows} vertical className="rc-contents" />
+      </div>
     ) : (
-      <div className="rc-letter" ref={letterRef}>
-        <p className="rc-lead">{zh ? '還沒有讀完的書。' : 'No books finished yet.'}</p>
+      <div className="rc-page">
+        <div className="rc-masthead">
+          <p className="rc-year">{month ? `${monthName(year, month, false)} ${year}` : year}</p>
+          <p className="rc-sub">Books finished</p>
+        </div>
+        <Ledger rows={rows} vertical={false} className="rc-contents" />
+        {moreLine}
+        {signature}
       </div>
     )
   }
 
   return (
     <div
-      className={`qc rc rc-${spec.face}${colors.texture ? ' textured' : ''}${spec.dark ? ' dark' : ''}`}
+      className={`card rc rc-${spec.face} size-${spec.size}${colors.texture ? ' textured' : ''}`}
       style={style}
       lang={zh ? 'zh-Hant' : 'en'}
     >
-      <span className="qc-fold" aria-hidden="true" />
-      <p className="rc-head">{periodHeading(r.period, spec.language)}</p>
-      <div className="rc-body" ref={bodyRef}>
-        {body}
-      </div>
-      <span className="qc-mark">{zh ? '頁頁 Pagewell' : 'Pagewell'}</span>
+      <PageFrame>{page}</PageFrame>
     </div>
   )
 }

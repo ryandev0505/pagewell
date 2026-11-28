@@ -36,8 +36,9 @@ function Tabs<K extends string>({
 }
 
 /**
- * A reading review of a year or a month, as cards to share: the period in sentences,
- * the calendar with a seal on each day read, and the books finished. The cards use
+ * A reading review of a year or a month, as cards to share: the period as a colophon,
+ * the calendar with a circle round each day read, and the books finished as a contents
+ * page. The cards use
  * the paper, light or dark page and type style of Reading settings.
  */
 export function ReviewDialog({ onClose }: { onClose(): void }): React.JSX.Element {
