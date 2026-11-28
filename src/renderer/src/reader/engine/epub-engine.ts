@@ -8,6 +8,8 @@ import { scriptLang } from '@shared/language'
 import {
   Convert,
   convertDocument,
+  cornerQuotes,
+  curlyQuotes,
   loadDisplayConverter,
   loadSimplified,
   loadTraditional,
@@ -297,6 +299,9 @@ export class EpubEngine implements ReaderEngine {
     doc.documentElement.classList.toggle(IMAGE_PAGE_CLASS, isImagePage(doc))
     if (this.converter) {
       convertDocument(doc, this.converter)
+      // ...with the quotation marks of the region whose characters it shows: “” in mainland
+      // China, 「」 in Taiwan (vertical lines have corner brackets already)
+      if (!this.settings.vertical) convertDocument(doc, this.settings.simplified ? curlyQuotes : cornerQuotes)
       // the page is now in the other characters: say so, for the fonts the browser falls back to
       const lang = scriptLang(this.settings.script)
       doc.documentElement.setAttribute('lang', lang)

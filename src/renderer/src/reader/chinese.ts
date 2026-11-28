@@ -238,6 +238,16 @@ export function cornerQuotes(text: string): string {
   )
 }
 
+const CURLY_QUOTES: Record<string, string> = { '「': '“', '」': '”', '『': '‘', '』': '’' }
+
+/**
+ * Corner brackets as the curly quotes of horizontal text in mainland China (「」 as “”,
+ * 『』 as ‘’), one character for one. Vertical text keeps corner brackets everywhere.
+ */
+export function curlyQuotes(text: string): string {
+  return text.replace(/[「」『』]/g, (quote) => CURLY_QUOTES[quote])
+}
+
 /**
  * A chapter's markup set in vertical lines, with corner-bracket quotes in its text.
  * epub.js reads a chapter's writing mode once, as it loads it, so this works on the

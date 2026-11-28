@@ -1,7 +1,8 @@
 // Writes e2e/fixtures/xiyouji-simplified.epub, a Simplified Chinese book for the tests:
 // the cover, the opening chapters and the Project Gutenberg License of the xiyouji.epub
 // fixture (《西遊記》, public domain), with the text converted to Simplified characters
-// by OpenCC. Run with: node scripts/make-simplified-epub.mjs
+// by OpenCC and the quotation marks a mainland edition has (“” for 「」).
+// Run with: node scripts/make-simplified-epub.mjs
 import { readFileSync, writeFileSync } from 'fs'
 import { dirname, join } from 'path'
 import { fileURLToPath } from 'url'
@@ -17,8 +18,11 @@ const src = await JSZip.loadAsync(readFileSync(join(root, 'e2e', 'fixtures', 'xi
 const dropped = Object.keys(src.files).filter((name) => /\.txt\.xhtml$/.test(name) && !KEPT.test(name))
 const droppedHrefs = dropped.map((name) => name.split('/').pop())
 
+const MAINLAND_QUOTES = { '「': '“', '」': '”', '『': '‘', '』': '’' }
+
 /** Converts the text between tags, leaving markup alone. */
-const convertText = (xml) => xml.replace(/>([^<]+)</g, (_, text) => `>${toSimplified(text)}<`)
+const convertText = (xml) =>
+  xml.replace(/>([^<]+)</g, (_, text) => `>${toSimplified(text).replace(/[「」『』]/g, (q) => MAINLAND_QUOTES[q])}<`)
 
 const out = new JSZip()
 // the mimetype entry comes first and uncompressed

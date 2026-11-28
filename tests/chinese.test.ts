@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   cornerQuotes,
+  curlyQuotes,
   tidyCjkSpaces,
   verticalMarkup,
   equalLengthTerms,
@@ -114,6 +115,14 @@ describe('Simplified and Traditional characters', () => {
     const toSimplified = await loadSimplified()
     expect(looksTraditional(TRADITIONAL, toSimplified)).toBe(true)
     expect(looksTraditional(toSimplified(TRADITIONAL), toSimplified)).toBe(false)
+  })
+
+  it('sets quotation marks as mainland China does across the page, one for one', () => {
+    const text = '他说：「好，『就这样』。」'
+    expect(curlyQuotes(text)).toBe('他说：“好，‘就这样’。”')
+    expect(curlyQuotes(text)).toHaveLength(text.length)
+    // and back, as Taiwan has them
+    expect(cornerQuotes(curlyQuotes(text))).toBe(text)
   })
 
   it('converts a text that changes length a sentence at a time', () => {

@@ -899,6 +899,9 @@ test.describe.serial('Pagewell', () => {
     await reader.keyboard.press('Escape')
     await expect.poll(pageText, { timeout: 15_000 }).toContain('东胜神洲')
     expect(await pageText()).not.toContain('東勝神洲')
+    // with the quotation marks of a mainland edition
+    expect(await pageText()).toContain('“')
+    expect(await pageText()).not.toContain('「')
     expect(
       await reader.evaluate(() =>
         [...document.querySelectorAll('.reader-viewport iframe')].map((f) => (f as HTMLIFrameElement).contentDocument?.documentElement.lang)
