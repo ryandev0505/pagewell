@@ -299,7 +299,7 @@ const zh = {
   minutesN: "{n} 分鐘",
   volume: "音量",
   timeRemaining: "剩餘 {t}",
-  sleepIn: "{t} 後停止播放",
+  sleepIn: "倒數 {t}，結束後停止播放",
   account: "帳號",
   share: "分享",
   shareMail: "以電子郵件分享…",
