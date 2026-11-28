@@ -48,6 +48,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.`
 
 const LICENSE_FILE = /^(licen[cs]e|copying)(\.(md|markdown|txt))?$/i
+/** The licences of what a package itself bundles (opencc-js: its Apache-2.0 dictionary data). */
+const THIRD_PARTY_FILE = /^third[-_]party[-_]licen[cs]es(\.(md|markdown|txt))?$/i
 
 /** Line endings and trailing spaces vary between packages and checkouts. */
 const clean = (text) =>
@@ -110,6 +112,8 @@ function describePackage(dir) {
   if (file) text = clean(readFileSync(join(dir, file), 'utf8'))
   else if (NO_LICENSE_FILE[pkg.name] && license === 'MIT') text = `${NO_LICENSE_FILE[pkg.name]}\n\n${MIT_TEXT}`
   else throw new Error(`${pkg.name} has no licence file; add its copyright line to NO_LICENSE_FILE`)
+  const bundled = readdirSync(dir).find((name) => THIRD_PARTY_FILE.test(name))
+  if (bundled) text += `\n\n${clean(readFileSync(join(dir, bundled), 'utf8'))}`
   return { name: pkg.name, license, url: repositoryUrl(pkg), text }
 }
 
