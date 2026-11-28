@@ -25,6 +25,11 @@ const tilt = (day: string): number => (((Number(day.slice(8)) * 37 + Number(day.
 const monthName = (year: number, month: number, zh: boolean): string =>
   zh ? `${chineseNumber(month)}月` : new Date(year, month - 1, 1).toLocaleDateString('en-US', { month: 'long' })
 
+/** How many weeks a month spans on the calendar. */
+function weeksIn(year: number, month: number): number {
+  return Math.ceil((new Date(year, month - 1, 1).getDay() + periodDays({ year, month }).length) / 7)
+}
+
 /** One month as a calendar: the dates under their weekdays, a vermilion circle round each day read. */
 function MonthGrid({
   year,
@@ -134,6 +139,11 @@ export function ReviewCard({ spec, onReady }: { spec: ReviewCardSpec; onReady?()
     )
   } else if (spec.face === 'calendar') {
     const columns = spec.size === 'square' ? 4 : 3
+    // the weeks down the page: in each row of months, the most weeks any of them spans
+    const weekRows = Array.from({ length: 12 / columns }, (_, row) =>
+      Math.max(...Array.from({ length: columns }, (_, c) => weeksIn(year, row * columns + c + 1)))
+    ).reduce((sum, weeks) => sum + weeks, 0)
+    const yearStyle = { '--cols': columns, '--month-rows': 12 / columns, '--week-rows': weekRows } as React.CSSProperties
     page = (
       <div className="rc-page">
         <p className="rc-head">
@@ -146,13 +156,15 @@ export function ReviewCard({ spec, onReady }: { spec: ReviewCardSpec; onReady?()
             <MonthGrid year={year} month={month} days={r.days} zh={zh} weekdays />
           </div>
         ) : (
-          <div className="rc-year-grid" style={{ gridTemplateColumns: `repeat(${columns}, 1fr)` }}>
-            {Array.from({ length: 12 }, (_, i) => (
-              <div key={i} className="rc-year-month">
-                <p className="rc-month-name">{monthName(year, i + 1, zh)}</p>
-                <MonthGrid year={year} month={i + 1} days={r.days} zh={zh} weekdays={false} />
-              </div>
-            ))}
+          <div className="rc-year-calendar">
+            <div className="rc-year-grid" style={yearStyle}>
+              {Array.from({ length: 12 }, (_, i) => (
+                <div key={i} className="rc-year-month">
+                  <p className="rc-month-name">{monthName(year, i + 1, zh)}</p>
+                  <MonthGrid year={year} month={i + 1} days={r.days} zh={zh} weekdays={false} />
+                </div>
+              ))}
+            </div>
           </div>
         )}
         <div className="rc-foot">

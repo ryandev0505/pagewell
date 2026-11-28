@@ -382,13 +382,25 @@
   line-height: 1.4;
   letter-spacing: 0.06em;
 }
-.rc-year-grid {
+.rc-year-calendar {
   flex: 1;
   min-height: 0;
+  container-type: size;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.rc-year-grid {
+  /* a date's square: as wide as the columns allow, or smaller when the weeks down the page
+     wouldn't fit the height; a month's name takes about 40px */
+  --cell: min(
+    calc((100cqw - (var(--cols) - 1) * 44px) / var(--cols) / 7),
+    calc((100cqh - (var(--month-rows) - 1) * 22px - var(--month-rows) * 40px) / var(--week-rows))
+  );
   display: grid;
+  grid-template-columns: repeat(var(--cols), calc(var(--cell) * 7));
   column-gap: 44px;
   row-gap: 22px;
-  align-content: center;
 }
 .rc-month-name {
   margin-bottom: 6px !important;
