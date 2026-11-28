@@ -46,7 +46,7 @@ export const READER_THEME_COLORS: Record<ReaderTheme, { light: PageColors; dark:
   }
 }
 
-/** Whether the page is dark: the Dark background, or Automatic while Folio is in dark mode. */
+/** Whether the page is dark: the Dark background, or Automatic while Pagewell is in dark mode. */
 export function isDarkPage(settings: Pick<ReaderSettings, 'background'>, systemDark: boolean): boolean {
   return settings.background === 'dark' || (settings.background === 'auto' && systemDark)
 }

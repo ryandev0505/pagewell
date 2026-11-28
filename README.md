@@ -1,6 +1,6 @@
-# Folio — Windows 電子書閱讀器
+# Pagewell — Windows 電子書閱讀器
 
-Folio 是為 Windows 11 設計的桌面電子書閱讀器，使用 Windows 原生（Fluent）介面：Mica 視窗材質、原生標題列按鈕、系統強調色、Segoe UI 與 Fluent 圖示。
+Pagewell 是為 Windows 11 設計的桌面電子書閱讀器，使用 Windows 原生（Fluent）介面：Mica 視窗材質、原生標題列按鈕、系統強調色、Segoe UI 與 Fluent 圖示。
 支援 **EPUB / PDF / TXT** 與**有聲書**；除了翻頁，也能**垂直捲動（往下滑動連續閱讀）**。每本書在獨立視窗中開啟。
 
 ![資料庫](docs/screenshots/library.png)
@@ -11,9 +11,9 @@ Folio 是為 Windows 11 設計的桌面電子書閱讀器，使用 Windows 原�
 
 | 方式 | 檔案 / 指令 |
 | --- | --- |
-| 安裝版 | `release/Folio-Setup-1.0.0.exe`（可選安裝路徑、建立捷徑、關聯 .epub/.pdf） |
-| 免安裝版 | `release/Folio-1.0.0-portable.exe` |
-| 解壓縮版 | `release/win-unpacked/Folio.exe` |
+| 安裝版 | `release/Pagewell-Setup-1.0.0.exe`（可選安裝路徑、建立捷徑、關聯 .epub/.pdf） |
+| 免安裝版 | `release/Pagewell-1.0.0-portable.exe` |
+| 解壓縮版 | `release/win-unpacked/Pagewell.exe` |
 | 從原始碼執行 | `npm install` → `npm run dev` |
 
 加入書籍：頁首的「加入書籍」、`Ctrl+O`，或把檔案拖進視窗。雙擊封面打開。
@@ -84,7 +84,7 @@ npm test             # 單元測試（vitest）
 npm run e2e          # 建置後以 Playwright 驅動 Electron 跑端對端測試
 npm run dist         # 產生 release/ 安裝檔與免安裝版
 npm run icons        # 由 build/icon.svg 產生 App 圖示（png / ico）
-FOLIO_EXE=release/win-unpacked/Folio.exe npx playwright test   # 對打包後的程式跑 E2E
+PAGEWELL_EXE=release/win-unpacked/Pagewell.exe npx playwright test   # 對打包後的程式跑 E2E
 npx tsx e2e/tour.ts         # 視覺巡檢：自動操作並截圖到 e2e/screenshots/
 npx tsx e2e/look.ts         # 深色、英文、窄視窗、設定、閱讀目標、有聲書
 npx tsx e2e/desktop-shot.ts # 真實桌面截圖（Mica、原生標題列按鈕）
@@ -109,7 +109,9 @@ e2e/                 Playwright（Electron）端對端測試、巡檢與截圖�
 docs/screenshots/    說明用截圖
 ```
 
-資料存放於 `%APPDATA%\Folio\library\`（`library.json`、`books\`、`covers\`、`data\`）；開啟同步後改放在所選的雲端資料夾（`%APPDATA%\Folio\library-location.json` 記錄位置）。匯入時複製一份書檔，移除只刪副本。
+資料存放於 `%APPDATA%\Pagewell\library\`（`library.json`、`books\`、`covers\`、`data\`）；開啟同步後改放在所選的雲端資料夾（`%APPDATA%\Pagewell\library-location.json` 記錄位置）。匯入時複製一份書檔，移除只刪副本。
+
+Pagewell 早期名為 Folio：第一次啟動時會把 `%APPDATA%\Folio` 的資料庫複製過來，舊資料夾保留不動（`src/main/legacy-data.ts`）。程式內部的識別名稱沿用舊名，例如 `folio://` 協定、`window.folio` API、`'Folio …'` 字型名稱。
 
 ## 說明與限制
 

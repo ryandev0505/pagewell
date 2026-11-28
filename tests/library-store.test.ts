@@ -8,8 +8,8 @@ let dir: string
 let src: string
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'folio-test-'))
-  src = mkdtempSync(join(tmpdir(), 'folio-src-'))
+  dir = mkdtempSync(join(tmpdir(), 'pagewell-test-'))
+  src = mkdtempSync(join(tmpdir(), 'pagewell-src-'))
 })
 afterEach(() => {
   rmSync(dir, { recursive: true, force: true })

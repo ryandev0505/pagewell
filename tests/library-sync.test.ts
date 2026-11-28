@@ -9,9 +9,9 @@ let pcB: string
 let src: string
 
 beforeEach(() => {
-  pcA = mkdtempSync(join(tmpdir(), 'folio-a-'))
-  pcB = mkdtempSync(join(tmpdir(), 'folio-b-'))
-  src = mkdtempSync(join(tmpdir(), 'folio-src-'))
+  pcA = mkdtempSync(join(tmpdir(), 'pagewell-a-'))
+  pcB = mkdtempSync(join(tmpdir(), 'pagewell-b-'))
+  src = mkdtempSync(join(tmpdir(), 'pagewell-src-'))
 })
 afterEach(() => {
   for (const d of [pcA, pcB, src]) rmSync(d, { recursive: true, force: true })

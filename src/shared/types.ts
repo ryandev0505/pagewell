@@ -102,7 +102,7 @@ export interface Collection {
  */
 export type ReaderTheme = 'standard' | 'soft' | 'paper' | 'strong' | 'warm' | 'airy'
 
-/** Page background: light, dark, or automatic (dark while Folio is in dark mode). */
+/** Page background: light, dark, or automatic (dark while Pagewell is in dark mode). */
 export type PageBackground = 'light' | 'dark' | 'auto'
 
 /** Page turning, or vertical / horizontal scrolling. */

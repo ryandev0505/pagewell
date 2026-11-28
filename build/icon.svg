@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <!-- Folio app icon: a closed book with page edges and a ribbon (Windows 11 freeform style) -->
+  <!-- Pagewell app icon: a closed book with page edges and a ribbon (Windows 11 freeform style) -->
   <defs>
     <linearGradient id="cover" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#3fa9f5"/>

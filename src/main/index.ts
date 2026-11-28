@@ -20,7 +20,7 @@ import { cpSync, createReadStream, createWriteStream, existsSync, mkdirSync, rea
 import { rm } from 'fs/promises'
 import { release, userInfo } from 'os'
 import { Readable } from 'stream'
-import { join, resolve } from 'path'
+import { basename, dirname, join, resolve } from 'path'
 import { fileURLToPath, pathToFileURL } from 'url'
 import {
   AppSettings,
@@ -35,6 +35,7 @@ import {
   WindowBounds
 } from '../shared/types'
 import { pageColors } from '../shared/reader-themes'
+import { migrateLegacyData, syncTarget } from './legacy-data'
 import { formatFromPath, LibraryStore } from './library-store'
 
 /** Height of the title bar area (the Windows caption buttons are drawn in it). */
@@ -60,8 +61,8 @@ function libraryColors(): TitleBarColors {
 }
 
 // Allow tests (and power users) to point the app at a separate profile.
-if (process.env.FOLIO_USER_DATA) {
-  app.setPath('userData', process.env.FOLIO_USER_DATA)
+if (process.env.PAGEWELL_USER_DATA) {
+  app.setPath('userData', process.env.PAGEWELL_USER_DATA)
 }
 
 protocol.registerSchemesAsPrivileged([
@@ -76,7 +77,7 @@ let libraryWindow: BrowserWindow | null = null
 const readerWindows = new Map<string, BrowserWindow>()
 let pendingOpenPaths: string[] = []
 
-const isTest = process.env.FOLIO_TEST === '1'
+const isTest = process.env.PAGEWELL_TEST === '1'
 
 // ---------------------------------------------------------------------------
 // Single instance + "open with" handling
@@ -230,7 +231,7 @@ function createLibraryWindow(): BrowserWindow {
     ...baseOptions(libraryColors(), bounds, true),
     minWidth: 760,
     minHeight: 500,
-    title: 'Folio'
+    title: 'Pagewell'
   })
   if (SUPPORTS_MICA) micaWindows.add(win)
   hardenWebContents(win)
@@ -299,9 +300,32 @@ function openReader(bookId: string): void {
 // folder synced by OneDrive/Dropbox/Google Drive; library-location.json points to it.
 
 let syncState: SyncInfo = { enabled: false, path: '' }
+/** The old Folio library, used in place for this session when copying it failed. */
+let legacyLibraryInUse: string | null = null
 
 function localLibraryPath(): string {
-  return join(app.getPath('userData'), 'library')
+  return legacyLibraryInUse ?? join(app.getPath('userData'), 'library')
+}
+
+/**
+ * The app was called Folio before. On the first start, copy the library from
+ * %APPDATA%\Folio (the old folder stays as a backup). Only the default profile
+ * folder moves: a folder set with PAGEWELL_USER_DATA has other names.
+ */
+function migrateFromFolio(): void {
+  const userData = app.getPath('userData')
+  if (basename(userData) !== 'Pagewell') return
+  const legacy = join(dirname(userData), 'Folio')
+  try {
+    const copied = migrateLegacyData(legacy, userData)
+    if (copied.length) console.log(`Copied ${copied.join(', ')} from ${legacy}`)
+  } catch (err) {
+    // never start with an empty library: read the old one where it is, retry next start
+    console.error(`Could not copy the library from ${legacy}; using it in place`, err)
+    if (existsSync(join(legacy, 'library')) && !existsSync(join(userData, 'library'))) {
+      legacyLibraryInUse = join(legacy, 'library')
+    }
+  }
 }
 function locationFile(): string {
   return join(app.getPath('userData'), 'library-location.json')
@@ -601,15 +625,14 @@ function registerIpc(): void {
   ipcMain.handle(IPC.syncEnable, async (event) => {
     const win = BrowserWindow.fromWebContents(event.sender)
     const options: Electron.OpenDialogOptions = {
-      title: 'Folio',
+      title: 'Pagewell',
       defaultPath: suggestedSyncFolder(),
       properties: ['openDirectory', 'createDirectory']
     }
     const res = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
     if (res.canceled || !res.filePaths[0]) return false
     const chosen = res.filePaths[0]
-    // join an existing synced library (from another PC) or create one
-    const target = existsSync(join(chosen, 'library.json')) ? chosen : join(chosen, 'Folio Library')
+    const target = syncTarget(chosen)
     if (resolve(target).toLowerCase() === resolve(store.root).toLowerCase()) return false
     await settleForSwitch()
     const dest = new LibraryStore(target)
@@ -814,8 +837,9 @@ if (gotLock) {
   pendingOpenPaths = bookPathsFromArgv(process.argv)
 
   app.whenReady().then(async () => {
-    app.setAppUserModelId('com.folio.reader')
+    app.setAppUserModelId('com.pagewell.reader')
     Menu.setApplicationMenu(null)
+    migrateFromFolio()
     const synced = syncedLibraryPath()
     if (synced && existsSync(synced)) {
       store = new LibraryStore(synced)

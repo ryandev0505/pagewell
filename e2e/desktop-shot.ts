@@ -1,4 +1,4 @@
-// Captures the real desktop (including native caption buttons) while Folio runs.
+// Captures the real desktop (including native caption buttons) while Pagewell runs.
 // `npx tsx e2e/desktop-shot.ts`
 import { execFileSync } from 'child_process'
 import { join } from 'path'

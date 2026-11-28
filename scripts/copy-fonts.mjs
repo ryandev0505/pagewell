@@ -1,4 +1,4 @@
-// Copies the open-licensed (SIL OFL 1.1) reading fonts that come with Folio
+// Copies the open-licensed (SIL OFL 1.1) reading fonts that come with Pagewell
 // (Charis SIL, Crimson Pro, Source Serif 4, Inter, Fira Sans, jf open 粉圓,
 // 思源黑體) into the renderer's public dir and writes fonts/folio-fonts.css with
 // their @font-face rules (relative URLs, so EPUB content documents can @import it).
@@ -6,7 +6,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFi
 import { dirname, join } from 'path'
 import { fileURLToPath } from 'url'
 
-// fontsource package → family name used by Folio
+// fontsource package → family name used inside the app (the 'Folio' prefix is the app's earlier name)
 const LATIN = {
   'charis-sil': 'Folio Charis',
   'crimson-pro': 'Folio Crimson',

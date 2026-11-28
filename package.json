@@ -1,10 +1,10 @@
 {
-  "name": "folio-reader",
-  "productName": "Folio",
+  "name": "pagewell",
+  "productName": "Pagewell",
   "version": "1.0.0",
-  "description": "Folio — Windows 11 電子書閱讀器（EPUB / PDF / TXT / 有聲書）",
+  "description": "Pagewell — Windows 11 電子書閱讀器（EPUB / PDF / TXT / 有聲書）",
   "main": "./out/main/index.js",
-  "author": "Folio",
+  "author": "Pagewell",
   "license": "MIT",
   "private": true,
   "scripts": {
@@ -21,9 +21,9 @@
     "icons": "electron scripts/make-icons.cjs"
   },
   "build": {
-    "appId": "com.folio.reader",
-    "productName": "Folio",
-    "copyright": "Folio",
+    "appId": "com.pagewell.reader",
+    "productName": "Pagewell",
+    "copyright": "Pagewell",
     "directories": {
       "output": "release",
       "buildResources": "build"
@@ -57,13 +57,13 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Folio",
-      "artifactName": "Folio-Setup-${version}.exe",
+      "shortcutName": "Pagewell",
+      "artifactName": "Pagewell-Setup-${version}.exe",
       "installerIcon": "build/icon.ico",
       "uninstallerIcon": "build/icon.ico"
     },
     "portable": {
-      "artifactName": "Folio-${version}-portable.exe"
+      "artifactName": "Pagewell-${version}-portable.exe"
     },
     "fileAssociations": [
       {

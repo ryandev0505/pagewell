@@ -64,7 +64,7 @@ import type { SVGProps } from 'react'
 
 /**
  * Icons from Microsoft's Fluent UI System Icons (MIT licence), the icon set of
- * Windows 11. The exported names describe the role of each icon in Folio.
+ * Windows 11. The exported names describe the role of each icon in Pagewell.
  */
 type IconProps = SVGProps<SVGSVGElement> & { className?: string }
 

@@ -56,7 +56,7 @@ export function themeColors(theme: ReaderTheme, dark: boolean): ThemeColors {
   }
 }
 
-/** The page colours in use (the dark page while Folio is dark, with the Automatic background). */
+/** The page colours in use (the dark page while Pagewell is dark, with the Automatic background). */
 export function readerThemeColors(settings: ReaderSettings, systemDark: boolean): ThemeColors {
   return themeColors(settings.theme, isDarkPage(settings, systemDark))
 }
@@ -140,7 +140,7 @@ export interface FontChoice {
 const SERIF = 'PMingLiU, MingLiU, serif'
 const SANS = "'Microsoft JhengHei', 'Microsoft JhengHei UI', sans-serif"
 
-/** Reading fonts: Windows fonts and the open-licensed (SIL OFL) fonts that come with Folio. */
+/** Reading fonts: Windows fonts and the open-licensed (SIL OFL) fonts that come with Pagewell ('Folio …' family names are internal, from the app's earlier name). */
 export const FONT_CHOICES: FontChoice[] = [
   { key: 'original', label: '', css: '' },
   { key: 'georgia', label: 'Georgia', css: `Georgia, ${SERIF}` },

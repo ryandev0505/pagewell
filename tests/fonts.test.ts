@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { fontCss, FONT_CHOICES, normalizeFontKey } from '../src/renderer/src/reader/themes'
 
 describe('reading fonts', () => {
-  it('lists Windows fonts and the open-licensed fonts that come with Folio, by their own names', () => {
+  it('lists Windows fonts and the open-licensed fonts that come with Pagewell, by their own names', () => {
     expect(FONT_CHOICES.map((f) => f.labelEn ?? f.label)).toEqual([
       '',
       'Georgia',

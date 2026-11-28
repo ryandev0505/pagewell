@@ -15,13 +15,13 @@ export interface Launched {
 
 /** Launch the built app (out/) with an isolated, empty profile. */
 export async function launchApp(userData?: string): Promise<Launched> {
-  const dir = userData ?? mkdtempSync(join(tmpdir(), 'folio-e2e-'))
-  // FOLIO_EXE=path/to/Folio.exe runs the tests against a packaged build.
-  const exe = process.env.FOLIO_EXE
+  const dir = userData ?? mkdtempSync(join(tmpdir(), 'pagewell-e2e-'))
+  // PAGEWELL_EXE=path/to/Pagewell.exe runs the tests against a packaged build.
+  const exe = process.env.PAGEWELL_EXE
   const app = await electron.launch({
     ...(exe ? { executablePath: exe, args: [] } : { args: [ROOT] }),
     cwd: ROOT,
-    env: { ...process.env, FOLIO_USER_DATA: dir, FOLIO_TEST: '1', ELECTRON_RENDERER_URL: '' }
+    env: { ...process.env, PAGEWELL_USER_DATA: dir, PAGEWELL_TEST: '1', ELECTRON_RENDERER_URL: '' }
   })
   const library = await app.firstWindow()
   await library.waitForLoadState('domcontentloaded')

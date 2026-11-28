@@ -31,7 +31,7 @@ async function bookByTitle(title: string): Promise<any> {
   }, title)
 }
 
-test.describe.serial('Folio', () => {
+test.describe.serial('Pagewell', () => {
   test.beforeAll(async () => {
     ctx = await launchApp()
   })
@@ -568,11 +568,11 @@ test.describe.serial('Folio', () => {
   })
 })
 
-test.describe.serial('Folio sync folder', () => {
+test.describe.serial('Pagewell sync folder', () => {
   test('a library kept in a cloud folder picks up changes made by another PC', async () => {
-    const userData = mkdtempSync(join(tmpdir(), 'folio-e2e-sync-'))
-    const cloud = mkdtempSync(join(tmpdir(), 'folio-e2e-cloud-'))
-    const shared = join(cloud, 'Folio Library')
+    const userData = mkdtempSync(join(tmpdir(), 'pagewell-e2e-sync-'))
+    const cloud = mkdtempSync(join(tmpdir(), 'pagewell-e2e-cloud-'))
+    const shared = join(cloud, 'Pagewell Library')
     mkdirSync(shared)
     writeFileSync(join(userData, 'library-location.json'), JSON.stringify({ path: shared }))
     const launched = await launchApp(userData)
@@ -609,7 +609,42 @@ test.describe.serial('Folio sync folder', () => {
   })
 })
 
-test.describe.serial('Folio free books (network)', () => {
+test.describe.serial('Pagewell upgrade from Folio', () => {
+  test('the first start copies the library of Folio (the earlier name) and keeps the old folder', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'pagewell-e2e-upgrade-'))
+    const oldLibrary = join(root, 'Folio', 'library', 'library.json')
+    try {
+      // a profile of the earlier version, with one book
+      const old = await launchApp(join(root, 'Folio'))
+      try {
+        await importFixtures(old.library, ['alice.epub'])
+        await expect.poll(() => existsSync(oldLibrary) && readFileSync(oldLibrary, 'utf8').includes('Lewis Carroll')).toBe(true)
+      } finally {
+        await old.app.close()
+      }
+      const before = readFileSync(oldLibrary, 'utf8')
+
+      const { app, library } = await launchApp(join(root, 'Pagewell'))
+      try {
+        await expect(library.locator('.app-titlebar-brand')).toHaveText('Pagewell')
+        const books = await library.evaluate(async () => (await window.folio.getLibrary()).books.map((b) => b.title))
+        expect(books).toEqual([expect.stringContaining('Alice')])
+        const info = await library.evaluate(() => window.folio.getSyncInfo())
+        expect(info.path).toBe(join(root, 'Pagewell', 'library'))
+        // the book file came along, and the old folder is left as it was
+        const { fileName } = JSON.parse(before).books[0]
+        expect(existsSync(join(root, 'Pagewell', 'library', 'books', fileName))).toBe(true)
+        expect(readFileSync(oldLibrary, 'utf8')).toBe(before)
+      } finally {
+        await app.close()
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+})
+
+test.describe.serial('Pagewell free books (network)', () => {
   test('Free Books shelves load; Sample adds to My Samples; LibriVox audiobooks stream', async () => {
     const online = await fetch('https://gutendex.com/books/?ids=11')
       .then((r) => r.ok)
