@@ -439,7 +439,7 @@
 .result-row.active::before {
   content: '';
   position: absolute;
-  left: 0;
+  left: 3px;
   top: 50%;
   width: 3px;
   height: 16px;
@@ -612,11 +612,15 @@
   overflow: hidden;
   user-select: text;
 }
+/* the same marker yellow as the hit on the page */
 .result-excerpt mark {
   padding: 0 1px;
   border-radius: 2px;
-  background: color-mix(in srgb, var(--accent) 28%, transparent);
+  background: rgba(242, 194, 48, 0.5);
   color: inherit;
+}
+:root[data-appearance='dark'] .result-excerpt mark {
+  background: rgba(227, 181, 36, 0.42);
 }
 .search-goto {
   padding: 4px 4px 0;
