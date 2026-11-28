@@ -1,5 +1,6 @@
-// The card images in docs/screenshots: quote cards from 《西遊記》 and Alice, a reading
-// review of a made-up year, and a showcase of three cards side by side for the README.
+// The card images in docs/screenshots: quote cards from 《西遊記》 (in Traditional and in
+// Simplified characters) and Alice, a reading review of a made-up year in each language,
+// and a showcase of three cards side by side for each README.
 // Rendered by the app's own card renderer, off screen, so nothing shows on the desktop:
 // `npx tsx e2e/card-shots.ts`
 import { mkdtempSync, writeFileSync } from 'fs'
@@ -23,11 +24,21 @@ const BOOKS: [string, string][] = [
   ['浮生六記', '沈復']
 ]
 
+/** The same books as a reader in mainland China has them: mainland editions. */
+const BOOKS_HANS: [string, string][] = [
+  ['西游记', '吴承恩'],
+  ['红楼梦', '曹雪芹'],
+  ['爱丽丝梦游仙境', '刘易斯·卡罗尔'],
+  ['傲慢与偏见', '简·奥斯汀'],
+  ['老人与海', '海明威'],
+  ['浮生六记', '沈复']
+]
+
 /** A year of reading, made up the same way every run: about three days in five, mostly at night. */
-function madeUpYear(): { stats: ReadingStats; books: BookRecord[] } {
+function madeUpYear(list: [string, string][]): { stats: ReadingStats; books: BookRecord[] } {
   let seed = 7
   const random = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647
-  const books = BOOKS.map(
+  const books = list.map(
     ([title, author], i) =>
       ({ id: `b${i}`, title, author, hasCover: false, coverVersion: 0, finished: true, finishedAt: new Date(2026, 1 + i * 2, 12).getTime() }) as BookRecord
   )
@@ -48,14 +59,25 @@ function madeUpYear(): { stats: ReadingStats; books: BookRecord[] } {
 
 const XIYOUJI =
   '那座山正當頂上，有一塊仙石。其石有三丈六尺五寸高，有二丈四尺圍圓。三丈六尺五寸高，按周天三百六十五度；二丈四尺圍圓，按政曆二十四氣。'
+const XIYOUJI_HANS =
+  '那座山正当顶上，有一块仙石。其石有三丈六尺五寸高，有二丈四尺围圆。三丈六尺五寸高，按周天三百六十五度；二丈四尺围圆，按政历二十四气。'
 const ALICE = '“Begin at the beginning,” the King said, very gravely, “and go on till you come to the end: then stop.”'
 
 function cards(): Record<string, CardSpec> {
-  const { stats, books } = madeUpYear()
-  const year = readingReview(stats, books, { year: 2026 })
+  const made = madeUpYear(BOOKS)
+  const year = readingReview(made.stats, made.books, { year: 2026 })
+  const madeHans = madeUpYear(BOOKS_HANS)
+  const yearHans = readingReview(madeHans.stats, madeHans.books, { year: 2026 })
   const zh = { paper: 'rice', dark: false, typeStyle: 'ming', language: 'zh-TW' } as const
+  const zhCN = { paper: 'rice', dark: false, typeStyle: 'ming', language: 'zh-CN' } as const
   const en = { paper: 'rice', dark: false, typeStyle: 'classic', language: 'en' } as const
-  const review = (face: ReviewCardSpec['face'], base: typeof zh | typeof en): ReviewCardSpec => ({ ...base, kind: 'review', face, review: year, size: 'portrait' })
+  const review = (face: ReviewCardSpec['face'], base: typeof zh | typeof zhCN | typeof en): ReviewCardSpec => ({
+    ...base,
+    kind: 'review',
+    face,
+    review: base === zhCN ? yearHans : year,
+    size: 'portrait'
+  })
   const quote: QuoteCardSpec = {
     ...zh,
     quote: XIYOUJI,
@@ -78,9 +100,23 @@ function cards(): Record<string, CardSpec> {
       size: 'portrait',
       showSource: true
     },
+    'quote-card-zh-CN': {
+      ...zhCN,
+      quote: XIYOUJI_HANS,
+      note: '石头的尺寸按着天数与节气，开篇就把天地装进一块石头里。',
+      title: '西游记',
+      author: '吴承恩',
+      vertical: true,
+      size: 'portrait',
+      showSource: true,
+      script: 'hans'
+    },
     'review-summary': review('summary', zh),
     'review-calendar': review('calendar', zh),
     'review-books': review('books', zh),
+    'review-summary-zh-CN': review('summary', zhCN),
+    'review-calendar-zh-CN': review('calendar', zhCN),
+    'review-books-zh-CN': review('books', zhCN),
     'review-summary-en': review('summary', en),
     'review-calendar-en': review('calendar', en)
   }
@@ -89,6 +125,7 @@ function cards(): Record<string, CardSpec> {
 /** Three cards side by side, as they'd sit in a feed, for the top of the README. */
 const SHOWCASES: Record<string, string[]> = {
   showcase: ['quote-card', 'review-summary', 'review-calendar'],
+  'showcase-zh-CN': ['quote-card-zh-CN', 'review-summary-zh-CN', 'review-calendar-zh-CN'],
   'showcase-en': ['quote-card-en', 'review-summary-en', 'review-calendar-en']
 }
 

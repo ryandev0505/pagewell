@@ -5,9 +5,9 @@
 
 **An e-book reader for Windows that sets a page the way a good book does.**
 
-Pagewell, 頁頁 (*yè yè*, "page after page") in Chinese, is a free, open-source reader for **EPUB, PDF and TXT** books and **audiobooks**. Make a passage you love into a page of its own, stamped with the 頁頁 seal. At the end of the year, make your reading into a colophon and a calendar with a circle round every day you read. It takes Chinese seriously: **vertical text**, Simplified books in **Traditional** characters, and Noto Serif TC built in. No account, no ads, no tracking.
+Pagewell, 頁頁 (*yè yè*, "page after page") in Chinese, is a free, open-source reader for **EPUB, PDF and TXT** books and **audiobooks**. Make a passage you love into a page of its own, stamped with the 頁頁 seal. At the end of the year, make your reading into a colophon and a calendar with a circle round every day you read. It takes Chinese seriously, Traditional and Simplified: **vertical text**, a book shown in the other set of characters, and Noto Serif built in, in the faces drawn for each. No account, no ads, no tracking.
 
-English · [繁體中文](README.zh-TW.md)
+English · [繁體中文](README.zh-TW.md) · [简体中文](README.zh-CN.md)
 
 ![A quote card, a year of reading as a colophon, and the days read](docs/screenshots/showcase-en.jpg)
 
@@ -44,15 +44,15 @@ Add books with **Add books**, `Ctrl+O`, or by dragging files into the window, an
 - Grid or list, sorted by recent, title, author or by hand.
 - **Free books** from Project Gutenberg and **Free audiobooks** from LibriVox, all in the public domain. Get a sample first if you like.
 - **Sync**: keep the library in a OneDrive, Dropbox or Google Drive folder, and share collections, bookmarks, highlights, progress and goals between PCs.
-- English and Traditional Chinese, light and dark.
+- English, Traditional Chinese and Simplified Chinese (the first start follows the Windows language), light and dark.
 
 **Reading**
 - Two pages side by side on a wide window; a single column keeps to about 70 characters a line. Turn pages with the arrows, the keyboard or the mouse wheel. A running footer shows the chapter and the page; hover the page number to see the pages left in the chapter.
 - Scroll through an EPUB continuously across chapters; scroll a PDF vertically or horizontally.
 - Pick the paper and the type separately. Six papers, each with a light and a dark page (or automatic): White, Rice Paper (with a fibre texture), Mist, Kraft, Celadon and High Contrast. Six type styles, each previewed with the book's own title: As Published, Classic, Elegant, Clear, and a Chinese serif and sans with more leading for Chinese text.
 - Adjust any type style: font, bold, line spacing, character and word spacing, margins, justification and columns. Each style remembers its own changes.
-- Fonts: the publisher's, Windows fonts (Georgia, Palatino Linotype, Microsoft JhengHei and more), and bundled open fonts (Charis SIL, Crimson Pro, Source Serif 4, Inter, Fira Sans, Noto Serif TC, Noto Sans TC, jf open huninn). Chinese text in a Latin serif falls back to Noto Serif TC.
-- **Chinese books**: set any Chinese book in **vertical lines**, read right to left, about 30 characters a line with margins all round. Show a Simplified book in **Traditional** characters (Pagewell asks once, and remembers per book); highlights and notes stay on their words. Taiwan terms are an option. A narrow space sets Chinese apart from Latin letters and digits, and the stray spaces that scanned and plain-text books leave between characters are taken out.
+- Fonts: the publisher's, Windows fonts (Georgia, Palatino Linotype, Microsoft JhengHei and more), and bundled open fonts (Charis SIL, Crimson Pro, Source Serif 4, Inter, Fira Sans, Noto Serif, Noto Sans, jf open huninn). Chinese text in a Latin serif falls back to Noto Serif. Simplified characters are set in the faces drawn for them (Noto Serif SC, Microsoft YaHei, SimSun, KaiTi), with punctuation where mainland China puts it; Traditional ones in the Taiwan faces (Noto Serif TC, Microsoft JhengHei, PMingLiU, DFKai-SB).
+- **Chinese books**: set any Chinese book in **vertical lines**, read right to left, about 30 characters a line with margins all round. Show a Simplified book in **Traditional** characters, or a Traditional book in **Simplified** ones (Pagewell asks once, and remembers per book); highlights and notes stay on their words, and a search finds the book's own characters too. Taiwan or mainland terms are an option. A narrow space sets Chinese apart from Latin letters and digits, and the stray spaces that scanned and plain-text books leave between characters are taken out.
 - Highlight in five marker colours or underline, and add notes. The notes pane lists them by chapter, with your bookmarks on a second tab.
 - **Quote cards**: set a passage as a page of a book: the frame of an old book's page, ruled lines when it runs vertically, the title in the last line, your note in the margin in vermilion, and the 頁頁 seal. On your paper and in your type, horizontal or vertical, as a post (4:5), a story (9:16) or a square; copy it or save it as a PNG.
 - Contents with page numbers, PDF thumbnails, and search for words, phrases or a page number. After a jump, a "Back to page N" button in the footer takes you back.
@@ -93,7 +93,7 @@ Pagewell has no accounts, no ads and no telemetry. Your books, highlights, notes
 
 It goes online only when:
 - you browse Free Books or Free Audiobooks (gutendex.com, gutenberg.org, librivox.org and archive.org);
-- you choose **Translate** or **Search Web** for selected text, which opens Google in your browser.
+- you choose **Translate** or **Search Web** for selected text, which opens Google in your browser (Bing in the Simplified Chinese interface, as Google can't be reached from mainland China).
 
 ## Building from source
 
@@ -111,7 +111,7 @@ npm run icons        # app icons (png, ico) from build/icon.svg
 PAGEWELL_EXE=release/win-unpacked/Pagewell.exe npx playwright test   # E2E against the packaged app
 npx playwright test --grep network   # the online test (needs Project Gutenberg and LibriVox)
 PAGEWELL_HIDDEN=1 npx playwright test   # windows render off screen: no window appears or takes focus
-npx tsx e2e/docs-shots.ts            # regenerate docs/screenshots/
+npx tsx e2e/docs-shots.ts            # regenerate docs/screenshots/ (--zh-CN: only the Simplified Chinese ones)
 npx tsx e2e/card-shots.ts            # the quote cards, reading reviews and showcase in docs/screenshots/ (off screen)
 ```
 

@@ -5,7 +5,7 @@ How Pagewell goes into the Microsoft Store, and the text of its Store listing.
 ## Publishing
 
 1. Register as an individual developer at [Partner Center](https://partner.microsoft.com/dashboard/registration). Registration is free and uses a personal Microsoft account.
-2. In Partner Center, create a new app and reserve the name **頁頁 Pagewell** (and **Pagewell** for English, if it asks for one per language).
+2. In Partner Center, create a new app and reserve the name **頁頁 Pagewell** (and **页页 Pagewell** for Simplified Chinese and **Pagewell** for English, if it asks for one per language).
 3. Under **Product management > Product identity**, copy two values:
    - **Package/Identity/Name**, for example `12345Ryandev0505.Pagewell`
    - **Package/Identity/Publisher**, for example `CN=12345678-ABCD-...`
@@ -48,7 +48,7 @@ Windows 上的電子書閱讀器，認真對待中文排版：直排、簡體以
 
 中文書讀起來像書：
 - 直排：任何中文書都能改成直書，由右往左翻頁。
-- 簡體書可以用繁體顯示，畫線和筆記的位置不受影響。
+- 簡體書可以用繁體顯示（繁體書也能以簡體顯示），畫線和筆記的位置不受影響。
 - 中文和英文、數字之間自動留一點空隙。
 
 紙張和字體分開選：白紙、宣紙、霧灰、牛皮紙、青瓷、高對比，每種都有淺色與深色；字體有原書、書卷、典雅、清晰、明體、黑體。
@@ -105,3 +105,40 @@ No accounts, no ads, and no data collected. Pagewell is free software (GPL-3.0),
 - No accounts, ads or data collection
 
 **Search terms**: ebook, EPUB, reader, vertical text, Chinese
+
+## Listing: 简体中文
+
+**名称**：页页 Pagewell
+
+**简短说明**
+
+Windows 上的电子书阅读器，认真对待中文排版：竖排、简体字用简体字形、繁体书可以用简体读。
+
+**说明**
+
+页页是 Windows 上的电子书阅读器，可以读 EPUB、PDF 和 TXT，也能听有声书。
+
+中文书读起来像书：
+- 竖排：任何中文书都能改成竖排，从右往左翻页。
+- 简体字用简体字形排（内置思源宋体 SC），标点位置按大陆的规范。
+- 繁体书可以用简体显示，划线和笔记的位置不受影响。
+- 中文和英文、数字之间自动留一点空隙。
+
+纸张和字体风格分开选：白纸、宣纸、雾灰、牛皮纸、青瓷、高对比，每种都有浅色和深色；字体风格有原书、书卷、典雅、清晰、宋体、黑体。
+
+划线、笔记和书签；选中一段文字就能做成书摘卡片，用你的纸张和字体，复制或保存为图片分享。年底可以看阅读回顾：读了多久、哪些日子读了书、读完了哪些书。
+
+免费书城：Project Gutenberg 的公版电子书和 LibriVox 的有声书。
+
+没有账号、没有广告，也不收集任何使用数据。页页是自由软件（GPL-3.0），源代码在 GitHub 上。
+
+**产品功能**
+- 任何中文书都能竖排阅读
+- 简体字用简体字形，繁体书可以用简体显示
+- 纸张和字体风格分开选，六种纸、六种字体风格
+- 书摘卡片：把一段文字做成图片分享
+- 阅读回顾：一年或一个月的阅读，做成卡片
+- 免费公版电子书和有声书
+- 没有账号、广告或数据收集
+
+**搜索关键词**：电子书, EPUB, 阅读器, 竖排, 简体

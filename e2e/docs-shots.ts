@@ -116,6 +116,57 @@ async function selectText(page: Page): Promise<void> {
   }
 }
 
+/**
+ * The screenshots of README.zh-CN.md: the Simplified Chinese interface, and a Simplified
+ * book set in the Simplified face of 思源宋體, across the page and in vertical lines.
+ * `npx tsx e2e/docs-shots.ts --zh-CN` takes only these.
+ */
+async function simplifiedShots(app: ElectronApplication, library: Page): Promise<void> {
+  await importFixtures(library, ['xiyouji-simplified.epub'])
+  await library.evaluate(async () => {
+    const s = await window.folio.getLibrary()
+    const classics = s.collections?.find((c: any) => c.name === '經典名著')
+    if (classics) await window.folio.renameCollection(classics.id, '经典名著')
+    // a mainland reader's shelf: the books by their Chinese names, the Simplified edition
+    // in Continue reading rather than the Traditional one
+    for (const b of s.books) {
+      if (b.title.includes('西游记')) await window.folio.updateBook(b.id, { author: '吴承恩', progress: 0.08, lastOpenedAt: Date.now() + 1000 })
+      if (b.title.includes('西遊記')) await window.folio.updateBook(b.id, { lastOpenedAt: 0 })
+      if (b.title.includes('hongloumeng')) await window.folio.updateBook(b.id, { title: '红楼梦', author: '曹雪芹' })
+    }
+    await window.folio.updateSettings({ language: 'zh-CN' })
+  })
+  await library.click('nav >> text="首页"')
+  await library.waitForTimeout(600)
+  await captureWindow(app, 'library', 'library-zh-CN')
+
+  await library.evaluate(() => window.folio.updateSettings({ reader: { paper: 'rice', typeStyle: 'ming' } as any }))
+  const zh = await openReader(app, library, '西游记')
+  await waitReady(zh)
+  await placeWindow(app, 'reader', 1240, 820)
+  for (let i = 0; i < 3; i++) await zh.keyboard.press('ArrowRight')
+  await zh.waitForTimeout(800)
+  await wake(zh)
+  await captureWindow(app, 'reader', 'chinese-zh-CN')
+  await zh.click('button[aria-label="阅读设置"]')
+  await zh.waitForTimeout(500)
+  await rest(zh)
+  await captureWindow(app, 'reader', 'reading-settings-zh-CN')
+  // the same book in vertical lines, into the first chapter's prose
+  await zh.locator('.rp-chinese .rp-toggle:has-text("竖排") button').click()
+  await zh.keyboard.press('Escape')
+  await zh.waitForTimeout(1500)
+  for (let i = 0; i < 4; i++) await zh.keyboard.press('ArrowLeft')
+  await zh.waitForTimeout(1000)
+  await wake(zh)
+  await rest(zh)
+  await captureWindow(app, 'reader', 'vertical-zh-CN')
+  await zh.click('button[aria-label="阅读设置"]')
+  await zh.locator('.rp-chinese .rp-toggle:has-text("竖排") button').click()
+  await zh.close()
+  await library.evaluate(() => window.folio.updateSettings({ language: 'zh-TW', reader: { paper: 'white', typeStyle: 'book' } as any }))
+}
+
 async function main(): Promise<void> {
   mkdirSync(DOCS, { recursive: true })
   const { app, library } = await launchApp()
@@ -138,6 +189,10 @@ async function main(): Promise<void> {
     })
     await placeWindow(app, 'library', 1240, 800)
     await library.mouse.move(5, 300)
+    if (process.argv.includes('--zh-CN')) {
+      await simplifiedShots(app, library)
+      return
+    }
 
     // ---------------------------------------------------------------- library
     await library.click('nav >> text="首頁"')
@@ -281,6 +336,14 @@ async function main(): Promise<void> {
     await wake(en)
     await captureWindow(app, 'reader', 'reader-en')
     await en.close()
+
+    // ------------------------------------- Simplified Chinese interface (README.zh-CN.md)
+    await library.evaluate(async () => {
+      const s = await window.folio.getLibrary()
+      const classics = s.collections?.find((c: any) => c.name === 'Classics')
+      if (classics) await window.folio.renameCollection(classics.id, '經典名著')
+    })
+    await simplifiedShots(app, library)
   } finally {
     await app.close()
   }
