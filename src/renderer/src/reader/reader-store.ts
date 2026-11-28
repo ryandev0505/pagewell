@@ -1,5 +1,9 @@
 import { create } from 'zustand'
+import type { ChineseScript } from '@shared/language'
 import type { Annotation, BookData, Bookmark, BookRecord, ChineseDisplay, HighlightColor } from '@shared/types'
+import { useAppStore } from '../lib/app-store'
+import { getLanguage } from '../lib/i18n'
+import { shownScript } from './chinese'
 import type { ReaderEngine, Relocation, SearchResult, SelectionInfo, TocItem } from './engine/types'
 
 export type ReaderPanel = 'toc' | 'appearance' | 'search' | null
@@ -44,7 +48,8 @@ interface ReaderState {
   speaking: boolean
   /** the book's text is Chinese (the Reading settings pane shows the Chinese options) */
   chineseBook: boolean
-  /** the book's text reads as Simplified (Reading settings offers Traditional) */
+  /** the book's text reads as Simplified (Reading settings offers Traditional); before the
+   * text is read, what the book's metadata says (zh-CN) */
   simplifiedBook: boolean
   /** ask once whether to show a Simplified book in Traditional */
   traditionalPrompt: boolean
@@ -166,6 +171,21 @@ export function openCard(draft: Omit<CardDraft, 'id'>): void {
 
 export function closeCard(): void {
   useReader.setState({ cardDraft: null })
+}
+
+/** The characters the page shows (picks the faces of Chinese fonts, and the voice that reads aloud). */
+export function pageScript(): ChineseScript {
+  const s = useReader.getState()
+  return shownScript({ chinese: s.chineseBook, simplified: s.simplifiedBook }, s.data.chinese, getLanguage())
+}
+
+/** pageScript() as a hook: follows the book, how it is shown, and the interface language. */
+export function usePageScript(): ChineseScript {
+  const chinese = useReader((s) => s.chineseBook)
+  const simplified = useReader((s) => s.simplifiedBook)
+  const display = useReader((s) => s.data.chinese)
+  const language = useAppStore((s) => s.settings.language)
+  return shownScript({ chinese, simplified }, display, language)
 }
 
 /** Changes how this book's Chinese text is shown, and remembers the reader answered. */

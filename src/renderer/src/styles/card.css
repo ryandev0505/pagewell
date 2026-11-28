@@ -164,6 +164,11 @@
   font-style: normal;
   font-size: 0.56em;
 }
+/* 楷体 for a note in Simplified characters: 標楷體 has hardly any of them */
+.qc.vertical .qc-note:lang(zh-Hans),
+.qc.horizontal .qc-note:lang(zh-Hans) {
+  font-family: KaiTi, STKaiti, 'Folio Noto Serif SC', serif;
+}
 .qc-foot {
   display: flex;
   align-items: center;

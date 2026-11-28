@@ -6,7 +6,7 @@ import { QuoteCard } from '../card/QuoteCard'
 import { showToast } from '../components/Dialogs'
 import { useAppStore, useT } from '../lib/app-store'
 import { PaperSwatches, Segmented, Toggle } from './ReadingPane'
-import { CardDraft, closeCard, useReader } from './reader-store'
+import { CardDraft, closeCard, usePageScript, useReader } from './reader-store'
 import { TYPE_STYLE_LABELS } from './themes'
 
 /** Every type style but As published: the publisher's font belongs to the book. */
@@ -28,6 +28,7 @@ export function CardComposer({ draft }: { draft: CardDraft }): React.JSX.Element
   const book = useReader((s) => s.book)
   const shownTitle = useReader((s) => s.shownTitle)
   const verticalBook = useReader((s) => !!s.data.chinese?.vertical)
+  const script = usePageScript()
   const cjk = HAN.test(draft.quote)
   const [paper, setPaper] = useState<PaperId>(reader.paper)
   const [dark, setDark] = useState(isDarkPage(reader, systemDark))
@@ -63,7 +64,8 @@ export function CardComposer({ draft }: { draft: CardDraft }): React.JSX.Element
     vertical: vertical && cjk,
     size,
     showSource,
-    language
+    language,
+    script
   }
   const { width, height } = CARD_SIZES[size]
   const scale = PREVIEW_HEIGHT / height

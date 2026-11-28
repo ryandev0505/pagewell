@@ -1,4 +1,5 @@
-import type { ChineseDisplay, HighlightColor, PaperId, ReaderSettings, ScrollMode, Typography, TypeStyleId } from '@shared/types'
+import type { ChineseScript } from '@shared/language'
+import type { ChineseDisplay, HighlightColor, Language, PaperId, ReaderSettings, ScrollMode, Typography, TypeStyleId } from '@shared/types'
 import { isDarkPage, PageColors, PAPER_COLORS, PAPERS, TYPE_STYLE_TYPOGRAPHY, TYPE_STYLES } from '@shared/reader-themes'
 import type { I18nKey } from '../lib/i18n'
 
@@ -105,6 +106,8 @@ export interface EngineSettings {
   traditional: boolean
   /** ...with Taiwan terms */
   taiwanTerms: boolean
+  /** the characters the page shows, which pick the face of a Chinese font */
+  script: ChineseScript
   /** this book set in vertical lines, pages turning right to left (EPUB) */
   vertical: boolean
 }
@@ -112,7 +115,12 @@ export interface EngineSettings {
 /** Vertical lines need room between them: at least this line spacing. */
 export const VERTICAL_LINE_SPACING = 1.85
 
-export function engineSettings(settings: ReaderSettings, kind: 'epub' | 'pdf' | null, chinese?: ChineseDisplay): EngineSettings {
+export function engineSettings(
+  settings: ReaderSettings,
+  kind: 'epub' | 'pdf' | null,
+  chinese?: ChineseDisplay,
+  script: ChineseScript = 'hant'
+): EngineSettings {
   const style = textStyle(settings)
   const vertical = kind === 'epub' && !!chinese?.vertical
   // Horizontal scrolling is offered for PDFs only; vertical text always turns pages.
@@ -132,6 +140,7 @@ export function engineSettings(settings: ReaderSettings, kind: 'epub' | 'pdf' | 
     cjkSpacing: settings.cjkSpacing,
     traditional: kind === 'epub' && !!chinese?.traditional,
     taiwanTerms: kind === 'epub' && !!chinese?.traditional && !!chinese.taiwanTerms,
+    script,
     vertical
   }
 }
@@ -143,37 +152,87 @@ export function marginPx(level: number): number {
   return MARGIN_STEPS[Math.max(0, Math.min(MARGIN_STEPS.length - 1, Math.round(level)))]
 }
 
-export interface FontChoice {
-  key: string
-  /** the font's own name */
-  label: string
-  labelEn?: string
+type Names = Record<Language, string>
+
+/** A font as it is set for text in one script: its name and its CSS font-family stack. */
+export interface FontFace {
+  /** one name for a Latin font; a Chinese font's name in each interface language */
+  label: string | Names
   /** CSS font-family stack; empty = the publisher's fonts */
   css: string
 }
 
-// Chinese text in a Latin serif falls back to 思源宋體 (bundled) before the older 新細明體
-const SERIF = "'Folio Noto Serif TC', PMingLiU, MingLiU, serif"
-const SANS = "'Microsoft JhengHei', 'Microsoft JhengHei UI', sans-serif"
+/**
+ * A reading font, in the face for Traditional characters (and Latin text) and the face for
+ * Simplified ones. A Chinese font is drawn for one region's characters, so Simplified text
+ * gets the Simplified face: 思源宋體 TC becomes 思源宋体 SC, 新細明體 becomes 宋体.
+ */
+export interface FontChoice {
+  key: string
+  hant: FontFace
+  hans: FontFace
+}
+
+// Chinese text in a Latin font falls back to 思源宋體 (bundled), in the face for the characters shown
+const SERIF: Record<ChineseScript, string> = {
+  hant: "'Folio Noto Serif TC', PMingLiU, MingLiU, serif",
+  hans: "'Folio Noto Serif SC', SimSun, serif"
+}
+const SANS: Record<ChineseScript, string> = {
+  hant: "'Microsoft JhengHei', 'Microsoft JhengHei UI', sans-serif",
+  hans: "'Microsoft YaHei', 'Microsoft YaHei UI', sans-serif"
+}
+
+const latin = (key: string, name: string, family: string, chinese: Record<ChineseScript, string>): FontChoice => ({
+  key,
+  hant: { label: name, css: `${family}, ${chinese.hant}` },
+  hans: { label: name, css: `${family}, ${chinese.hans}` }
+})
+const names = (zhTW: string, zhCN: string, en: string): Names => ({ 'zh-TW': zhTW, 'zh-CN': zhCN, en })
 
 /** Reading fonts: Windows fonts and the open-licensed (SIL OFL) fonts that come with Pagewell ('Folio …' family names are internal, from the app's earlier name). */
 export const FONT_CHOICES: FontChoice[] = [
-  { key: 'original', label: '', css: '' },
-  { key: 'georgia', label: 'Georgia', css: `Georgia, ${SERIF}` },
-  { key: 'palatino', label: 'Palatino Linotype', css: `'Palatino Linotype', 'Book Antiqua', ${SERIF}` },
-  { key: 'times', label: 'Times New Roman', css: `'Times New Roman', ${SERIF}` },
-  { key: 'segoe', label: 'Segoe UI', css: `'Segoe UI', ${SANS}` },
-  { key: 'charis', label: 'Charis SIL', css: `'Folio Charis', ${SERIF}` },
-  { key: 'crimson', label: 'Crimson Pro', css: `'Folio Crimson', ${SERIF}` },
-  { key: 'sourceserif', label: 'Source Serif 4', css: `'Folio Source Serif', ${SERIF}` },
-  { key: 'inter', label: 'Inter', css: `'Folio Inter', ${SANS}` },
-  { key: 'fira', label: 'Fira Sans', css: `'Folio Fira Sans', ${SANS}` },
-  { key: 'jhenghei', label: '微軟正黑體', labelEn: 'Microsoft JhengHei', css: SANS },
-  { key: 'notoserif', label: '思源宋體', labelEn: 'Noto Serif TC', css: SERIF },
-  { key: 'mingliu', label: '新細明體', labelEn: 'PMingLiU', css: 'PMingLiU, MingLiU, serif' },
-  { key: 'kai', label: '標楷體', labelEn: 'DFKai-SB', css: 'DFKai-SB, KaiTi, serif' },
-  { key: 'notosans', label: '思源黑體', labelEn: 'Noto Sans TC', css: `'Folio Noto Sans TC', ${SANS}` },
-  { key: 'huninn', label: 'jf open 粉圓', labelEn: 'jf open Huninn', css: `'Folio Huninn', ${SANS}` }
+  { key: 'original', hant: { label: '', css: '' }, hans: { label: '', css: '' } },
+  latin('georgia', 'Georgia', 'Georgia', SERIF),
+  latin('palatino', 'Palatino Linotype', "'Palatino Linotype', 'Book Antiqua'", SERIF),
+  latin('times', 'Times New Roman', "'Times New Roman'", SERIF),
+  latin('segoe', 'Segoe UI', "'Segoe UI'", SANS),
+  latin('charis', 'Charis SIL', "'Folio Charis'", SERIF),
+  latin('crimson', 'Crimson Pro', "'Folio Crimson'", SERIF),
+  latin('sourceserif', 'Source Serif 4', "'Folio Source Serif'", SERIF),
+  latin('inter', 'Inter', "'Folio Inter'", SANS),
+  latin('fira', 'Fira Sans', "'Folio Fira Sans'", SANS),
+  {
+    key: 'jhenghei',
+    hant: { label: names('微軟正黑體', '微软正黑体', 'Microsoft JhengHei'), css: SANS.hant },
+    hans: { label: names('微軟雅黑', '微软雅黑', 'Microsoft YaHei'), css: SANS.hans }
+  },
+  {
+    key: 'notoserif',
+    hant: { label: names('思源宋體', '思源宋体', 'Noto Serif TC'), css: SERIF.hant },
+    hans: { label: names('思源宋體', '思源宋体', 'Noto Serif SC'), css: SERIF.hans }
+  },
+  {
+    key: 'mingliu',
+    hant: { label: names('新細明體', '新细明体', 'PMingLiU'), css: 'PMingLiU, MingLiU, serif' },
+    hans: { label: names('宋體', '宋体', 'SimSun'), css: 'SimSun, NSimSun, serif' }
+  },
+  {
+    key: 'kai',
+    hant: { label: names('標楷體', '标楷体', 'DFKai-SB'), css: 'DFKai-SB, KaiTi, serif' },
+    hans: { label: names('楷體', '楷体', 'KaiTi'), css: 'KaiTi, STKaiti, DFKai-SB, serif' }
+  },
+  {
+    key: 'notosans',
+    hant: { label: names('思源黑體', '思源黑体', 'Noto Sans TC'), css: `'Folio Noto Sans TC', ${SANS.hant}` },
+    hans: { label: names('思源黑體', '思源黑体', 'Noto Sans SC'), css: `'Folio Noto Sans SC', ${SANS.hans}` }
+  },
+  // drawn for Traditional characters, with the Simplified ones too
+  {
+    key: 'huninn',
+    hant: { label: names('jf open 粉圓', 'jf open 粉圆', 'jf open Huninn'), css: `'Folio Huninn', ${SANS.hant}` },
+    hans: { label: names('jf open 粉圓', 'jf open 粉圆', 'jf open Huninn'), css: `'Folio Huninn', ${SANS.hans}` }
+  }
 ]
 
 /** Font keys saved by earlier versions (other retired keys fall back to the publisher's font). */
@@ -197,9 +256,15 @@ export function fontChoice(key: string | undefined): FontChoice {
   return FONT_CHOICES.find((f) => f.key === k) ?? FONT_CHOICES[0]
 }
 
-/** CSS font-family stack for a reading font; empty = the publisher's fonts. */
-export function fontCss(key: string | undefined): string {
-  return fontChoice(key).css
+/** CSS font-family stack for a reading font, for text in a script; empty = the publisher's fonts. */
+export function fontCss(key: string | undefined, script: ChineseScript = 'hant'): string {
+  return fontChoice(key)[script].css
+}
+
+/** A reading font's name as the font list shows it: the face that sets text in this script. */
+export function fontLabel(choice: FontChoice, language: Language, script: ChineseScript): string {
+  const label = choice[script].label
+  return typeof label === 'string' ? label : label[language]
 }
 
 /** URL of the bundled @font-face rules (absolute, so EPUB content documents can @import it). */
@@ -305,7 +370,7 @@ export function isImagePage(doc: Document): boolean {
 
 /** CSS injected into every EPUB content document. */
 export function buildEpubCss(settings: EngineSettings, theme: ThemeColors, scrolled: boolean): string {
-  const font = fontCss(settings.fontFamily)
+  const font = fontCss(settings.fontFamily, settings.script)
   const rules: string[] = [
     `@import url("${bundledFontsCssUrl()}");`,
     `html { font-size: ${Math.round(settings.fontSize * TEXT_SCALE)}% !important; color-scheme: ${theme.dark ? 'dark' : 'light'}; }`,

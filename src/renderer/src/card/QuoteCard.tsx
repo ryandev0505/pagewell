@@ -29,7 +29,7 @@ export function QuoteCard({ spec, onReady }: { spec: QuoteCardSpec; onReady?(): 
   const colors = paperColors(spec.paper, spec.dark)
   const typography = TYPE_STYLE_TYPOGRAPHY[spec.typeStyle]
   const cjk = HAN.test(spec.quote + spec.title)
-  const script = languageScript(spec.language)
+  const script = spec.script ?? languageScript(spec.language)
   const vertical = spec.vertical && cjk
   const vermilion = spec.dark ? VERMILION.dark : VERMILION.light
   const boxRef = useRef<HTMLDivElement>(null)
@@ -67,7 +67,7 @@ export function QuoteCard({ spec, onReady }: { spec: QuoteCardSpec; onReady?(): 
     height,
     background: colors.bg,
     color: colors.text,
-    fontFamily: fontCss(typography.fontFamily) || 'serif',
+    fontFamily: fontCss(typography.fontFamily, script) || 'serif',
     '--ink': colors.text,
     '--ink-soft': colors.secondary,
     '--vermilion': vermilion

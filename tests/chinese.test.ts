@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { cornerQuotes, tidyCjkSpaces, verticalMarkup, equalLengthTerms, isChineseText, lengthKeeping, loadSimplified, loadTraditional, looksSimplified } from '../src/renderer/src/reader/chinese'
+import {
+  cornerQuotes,
+  tidyCjkSpaces,
+  verticalMarkup,
+  equalLengthTerms,
+  isChineseText,
+  lengthKeeping,
+  loadSimplified,
+  loadTraditional,
+  looksSimplified,
+  shownScript
+} from '../src/renderer/src/reader/chinese'
 
 // The opening of Journey to the West (public domain), as printed in Traditional.
 const TRADITIONAL =
@@ -81,5 +92,19 @@ describe('Simplified books shown in Traditional', () => {
   it('turns a query typed in Traditional into Simplified for searching', async () => {
     const toSimplified = await loadSimplified()
     expect(toSimplified('東勝神洲')).toBe('东胜神洲')
+  })
+})
+
+describe('Simplified and Traditional characters', () => {
+  it('sets a page in the faces for the characters it shows', () => {
+    const simplifiedBook = { chinese: true, simplified: true }
+    const traditionalBook = { chinese: true, simplified: false }
+    const other = { chinese: false, simplified: false }
+    expect(shownScript(simplifiedBook, undefined, 'zh-TW')).toBe('hans')
+    expect(shownScript(simplifiedBook, { traditional: true }, 'zh-CN')).toBe('hant')
+    expect(shownScript(traditionalBook, undefined, 'zh-CN')).toBe('hant')
+    // a book that isn't Chinese follows the interface
+    expect(shownScript(other, undefined, 'zh-CN')).toBe('hans')
+    expect(shownScript(other, undefined, 'en')).toBe('hant')
   })
 })

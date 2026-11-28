@@ -53,31 +53,26 @@ if (/\.woff\)/.test(huninnCss) || !huninnCss.includes('huninn/')) throw new Erro
 css.push(huninnCss)
 copyFileSync(join(huninn, 'LICENSE'), join(dest, 'huninn-LICENSE.txt'))
 
-// 思源黑體 (Noto Sans TC, a variable font split by unicode-range) as a reading font
-const noto = join(root, 'node_modules', '@fontsource-variable', 'noto-sans-tc')
-mkdirSync(join(dest, 'noto-sans-tc'), { recursive: true })
-for (const file of readdirSync(join(noto, 'files')).filter((f) => f.endsWith('-wght-normal.woff2'))) {
-  copyFileSync(join(noto, 'files', file), join(dest, 'noto-sans-tc', file))
+// 思源宋體 and 思源黑體 (Noto Serif and Noto Sans, variable fonts split by unicode-range),
+// in the Traditional (TC) and Simplified (SC) faces: the serif Chinese books are set in,
+// and a reading sans. Each face has its region's glyphs and punctuation: centred in TC,
+// set in the corner in SC.
+for (const name of ['Noto Sans TC', 'Noto Serif TC', 'Noto Sans SC', 'Noto Serif SC']) {
+  const dir = name.toLowerCase().replace(/ /g, '-')
+  const pkg = join(root, 'node_modules', '@fontsource-variable', dir)
+  mkdirSync(join(dest, dir), { recursive: true })
+  for (const file of readdirSync(join(pkg, 'files')).filter((f) => f.endsWith('-wght-normal.woff2'))) {
+    copyFileSync(join(pkg, 'files', file), join(dest, dir, file))
+  }
+  const faceCss = readFileSync(join(pkg, 'wght.css'), 'utf8')
+    .replaceAll(`font-family: '${name} Variable'`, `font-family: 'Folio ${name}'`)
+    .replace(/url\(\.\/files\/([\w.-]+\.woff2)\)/g, `url(${dir}/$1)`)
+  if (!faceCss.includes(`url(${dir}/`) || faceCss.includes('./files/') || !faceCss.includes(`'Folio ${name}'`)) {
+    throw new Error(`unexpected ${name} CSS format`)
+  }
+  css.push(faceCss)
+  copyFileSync(join(pkg, 'LICENSE'), join(dest, `${dir}-LICENSE.txt`))
 }
-const notoCss = readFileSync(join(noto, 'wght.css'), 'utf8')
-  .replace(/font-family: 'Noto Sans TC Variable'/g, "font-family: 'Folio Noto Sans TC'")
-  .replace(/url\(\.\/files\/([\w.-]+\.woff2)\)/g, 'url(noto-sans-tc/$1)')
-if (!notoCss.includes('noto-sans-tc/') || notoCss.includes('./files/')) throw new Error('unexpected Noto Sans TC CSS format')
-css.push(notoCss)
-copyFileSync(join(noto, 'LICENSE'), join(dest, 'noto-sans-tc-LICENSE.txt'))
-
-// 思源宋體 (Noto Serif TC, variable, split by unicode-range): the serif Chinese books are set in
-const notoSerif = join(root, 'node_modules', '@fontsource-variable', 'noto-serif-tc')
-mkdirSync(join(dest, 'noto-serif-tc'), { recursive: true })
-for (const file of readdirSync(join(notoSerif, 'files')).filter((f) => f.endsWith('-wght-normal.woff2'))) {
-  copyFileSync(join(notoSerif, 'files', file), join(dest, 'noto-serif-tc', file))
-}
-const notoSerifCss = readFileSync(join(notoSerif, 'wght.css'), 'utf8')
-  .replace(/font-family: 'Noto Serif TC Variable'/g, "font-family: 'Folio Noto Serif TC'")
-  .replace(/url\(\.\/files\/([\w.-]+\.woff2)\)/g, 'url(noto-serif-tc/$1)')
-if (!notoSerifCss.includes('noto-serif-tc/') || notoSerifCss.includes('./files/')) throw new Error('unexpected Noto Serif TC CSS format')
-css.push(notoSerifCss)
-copyFileSync(join(notoSerif, 'LICENSE'), join(dest, 'noto-serif-tc-LICENSE.txt'))
 
 writeFileSync(join(dest, 'folio-fonts.css'), css.join('\n') + '\n')
 console.log('fonts copied to', dest)

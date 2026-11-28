@@ -17,6 +17,7 @@ import { NotesSidebar } from './NotesSidebar'
 import {
   clearJump,
   getEngine,
+  pageScript,
   recordJump,
   saveLocation,
   setEngine,
@@ -24,6 +25,7 @@ import {
   toggleNotes,
   togglePanel,
   updateChineseDisplay,
+  usePageScript,
   useReader,
   visibleBookmark
 } from './reader-store'
@@ -461,7 +463,11 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
   const kindForSettings = useReader((s) => s.engineKind)
   const chinese = useReader((s) => s.data.chinese)
   const theme = useMemo(() => readerThemeColors(settings, systemDark), [settings, systemDark])
-  const engSettings = useMemo(() => engineSettings(settings, kindForSettings, chinese), [settings, kindForSettings, chinese])
+  const script = usePageScript()
+  const engSettings = useMemo(
+    () => engineSettings(settings, kindForSettings, chinese, script),
+    [settings, kindForSettings, chinese, script]
+  )
   const shownTitle = useReader((s) => s.shownTitle)
   const baseMargin = marginPx(textStyle(settings).margins)
   const status = useReader((s) => s.status)
@@ -521,7 +527,9 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
       useAppStore.getState().setSettings(lib.settings)
       const record = lib.books.find((b) => b.id === bookId)
       if (!record) throw new Error(`Book ${bookId} not found`)
-      useReader.setState({ book: record })
+      // until the text is read, the metadata says whether the book is Simplified (its
+      // fonts then have the right faces from the first page)
+      useReader.setState({ book: record, simplifiedBook: /^zh[-_](cn|hans|sg)\b/i.test(record.language ?? '') })
       document.title = record.title
       const data = await window.folio.getBookData(bookId)
       useReader.setState({ data })
@@ -529,7 +537,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
       if (disposed || !viewportRef.current) return
       const app = useAppStore.getState()
       const kind = record.format === 'pdf' ? 'pdf' : 'epub'
-      const readerSettings = engineSettings(app.settings.reader, kind, data.chinese)
+      const readerSettings = engineSettings(app.settings.reader, kind, data.chinese, pageScript())
       const th = readerThemeColors(app.settings.reader, app.systemDark)
       const events = makeEvents(bookId)
       const container = viewportRef.current

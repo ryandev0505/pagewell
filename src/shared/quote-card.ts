@@ -1,3 +1,4 @@
+import type { ChineseScript } from './language'
 import { isLanguage } from './language'
 import { PAPERS, TYPE_STYLES } from './reader-themes'
 import type { ReadingReview, ReviewBook } from './review'
@@ -32,6 +33,9 @@ export interface QuoteCardSpec {
   size: CardSize
   showSource: boolean
   language: Language
+  /** the characters the passage is in, as the page showed it (picks the faces of Chinese
+   * fonts); without it, the interface language's */
+  script?: ChineseScript
 }
 
 /** A quote shortened to whole characters, with an ellipsis when it was longer. */
@@ -60,7 +64,8 @@ export function isQuoteCardSpec(value: unknown): value is QuoteCardSpec {
     typeof s.vertical === 'boolean' &&
     Object.prototype.hasOwnProperty.call(CARD_SIZES, s.size as string) &&
     typeof s.showSource === 'boolean' &&
-    isLanguage(s.language)
+    isLanguage(s.language) &&
+    (s.script === undefined || s.script === 'hans' || s.script === 'hant')
   )
 }
 

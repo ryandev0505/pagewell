@@ -5,11 +5,12 @@ import { IconCheck, IconChevronDown, IconX } from '../components/Icons'
 import { ToggleSwitch } from '../components/ToggleSwitch'
 import { resetTypeStyle, updateReaderSettings, updateTypeStyle, useAppStore, useT } from '../lib/app-store'
 import { PdfEngine } from './engine/pdf-engine'
-import { getEngine, setPanel, updateChineseDisplay, useReader } from './reader-store'
+import { getEngine, setPanel, updateChineseDisplay, usePageScript, useReader } from './reader-store'
 import {
   FONT_CHOICES,
   FONT_SIZES,
   fontCss,
+  fontLabel,
   isCustomized,
   PAPER_LABELS,
   PAPER_ORDER,
@@ -171,7 +172,8 @@ export function ReadingPane(): React.JSX.Element {
   const t = useT()
   const reader = useAppStore((s) => s.settings.reader)
   const systemDark = useAppStore((s) => s.systemDark)
-  const english = useAppStore((s) => s.settings.language) === 'en'
+  const language = useAppStore((s) => s.settings.language)
+  const script = usePageScript()
   const kind = useReader((s) => s.engineKind)
   const pdfZoom = useReader((s) => s.pdfZoom)
   const book = useReader((s) => s.book)
@@ -326,7 +328,7 @@ export function ReadingPane(): React.JSX.Element {
                     aria-label={name}
                     onClick={() => void updateReaderSettings({ typeStyle: s })}
                   >
-                    <span className="type-sample" style={{ fontFamily: fontCss(st.fontFamily) || undefined, fontWeight: st.bold ? 700 : 400 }}>
+                    <span className="type-sample" style={{ fontFamily: fontCss(st.fontFamily, script) || undefined, fontWeight: st.bold ? 700 : 400 }}>
                       {sample}
                     </span>
                     <span className="type-name">
@@ -415,10 +417,10 @@ export function ReadingPane(): React.JSX.Element {
                       data-font={f.key}
                       role="option"
                       aria-selected={style.fontFamily === f.key}
-                      style={{ fontFamily: fontCss(f.key) || undefined }}
+                      style={{ fontFamily: fontCss(f.key, script) || undefined }}
                       onClick={() => set({ fontFamily: f.key })}
                     >
-                      <span>{f.key === 'original' ? t('fontOriginal') : english ? (f.labelEn ?? f.label) : f.label}</span>
+                      <span>{f.key === 'original' ? t('fontOriginal') : fontLabel(f, language, script)}</span>
                       {style.fontFamily === f.key && <IconCheck />}
                     </button>
                   ))}

@@ -112,7 +112,7 @@ export function ReviewCard({ spec, onReady }: { spec: ReviewCardSpec; onReady?()
     height,
     background: colors.bg,
     color: colors.text,
-    fontFamily: fontCss(typography.fontFamily) || 'serif',
+    fontFamily: fontCss(typography.fontFamily, script) || 'serif',
     '--ink': colors.text,
     '--ink-soft': colors.secondary,
     '--vermilion': vermilion

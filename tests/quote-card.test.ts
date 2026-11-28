@@ -102,6 +102,13 @@ describe('quote cards', () => {
     expect(chineseNumber(12000)).toBe('一萬二千')
   })
 
+  it('accept a Simplified card, and the characters its passage is in', () => {
+    expect(isQuoteCardSpec({ ...spec, language: 'zh-CN', script: 'hans' })).toBe(true)
+    expect(isQuoteCardSpec({ ...spec, script: 'hant' })).toBe(true)
+    expect(isQuoteCardSpec({ ...spec, script: 'latin' })).toBe(false)
+    expect(isQuoteCardSpec({ ...spec, language: 'zh-HK' })).toBe(false)
+  })
+
   it('set quotes and apostrophes as a typesetter does', () => {
     expect(typographic("Alice's Adventures")).toBe('Alice\u2019s Adventures')
     expect(typographic('"Begin," he said, \'twice\'')).toBe('\u201cBegin,\u201d he said, \u2018twice\u2019')

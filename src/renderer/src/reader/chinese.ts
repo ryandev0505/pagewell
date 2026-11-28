@@ -8,6 +8,9 @@
  * them.
  */
 
+import { type ChineseScript, languageScript } from '@shared/language'
+import type { ChineseDisplay, Language } from '@shared/types'
+
 export type Convert = (text: string) => string
 
 /** Han ideographs: CJK Unified (with Extension A) and Compatibility Ideographs. */
@@ -59,6 +62,25 @@ export function loadTraditional(taiwanTerms: boolean): Promise<Convert> {
 export function loadSimplified(): Promise<Convert> {
   simplified ??= import('opencc-js/t2cn').then(({ Converter }) => Converter({ from: 'tw', to: 'cn' }))
   return simplified
+}
+
+/** What a book's opening sections showed of its Chinese. */
+export interface BookChinese {
+  /** the text is Chinese */
+  chinese: boolean
+  /** ...in Simplified characters */
+  simplified: boolean
+}
+
+/**
+ * The characters a book's page shows, which pick the faces of its Chinese fonts: a
+ * Chinese book's own, or the ones it is shown in. Any other book (with a Chinese name in
+ * it, say) follows the interface.
+ */
+export function shownScript(book: BookChinese, display: ChineseDisplay | undefined, language: Language): ChineseScript {
+  if (book.simplified) return display?.traditional ? 'hant' : 'hans'
+  if (book.chinese) return 'hant'
+  return languageScript(language)
 }
 
 const ZERO_WIDTH_SPACE = '\u200b'

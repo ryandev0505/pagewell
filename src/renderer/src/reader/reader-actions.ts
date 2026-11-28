@@ -9,6 +9,7 @@ import { runSearch } from './SearchPanel'
 import {
   addHighlight,
   getEngine,
+  pageScript,
   removeAnnotation,
   toggleBookmark,
   toggleNotes,
@@ -21,11 +22,16 @@ import { HIGHLIGHT_COLORS, HIGHLIGHT_LABELS, MARK_STYLES } from './themes'
 
 // ------------------------------------------------------------------ speech
 
+/** A Chinese voice for the characters the page shows: Mandarin as read in mainland China or in Taiwan. */
+function chineseVoice(): string {
+  return pageScript() === 'hans' ? 'zh-CN' : 'zh-TW'
+}
+
 function bookLanguage(): string {
   const lang = useReader.getState().book?.language ?? ''
-  if (/^zh/i.test(lang)) return 'zh-TW'
+  if (/^zh/i.test(lang)) return chineseVoice()
   if (lang) return lang
-  return getLanguage() === 'en' ? 'en-US' : 'zh-TW'
+  return getLanguage() === 'en' ? 'en-US' : chineseVoice()
 }
 
 function pickVoice(lang: string): SpeechSynthesisVoice | undefined {
@@ -46,7 +52,7 @@ export function speak(text: string): void {
   if (!synth || !text.trim()) return
   synth.cancel()
   const utterance = new SpeechSynthesisUtterance(text.slice(0, 32000))
-  const lang = /[㐀-鿿]/.test(text) ? 'zh-TW' : bookLanguage()
+  const lang = /[㐀-鿿]/.test(text) ? chineseVoice() : bookLanguage()
   utterance.lang = lang
   const voice = pickVoice(lang)
   if (voice) utterance.voice = voice

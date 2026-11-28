@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { fontCss, FONT_CHOICES, normalizeFontKey } from '../src/renderer/src/reader/themes'
+import { fontCss, FONT_CHOICES, fontLabel, normalizeFontKey } from '../src/renderer/src/reader/themes'
 
 describe('reading fonts', () => {
   it('lists Windows fonts and the open-licensed fonts that come with Pagewell, by their own names', () => {
-    expect(FONT_CHOICES.map((f) => f.labelEn ?? f.label)).toEqual([
+    expect(FONT_CHOICES.map((f) => fontLabel(f, 'en', 'hant'))).toEqual([
       '',
       'Georgia',
       'Palatino Linotype',
@@ -31,6 +31,24 @@ describe('reading fonts', () => {
     expect(fontCss('inter')).toBe("'Folio Inter', 'Microsoft JhengHei', 'Microsoft JhengHei UI', sans-serif")
     expect(fontCss('kai')).toBe('DFKai-SB, KaiTi, serif')
     expect(fontCss('original')).toBe('')
+  })
+
+  it('sets Simplified text in the Simplified faces, and names the face it uses', () => {
+    expect(fontCss('notoserif', 'hans')).toBe("'Folio Noto Serif SC', SimSun, serif")
+    expect(fontCss('charis', 'hans')).toBe("'Folio Charis', 'Folio Noto Serif SC', SimSun, serif")
+    expect(fontCss('jhenghei', 'hans')).toBe("'Microsoft YaHei', 'Microsoft YaHei UI', sans-serif")
+    expect(fontCss('notosans', 'hans')).toBe("'Folio Noto Sans SC', 'Microsoft YaHei', 'Microsoft YaHei UI', sans-serif")
+    expect(fontCss('mingliu', 'hans')).toBe('SimSun, NSimSun, serif')
+    // 標楷體 has hardly any Simplified characters
+    expect(fontCss('kai', 'hans')).toBe('KaiTi, STKaiti, DFKai-SB, serif')
+    const label = (key: string, language: 'zh-TW' | 'zh-CN' | 'en', script: 'hans' | 'hant'): string =>
+      fontLabel(FONT_CHOICES.find((f) => f.key === key)!, language, script)
+    expect(label('mingliu', 'zh-TW', 'hant')).toBe('新細明體')
+    expect(label('mingliu', 'zh-CN', 'hans')).toBe('宋体')
+    expect(label('jhenghei', 'zh-CN', 'hans')).toBe('微软雅黑')
+    expect(label('jhenghei', 'zh-CN', 'hant')).toBe('微软正黑体')
+    expect(label('notoserif', 'en', 'hans')).toBe('Noto Serif SC')
+    expect(label('georgia', 'zh-CN', 'hans')).toBe('Georgia')
   })
 
   it('maps font keys saved by earlier versions', () => {

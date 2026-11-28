@@ -397,6 +397,7 @@ export class EpubEngine implements ReaderEngine {
           geom.divisor,
           this.settings.fontSize,
           this.settings.fontFamily,
+          this.settings.script,
           this.settings.lineSpacing,
           this.settings.characterSpacing,
           this.settings.wordSpacing,
@@ -631,6 +632,7 @@ export class EpubEngine implements ReaderEngine {
       prev.cjkSpacing !== settings.cjkSpacing ||
       prev.fontSize !== settings.fontSize ||
       prev.fontFamily !== settings.fontFamily ||
+      prev.script !== settings.script ||
       prev.bold !== settings.bold ||
       prev.lineSpacing !== settings.lineSpacing ||
       prev.characterSpacing !== settings.characterSpacing ||
@@ -1063,6 +1065,6 @@ export class EpubEngine implements ReaderEngine {
 
   /** Font stack currently applied (used by tests/diagnostics). */
   get fontStack(): string {
-    return fontCss(this.settings.fontFamily)
+    return fontCss(this.settings.fontFamily, this.settings.script)
   }
 }
