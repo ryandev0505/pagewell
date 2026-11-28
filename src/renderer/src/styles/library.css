@@ -20,6 +20,12 @@
   grid-template-columns: minmax(var(--caption-buttons-w), 1fr) minmax(200px, 480px) minmax(var(--caption-buttons-w), 1fr);
   align-items: center;
 }
+:root[data-window-active='false'] .app-titlebar > * {
+  opacity: 0.5;
+}
+.app-titlebar > * {
+  transition: opacity 0.15s ease;
+}
 .app-titlebar-brand {
   display: flex;
   align-items: center;

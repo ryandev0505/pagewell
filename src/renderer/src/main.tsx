@@ -23,6 +23,17 @@ document.documentElement.dataset.window = windowKind
   window.folio.onAccentChanged(setAccent)
 }
 
+// Windows dims a title bar while its window is inactive; the title bars here follow.
+{
+  const root = document.documentElement
+  const update = (): void => {
+    root.dataset.windowActive = String(document.hasFocus())
+  }
+  window.addEventListener('focus', update)
+  window.addEventListener('blur', update)
+  update()
+}
+
 // Bundled open-licensed reading fonts (EPUB pages @import the same file).
 {
   const link = document.createElement('link')

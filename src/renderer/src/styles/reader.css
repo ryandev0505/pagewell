@@ -83,12 +83,14 @@
   width: 20px;
   height: 20px;
 }
+/* the window title: caption style, 16px from the back button (Windows title bar guidance) */
 .tb-title {
   flex: 1;
   min-width: 0;
-  padding: 0 8px 0 6px;
-  font-size: 13px;
-  font-weight: 600;
+  padding: 0 8px 0 12px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -113,6 +115,10 @@
 .reader-toolbar.idle .tb-title,
 .reader-toolbar.idle .back-btn {
   opacity: 0;
+}
+/* an inactive window: the title bar steps back, as Windows title bars do */
+:root[data-window-active='false'] .reader-toolbar:not(.idle) > * {
+  opacity: 0.5;
 }
 .reader-toolbar .bookmark-btn.on,
 .reader-toolbar .bookmark-btn.on:hover {
