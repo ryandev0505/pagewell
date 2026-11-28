@@ -127,6 +127,7 @@ export function ReadingPane(): React.JSX.Element {
   const pdfZoom = useReader((s) => s.pdfZoom)
   const book = useReader((s) => s.book)
   const chineseBook = useReader((s) => s.chineseBook)
+  const simplifiedBook = useReader((s) => s.simplifiedBook)
   const shownTitle = useReader((s) => s.shownTitle)
   const chinese = useReader((s) => s.data.chinese)
   const [moreOpen, setMoreOpen] = useState(false)
@@ -324,7 +325,9 @@ export function ReadingPane(): React.JSX.Element {
               <h3>{t('chineseText')}</h3>
             </div>
             <Toggle label={t('verticalText')} on={!!chinese?.vertical} onChange={(v) => updateChineseDisplay({ vertical: v })} />
-            <Toggle label={t('showTraditional')} on={!!chinese?.traditional} onChange={(v) => updateChineseDisplay({ traditional: v })} />
+            {(simplifiedBook || chinese?.traditional) && (
+              <Toggle label={t('showTraditional')} on={!!chinese?.traditional} onChange={(v) => updateChineseDisplay({ traditional: v })} />
+            )}
             {chinese?.traditional && (
               <>
                 <Toggle label={t('taiwanTerms')} on={!!chinese.taiwanTerms} onChange={(v) => updateChineseDisplay({ taiwanTerms: v })} />

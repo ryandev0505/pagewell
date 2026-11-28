@@ -430,9 +430,9 @@ async function detectChinese(engine: ReaderEngine, chinese: ChineseDisplay | und
   if (!engine.sampleText) return
   const sample = await engine.sampleText()
   if (!isChineseText(sample) || getEngine() !== engine) return
-  useReader.setState({ chineseBook: true })
-  if (chinese?.asked) return
-  if (looksSimplified(sample, await loadTraditional(false)) && getEngine() === engine) useReader.setState({ traditionalPrompt: true })
+  const simplified = looksSimplified(sample, await loadTraditional(false))
+  if (getEngine() !== engine) return
+  useReader.setState({ chineseBook: true, simplifiedBook: simplified, traditionalPrompt: simplified && !chinese?.asked })
 }
 
 /** "This book is in Simplified Chinese. Show it in Traditional?", over the top of the page. */

@@ -44,6 +44,8 @@ interface ReaderState {
   speaking: boolean
   /** the book's text is Chinese (the Reading settings pane shows the Chinese options) */
   chineseBook: boolean
+  /** the book's text reads as Simplified (Reading settings offers Traditional) */
+  simplifiedBook: boolean
   /** ask once whether to show a Simplified book in Traditional */
   traditionalPrompt: boolean
   /** the book's title as shown: in Traditional when the book is */
@@ -75,6 +77,7 @@ export const useReader = create<ReaderState>(() => ({
   tocVersion: 0,
   tocTab: 'toc',
   chineseBook: false,
+  simplifiedBook: false,
   traditionalPrompt: false,
   shownTitle: '',
   jump: null,
