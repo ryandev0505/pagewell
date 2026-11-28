@@ -23,7 +23,7 @@ Get the latest version from [Releases](https://github.com/ryandev0505/pagewell/r
 - Requires Windows 11 (64-bit). It should also run on Windows 10, which Electron supports, but it hasn't been tested there. The Mica material needs Windows 11 22H2 or later; older systems get a solid background.
 - The installers are not code-signed yet, so SmartScreen may warn you the first time. Choose **More info** → **Run anyway**.
 
-Add books with **Add Books**, `Ctrl+O`, or by dragging files into the window, and double-click a cover to open it. To scroll instead of turning pages, open **Aa** (Themes & Layout) in the reader and choose **Vertical Scrolling**.
+Add books with **Add Books**, `Ctrl+O`, or by dragging files into the window, and double-click a cover to open it. To scroll instead of turning pages, open **Reading Settings** in the reader and choose **Vertical Scrolling**.
 
 ## Features
 
@@ -37,13 +37,13 @@ Add books with **Add Books**, `Ctrl+O`, or by dragging files into the window, an
 - English and Traditional Chinese, light and dark.
 
 **Reading**
-- Two pages side by side on a wide window. Turn pages with the arrows, the keyboard or the mouse wheel. Hover the page number to see the pages left in the chapter.
+- Two pages side by side on a wide window. Turn pages with the arrows, the keyboard or the mouse wheel. A running footer shows the chapter and the page; hover the page number to see the pages left in the chapter.
 - Scroll through an EPUB continuously across chapters; scroll a PDF vertically or horizontally.
-- Six themes, each with its own colours and typography: Standard, Soft Gray, Parchment (with a paper texture), Strong, Warm and Airy, on a light, dark or automatic background.
-- Customize any theme: font, bold, line spacing, character and word spacing, margins, justification and columns.
+- Pick the paper and the type separately. Six papers, each with a light and a dark page (or automatic): White, Rice Paper (with a fibre texture), Mist, Kraft, Celadon and High Contrast. Six type styles, each previewed with the book's own title: As Published, Classic, Elegant, Clear, and a Chinese serif and sans with more leading for Chinese text.
+- Adjust any type style: font, bold, line spacing, character and word spacing, margins, justification and columns. Each style remembers its own changes.
 - Fonts: the publisher's, Windows fonts (Georgia, Palatino Linotype, Microsoft JhengHei and more), and bundled open fonts (Charis SIL, Crimson Pro, Source Serif 4, Inter, Fira Sans, Noto Sans TC, jf open huninn).
 - Highlights in five colours, underlines and notes, collected in the Notes & Highlights pane. Bookmarks.
-- Contents with page numbers, PDF thumbnails, and search for words, phrases or a page number. After a jump, a round button takes you back.
+- Contents with page numbers, PDF thumbnails, and search for words, phrases or a page number. After a jump, a "Back to page N" button in the footer takes you back.
 - Read aloud with Windows voices, auto-hyphenation, and your place remembered.
 - TXT files: the encoding (UTF-8, UTF-16, Big5, GBK…) is detected and the text is split into chapters.
 
@@ -54,7 +54,7 @@ Add books with **Add Books**, `Ctrl+O`, or by dragging files into the window, an
 | | | |
 | --- | --- | --- |
 | ![Notes](docs/screenshots/notes.png) | ![PDF](docs/screenshots/pdf.png) | ![Audiobook player](docs/screenshots/audio-player.png) |
-| ![Dark library](docs/screenshots/library-dark.png) | ![Customize a theme](docs/screenshots/customize.png) | ![A Chinese book](docs/screenshots/chinese.png) |
+| ![Dark library](docs/screenshots/library-dark.png) | ![Reading settings](docs/screenshots/reading-settings.png) | ![A Chinese book on rice paper](docs/screenshots/chinese.png) |
 | ![Free Books](docs/screenshots/free-books.png) | ![Search](docs/screenshots/search.png) | |
 
 ## Keyboard shortcuts
@@ -106,10 +106,10 @@ Every push runs [CI](.github/workflows/ci.yml) on Windows: typecheck, unit tests
 ```
 src/main/            main process: windows (title bar, Mica, accent colour), IPC, library storage, book file streaming
 src/preload/         the window.folio API exposed through contextBridge (sandboxed)
-src/shared/          types, IPC channel names and reader theme colours shared by both sides
+src/shared/          types, IPC channel names, papers and type styles shared by both sides
 src/renderer/src/
   library/           library window: navigation, shelves, Home, reading goals, free books, search, Settings, import
-  reader/            reader window: toolbar, themes and layout, contents, search, notes, context menu, jump history
+  reader/            reader window: toolbar, reading settings, contents, search, notes, context menu, jump history
     engine/          reading engines: EPUB (epub.js, patched, with background pagination) and PDF (pdf.js)
   audio/             audiobook player
   components/        shared components (Fluent icons, menus, popovers, dialogs, toggle switch)
