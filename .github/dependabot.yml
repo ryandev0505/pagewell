@@ -7,6 +7,10 @@ updates:
       interval: monthly
     open-pull-requests-limit: 5
     groups:
+      # Vite, its React plugin and electron-vite only work at matching majors,
+      # so they have to move in one pull request
+      vite-toolchain:
+        patterns: [vite, '@vitejs/*', electron-vite]
       minor-and-patch:
         update-types: [minor, patch]
     commit-message:
