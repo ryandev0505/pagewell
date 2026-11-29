@@ -89,7 +89,7 @@ Add books with **Add books**, `Ctrl+O`, or by dragging files into the window, an
 
 ## Privacy
 
-Pagewell has no accounts, no ads and no telemetry. Your books, highlights, notes and reading history stay on your PC, in `%APPDATA%\Pagewell\library\`, or in the sync folder you choose.
+Pagewell has no accounts, no ads and no telemetry (the full [privacy policy](PRIVACY.md)). Your books, highlights, notes and reading history stay on your PC, in `%APPDATA%\Pagewell\library\`, or in the sync folder you choose.
 
 It goes online only when:
 - you browse Free Books or Free Audiobooks (gutendex.com, gutenberg.org, librivox.org and archive.org);

@@ -1,0 +1,86 @@
+# Privacy policy
+
+English · [繁體中文](#隱私權政策) · [简体中文](#隐私政策)
+
+_Last updated: 29 November 2026_
+
+Pagewell (頁頁) is an e-book reader for Windows. It has no accounts, no ads, no analytics, no telemetry and no crash reporting. The developer collects no personal information, and none is sent to the developer.
+
+## What stays on your PC
+
+Your books, highlights, notes, bookmarks, reading positions, reading time and settings are kept on your PC, in `%APPDATA%\Pagewell\library\`. If you turn on sync, they are kept in the folder you choose instead (for example a OneDrive folder); copying that folder between PCs is done by your cloud service, under its own privacy policy. Removing Pagewell, or the library folder, removes them.
+
+## When Pagewell goes online
+
+Pagewell connects to the internet only when you use these features:
+
+- **Free Books and Free Audiobooks**: the catalogues are loaded from gutendex.com (Project Gutenberg) and librivox.org, and books and audio from gutenberg.org, its mirror gutenberg.pglaf.org, and archive.org. These services receive the requests your PC makes, as with any website, under their own privacy policies.
+- **Translate** and **Search Web** for selected text open your web browser at Google (or Bing in the Simplified Chinese interface), with the selected text in the address. What happens there is under that site's privacy policy.
+
+Pagewell sends nothing else: not your books, your notes, what you read, or how long you read.
+
+## Children
+
+Pagewell collects no information from anyone, children included.
+
+## Changes and contact
+
+Changes to this policy are published in this file, with the date above. Questions: open an issue at https://github.com/ryandev0505/pagewell/issues.
+
+---
+
+# 隱私權政策
+
+_最後更新：2026 年 11 月 29 日_
+
+頁頁（Pagewell）是 Windows 的電子書閱讀器。沒有帳號、沒有廣告、沒有使用分析、沒有遙測，也沒有當機回報。開發者不蒐集任何個人資料，也不會有任何個人資料傳給開發者。
+
+## 留在你電腦裡的資料
+
+書籍、畫線、筆記、書籤、閱讀位置、閱讀時間與設定，都存在你的電腦（`%APPDATA%\Pagewell\library\`）。開啟同步後，改存在你選擇的資料夾（例如 OneDrive 資料夾），在電腦之間的複製由你的雲端服務依其隱私權政策處理。移除頁頁或資料庫資料夾，這些資料就會一併刪除。
+
+## 頁頁什麼時候會連網
+
+只有在你使用以下功能時才會連網：
+
+- **免費書庫與有聲書庫**：書目來自 gutendex.com（Project Gutenberg）與 librivox.org，書籍與音訊來自 gutenberg.org、它的鏡像 gutenberg.pglaf.org，以及 archive.org。這些服務會和一般網站一樣收到你電腦發出的請求，並依其各自的隱私權政策處理。
+- 對選取的文字使用**翻譯**或**在網路上搜尋**時，會在你的瀏覽器開啟 Google（簡體中文介面為 Bing），網址中含有選取的文字。之後的處理依該網站的隱私權政策。
+
+除此之外，頁頁不傳送任何資料：不包括你的書、筆記、讀了什麼或讀了多久。
+
+## 兒童
+
+頁頁不向任何人蒐集資料，兒童也不例外。
+
+## 變更與聯絡
+
+本政策若有變更，會更新在這個檔案並標示日期。有任何問題，請到 https://github.com/ryandev0505/pagewell/issues 提出。
+
+---
+
+# 隐私政策
+
+_最后更新：2026 年 11 月 29 日_
+
+页页（Pagewell）是 Windows 上的电子书阅读器。没有账号、没有广告、没有使用分析、没有遥测，也没有崩溃报告。开发者不收集任何个人信息，也不会有任何个人信息发送给开发者。
+
+## 保存在你电脑里的数据
+
+图书、划线、笔记、书签、阅读位置、阅读时间和设置，都保存在你的电脑里（`%APPDATA%\Pagewell\library\`）。打开同步后，改为保存在你选择的文件夹中（例如 OneDrive 文件夹），在电脑之间的同步由你的网盘服务按其隐私政策处理。卸载页页或删除书库文件夹，这些数据就会一并删除。
+
+## 页页什么时候会联网
+
+只有在你使用以下功能时才会联网：
+
+- **免费书城和有声书城**：书目来自 gutendex.com（Project Gutenberg）和 librivox.org，图书和音频来自 gutenberg.org、它的镜像 gutenberg.pglaf.org，以及 archive.org。这些服务会像普通网站一样收到你电脑发出的请求，并按各自的隐私政策处理。
+- 对选中的文字使用**翻译**或**在网上搜索**时，会在你的浏览器中打开必应（简体中文界面）或 Google（其他界面），网址中包含选中的文字。之后的处理按该网站的隐私政策。
+
+除此之外，页页不发送任何数据：不包括你的书、笔记、读了什么或读了多久。
+
+## 儿童
+
+页页不向任何人收集信息，儿童也不例外。
+
+## 变更与联系
+
+本政策如有变更，会更新在这个文件中并注明日期。有任何问题，请到 https://github.com/ryandev0505/pagewell/issues 提出。

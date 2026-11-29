@@ -32,7 +32,7 @@ The tile images in `build/appx/` come from `build/icon.svg`. To make them again,
 | Field | Answer |
 | --- | --- |
 | Category | Books & reference |
-| Privacy policy | https://github.com/ryandev0505/pagewell#privacy |
+| Privacy policy | https://github.com/ryandev0505/pagewell/blob/main/PRIVACY.md |
 | Website | https://github.com/ryandev0505/pagewell |
 | Support contact | https://github.com/ryandev0505/pagewell/issues |
 | Does it collect personal information? | No. Books, highlights, notes and reading time stay on the PC, or in a sync folder the reader chooses. |

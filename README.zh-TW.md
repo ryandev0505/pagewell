@@ -106,7 +106,7 @@
 
 ## 隱私
 
-Pagewell 沒有帳號、廣告，也不蒐集任何使用資料。書檔、畫線、筆記與閱讀紀錄都存在你的電腦（`%APPDATA%\Pagewell\library\`），或你選擇的同步資料夾。
+Pagewell 沒有帳號、廣告，也不蒐集任何使用資料（完整的[隱私權政策](PRIVACY.md#隱私權政策)）。書檔、畫線、筆記與閱讀紀錄都存在你的電腦（`%APPDATA%\Pagewell\library\`），或你選擇的同步資料夾。
 
 只有以下情況會連網：
 - 瀏覽「免費書庫」與「有聲書庫」時，連到 gutendex.com、gutenberg.org、librivox.org 與 archive.org。
