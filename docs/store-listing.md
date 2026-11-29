@@ -6,16 +6,20 @@ How Pagewell goes into the Microsoft Store, and the text of its Store listing.
 
 1. Register as an individual developer at [Partner Center](https://partner.microsoft.com/dashboard/registration). Registration is free and uses a personal Microsoft account.
 2. In Partner Center, create a new app and reserve the name **頁頁 Pagewell** (and **页页 Pagewell** for Simplified Chinese and **Pagewell** for English, if it asks for one per language).
-3. Under **Product management > Product identity**, copy two values:
+3. Under **Product management > Product identity**, copy three values:
    - **Package/Identity/Name**, for example `12345Ryandev0505.Pagewell`
    - **Package/Identity/Publisher**, for example `CN=12345678-ABCD-...`
+   - **Package/Properties/PublisherDisplayName**: the package must carry exactly this name. It's needed only when it isn't `ryandev0505`, the name in `package.json`.
 4. Build the package with them:
 
    ```powershell
    $env:PAGEWELL_STORE_IDENTITY = "12345Ryandev0505.Pagewell"
    $env:PAGEWELL_STORE_PUBLISHER = "CN=12345678-ABCD-..."
+   $env:PAGEWELL_STORE_PUBLISHER_NAME = "Your publisher name"   # only if it isn't ryandev0505
    npm run dist:store
    ```
+
+   The package's display name, 頁頁 Pagewell, must be one of the names reserved in step 2.
 
    This writes `release/Pagewell-<version>.appx`. It is unsigned: the Store signs it.
 5. Start a submission. Upload the `.appx` under **Packages**. Fill in **Store listings** with the text below, the screenshots from `docs/screenshots/`, and the answers below for **Properties** and **Age ratings**.
