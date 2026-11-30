@@ -92,6 +92,7 @@ Add books with **Add books**, `Ctrl+O`, or by dragging files into the window, an
 Pagewell has no accounts, no ads and no telemetry (the full [privacy policy](PRIVACY.md)). Your books, highlights, notes and reading history stay on your PC, in `%APPDATA%\Pagewell\library\`, or in the sync folder you choose.
 
 It goes online only when:
+- it checks GitHub for a new version, at start and once a day (you can turn this off in Settings; the Microsoft Store version leaves updates to the Store);
 - you browse Free Books or Free Audiobooks (gutendex.com, gutenberg.org, librivox.org and archive.org);
 - you choose **Translate** or **Search Web** for selected text, which opens Google in your browser (Bing in the Simplified Chinese interface, as Google can't be reached from mainland China).
 

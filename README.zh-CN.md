@@ -106,6 +106,7 @@
 页页没有账号、没有广告，也不收集任何使用数据（完整的[隐私政策](PRIVACY.md#隐私政策)）。书的文件、划线、笔记和阅读记录都保存在你的电脑里（`%APPDATA%\Pagewell\library\`），或者你选择的同步文件夹里。
 
 只有以下情况会联网：
+- 启动时和之后每天一次，向 GitHub 查询有没有新版本（可以在“设置”中关闭；Microsoft Store 版由 Store 负责更新，不会查询）。
 - 浏览“免费书城”和“有声书城”时，连接 gutendex.com、gutenberg.org、librivox.org 和 archive.org。
 - 选中文字后点击“翻译”或“在网上搜索”时，会在你的浏览器中打开必应（简体中文界面）或 Google（其他界面）。
 

@@ -736,6 +736,40 @@
 .settings-card-control .btn {
   min-width: 96px;
 }
+/* --------------------------------------- info bar (a new version is out) */
+
+.info-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  min-height: 48px;
+  margin: 16px var(--page-x) 0;
+  padding: 7px 8px 7px 16px;
+  border-radius: 4px;
+  border: 1px solid var(--card-stroke);
+  background: var(--card);
+}
+.info-bar-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--accent);
+}
+.info-bar-text {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  min-width: 12em;
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+}
+.info-bar-text strong {
+  font-weight: 600;
+}
+
 .settings-credits {
   max-width: 720px;
   margin: 12px 2px 0;

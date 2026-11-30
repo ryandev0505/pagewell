@@ -1,5 +1,7 @@
 import { expect, Page, test } from '@playwright/test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { createServer } from 'http'
+import type { AddressInfo } from 'net'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { FIXTURES, importFixtures, launchApp, Launched, openReader } from './launch'
@@ -145,6 +147,9 @@ test.describe.serial('Pagewell', () => {
     await expect(dialog.locator('.legal-text')).toContainText('pdfjs-dist')
     await dialog.getByRole('button', { name: '關閉' }).click()
     await expect(dialog).toHaveCount(0)
+    // updates (not checked: the test run gives no release server)
+    await expect(settings.locator('.settings-card', { hasText: '自動檢查更新' }).getByRole('switch')).toBeChecked()
+    await expect(settings.locator('.settings-card', { hasText: '查看有沒有新版本' })).toBeVisible()
     await library.click('nav >> text="全部"')
   })
 
@@ -1007,6 +1012,97 @@ test.describe.serial('Pagewell upgrade from Folio', () => {
       }
     } finally {
       rmSync(root, { recursive: true, force: true })
+    }
+  })
+})
+
+test.describe.serial('Pagewell new versions', () => {
+  // A stand-in for GitHub's "latest release" answer.
+  let latestTag = 'v9.9.9'
+  let requests = 0
+  const server = createServer((_req, res) => {
+    requests++
+    res.writeHead(200, { 'Content-Type': 'application/json' })
+    res.end(
+      JSON.stringify({
+        tag_name: latestTag,
+        html_url: `https://github.com/ryandev0505/pagewell/releases/tag/${latestTag}`,
+        draft: false,
+        prerelease: false
+      })
+    )
+  })
+  let env: Record<string, string>
+
+  test.beforeAll(async () => {
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    env = { PAGEWELL_UPDATE_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}/latest` }
+  })
+  test.afterAll(() => {
+    server.close()
+  })
+
+  test('a new version shows a notice until it is closed', async () => {
+    const userData = mkdtempSync(join(tmpdir(), 'pagewell-update-'))
+    const first = await launchApp(userData, env)
+    try {
+      const bar = first.library.locator('.info-bar')
+      await expect(bar).toContainText('有新版本')
+      await expect(bar).toContainText('頁頁 9.9.9 已推出。')
+      await expect(bar.getByRole('button', { name: '下載' })).toBeVisible()
+      // Settings tells it in its own card, with Download in place of Check for Updates
+      await first.library.keyboard.press('Control+,')
+      const card = first.library.locator('.settings-card', { hasText: '頁頁 9.9.9 已推出。' })
+      await expect(card.getByRole('button', { name: '下載' })).toBeVisible()
+      await expect(first.library.locator('.info-bar')).toHaveCount(0)
+      await first.library.click('nav >> text="全部"')
+      await bar.getByRole('button', { name: '關閉' }).click()
+      await expect(bar).toHaveCount(0)
+      await expect
+        .poll(() => first.library.evaluate(async () => (await window.folio.getLibrary()).settings.dismissedUpdate))
+        .toBe('9.9.9')
+    } finally {
+      await first.app.close()
+    }
+
+    // the closed version stays closed after a restart; a later one shows again
+    const second = await launchApp(userData, env)
+    try {
+      await expect.poll(() => second.library.evaluate(async () => (await window.folio.getUpdateStatus()).state)).toBe('available')
+      await expect(second.library.locator('.info-bar')).toHaveCount(0)
+      latestTag = 'v9.10.0'
+      await second.library.evaluate(() => window.folio.checkForUpdates())
+      await expect(second.library.locator('.info-bar')).toContainText('頁頁 9.10.0 已推出。')
+    } finally {
+      await second.app.close()
+    }
+  })
+
+  test('up to date, and not asked when turned off', async () => {
+    latestTag = 'v0.0.1'
+    const userData = mkdtempSync(join(tmpdir(), 'pagewell-update-'))
+    const first = await launchApp(userData, env)
+    try {
+      await expect.poll(() => first.library.evaluate(async () => (await window.folio.getUpdateStatus()).state)).toBe('current')
+      await expect(first.library.locator('.empty-state h2')).toBeVisible()
+      await first.library.keyboard.press('Control+,')
+      await expect(first.library.locator('.settings-card', { hasText: '已是最新版本。' })).toBeVisible()
+      await expect(first.library.locator('.info-bar')).toHaveCount(0)
+      await first.library.locator('.settings-card', { hasText: '自動檢查更新' }).getByRole('switch').click()
+      await expect
+        .poll(() => first.library.evaluate(async () => (await window.folio.getLibrary()).settings.checkForUpdates))
+        .toBe(false)
+    } finally {
+      await first.app.close()
+    }
+    const before = requests
+    const second = await launchApp(userData, env)
+    try {
+      await second.library.waitForTimeout(1500)
+      expect(requests).toBe(before)
+      expect((await second.library.evaluate(() => window.folio.getUpdateStatus())).state).toBe('idle')
+    } finally {
+      await second.app.close()
     }
   })
 })

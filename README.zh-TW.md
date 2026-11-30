@@ -109,6 +109,7 @@
 Pagewell 沒有帳號、廣告，也不蒐集任何使用資料（完整的[隱私權政策](PRIVACY.md#隱私權政策)）。書檔、畫線、筆記與閱讀紀錄都存在你的電腦（`%APPDATA%\Pagewell\library\`），或你選擇的同步資料夾。
 
 只有以下情況會連網：
+- 啟動時與之後每天一次，向 GitHub 查詢有沒有新版本（可以在「設定」關閉；Microsoft Store 版由 Store 負責更新，不會查詢）。
 - 瀏覽「免費書庫」與「有聲書庫」時，連到 gutendex.com、gutenberg.org、librivox.org 與 archive.org。
 - 選取文字後按「翻譯」或「在網路上搜尋」時，會在你的瀏覽器開啟 Google（簡體中文介面改用 Bing，因為中國大陸連不上 Google）。
 

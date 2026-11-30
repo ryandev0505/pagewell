@@ -17,6 +17,7 @@ import { SearchView } from './SearchView'
 import { SettingsPage } from './SettingsPage'
 import { StoreView } from './StoreView'
 import { BOOK_DRAG_TYPE, Sidebar } from './Sidebar'
+import { UpdateBar } from './UpdateBar'
 
 function useLibrarySync(): void {
   useEffect(() => {
@@ -325,6 +326,8 @@ export default function LibraryApp(): React.JSX.Element {
         <Sidebar />
         <main className="lib-layer">
           <div className="lib-content" onClick={(e) => e.target === e.currentTarget && useLibrary.getState().setSelection([])}>
+            {/* Settings shows the new version in its own card */}
+            {section !== 'settings' && <UpdateBar />}
             <div className="page-header">
               <h1 className="page-title">{title}</h1>
               {(isHome || isLibraryPage) && !emptyLibrary && (

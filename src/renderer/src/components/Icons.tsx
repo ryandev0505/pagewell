@@ -6,6 +6,7 @@ import {
   ArrowLeft20Regular,
   ArrowRight20Regular,
   ArrowSort20Regular,
+  ArrowSync20Regular,
   Book20Regular,
   BookGlobe20Regular,
   Bookmark20Filled,
@@ -38,6 +39,7 @@ import {
   Headphones20Regular,
   Notebook20Regular,
   Home20Regular,
+  Info20Filled,
   Info20Regular,
   Library20Regular,
   List20Regular,
@@ -101,6 +103,9 @@ export const IconInfo = (p: IconProps): React.JSX.Element => <Info20Regular {...
 export const IconLicense = (p: IconProps): React.JSX.Element => <Certificate20Regular {...p} />
 export const IconNotices = (p: IconProps): React.JSX.Element => <DocumentBulletList20Regular {...p} />
 export const IconSourceCode = (p: IconProps): React.JSX.Element => <Code20Regular {...p} />
+export const IconUpdate = (p: IconProps): React.JSX.Element => <ArrowSync20Regular {...p} />
+/** the informational InfoBar's icon */
+export const IconInfoFilled = (p: IconProps): React.JSX.Element => <Info20Filled {...p} />
 
 export const IconSearch = (p: IconProps): React.JSX.Element => <Search20Regular {...p} />
 export const IconX = (p: IconProps): React.JSX.Element => <Dismiss20Regular {...p} />

@@ -43,6 +43,8 @@ import { inLanguage, languageFromLocales } from '../shared/language'
 import { cardImageName, isCardSpec } from '../shared/quote-card'
 import { renderCardPng } from './cards'
 import { pageColors } from '../shared/reader-themes'
+import { LATEST_RELEASE_API } from '../shared/updates'
+import { UpdateChecker } from './updates'
 import { migrateLegacyData, syncTarget } from './legacy-data'
 import { formatFromPath, LibraryStore } from './library-store'
 
@@ -324,6 +326,19 @@ function openReader(bookId: string): void {
 // folder synced by OneDrive/Dropbox/Google Drive; library-location.json points to it.
 
 let syncState: SyncInfo = { enabled: false, path: '' }
+
+// ---- new versions ---------------------------------------------------------------
+// The Microsoft Store keeps its copy up to date (and doesn't allow pointing readers
+// elsewhere), so only the GitHub installer and the portable copy ask. Test runs ask
+// a local server, and only when one is given.
+
+const updates = new UpdateChecker({
+  supported: !process.windowsStore,
+  feedUrl: isTest ? (process.env.PAGEWELL_UPDATE_URL ?? null) : LATEST_RELEASE_API,
+  onChange: (status) => {
+    for (const w of allWindows()) w.webContents.send(IPC.updateStatusChanged, status)
+  }
+})
 /** The old Folio library, used in place for this session when copying it failed. */
 let legacyLibraryInUse: string | null = null
 
@@ -840,9 +855,11 @@ function registerIpc(): void {
   })
 
   ipcMain.handle(IPC.updateSettings, (_e, patch: unknown) => {
+    const before = store.getSettings().checkForUpdates
     const settings = store.updateSettings((patch ?? {}) as Partial<AppSettings>)
     applyAppTheme()
     broadcastSettings(settings)
+    if (settings.checkForUpdates !== before) updates.setAutomatic(settings.checkForUpdates, 0)
     return settings
   })
 
@@ -881,6 +898,8 @@ function registerIpc(): void {
     const u = str(url)
     if (/^https?:\/\//i.test(u)) await shell.openExternal(u)
   })
+  ipcMain.handle(IPC.updateStatus, () => updates.current)
+  ipcMain.handle(IPC.checkForUpdates, () => updates.check())
   ipcMain.handle(IPC.readLegalText, (_e, doc: unknown) =>
     readFileSync(legalFile(doc === 'notices' ? 'notices' : 'license'), 'utf8')
   )
@@ -966,6 +985,8 @@ if (gotLock) {
     registerIpc()
     applyAppTheme()
     libraryWindow = createLibraryWindow()
+    // a moment after the library window opens, so the check never slows the start
+    updates.setAutomatic(store.getSettings().checkForUpdates, isTest ? 0 : 5000)
 
     systemPreferences.on?.('accent-color-changed', () => {
       const accent = accentColor()

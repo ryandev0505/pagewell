@@ -14,10 +14,12 @@ import {
   IconNotices,
   IconSourceCode,
   IconSync,
-  IconTrash
+  IconTrash,
+  IconUpdate
 } from '../components/Icons'
 import { ToggleSwitch } from '../components/ToggleSwitch'
 import { updateReaderSettings, updateSettings, useAppStore, useT } from '../lib/app-store'
+import { checkForUpdatesNow, useUpdateStatus } from '../lib/updates'
 
 /** One row of the settings page (a WinUI "settings card"): icon, title, description, control. */
 function SettingsCard({
@@ -49,6 +51,7 @@ export function SettingsPage(): React.JSX.Element {
   const settings = useAppStore((s) => s.settings)
   const [sync, setSync] = useState<SyncInfo | null>(null)
   const [legal, setLegal] = useState<LegalDocument | null>(null)
+  const update = useUpdateStatus()
   const closeLegal = useCallback(() => setLegal(null), [])
 
   useEffect(() => {
@@ -70,6 +73,14 @@ export function SettingsPage(): React.JSX.Element {
     { key: 'light', label: t('appearanceLight') },
     { key: 'dark', label: t('appearanceDark') }
   ]
+  const newVersion = update?.state === 'available' ? update.latest : undefined
+  const updateText = {
+    idle: t('updatesIdle'),
+    checking: t('updatesChecking'),
+    current: t('updatesCurrent'),
+    available: t('updatesAvailable', { v: newVersion?.version ?? '' }),
+    failed: t('updatesFailed')
+  }[update?.state ?? 'idle']
   const syncHint = sync?.unavailable
     ? t('syncUnavailable', { p: sync.unavailable })
     : sync?.enabled
@@ -151,6 +162,28 @@ export function SettingsPage(): React.JSX.Element {
         title={t('appNameFull')}
         description={`${t('versionN', { v: __APP_VERSION__ })}\n${COPYRIGHT}`}
       />
+      {update?.supported && (
+        <>
+          <SettingsCard icon={<IconUpdate />} title={t('updates')} description={updateText}>
+            {newVersion ? (
+              <button className="btn accent" onClick={() => void window.folio.openExternal(newVersion.url)}>
+                {t('downloadUpdate')}
+              </button>
+            ) : (
+              <button className="btn" disabled={update.state === 'checking'} onClick={() => void checkForUpdatesNow()}>
+                {t('checkForUpdates')}
+              </button>
+            )}
+          </SettingsCard>
+          <SettingsCard icon={null} title={t('autoUpdateCheck')} description={t('autoUpdateCheckDesc')}>
+            <ToggleSwitch
+              on={settings.checkForUpdates}
+              label={t('autoUpdateCheck')}
+              onChange={(v) => void updateSettings({ checkForUpdates: v })}
+            />
+          </SettingsCard>
+        </>
+      )}
       <SettingsCard icon={<IconLicense />} title={t('licenseTitle')} description={t('licenseDesc')}>
         <button className="btn" onClick={() => setLegal('license')}>
           {t('viewLicense')}

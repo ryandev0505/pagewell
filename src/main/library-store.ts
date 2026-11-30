@@ -229,7 +229,19 @@ export function mergeSettings(stored: Partial<AppSettings> | undefined, language
     ...s,
     language: isLanguage(s.language) ? s.language : language,
     reader: migrateReaderSettings(s.reader),
-    goals: { ...DEFAULT_SETTINGS.goals, ...(s.goals ?? {}) }
+    goals: { ...DEFAULT_SETTINGS.goals, ...(s.goals ?? {}) },
+    ...updateSettingsFrom(s, DEFAULT_SETTINGS)
+  }
+}
+
+/** The update settings in `patch`, or the ones in `current` where `patch` has none that are valid. */
+function updateSettingsFrom(
+  patch: Partial<AppSettings>,
+  current: Pick<AppSettings, 'checkForUpdates' | 'dismissedUpdate'>
+): Pick<AppSettings, 'checkForUpdates' | 'dismissedUpdate'> {
+  return {
+    checkForUpdates: typeof patch.checkForUpdates === 'boolean' ? patch.checkForUpdates : current.checkForUpdates,
+    dismissedUpdate: typeof patch.dismissedUpdate === 'string' ? patch.dismissedUpdate : current.dismissedUpdate
   }
 }
 
@@ -854,7 +866,8 @@ export class LibraryStore {
       ...patch,
       language: isLanguage(patch.language) ? patch.language : current.language,
       reader: migrateReaderSettings({ ...current.reader, ...(patch.reader ?? {}) }),
-      goals: { ...current.goals, ...(patch.goals ?? {}) }
+      goals: { ...current.goals, ...(patch.goals ?? {}) },
+      ...updateSettingsFrom(patch, current)
     }
     this.scheduleSave()
     return this.state.settings

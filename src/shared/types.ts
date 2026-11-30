@@ -171,6 +171,18 @@ export interface AppSettings {
   goals: ReadingGoals
   libraryBounds?: WindowBounds
   readerBounds?: WindowBounds
+  /** ask GitHub for a new version at start and once a day (not in the Microsoft Store version) */
+  checkForUpdates: boolean
+  /** the new version whose notice the reader closed */
+  dismissedUpdate?: string
+}
+
+export interface UpdateStatus {
+  /** false in the Microsoft Store version: the Store keeps it up to date */
+  supported: boolean
+  state: 'idle' | 'checking' | 'current' | 'available' | 'failed'
+  /** the newer release, when state is 'available' */
+  latest?: { version: string; url: string }
 }
 
 export const DEFAULT_READER_SETTINGS: ReaderSettings = {
@@ -197,7 +209,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   librarySort: 'recent',
   libraryView: 'grid',
   reader: DEFAULT_READER_SETTINGS,
-  goals: DEFAULT_READING_GOALS
+  goals: DEFAULT_READING_GOALS,
+  checkForUpdates: true
 }
 
 /** Highlighter inks, or an underline; purple is from 1.x and stays readable. */
@@ -316,6 +329,10 @@ export interface FolioApi {
   showLibrary(): Promise<void>
   showInFolder(id: string): Promise<void>
   openExternal(url: string): Promise<void>
+  getUpdateStatus(): Promise<UpdateStatus>
+  /** ask GitHub now; resolves with the new status */
+  checkForUpdates(): Promise<UpdateStatus>
+  onUpdateStatus(cb: (status: UpdateStatus) => void): () => void
   /** the text of the licence or of the third-party notices that ship with the app */
   readLegalText(doc: LegalDocument): Promise<string>
   setTitleBarColors(colors: TitleBarColors): void
@@ -376,6 +393,9 @@ export const IPC = {
   showLibrary: 'window:show-library',
   showInFolder: 'shell:show-in-folder',
   openExternal: 'shell:open-external',
+  updateStatus: 'updates:status',
+  checkForUpdates: 'updates:check',
+  updateStatusChanged: 'event:update-status',
   readLegalText: 'app:read-legal-text',
   setTitleBarColors: 'window:titlebar-colors',
   toggleFullScreen: 'window:toggle-fullscreen',
