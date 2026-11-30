@@ -41,6 +41,7 @@ import {
   Home20Regular,
   Info20Filled,
   Info20Regular,
+  PersonFeedback20Regular,
   Library20Regular,
   List20Regular,
   LocalLanguage20Regular,
@@ -104,6 +105,7 @@ export const IconLicense = (p: IconProps): React.JSX.Element => <Certificate20Re
 export const IconNotices = (p: IconProps): React.JSX.Element => <DocumentBulletList20Regular {...p} />
 export const IconSourceCode = (p: IconProps): React.JSX.Element => <Code20Regular {...p} />
 export const IconUpdate = (p: IconProps): React.JSX.Element => <ArrowSync20Regular {...p} />
+export const IconFeedback = (p: IconProps): React.JSX.Element => <PersonFeedback20Regular {...p} />
 /** the informational InfoBar's icon */
 export const IconInfoFilled = (p: IconProps): React.JSX.Element => <Info20Filled {...p} />
 

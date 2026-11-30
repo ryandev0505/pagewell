@@ -329,6 +329,8 @@ export interface FolioApi {
   showLibrary(): Promise<void>
   showInFolder(id: string): Promise<void>
   openExternal(url: string): Promise<void>
+  /** open a new GitHub issue in the browser: a problem report, or an idea */
+  openFeedback(kind: 'bug' | 'idea'): Promise<void>
   getUpdateStatus(): Promise<UpdateStatus>
   /** ask GitHub now; resolves with the new status */
   checkForUpdates(): Promise<UpdateStatus>
@@ -393,6 +395,7 @@ export const IPC = {
   showLibrary: 'window:show-library',
   showInFolder: 'shell:show-in-folder',
   openExternal: 'shell:open-external',
+  openFeedback: 'shell:open-feedback',
   updateStatus: 'updates:status',
   checkForUpdates: 'updates:check',
   updateStatusChanged: 'event:update-status',

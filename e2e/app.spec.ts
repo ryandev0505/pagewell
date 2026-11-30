@@ -147,9 +147,11 @@ test.describe.serial('Pagewell', () => {
     await expect(dialog.locator('.legal-text')).toContainText('pdfjs-dist')
     await dialog.getByRole('button', { name: '關閉' }).click()
     await expect(dialog).toHaveCount(0)
-    // updates (not checked: the test run gives no release server)
+    // updates (not checked: the test run gives no release server) and feedback
     await expect(settings.locator('.settings-card', { hasText: '自動檢查更新' }).getByRole('switch')).toBeChecked()
     await expect(settings.locator('.settings-card', { hasText: '查看有沒有新版本' })).toBeVisible()
+    await expect(settings.getByRole('button', { name: '回報問題' })).toBeVisible()
+    await expect(settings.getByRole('button', { name: '提出建議' })).toBeVisible()
     await library.click('nav >> text="全部"')
   })
 

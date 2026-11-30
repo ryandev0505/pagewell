@@ -43,6 +43,7 @@ import { inLanguage, languageFromLocales } from '../shared/language'
 import { cardImageName, isCardSpec } from '../shared/quote-card'
 import { renderCardPng } from './cards'
 import { pageColors } from '../shared/reader-themes'
+import { feedbackUrl } from '../shared/feedback'
 import { LATEST_RELEASE_API } from '../shared/updates'
 import { UpdateChecker } from './updates'
 import { migrateLegacyData, syncTarget } from './legacy-data'
@@ -897,6 +898,9 @@ function registerIpc(): void {
   ipcMain.handle(IPC.openExternal, async (_e, url: unknown) => {
     const u = str(url)
     if (/^https?:\/\//i.test(u)) await shell.openExternal(u)
+  })
+  ipcMain.handle(IPC.openFeedback, async (_e, kind: unknown) => {
+    await shell.openExternal(feedbackUrl(kind === 'idea' ? 'idea' : 'bug', app.getVersion(), release()))
   })
   ipcMain.handle(IPC.updateStatus, () => updates.current)
   ipcMain.handle(IPC.checkForUpdates, () => updates.check())

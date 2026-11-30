@@ -36,6 +36,7 @@ const api: FolioApi = {
   showLibrary: () => ipcRenderer.invoke(IPC.showLibrary),
   showInFolder: (id) => ipcRenderer.invoke(IPC.showInFolder, id),
   openExternal: (url) => ipcRenderer.invoke(IPC.openExternal, url),
+  openFeedback: (kind) => ipcRenderer.invoke(IPC.openFeedback, kind),
   getUpdateStatus: () => ipcRenderer.invoke(IPC.updateStatus),
   checkForUpdates: () => ipcRenderer.invoke(IPC.checkForUpdates),
   onUpdateStatus: (cb) => subscribe<[UpdateStatus]>(IPC.updateStatusChanged, cb),

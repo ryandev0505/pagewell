@@ -17,6 +17,7 @@ Pagewell connects to the internet only in these cases:
 - **Checking for a new version**: at start and once a day, Pagewell asks api.github.com for the number of the latest version. The request carries nothing about you or your books; GitHub receives it as it would any web request, under its own privacy statement. You can turn this off in Settings, under About. The Microsoft Store version doesn't check: the Store keeps it up to date.
 - **Free Books and Free Audiobooks**: the catalogues are loaded from gutendex.com (Project Gutenberg) and librivox.org, and books and audio from gutenberg.org, its mirror gutenberg.pglaf.org, and archive.org. These services receive the requests your PC makes, as with any website, under their own privacy policies.
 - **Translate** and **Search Web** for selected text open your web browser at Google (or Bing in the Simplified Chinese interface), with the selected text in the address. What happens there is under that site's privacy policy.
+- **Report a problem** and **Suggest an idea** (in Settings, under About) open your web browser at the project's issues on GitHub. A problem report fills in the Pagewell and Windows versions. Nothing is sent until you submit the form yourself.
 
 Pagewell sends nothing else: not your books, your notes, what you read, or how long you read.
 
@@ -47,6 +48,7 @@ _最後更新：2026 年 11 月 30 日_
 - **檢查新版本**：啟動時與之後每天一次，向 api.github.com 查詢最新的版本號碼。這個請求不含任何關於你或你的書的資料，GitHub 會和一般網站一樣收到它，並依其隱私權聲明處理。可以在「設定」的「關於」中關閉。Microsoft Store 版不會檢查，由 Store 負責更新。
 - **免費書庫與有聲書庫**：書目來自 gutendex.com（Project Gutenberg）與 librivox.org，書籍與音訊來自 gutenberg.org、它的鏡像 gutenberg.pglaf.org，以及 archive.org。這些服務會和一般網站一樣收到你電腦發出的請求，並依其各自的隱私權政策處理。
 - 對選取的文字使用**翻譯**或**在網路上搜尋**時，會在你的瀏覽器開啟 Google（簡體中文介面為 Bing），網址中含有選取的文字。之後的處理依該網站的隱私權政策。
+- 「設定」的「關於」中的**回報問題**與**提出建議**，會在你的瀏覽器開啟本專案在 GitHub 上的問題頁。回報問題時會帶入頁頁與 Windows 的版本。在你自己送出表單之前，不會傳送任何資料。
 
 除此之外，頁頁不傳送任何資料：不包括你的書、筆記、讀了什麼或讀了多久。
 
@@ -77,6 +79,7 @@ _最后更新：2026 年 11 月 30 日_
 - **检查新版本**：启动时和之后每天一次，向 api.github.com 查询最新的版本号。这个请求不包含任何关于你或你的书的信息，GitHub 会像普通网站一样收到它，并按其隐私声明处理。可以在“设置”的“关于”中关闭。Microsoft Store 版不会检查，由 Store 负责更新。
 - **免费书城和有声书城**：书目来自 gutendex.com（Project Gutenberg）和 librivox.org，图书和音频来自 gutenberg.org、它的镜像 gutenberg.pglaf.org，以及 archive.org。这些服务会像普通网站一样收到你电脑发出的请求，并按各自的隐私政策处理。
 - 对选中的文字使用**翻译**或**在网上搜索**时，会在你的浏览器中打开必应（简体中文界面）或 Google（其他界面），网址中包含选中的文字。之后的处理按该网站的隐私政策。
+- “设置”的“关于”中的**报告问题**和**提出建议**，会在你的浏览器中打开本项目在 GitHub 上的问题页。报告问题时会填上页页和 Windows 的版本。在你自己提交表单之前，不会发送任何信息。
 
 除此之外，页页不发送任何数据：不包括你的书、笔记、读了什么或读了多久。
 

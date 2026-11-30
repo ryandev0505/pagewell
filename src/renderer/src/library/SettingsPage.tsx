@@ -5,6 +5,7 @@ import type { AppearanceMode, Language, LegalDocument, SyncInfo } from '@shared/
 import { confirmDialog } from '../components/Dialogs'
 import {
   IconAppTheme,
+  IconFeedback,
   IconGoal,
   IconHyphenation,
   IconInfo,
@@ -184,6 +185,14 @@ export function SettingsPage(): React.JSX.Element {
           </SettingsCard>
         </>
       )}
+      <SettingsCard icon={<IconFeedback />} title={t('feedback')} description={t('feedbackDesc')}>
+        <button className="btn" onClick={() => void window.folio.openFeedback('bug')}>
+          {t('reportProblem')}
+        </button>
+        <button className="btn" onClick={() => void window.folio.openFeedback('idea')}>
+          {t('suggestIdea')}
+        </button>
+      </SettingsCard>
       <SettingsCard icon={<IconLicense />} title={t('licenseTitle')} description={t('licenseDesc')}>
         <button className="btn" onClick={() => setLegal('license')}>
           {t('viewLicense')}
