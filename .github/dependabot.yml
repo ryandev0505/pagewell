@@ -13,6 +13,10 @@ updates:
         patterns: [vite, '@vitejs/*', electron-vite]
       minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # the types follow the Node.js that builds Pagewell (22), not the newest
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
     commit-message:
       prefix: build
 
