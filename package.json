@@ -130,7 +130,7 @@
     "@fontsource/source-serif-4": "^5.3.1",
     "@playwright/test": "^1.65.1",
     "@types/node": "^22.20.5",
-    "@types/react": "^19.3.1",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^5.1.4",
     "electron": "^45.5.0",
@@ -144,7 +144,7 @@
     "tsx": "^4.23.15",
     "typescript": "5.9",
     "vite": "^7.3.8",
-    "vitest": "^5.1.1",
+    "vitest": "^5.1.2",
     "zustand": "^5.1.0"
   },
   "dependencies": {
