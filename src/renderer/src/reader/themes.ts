@@ -374,7 +374,12 @@ export function isImagePage(doc: Document): boolean {
   const body = doc.body
   if (!body) return false
   const pictures = [...body.querySelectorAll('img, svg')].filter((el) => !el.parentElement?.closest('svg'))
-  return pictures.length === 1 && (body.textContent ?? '').replace(/s+/g, '').length <= 40
+  return pictures.length === 1 && (body.textContent ?? '').replace(/\s+/g, '').length <= 40
+}
+
+/** A label shown on one line: runs of whitespace (line breaks in a contents entry) become one space. */
+export function singleLine(text: string | undefined): string | undefined {
+  return text?.replace(/\s+/g, ' ').trim()
 }
 
 /** CSS injected into every EPUB content document. */

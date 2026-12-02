@@ -1,5 +1,23 @@
 import { describe, expect, it } from 'vitest'
-import { maxMeasurePx, MIN_SPREAD_WIDTH, readingMarginPx, sampleTitle, verticalPageBox } from '../src/renderer/src/reader/themes'
+import { isImagePage, maxMeasurePx, MIN_SPREAD_WIDTH, readingMarginPx, sampleTitle, singleLine, verticalPageBox } from '../src/renderer/src/reader/themes'
+
+describe('labels and picture pages', () => {
+  it('put a contents label on one line without touching its letters', () => {
+    expect(singleLine("The Pool of Tears\n  Alice's  Evidence ")).toBe("The Pool of Tears Alice's Evidence")
+    expect(singleLine(undefined)).toBeUndefined()
+  })
+
+  /** A document with one picture and the given text, enough for isImagePage. */
+  function onePicture(text: string): Document {
+    const picture = { parentElement: null }
+    return { body: { querySelectorAll: () => [picture], textContent: text } } as unknown as Document
+  }
+
+  it('count letters, not whitespace, when deciding whether a page is a picture', () => {
+    expect(isImagePage(onePicture(`Cover${' '.repeat(60)}\n\n`))).toBe(true)
+    expect(isImagePage(onePicture('s'.repeat(60)))).toBe(false)
+  })
+})
 
 describe('type-style samples', () => {
   it('keep a short title whole', () => {

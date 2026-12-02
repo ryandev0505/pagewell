@@ -31,7 +31,7 @@ import {
 } from './reader-store'
 import { SearchPanel } from './SearchPanel'
 import { NoteEditor, SelectionMenu } from './SelectionMenu'
-import { engineSettings, marginPx, readerThemeColors, readingMarginPx, stepFontSize, textStyle, verticalPageBox } from './themes'
+import { engineSettings, marginPx, readerThemeColors, readingMarginPx, singleLine, stepFontSize, textStyle, verticalPageBox } from './themes'
 import { TocPanel } from './TocPanel'
 import { contextMenuItems, stopSpeaking } from './reader-actions'
 import { JumpHistory } from './JumpHistory'
@@ -392,7 +392,7 @@ function Footer(): React.JSX.Element | null {
   const kind = useReader((s) => s.engineKind)
   if (!r) return null
   const pct = Math.round(r.progress * 100)
-  const chapter = r.chapterLabel?.replace(/s+/g, ' ').trim()
+  const chapter = singleLine(r.chapterLabel)
   if (scrolled) {
     return (
       <footer className="reader-footer scrolled">
