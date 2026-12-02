@@ -635,21 +635,39 @@ function registerIpc(): void {
   // good copy is shown instead of an error.
   const storeCacheDir = join(app.getPath('userData'), 'store-cache')
   const storeCacheFile = (u: string): string => join(storeCacheDir, `${createHash('sha1').update(u).digest('hex')}.json`)
+  /** A catalogue page from the network, saved for next time. */
+  const fetchCatalogue = async (u: string): Promise<unknown> => {
+    // catalogue services occasionally hang: give up after 15 s
+    const res = await net.fetch(u, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(15_000) })
+    if (!res.ok) throw new Error(`Store request failed (${res.status})`)
+    const text = await res.text()
+    const data = JSON.parse(text) as unknown
+    try {
+      mkdirSync(storeCacheDir, { recursive: true })
+      writeFileSync(storeCacheFile(u), text, 'utf8')
+    } catch {
+      // caching is best effort
+    }
+    return data
+  }
+  /** How long a saved catalogue page is shown straight away while a fresh one is fetched. */
+  const CATALOGUE_FRESH_MS = 7 * 86_400_000
   ipcMain.handle(IPC.storeFetch, async (_e, url: unknown) => {
     const u = checkStoreUrl(str(url), STORE_API_HOSTS)
+    // A page saved in the last week shows at once (gutendex.com can take many seconds);
+    // a fresh copy is saved for next time.
     try {
-      // catalogue services occasionally hang: give up after 15 s
-      const res = await net.fetch(u, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(15_000) })
-      if (!res.ok) throw new Error(`Store request failed (${res.status})`)
-      const text = await res.text()
-      const data = JSON.parse(text) as unknown
-      try {
-        mkdirSync(storeCacheDir, { recursive: true })
-        writeFileSync(storeCacheFile(u), text, 'utf8')
-      } catch {
-        // caching is best effort
+      const file = storeCacheFile(u)
+      if (Date.now() - statSync(file).mtimeMs < CATALOGUE_FRESH_MS) {
+        const saved = JSON.parse(readFileSync(file, 'utf8')) as unknown
+        void fetchCatalogue(u).catch(() => undefined)
+        return saved
       }
-      return data
+    } catch {
+      // nothing saved, or unreadable: fetch below
+    }
+    try {
+      return await fetchCatalogue(u)
     } catch (err) {
       try {
         return JSON.parse(readFileSync(storeCacheFile(u), 'utf8')) as unknown
