@@ -1,6 +1,6 @@
 import JSZip from 'jszip'
 import { describe, expect, it } from 'vitest'
-import { decodeText, escapeXml, isChapterHeading, splitChapters, txtToEpub } from '../src/renderer/src/lib/txt'
+import { completeUtf8, decodeText, escapeXml, isChapterHeading, splitChapters, txtToEpub } from '../src/renderer/src/lib/txt'
 
 const partLabel = (n: number): string => `第 ${n} 部分`
 
@@ -105,5 +105,18 @@ describe('txtToEpub', () => {
 
   it('escapes XML special and control characters', () => {
     expect(escapeXml('a<b>&"c"\u0001')).toBe('a&lt;b&gt;&amp;&quot;c&quot;')
+  })
+})
+
+describe('the start of a UTF-8 file', () => {
+  it('decodes as UTF-8 even when it ends inside a character', () => {
+    const bytes = new TextEncoder().encode('Title: 紅樓夢\nAuthor: Xueqin Cao\n紅樓夢')
+    // cut inside the last 夢 (three bytes)
+    const cut = bytes.subarray(0, bytes.length - 1)
+    const { text, encoding } = decodeText(cut)
+    expect(encoding).toBe('utf-8')
+    expect(text).toBe('Title: 紅樓夢\nAuthor: Xueqin Cao\n紅樓')
+    expect(completeUtf8(cut).length).toBe(bytes.length - 3)
+    expect(completeUtf8(bytes).length).toBe(bytes.length)
   })
 })

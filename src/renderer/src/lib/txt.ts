@@ -34,6 +34,23 @@ export interface DecodedText {
   encoding: string
 }
 
+/**
+ * The bytes without a UTF-8 character left incomplete at the end, as when only the start of
+ * a file is read: 紅 (E7 B4 85) cut after E7 B4 would make the whole text fail as UTF-8.
+ */
+export function completeUtf8(bytes: Uint8Array): Uint8Array {
+  let i = bytes.length - 1
+  let continuation = 0
+  while (i >= 0 && continuation < 3 && (bytes[i] & 0xc0) === 0x80) {
+    i--
+    continuation++
+  }
+  if (i < 0) return bytes
+  const lead = bytes[i]
+  const length = lead >= 0xf0 ? 4 : lead >= 0xe0 ? 3 : lead >= 0xc0 ? 2 : 1
+  return length > continuation + 1 ? bytes.subarray(0, i) : bytes
+}
+
 /** Decode a text file whose encoding is unknown (UTF-8/16, Big5, GBK, Shift_JIS, EUC-KR, Latin-1). */
 export function decodeText(bytes: Uint8Array): DecodedText {
   if (bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) {
@@ -48,7 +65,15 @@ export function decodeText(bytes: Uint8Array): DecodedText {
   try {
     return { text: new TextDecoder('utf-8', { fatal: true }).decode(bytes), encoding: 'utf-8' }
   } catch {
-    // not UTF-8
+    // not UTF-8, or the start of a file cut inside a character
+  }
+  const whole = completeUtf8(bytes)
+  if (whole.length < bytes.length) {
+    try {
+      return { text: new TextDecoder('utf-8', { fatal: true }).decode(whole), encoding: 'utf-8' }
+    } catch {
+      // not UTF-8
+    }
   }
   // UTF-16 without BOM: lots of NUL bytes at odd (LE) or even (BE) positions.
   const sample = bytes.subarray(0, Math.min(bytes.length, 4096))
