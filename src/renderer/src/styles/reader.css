@@ -1429,3 +1429,19 @@
   line-height: 20px;
   font-weight: 600;
 }
+
+/* Menus and panels over the page (contents, search, the selection menu, a note, the
+   context menu) take the page's paper and ink, as the toolbar and the notes pane do. */
+.reader-root .popover,
+.reader-root .menu {
+  --flyout-bg: color-mix(in srgb, var(--r-text) 4%, var(--r-bg));
+  --flyout-stroke: color-mix(in srgb, var(--r-text) 14%, transparent);
+  --text: var(--r-text);
+  --text-secondary: var(--r-secondary);
+  --text-tertiary: var(--r-secondary);
+  --subtle-hover: var(--tb-hover);
+  --subtle-pressed: var(--tb-pressed);
+  --divider: var(--r-separator);
+  --accent: var(--r-accent);
+  --accent-text: var(--r-accent);
+}
