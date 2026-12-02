@@ -1240,7 +1240,7 @@ test.describe.serial('Pagewell free books (network)', () => {
       await expect(library.locator('.book-tile')).toHaveCount(1)
 
       // Get a LibriVox audiobook: it streams chapter by chapter in the player
-      await library.click('nav >> text="有聲書庫"')
+      await library.click('nav >> text="免費有聲書"')
       const librivox = library.locator('[data-shelf="librivox-classics"] .store-tile')
       await expect(librivox.first()).toBeVisible({ timeout: 90_000 })
       await librivox.first().click()

@@ -37,6 +37,7 @@ import {
   Globe20Regular,
   Grid20Regular,
   Headphones20Regular,
+  HeadphonesSoundWave20Regular,
   Notebook20Regular,
   Home20Regular,
   Info20Filled,
@@ -87,6 +88,8 @@ export const IconSample = (p: IconProps): React.JSX.Element => <DocumentText20Re
 /** free books (public-domain library) */
 export const IconStore = (p: IconProps): React.JSX.Element => <BookGlobe20Regular {...p} />
 export const IconHeadphones = (p: IconProps): React.JSX.Element => <Headphones20Regular {...p} />
+/** free audiobooks (public-domain recordings) */
+export const IconAudioStore = (p: IconProps): React.JSX.Element => <HeadphonesSoundWave20Regular {...p} />
 export const IconGear = (p: IconProps): React.JSX.Element => <Settings20Regular {...p} />
 export const IconBookOpen = (p: IconProps): React.JSX.Element => <BookOpen20Regular {...p} />
 export const IconDownload = (p: IconProps): React.JSX.Element => <ArrowDownload20Regular {...p} />

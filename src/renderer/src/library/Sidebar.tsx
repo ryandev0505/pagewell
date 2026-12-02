@@ -5,6 +5,7 @@ import {
   IconCollection,
   IconFinished,
   IconGear,
+  IconAudioStore,
   IconHeadphones,
   IconHome,
   IconLibrary,
@@ -108,8 +109,10 @@ export function Sidebar(): React.JSX.Element {
     <aside className="nav-pane">
       <nav className="nav-scroll">
         <NavItem id="home" icon={<IconHome />} label={t('home')} />
+        {/* the free catalogues apart from the reader's own books */}
+        <div className="nav-header">{t('discover')}</div>
         <NavItem id="store" icon={<IconStore />} label={t('freeBooks')} />
-        <NavItem id="audiostore" icon={<IconHeadphones />} label={t('freeAudiobooks')} />
+        <NavItem id="audiostore" icon={<IconAudioStore />} label={t('freeAudiobooks')} />
         <div className="nav-header">{t('library')}</div>
         <NavItem id="all" icon={<IconLibrary />} label={t('all')} />
         <NavItem
