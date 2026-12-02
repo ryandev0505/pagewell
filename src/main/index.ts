@@ -14,6 +14,8 @@ import {
   powerSaveBlocker,
   protocol,
   screen,
+  session,
+  type Session,
   shell,
   systemPreferences
 } from 'electron'
@@ -39,6 +41,7 @@ import {
   WindowBounds
 } from '../shared/types'
 import { gutenbergMirror } from '../shared/gutenberg-mirror'
+import { checkStoreUrl, isStoreUrl, STORE_API_HOSTS, STORE_DOWNLOAD_HOSTS } from './store-url'
 import { inLanguage, languageFromLocales } from '../shared/language'
 import { cardImageName, isCardSpec } from '../shared/quote-card'
 import { renderCardPng } from './cards'
@@ -508,14 +511,27 @@ function fileResponse(path: string, request: Request): Response {
 
 // The free-book pages only talk to these public-domain catalogues:
 // Project Gutenberg (through Gutendex) and LibriVox (audio on archive.org).
-const STORE_API_HOSTS = ['gutendex.com', 'librivox.org']
-const STORE_DOWNLOAD_HOSTS = ['www.gutenberg.org', 'gutenberg.org', 'gutenberg.pglaf.org', 'archive.org', 'www.archive.org']
+let storeSession: Session | null = null
+
+/**
+ * The session catalogue requests and downloads go through. It refuses every request that
+ * leaves https and the store's hosts, each hop of a redirect included: the URLs are
+ * checked before a request, but a redirect could otherwise lead anywhere.
+ */
+function storeNet(): Session {
+  if (!storeSession) {
+    storeSession = session.fromPartition('store-net')
+    const hosts = [...STORE_API_HOSTS, ...STORE_DOWNLOAD_HOSTS]
+    storeSession.webRequest.onBeforeRequest((details, callback) => callback({ cancel: !isStoreUrl(details.url, hosts) }))
+  }
+  return storeSession
+}
 
 /** Fetches a store file, from Project Gutenberg's mirror when www.gutenberg.org fails. */
 async function fetchStoreFile(url: string): Promise<Response> {
   const mirror = gutenbergMirror(url)
   try {
-    const res = await net.fetch(url)
+    const res = await storeNet().fetch(url)
     if (res.ok || !mirror) return res
     await res.body?.cancel().catch(() => undefined)
     console.warn(`${url} answered ${res.status}; trying ${mirror}`)
@@ -523,15 +539,7 @@ async function fetchStoreFile(url: string): Promise<Response> {
     if (!mirror) throw err
     console.warn(`${url} failed; trying ${mirror}`, err)
   }
-  return net.fetch(mirror)
-}
-
-function checkStoreUrl(raw: string, hosts: string[]): string {
-  const url = new URL(raw)
-  const host = url.hostname.toLowerCase()
-  const allowed = hosts.some((h) => host === h || host.endsWith(`.${h}`))
-  if (url.protocol !== 'https:' || !allowed) throw new Error(`Blocked store URL: ${url.hostname}`)
-  return url.toString()
+  return storeNet().fetch(mirror)
 }
 
 /** Download a file with progress (fraction 0..1, or -1 when the size is unknown). */
@@ -638,7 +646,7 @@ function registerIpc(): void {
   /** A catalogue page from the network, saved for next time. */
   const fetchCatalogue = async (u: string): Promise<unknown> => {
     // catalogue services occasionally hang: give up after 15 s
-    const res = await net.fetch(u, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(15_000) })
+    const res = await storeNet().fetch(u, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(15_000) })
     if (!res.ok) throw new Error(`Store request failed (${res.status})`)
     const text = await res.text()
     const data = JSON.parse(text) as unknown
