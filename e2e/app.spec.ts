@@ -53,7 +53,10 @@ test.describe.serial('Pagewell', () => {
     expect(pdf.format).toBe('pdf')
     expect(pdf.hasCover).toBe(true)
     expect(pdf.pageCount).toBe(14)
-    expect((await bookByTitle('西遊記')).language).toMatch(/zh/)
+    const xiyouji = await bookByTitle('西遊記')
+    expect(xiyouji.language).toMatch(/zh/)
+    // Project Gutenberg's placeholder (the title over coloured shapes) is no cover...
+    expect(xiyouji.hasCover).toBe(false)
 
     // duplicate import is detected
     const dup = await library.evaluate((p) => window.folio.importFiles(p), [
@@ -64,6 +67,11 @@ test.describe.serial('Pagewell', () => {
 
     await library.click('nav >> text="全部"')
     await expect(library.locator('.book-tile')).toHaveCount(4)
+    // ...so Pagewell draws one: a thread-bound book with the title on its slip; a Latin
+    // title (the TXT file's name) gets a cloth binding, the word whole
+    await expect(library.locator(`.book-tile[data-book-id="${xiyouji.id}"] .gc-thread .gc-slip-title`)).toHaveText('西遊記')
+    const txt = await bookByTitle('hongloumeng')
+    await expect(library.locator(`.book-tile[data-book-id="${txt.id}"] .gc-cloth .gc-title`)).toHaveText('hongloumeng')
     await library.click('nav >> text="PDF"')
     await expect(library.locator('.book-tile')).toHaveCount(1)
     // Ctrl+F focuses the search box in the title bar; typing shows the Search page

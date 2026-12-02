@@ -761,6 +761,16 @@ export class LibraryStore {
     this.scheduleSave()
   }
 
+  /** Remove a book's cover picture; the library draws one in its place. */
+  async clearCover(id: string): Promise<void> {
+    const book = this.getBook(id)
+    if (!book) return
+    await rm(this.coverPath(id), { force: true })
+    book.hasCover = false
+    book.coverVersion = (book.coverVersion ?? 0) + 1
+    this.scheduleSave()
+  }
+
   async readBookFile(id: string): Promise<Buffer> {
     const path = this.bookPath(id)
     if (!path) throw new Error(`Unknown book ${id}`)

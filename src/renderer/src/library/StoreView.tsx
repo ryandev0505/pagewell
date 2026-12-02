@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { gutenbergMirror } from '@shared/gutenberg-mirror'
+import { GeneratedCover } from '../components/BookCover'
 import { showToast } from '../components/Dialogs'
 import { IconHeadphones, IconX } from '../components/Icons'
 import { useT } from '../lib/app-store'
@@ -62,10 +63,7 @@ export function StoreCover({ item }: { item: StoreItem }): React.JSX.Element {
       {src ? (
         <img src={src} alt={item.title} draggable={false} onError={onError} />
       ) : (
-        <div className="generated-cover">
-          <div className="gc-title">{item.title}</div>
-          {item.author && <div className="gc-author">{item.author}</div>}
-        </div>
+        <GeneratedCover title={item.title} author={item.author} format={item.kind === 'audiobook' ? 'audio' : 'epub'} />
       )}
     </div>
   )

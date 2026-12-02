@@ -1,35 +1,48 @@
-import { useState } from 'react'
-import type { BookRecord } from '@shared/types'
-
-const PALETTE = [
-  ['#3d5a80', '#293f5c'],
-  ['#7a4e3b', '#57362a'],
-  ['#2f6f62', '#1f4f45'],
-  ['#6b4c7a', '#4b3357'],
-  ['#8a3b3b', '#642828'],
-  ['#4a5d3a', '#344228'],
-  ['#3b4a6b', '#28334c'],
-  ['#80603a', '#5c4427']
-]
-
-function hashString(s: string): number {
-  let h = 0
-  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0
-  return Math.abs(h)
-}
+import { useState, type CSSProperties } from 'react'
+import type { BookFormat, BookRecord } from '@shared/types'
+import { coverDesign } from '../lib/covers'
 
 export function coverUrl(book: BookRecord): string {
   return `folio://cover/${book.id}?v=${book.coverVersion}`
 }
 
-/** Generic cover used while metadata is pending or when a book has no cover image. */
-export function GeneratedCover({ book }: { book: BookRecord }): React.JSX.Element {
-  const [a, b] = PALETTE[hashString(book.id) % PALETTE.length]
+/**
+ * A cover for a book that has none (see lib/covers.ts): a thread-bound book with a title
+ * slip for a Chinese title, a cloth binding for any other. It scales with its box; in a
+ * box too small for words only the binding shows.
+ */
+export function GeneratedCover({ title, author, format }: { title: string; author?: string; format: BookFormat }): React.JSX.Element {
+  const design = coverDesign(title, author)
+  const style = { '--gc-ground': design.ground, '--gc-ink': design.ink, '--gc-title': `${design.titleSize}cqh` } as CSSProperties
+  if (design.kind === 'thread') {
+    return (
+      <div className={`generated-cover gc-thread${format === 'audio' ? ' gc-square' : ''}`} style={style} lang="zh-Hant">
+        <div className="gc-binding" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+          <i />
+        </div>
+        <div className={`gc-slip${design.lines > 1 ? ' two' : ''}`}>
+          <span className="gc-slip-title">{title}</span>
+        </div>
+        {/* a romanised name doesn't run down the cover */}
+        {author && /[㐀-鿿]/.test(author) && <span className="gc-thread-author">{author}</span>}
+        <span className="gc-seal" aria-hidden="true">
+          頁
+        </span>
+      </div>
+    )
+  }
   return (
-    <div className="generated-cover" style={{ background: `linear-gradient(160deg, ${a}, ${b})` }}>
-      <div className="gc-title">{book.title}</div>
-      {book.author && <div className="gc-author">{book.author}</div>}
-      <div className="gc-format">{book.format.toUpperCase()}</div>
+    <div className={`generated-cover gc-cloth${format === 'audio' ? ' gc-square' : ''}`} style={style} lang="en">
+      {/* container units size the cover's contents, not the container itself: the layout is on this face */}
+      <div className="gc-face">
+        <span className="gc-rule" aria-hidden="true" />
+        <span className="gc-title">{title}</span>
+        <span className="gc-rule" aria-hidden="true" />
+        {author && <span className="gc-author">{author}</span>}
+      </div>
     </div>
   )
 }
@@ -37,23 +50,37 @@ export function GeneratedCover({ book }: { book: BookRecord }): React.JSX.Elemen
 interface BookCoverProps {
   book: BookRecord
   className?: string
-  onLoad?(): void
 }
 
+/** How far a picture's shape may stray from its box before it is shown whole instead of filling it. */
+function fitsBox(width: number, height: number, square: boolean): boolean {
+  const ratio = width / height
+  return square ? ratio > 0.85 && ratio < 1.18 : ratio > 0.56 && ratio < 0.8
+}
+
+/**
+ * A book's cover in a box of one size: 2:3 for books and PDFs, square for audiobooks, so a
+ * row of covers lines up. A picture near that shape fills the box; one far from it, and a
+ * PDF's first page, is shown whole on paper.
+ */
 export function BookCover({ book, className }: BookCoverProps): React.JSX.Element {
   const [failedVersion, setFailedVersion] = useState<number | null>(null)
+  const [whole, setWhole] = useState(false)
   const showImage = book.hasCover && failedVersion !== book.coverVersion
+  const kind = book.format === 'pdf' ? 'is-pdf' : book.format === 'audio' ? 'is-audio' : 'is-book'
   return (
-    <div className={`book-cover ${book.format === 'pdf' ? 'is-pdf' : book.format === 'audio' ? 'is-audio' : 'is-book'} ${className ?? ''}`}>
+    <div className={`book-cover ${kind} ${className ?? ''}`}>
       {showImage ? (
         <img
           src={coverUrl(book)}
           alt={book.title}
           draggable={false}
+          className={whole || book.format === 'pdf' ? 'whole' : undefined}
+          onLoad={(e) => setWhole(!fitsBox(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight, book.format === 'audio'))}
           onError={() => setFailedVersion(book.coverVersion)}
         />
       ) : (
-        <GeneratedCover book={book} />
+        <GeneratedCover title={book.title} author={book.author} format={book.format} />
       )}
     </div>
   )

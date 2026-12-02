@@ -3,6 +3,7 @@ import type { BookRecord } from '@shared/types'
 import { openPdfDocument } from '../lib/pdfjs'
 import { isCjkText, decodeText } from '../lib/txt'
 import { readId3 } from '../lib/id3'
+import { isGeneratedGutenbergCover } from '../lib/covers'
 
 const COVER_MAX_W = 480
 const COVER_MAX_H = 720
@@ -46,6 +47,8 @@ function usablePdfTitle(title: string): boolean {
 interface ExtractedMetadata {
   patch: Partial<BookRecord>
   cover?: Uint8Array
+  /** the book has no cover of its own: drop any picture saved for it (a catalogue's placeholder) */
+  noCover?: boolean
 }
 
 async function extractEpub(data: ArrayBuffer): Promise<ExtractedMetadata> {
@@ -60,6 +63,9 @@ async function extractEpub(data: ArrayBuffer): Promise<ExtractedMetadata> {
     if (md.publisher) patch.publisher = cleanText(md.publisher)
     if (md.language) patch.language = cleanText(md.language)
     if (md.description) patch.description = cleanText(md.description.replace(/<[^>]+>/g, ' ')).slice(0, 2000)
+    // Project Gutenberg's placeholder (the title over coloured shapes) is no cover: Pagewell draws one
+    const coverPath = (book as unknown as { packaging?: { coverPath?: string } }).packaging?.coverPath
+    if (isGeneratedGutenbergCover((md as { identifier?: string }).identifier, coverPath)) return { patch, noCover: true }
     let cover: Uint8Array | undefined
     try {
       const url = await book.coverUrl()
@@ -179,6 +185,8 @@ export async function extractMetadata(book: BookRecord): Promise<void> {
     console.error('Metadata extraction failed for', book.title, err)
   }
   if (result.cover) await window.folio.saveCover(book.id, result.cover)
+  // a book from Free books may have been saved with the catalogue's placeholder cover
+  else if (result.noCover) await window.folio.clearCover(book.id)
   await window.folio.updateBook(book.id, { ...result.patch, metadataReady: true })
 }
 

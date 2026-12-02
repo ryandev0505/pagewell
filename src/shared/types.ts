@@ -317,6 +317,8 @@ export interface FolioApi {
   removeBooks(ids: string[]): Promise<void>
   reorderBooks(ids: string[]): Promise<void>
   saveCover(id: string, bytes: Uint8Array): Promise<void>
+  /** remove a book's cover picture: Pagewell draws one instead */
+  clearCover(id: string): Promise<void>
   readBookFile(id: string): Promise<ArrayBuffer>
   createCollection(name: string, bookIds?: string[]): Promise<Collection>
   renameCollection(id: string, name: string): Promise<void>
@@ -383,6 +385,7 @@ export const IPC = {
   removeBooks: 'library:remove-books',
   reorderBooks: 'library:reorder-books',
   saveCover: 'library:save-cover',
+  clearCover: 'library:clear-cover',
   readBookFile: 'library:read-book',
   createCollection: 'collections:create',
   renameCollection: 'collections:rename',

@@ -828,6 +828,11 @@ function registerIpc(): void {
     broadcastLibrary()
   })
 
+  ipcMain.handle(IPC.clearCover, async (_e, id: unknown) => {
+    await store.clearCover(str(id))
+    broadcastLibrary()
+  })
+
   ipcMain.handle(IPC.readBookFile, async (_e, id: unknown) => {
     const buf = await store.readBookFile(str(id))
     return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength)
