@@ -254,6 +254,8 @@ export interface BookData {
   bookmarks: Bookmark[]
   /** cached epub.js locations JSON */
   locations?: string
+  /** the version of the chapter markup the locations were taken on (LOCATIONS_VERSION) */
+  locationsVersion?: number
   /** PDF zoom value ('auto', 'page-fit', 'page-width' or a number as string) */
   pdfScale?: string
   /** how this book's Chinese text is shown */

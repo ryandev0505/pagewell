@@ -10,7 +10,7 @@ import { isChineseText, loadDisplayConverter, loadSimplified, loadTraditional, l
 import '../styles/reader.css'
 import { CardComposer } from './CardComposer'
 import { ReadingPane } from './ReadingPane'
-import { EpubEngine } from './engine/epub-engine'
+import { EpubEngine, LOCATIONS_VERSION } from './engine/epub-engine'
 import { PdfEngine } from './engine/pdf-engine'
 import type { EngineEvents, ReaderEngine, Relocation } from './engine/types'
 import { NotesSidebar } from './NotesSidebar'
@@ -349,7 +349,8 @@ function makeEvents(bookId: string): EngineEvents {
     },
     onWheel: handleWheel,
     onExternalLink: (url) => void window.folio.openExternal(url),
-    onLocationsReady: (serialized) => void window.folio.saveBookData(bookId, { locations: serialized })
+    onLocationsReady: (serialized) => void window.folio.saveBookData(bookId, { locations: serialized, locationsVersion: LOCATIONS_VERSION }),
+    onTocChanged: (toc) => useReader.setState({ toc })
   }
 }
 
@@ -587,7 +588,8 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
           settings: readerSettings,
           theme: th,
           initialLocation: data.location,
-          cachedLocations: data.locations,
+          // locations taken on an older version of the chapter markup are generated again
+          cachedLocations: data.locationsVersion === LOCATIONS_VERSION ? data.locations : undefined,
           cjk
         })
       }

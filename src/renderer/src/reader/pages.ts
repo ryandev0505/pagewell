@@ -55,6 +55,18 @@ export class PageEstimator {
     return this.counts.length
   }
 
+  /** How many locations a section has. */
+  locationCount(section: number): number {
+    return this.counts[section] ?? 0
+  }
+
+  /** How many locations come before a section: the index of its first one. */
+  locationsBefore(section: number): number {
+    let sum = 0
+    for (let i = 0; i < Math.min(section, this.counts.length); i++) sum += this.counts[i]
+    return sum
+  }
+
   /** Update the layout; measurements from a different layout are discarded. */
   setLayout(charsPerPage: number, key: string): void {
     if (key !== this.layoutKey) {

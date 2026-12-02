@@ -79,6 +79,8 @@ export interface EngineEvents {
   onExternalLink(url: string): void
   onLocationsReady?(serialized: string): void
   onContextMenu(info: ContextInfo): void
+  /** the contents changed after opening (chapters found in the text) */
+  onTocChanged?(toc: TocItem[]): void
 }
 
 export interface BookmarkSnapshot {

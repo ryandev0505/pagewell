@@ -217,7 +217,8 @@ export async function txtToEpub(
 </container>`
   )
   const css = cjk
-    ? 'body{margin:0;padding:0;}h2{font-size:1.35em;text-align:center;margin:1.2em 0 1.6em;font-weight:bold;}p{text-indent:2em;margin:0 0 .55em;line-height:1.75;}'
+    ? // a printed Chinese book: indented two characters, no space between paragraphs
+      'body{margin:0;padding:0;}h2{font-size:1.35em;text-align:center;margin:1.2em 0 1.6em;font-weight:bold;}p{text-indent:2em;margin:0;line-height:1.75;}'
     : 'body{margin:0;padding:0;}h2{font-size:1.4em;text-align:center;margin:1.2em 0 1.6em;}p{text-indent:1.5em;margin:0;line-height:1.6;}'
   zip.file('OEBPS/style.css', css)
 

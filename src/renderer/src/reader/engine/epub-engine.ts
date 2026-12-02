@@ -18,7 +18,18 @@ import {
 } from '../chinese'
 import { applyEpubPatches } from './epub-patches'
 import { Hyphenator, hyphenateDocument, loadHyphenator, stripSoftHyphens } from './hyphenation'
-import { buildEpubCss, EngineSettings, fontCss, HIGHLIGHT_COLORS, IMAGE_PAGE_CLASS, isImagePage, MIN_SPREAD_WIDTH, ThemeColors } from '../themes'
+import {
+  buildEpubCss,
+  EngineSettings,
+  fontCss,
+  HIGHLIGHT_COLORS,
+  IMAGE_PAGE_CLASS,
+  isImagePage,
+  MIN_SPREAD_WIDTH,
+  singleLine,
+  ThemeColors
+} from '../themes'
+import { HEADING_ATTR, markUnindented, prepareChineseChapter } from '../chinese-paragraphs'
 import type {
   BookMetadata,
   BookmarkSnapshot,
@@ -33,6 +44,12 @@ import type {
 applyEpubPatches()
 
 const CHARS_PER_LOCATION = 1024
+/**
+ * The version of the chapter markup that saved locations were taken on. Raise it when a
+ * spine hook changes the structure of chapters (1.7: Chinese paragraphs split), so the
+ * locations are generated again.
+ */
+export const LOCATIONS_VERSION = 2
 const STYLE_ID = 'folio-reader-style'
 const XML_NS = 'http://www.w3.org/XML/1998/namespace'
 
@@ -49,6 +66,16 @@ interface EpubLocation {
 interface FlatToc {
   item: TocItem
   spineIndex: number
+  /** where in its section a chapter starts, for chapters found inside a section */
+  cfi?: string
+}
+
+/** A chapter heading found in the text of a book whose contents don't list its chapters. */
+interface FoundChapter {
+  label: string
+  href: string
+  spineIndex: number
+  cfi: string
 }
 
 export interface EpubEngineOptions {
@@ -96,6 +123,12 @@ export class EpubEngine implements ReaderEngine {
   private locationsReady = false
   private destroyed = false
   private cjk = false
+  /** a Chinese book (not Japanese or Korean) */
+  private chinese = false
+  /** a Project Gutenberg book, whose stylesheet is made for English text */
+  private gutenberg = false
+  /** chapters found in the text, when the book's contents don't list them */
+  private foundChapters: FoundChapter[] = []
   private resizeObserver: ResizeObserver | null = null
   private resizeTimer: ReturnType<typeof setTimeout> | null = null
   private lastSize = ''
@@ -119,6 +152,13 @@ export class EpubEngine implements ReaderEngine {
     if (this.settings.hyphenate) await this.ensureHyphenator()
     await this.ensureConverter()
     this.cjk = this.opts.cjk ?? /^(zh|ja|ko)/i.test(md.language ?? '')
+    this.chinese = this.cjk && !/^(ja|ko)/i.test(md.language ?? '')
+    this.gutenberg = /gutenberg\.org/i.test(String((md as { identifier?: string }).identifier ?? ''))
+    // A Chinese chapter's paragraphs are split and its headings marked where epub.js loads
+    // it, so the page, search and the locations all see the same markup.
+    ;(this.book.spine as any).hooks.content.register((doc: Document) => {
+      if (this.chinese) prepareChineseChapter(doc)
+    })
     // Vertical text has to be in a chapter's markup before epub.js loads it (it reads
     // the writing mode once). The serialize hook runs on every render, for the visible
     // and the hidden pagination rendition alike, and leaves the cached chapter alone.
@@ -141,6 +181,8 @@ export class EpubEngine implements ReaderEngine {
     }
 
     await this.createRendition(this.opts.initialLocation)
+    // a Chinese book converted from plain text lists no chapters: find them in the text
+    if (this.chinese && this.flatToc.length <= 2) void this.findChapters()
 
     if (!this.locationsReady) {
       // Generating locations reads the whole book; do it after first paint.
@@ -193,8 +235,68 @@ export class EpubEngine implements ReaderEngine {
       })
     this.flatToc = []
     this.toc = convert(items, 0)
+    if (this.foundChapters.length) {
+      // the chapters found in the text join the book's own entries (its title page, the
+      // licence), all at the top level, in reading order
+      for (const [i, found] of this.foundChapters.entries()) {
+        const item: TocItem = { id: `folio-chapter-${i}`, label: this.shownText(found.label), target: found.href, level: 0, children: [] }
+        this.flatToc.push({ item, spineIndex: found.spineIndex, cfi: found.cfi })
+      }
+      this.flatToc.sort((a, b) => this.compareEntries(a, b))
+      for (const entry of this.flatToc) {
+        entry.item.level = 0
+        entry.item.children = []
+      }
+      this.toc = this.flatToc.map((entry) => entry.item)
+    }
     // flatToc must be in reading order for chapter lookup
-    this.flatToc.sort((a, b) => a.spineIndex - b.spineIndex)
+    this.flatToc.sort((a, b) => this.compareEntries(a, b))
+  }
+
+  /** Reading order of two contents entries: by section, then where in it they start. */
+  private compareEntries(a: FlatToc, b: FlatToc): number {
+    if (a.spineIndex !== b.spineIndex) return a.spineIndex - b.spineIndex
+    if (!a.cfi || !b.cfi) return a.cfi ? 1 : b.cfi ? -1 : 0
+    try {
+      return this.cfiHelper.compare(a.cfi, b.cfi)
+    } catch {
+      return 0
+    }
+  }
+
+  /**
+   * Chapter headings in the text (marked when their chapter loads, see
+   * chinese-paragraphs.ts), for a book whose contents don't list its chapters.
+   */
+  private async findChapters(): Promise<void> {
+    const sections = ((this.book.spine as any).spineItems ?? []) as Section[]
+    const found: FoundChapter[] = []
+    for (const section of sections) {
+      if (this.destroyed) return
+      try {
+        await section.load(this.book.load.bind(this.book))
+      } catch {
+        continue
+      }
+      const doc = (section as unknown as { document?: Document }).document
+      if (!doc) continue
+      for (const heading of Array.from(doc.querySelectorAll(`[${HEADING_ATTR}]`))) {
+        const id = heading.getAttribute('id')
+        const label = singleLine(heading.textContent ?? '')
+        if (!id || !label) continue
+        try {
+          found.push({ label, href: `${section.href}#${id}`, spineIndex: section.index, cfi: section.cfiFromElement(heading) })
+        } catch {
+          // a heading without a CFI can't be found again; leave it out
+        }
+      }
+    }
+    if (this.destroyed || found.length < 2) return
+    this.foundChapters = found
+    this.buildToc(this.navItems)
+    this.updateTocPages()
+    this.opts.events.onTocChanged?.(this.toc)
+    this.emitRelocation()
   }
 
   private spineIndexOf(href: string): number {
@@ -295,8 +397,9 @@ export class EpubEngine implements ReaderEngine {
       style.id = STYLE_ID
       doc.head.appendChild(style)
     }
-    style.textContent = buildEpubCss(this.settings, this.theme, this.settings.scrolled)
+    style.textContent = buildEpubCss(this.settings, this.theme, this.settings.scrolled, this.chineseParagraphs())
     doc.documentElement.classList.toggle(IMAGE_PAGE_CLASS, isImagePage(doc))
+    if (this.chineseParagraphs()) markUnindented(doc)
     if (this.converter) {
       convertDocument(doc, this.converter)
       // ...with the quotation marks of the region whose characters it shows: “” in mainland
@@ -335,8 +438,17 @@ export class EpubEngine implements ReaderEngine {
     )
   }
 
+  /**
+   * Whether this book's paragraphs are set as a printed Chinese book sets them: a Chinese
+   * book in a Chinese type style, or a Chinese book from Project Gutenberg, whose
+   * stylesheet spaces paragraphs apart and indents them one character.
+   */
+  private chineseParagraphs(): boolean {
+    return this.chinese && (this.settings.chineseStyle || this.gutenberg)
+  }
+
   updateInjectedStyles(): void {
-    const css = buildEpubCss(this.settings, this.theme, this.settings.scrolled)
+    const css = buildEpubCss(this.settings, this.theme, this.settings.scrolled, this.chineseParagraphs())
     const list = (this.rendition?.getContents() as unknown as Contents[]) ?? []
     for (const contents of list) {
       const style = contents.document?.getElementById(STYLE_ID)
@@ -350,15 +462,53 @@ export class EpubEngine implements ReaderEngine {
     return this.location?.start.cfi ?? (this.rendition as any)?.location?.start?.cfi
   }
 
-  private chapterFor(spineIndex: number): FlatToc | undefined {
+  /** Whether a contents entry starts at or before a position (a section, and a CFI in it). */
+  private startsBy(entry: FlatToc, spineIndex: number, cfi?: string): boolean {
+    if (entry.spineIndex !== spineIndex) return entry.spineIndex < spineIndex
+    if (!entry.cfi || !cfi) return !entry.cfi
+    try {
+      return this.cfiHelper.compare(entry.cfi, cfi) <= 0
+    } catch {
+      return true
+    }
+  }
+
+  /** The chapter a position is in: the last contents entry that starts by it. */
+  private chapterFor(spineIndex: number, cfi?: string): FlatToc | undefined {
     let found: FlatToc | undefined
     for (const entry of this.flatToc) {
       if (entry.spineIndex < 0) continue
-      if (entry.spineIndex <= spineIndex) {
-        if (!found || entry.spineIndex > found.spineIndex) found = entry
-      } else break
+      if (this.startsBy(entry, spineIndex, cfi)) found = entry
+      else break
     }
     return found
+  }
+
+  /** The chapter after a position's, when it starts later in the same section. */
+  private nextChapterInSection(spineIndex: number, cfi: string): FlatToc | undefined {
+    return this.flatToc.find((entry) => entry.spineIndex === spineIndex && entry.cfi && !this.startsBy(entry, spineIndex, cfi))
+  }
+
+  /**
+   * The page a position is on: its section's first page, or for a CFI inside a section,
+   * as far into the section's pages as it is into the section's text.
+   */
+  private pageAt(spineIndex: number, cfi?: string): number | undefined {
+    if (!this.estimator || spineIndex < 0) return undefined
+    const first = this.estimator.pagesBefore(spineIndex) + 1
+    if (!cfi || !this.locationsReady) return first
+    const count = this.estimator.locationCount(spineIndex)
+    if (!count) return first
+    let location: number
+    try {
+      location = Number(this.book.locations.locationFromCfi(cfi))
+    } catch {
+      return first
+    }
+    if (!Number.isFinite(location) || location < 0) return first
+    const pages = this.estimator.sectionPages(spineIndex)
+    const share = Math.max(0, Math.min(1, (location - this.estimator.locationsBefore(spineIndex)) / count))
+    return first + Math.min(pages - 1, Math.floor(share * pages))
   }
 
   private layoutGeometry(): { textWidth: number; textHeight: number; divisor: number } {
@@ -386,7 +536,8 @@ export class EpubEngine implements ReaderEngine {
       progress = (loc.start.index + (d.total ? (d.page - 1) / d.total : 0)) / spineLength
     }
     if (loc.atEnd) progress = 1
-    const chapter = this.chapterFor(loc.start.index)
+    // a page that starts before the first chapter but shows its heading is in that chapter
+    const chapter = this.chapterFor(loc.start.index, loc.start.cfi) ?? this.chapterFor(loc.end.index, loc.end.cfi)
     const relocation: Relocation = {
       location: loc.start.cfi,
       progress: Math.max(0, Math.min(1, progress)),
@@ -425,7 +576,8 @@ export class EpubEngine implements ReaderEngine {
           this.settings.bold,
           this.settings.justify,
           this.settings.hyphenate,
-          this.settings.vertical
+          this.settings.vertical,
+          this.chineseParagraphs()
         ].join('|')
         this.estimator.setLayout(cpp, key)
         this.schedulePagination(key)
@@ -437,6 +589,12 @@ export class EpubEngine implements ReaderEngine {
         }
         relocation.totalPages = Math.max(this.estimator.total(), relocation.pageRight ?? relocation.pageLeft)
         this.updateTocPages()
+        // a chapter that ends inside this section: count up to the page the next one starts on
+        const next = this.nextChapterInSection(loc.start.index, loc.start.cfi)
+        const nextPage = next ? this.pageAt(next.spineIndex, next.cfi) : undefined
+        if (nextPage !== undefined) {
+          relocation.pagesLeftInChapter = Math.max(0, nextPage - 1 - (relocation.pageRight ?? relocation.pageLeft))
+        }
       }
     }
     this.opts.events.onRelocate(relocation)
@@ -445,7 +603,8 @@ export class EpubEngine implements ReaderEngine {
   private updateTocPages(): void {
     if (!this.estimator) return
     for (const entry of this.flatToc) {
-      if (entry.spineIndex >= 0) entry.item.page = this.estimator.pagesBefore(entry.spineIndex) + 1
+      const page = this.pageAt(entry.spineIndex, entry.cfi)
+      if (page !== undefined) entry.item.page = page
     }
   }
 
@@ -663,7 +822,8 @@ export class EpubEngine implements ReaderEngine {
       prev.characterSpacing !== settings.characterSpacing ||
       prev.wordSpacing !== settings.wordSpacing ||
       prev.hyphenate !== settings.hyphenate ||
-      prev.justify !== settings.justify
+      prev.justify !== settings.justify ||
+      prev.chineseStyle !== settings.chineseStyle
     if (settings.hyphenate) await this.ensureHyphenator()
     this.updateInjectedStyles()
     if (typographyChanged) {
@@ -805,7 +965,7 @@ export class EpubEngine implements ReaderEngine {
       text,
       cfi: cfiRange,
       clientRect,
-      chapter: this.chapterFor(index)?.item.label,
+      chapter: this.chapterFor(index, cfiRange)?.item.label,
       progress
     }
   }
@@ -878,7 +1038,6 @@ export class EpubEngine implements ReaderEngine {
       if (signal.aborted || this.destroyed) return
       try {
         await item.load(this.book.load.bind(this.book))
-        const chapter = this.chapterFor(item.index)?.item.label
         const seen = new Set<string>()
         for (const query of queries) {
           const lower = query.toLowerCase()
@@ -894,8 +1053,8 @@ export class EpubEngine implements ReaderEngine {
               excerpt: this.shownText(excerpt),
               matchIndex: Math.max(0, matchIndex),
               matchLength: matchIndex >= 0 ? query.length : 0,
-              chapter,
-              page: this.estimator ? this.estimator.pagesBefore(item.index) + 1 : undefined
+              chapter: this.chapterFor(item.index, f.cfi)?.item.label,
+              page: this.pageAt(item.index, f.cfi)
             })
           }
         }
@@ -956,7 +1115,7 @@ export class EpubEngine implements ReaderEngine {
     } catch {
       excerpt = ''
     }
-    const chapter = this.chapterFor(loc.start.index)?.item.label
+    const chapter = this.chapterFor(loc.start.index, loc.start.cfi)?.item.label
     const progress = this.locationsReady ? (this.book.locations.percentageFromCfi(loc.start.cfi) ?? 0) : 0
     return { cfi: loc.start.cfi, excerpt, chapter, progress }
   }
@@ -1027,7 +1186,7 @@ export class EpubEngine implements ReaderEngine {
     // so the visible rendition is unaffected once the hidden one is destroyed.
     ;(this.book as any).rendition = visible
     spineHooks.hooks = hooksBefore
-    const css = buildEpubCss(this.settings, this.theme, false)
+    const css = buildEpubCss(this.settings, this.theme, false, this.chineseParagraphs())
     const hyphenator = this.settings.hyphenate ? this.hyphenator : null
     hidden.hooks.content.register((contents: Contents) => {
       const style = contents.document.createElement('style')

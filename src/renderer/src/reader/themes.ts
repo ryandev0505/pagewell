@@ -2,6 +2,7 @@ import type { ChineseScript } from '@shared/language'
 import type { ChineseDisplay, HighlightColor, Language, PaperId, ReaderSettings, ScrollMode, Typography, TypeStyleId } from '@shared/types'
 import { isDarkPage, PageColors, PAPER_COLORS, PAPERS, TYPE_STYLE_TYPOGRAPHY, TYPE_STYLES } from '@shared/reader-themes'
 import type { I18nKey } from '../lib/i18n'
+import { chineseParagraphCss } from './chinese-paragraphs'
 
 /**
  * A page is a paper (its colours, light or dark) and a type style (a font with its
@@ -114,6 +115,8 @@ export interface EngineSettings {
   script: ChineseScript
   /** this book set in vertical lines, pages turning right to left (EPUB) */
   vertical: boolean
+  /** a type style made for Chinese text (明體, 黑體): a Chinese book gets a book's paragraphs */
+  chineseStyle: boolean
 }
 
 /** Vertical lines need room between them: at least this line spacing. */
@@ -150,7 +153,8 @@ export function engineSettings(
     simplified,
     mainlandTerms: simplified && !!chinese?.mainlandTerms,
     script,
-    vertical
+    vertical,
+    chineseStyle: settings.typeStyle === 'ming' || settings.typeStyle === 'hei'
   }
 }
 
@@ -402,8 +406,11 @@ export function singleLine(text: string | undefined): string | undefined {
  */
 export const BOOK_FONT = 'charis'
 
-/** CSS injected into every EPUB content document. */
-export function buildEpubCss(settings: EngineSettings, theme: ThemeColors, scrolled: boolean): string {
+/**
+ * CSS injected into every EPUB content document. `chineseParagraphs`: set this Chinese
+ * book's paragraphs as a printed book does (see chinese-paragraphs.ts).
+ */
+export function buildEpubCss(settings: EngineSettings, theme: ThemeColors, scrolled: boolean, chineseParagraphs = false): string {
   const font = fontCss(settings.fontFamily, settings.script)
   const rules: string[] = [
     `@import url("${bundledFontsCssUrl()}");`,
@@ -424,6 +431,7 @@ export function buildEpubCss(settings: EngineSettings, theme: ThemeColors, scrol
   if (font) rules.push(`${textSelectors} { font-family: ${font} !important; }`)
   // :where() adds no weight: any font the publisher's CSS names still wins
   else rules.push(`:where(html) { font-family: ${fontCss(BOOK_FONT, settings.script)}; }`)
+  if (chineseParagraphs) rules.push(...chineseParagraphCss())
   if (settings.bold) rules.push(`body, p, div, span, li, dd, dt, td, th, blockquote { font-weight: 700 !important; }`)
   if (settings.lineSpacing) rules.push(`p, li, blockquote, dd, div { line-height: ${settings.lineSpacing} !important; }`)
   if (settings.characterSpacing) rules.push(`body { letter-spacing: ${settings.characterSpacing}em !important; }`)

@@ -33,6 +33,14 @@ describe('PageEstimator', () => {
     expect(est.total()).toBe(10)
   })
 
+  it('says where a section starts among the locations', () => {
+    const est = new PageEstimator([2, 0, 4], 1000)
+    expect(est.locationsBefore(0)).toBe(0)
+    expect(est.locationsBefore(2)).toBe(2)
+    expect(est.locationCount(2)).toBe(4)
+    expect(est.locationCount(7)).toBe(0)
+  })
+
   it('drops measurements when the layout changes', () => {
     const est = new PageEstimator([2, 2], 1000)
     est.setLayout(1000, 'a')

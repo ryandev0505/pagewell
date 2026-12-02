@@ -635,6 +635,42 @@ test.describe.serial('Pagewell', () => {
     await reader.close()
   })
 
+  test('Chinese from Project Gutenberg: paragraphs set as a book, chapters found in the text', async () => {
+    const reader = await openReader(ctx.app, ctx.library, '西遊記')
+    await waitReady(reader)
+    // the book's contents list only the licence; the chapters are found in the text
+    const labels = async (): Promise<string[]> => ((await readerState(reader)).toc as { label: string }[]).map((t) => t.label)
+    await expect.poll(async () => (await labels()).length, { timeout: 30_000 }).toBeGreaterThan(90)
+    expect((await labels())[0]).toMatch(/^第一回\s+靈根育孕源流出/)
+    await reader.click('button[aria-label="目錄"]')
+    await reader.click('.toc-row >> nth=0')
+    await expect.poll(async () => (await readerState(reader)).relocation.chapterLabel ?? '').toMatch(/^第一回/)
+
+    // one <p> held two paragraphs (…寒盡不知年。」 then a new line and a two-space indent)
+    const paragraphs = await reader.evaluate(() => {
+      const doc = (document.querySelector('.reader-viewport iframe') as HTMLIFrameElement).contentDocument!
+      const ps = [...doc.querySelectorAll('p')]
+      const run = ps.find((p) => (p.textContent ?? '').includes('寒盡不知年'))!
+      const body = ps.find((p) => (p.textContent ?? '').startsWith('蓋聞天地之數'))!
+      const style = doc.defaultView!.getComputedStyle(body)
+      return {
+        ends: (run.textContent ?? '').trim().slice(-4),
+        next: (run.nextElementSibling?.textContent ?? '').trim().slice(0, 4),
+        indent: parseFloat(style.textIndent) / parseFloat(style.fontSize),
+        gap: parseFloat(style.marginTop) + parseFloat(style.marginBottom),
+        heading: doc.querySelector('[data-folio-heading]')?.textContent
+      }
+    })
+    expect(paragraphs.ends).toBe('知年。」')
+    expect(paragraphs.next).toBe('一朝天氣')
+    // two characters' indent and no space between paragraphs, as a printed Chinese book
+    expect(paragraphs.indent).toBeCloseTo(2, 1)
+    expect(paragraphs.gap).toBe(0)
+    // the heading keeps a gap between the chapter number and its title
+    expect(paragraphs.heading).toMatch(/^第一回　/)
+    await reader.close()
+  })
+
   test('Chinese: a Simplified book shown in Traditional, searched in Traditional, highlights kept', async () => {
     const { app, library } = ctx
     await importFixtures(library, ['xiyouji-simplified.epub'])
