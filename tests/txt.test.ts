@@ -1,6 +1,6 @@
 import JSZip from 'jszip'
 import { describe, expect, it } from 'vitest'
-import { completeUtf8, decodeText, escapeXml, isChapterHeading, splitChapters, txtToEpub } from '../src/renderer/src/lib/txt'
+import { completeUtf8, decodeText, escapeXml, isChapterHeading, splitChapters, txtMetadata, txtToEpub } from '../src/renderer/src/lib/txt'
 
 const partLabel = (n: number): string => `第 ${n} 部分`
 
@@ -105,6 +105,32 @@ describe('txtToEpub', () => {
 
   it('escapes XML special and control characters', () => {
     expect(escapeXml('a<b>&"c"\u0001')).toBe('a&lt;b&gt;&amp;&quot;c&quot;')
+  })
+})
+
+describe("a TXT book's title and author", () => {
+  it("come from Project Gutenberg's header", () => {
+    const text = 'The Project Gutenberg eBook of 紅樓夢\r\n\r\nTitle: 紅樓夢\r\n\r\nAuthor: Xueqin Cao\r\n\r\n*** START ***'
+    expect(txtMetadata(text, 'hongloumeng')).toEqual({ title: '紅樓夢', author: 'Xueqin Cao' })
+  })
+
+  it('come from 書名 and 作者 lines at the top', () => {
+    expect(txtMetadata('書名：三體\n作者：劉慈欣\n\n第一章 科學邊界\n', 'santi')).toEqual({ title: '三體', author: '劉慈欣' })
+    expect(txtMetadata('作  者：魯迅\n正文', '吶喊')).toEqual({ author: '魯迅' })
+  })
+
+  it("come from a Chinese file name's usual forms", () => {
+    expect(txtMetadata('', '《三體》作者：劉慈欣')).toEqual({ title: '三體', author: '劉慈欣' })
+    expect(txtMetadata('', '【三體】劉慈欣')).toEqual({ title: '三體', author: '劉慈欣' })
+    expect(txtMetadata('', '三體 作者：劉慈欣')).toEqual({ title: '三體', author: '劉慈欣' })
+    expect(txtMetadata('', '三體_劉慈欣')).toEqual({ title: '三體', author: '劉慈欣' })
+    expect(txtMetadata('', '三體-劉慈欣')).toEqual({ title: '三體', author: '劉慈欣' })
+    expect(txtMetadata('', '《紅樓夢》')).toEqual({ title: '紅樓夢' })
+  })
+
+  it('leave an ordinary file name alone', () => {
+    expect(txtMetadata('Once upon a time', 'pride-and-prejudice')).toEqual({})
+    expect(txtMetadata('從前從前', '我的日記')).toEqual({})
   })
 })
 

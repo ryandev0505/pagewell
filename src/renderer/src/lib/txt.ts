@@ -138,6 +138,49 @@ export function isCjkText(text: string): boolean {
   return cjk > letters / 4
 }
 
+const HAN_CHAR = /[㐀-鿿豈-﫿]/
+
+function tidy(value: string | undefined): string | undefined {
+  const s = value?.replace(/\s+/g, ' ').replace(/^[\s:：、,，.。\-—–_·]+|[\s:：、,，.。\-—–_·]+$/g, '')
+  return s || undefined
+}
+
+/**
+ * A plain-text book's title and author: from Project Gutenberg's header (Title:, Author:),
+ * from 書名： and 作者： lines at the top, or from the file's name, as Chinese books are
+ * named: 《書名》作者, 【書名】作者, 書名 作者：某某, 書名_作者, 書名-作者. Only what is
+ * found is returned; a book keeps its file name as its title otherwise.
+ */
+export function txtMetadata(text: string, fileName: string): { title?: string; author?: string } {
+  const head = text.slice(0, 6000).replace(/\r\n?/g, '\n')
+  let title: string | undefined
+  let author: string | undefined
+  if (/project gutenberg/i.test(head)) {
+    title = tidy(/^Title:[ \t]*(.+)$/m.exec(head)?.[1])
+    author = tidy(/^Author:[ \t]*(.+)$/m.exec(head)?.[1])
+  }
+  for (const line of head.split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 12)) {
+    title ??= tidy(/^(?:書名|书名)\s*[：:]\s*(.+)$/.exec(line)?.[1])
+    author ??= tidy(/^作\s*者\s*[：:]\s*(.+)$/.exec(line)?.[1])
+  }
+  const name = fileName.replace(/\.txt$/i, '').trim()
+  const bracketed = /^[《【\[]([^》】\]]+)[》】\]](.*)$/.exec(name)
+  const labelled = /^(.+?)\s*作\s*者\s*[：:]?\s*(.+)$/.exec(name)
+  const joined = /^(.+?)\s*[_\-—–]\s*([^_\-—–]+)$/.exec(name)
+  if (bracketed) {
+    title ??= tidy(bracketed[1])
+    author ??= tidy(bracketed[2].replace(/^\s*作\s*者\s*[：:]?/, ''))
+  } else if (labelled && HAN_CHAR.test(labelled[1])) {
+    title ??= tidy(labelled[1])
+    author ??= tidy(labelled[2])
+  } else if (joined && HAN_CHAR.test(joined[1]) && HAN_CHAR.test(joined[2]) && [...joined[2].trim()].length <= 6) {
+    // 三體_劉慈欣; not an English file name with a hyphen in it
+    title ??= tidy(joined[1])
+    author ??= tidy(joined[2])
+  }
+  return { ...(title ? { title } : {}), ...(author ? { author } : {}) }
+}
+
 /**
  * Split plain text into chapters using common Chinese/English heading patterns,
  * falling back to fixed-size parts when the text has no recognisable headings.

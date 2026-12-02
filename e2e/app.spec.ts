@@ -68,10 +68,15 @@ test.describe.serial('Pagewell', () => {
     await library.click('nav >> text="全部"')
     await expect(library.locator('.book-tile')).toHaveCount(4)
     // ...so Pagewell draws one: a thread-bound book with the title on its slip; a Latin
-    // title (the TXT file's name) gets a cloth binding, the word whole
+    // title gets a cloth binding
     await expect(library.locator(`.book-tile[data-book-id="${xiyouji.id}"] .gc-thread .gc-slip-title`)).toHaveText('西遊記')
-    const txt = await bookByTitle('hongloumeng')
-    await expect(library.locator(`.book-tile[data-book-id="${txt.id}"] .gc-cloth .gc-title`)).toHaveText('hongloumeng')
+    // a Gutenberg classic carries its author in Chinese, not in pinyin (Cheng'en Wu)
+    expect(xiyouji.author).toBe('吳承恩')
+    // a TXT file named hongloumeng.txt: its title and author come from Gutenberg's header
+    const txt = await bookByTitle('紅樓夢')
+    expect(txt.format).toBe('txt')
+    expect(txt.author).toBe('曹雪芹')
+    await expect(library.locator(`.book-tile[data-book-id="${txt.id}"] .gc-thread .gc-slip-title`)).toHaveText('紅樓夢')
     await library.click('nav >> text="PDF"')
     await expect(library.locator('.book-tile')).toHaveCount(1)
     // Ctrl+F focuses the search box in the title bar; typing shows the Search page
@@ -635,7 +640,7 @@ test.describe.serial('Pagewell', () => {
   })
 
   test('TXT: converted to chapters', async () => {
-    const reader = await openReader(ctx.app, ctx.library, 'hongloumeng')
+    const reader = await openReader(ctx.app, ctx.library, '紅樓夢')
     await waitReady(reader)
     const toc = (await readerState(reader)).toc as { label: string }[]
     expect(toc.length).toBeGreaterThan(100)

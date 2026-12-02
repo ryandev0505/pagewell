@@ -1,7 +1,8 @@
 import ePub from 'epubjs'
 import type { BookRecord } from '@shared/types'
 import { openPdfDocument } from '../lib/pdfjs'
-import { isCjkText, decodeText } from '../lib/txt'
+import { isCjkText, decodeText, txtMetadata } from '../lib/txt'
+import { chineseAuthorName, classicByGutenberg, gutenbergNumber } from '../lib/classics'
 import { readId3 } from '../lib/id3'
 import { isGeneratedGutenbergCover } from '../lib/covers'
 
@@ -63,9 +64,11 @@ async function extractEpub(data: ArrayBuffer): Promise<ExtractedMetadata> {
     if (md.publisher) patch.publisher = cleanText(md.publisher)
     if (md.language) patch.language = cleanText(md.language)
     if (md.description) patch.description = cleanText(md.description.replace(/<[^>]+>/g, ' ')).slice(0, 2000)
+    const identifier = (md as { identifier?: string }).identifier
+    Object.assign(patch, chineseNames(patch, identifier))
     // Project Gutenberg's placeholder (the title over coloured shapes) is no cover: Pagewell draws one
     const coverPath = (book as unknown as { packaging?: { coverPath?: string } }).packaging?.coverPath
-    if (isGeneratedGutenbergCover((md as { identifier?: string }).identifier, coverPath)) {
+    if (isGeneratedGutenbergCover(identifier, coverPath)) {
       // let epub.js finish replacing its resources (book.opened): destroying it sooner throws
       await (book as unknown as { opened: Promise<unknown> }).opened
       return { patch, noCover: true }
@@ -166,9 +169,23 @@ async function extractAudio(book: BookRecord): Promise<ExtractedMetadata> {
   return { patch, cover }
 }
 
-function extractTxt(data: ArrayBuffer): ExtractedMetadata {
+/**
+ * A Chinese classic from Project Gutenberg carries its title and author in Chinese; any
+ * other Chinese book gets the Chinese name of a classic author given in pinyin.
+ */
+function chineseNames(patch: Partial<BookRecord>, identifier?: string): Partial<BookRecord> {
+  if (!/^zh/i.test(patch.language ?? '')) return patch
+  const classic = classicByGutenberg(gutenbergNumber(identifier))
+  const script = classic && patch.title === classic.title.hans && classic.title.hans !== classic.title.hant ? 'hans' : 'hant'
+  if (classic) return { ...patch, author: classic.author[script] }
+  return { ...patch, author: chineseAuthorName(patch.author, script) ?? patch.author }
+}
+
+function extractTxt(data: ArrayBuffer, fileTitle: string): ExtractedMetadata {
   const { text } = decodeText(new Uint8Array(data.slice(0, 64 * 1024)))
-  return { patch: { language: isCjkText(text) ? 'zh' : 'en' } }
+  const language = isCjkText(text) ? 'zh' : 'en'
+  const { title, author } = txtMetadata(text, fileTitle)
+  return { patch: chineseNames({ language, ...(title ? { title } : {}), ...(author ? { author } : {}) }) }
 }
 
 /** Read title/author/cover from the book file and store them in the library. */
@@ -184,7 +201,7 @@ export async function extractMetadata(book: BookRecord): Promise<void> {
     const data = await window.folio.readBookFile(book.id)
     if (book.format === 'epub') result = await extractEpub(data)
     else if (book.format === 'pdf') result = await extractPdf(data)
-    else result = extractTxt(data)
+    else result = extractTxt(data, book.title)
   } catch (err) {
     console.error('Metadata extraction failed for', book.title, err)
   }
