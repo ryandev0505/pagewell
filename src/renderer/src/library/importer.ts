@@ -6,6 +6,9 @@ import { chineseAuthorName, classicByGutenberg, gutenbergNumber } from '../lib/c
 import { readId3 } from '../lib/id3'
 import { isGeneratedGutenbergCover } from '../lib/covers'
 
+/** The longest an import waits for epub.js to finish opening a book before closing it. */
+const OPEN_WAIT_MS = 5000
+
 const COVER_MAX_W = 480
 const COVER_MAX_H = 720
 
@@ -69,8 +72,11 @@ async function extractEpub(data: ArrayBuffer): Promise<ExtractedMetadata> {
     // Project Gutenberg's placeholder (the title over coloured shapes) is no cover: Pagewell draws one
     const coverPath = (book as unknown as { packaging?: { coverPath?: string } }).packaging?.coverPath
     if (isGeneratedGutenbergCover(identifier, coverPath)) {
-      // let epub.js finish replacing its resources (book.opened): destroying it sooner throws
-      await (book as unknown as { opened: Promise<unknown> }).opened
+      // Let epub.js finish replacing its resources (book.opened): destroying it sooner throws.
+      // book.opened never settles when that fails, so wait a few seconds at most: one broken
+      // file must not hold up the books queued after it.
+      const opened = (book as unknown as { opened: Promise<unknown> }).opened.catch(() => undefined)
+      await Promise.race([opened, new Promise((resolve) => setTimeout(resolve, OPEN_WAIT_MS))])
       return { patch, noCover: true }
     }
     let cover: Uint8Array | undefined
@@ -215,10 +221,28 @@ export async function extractMetadata(book: BookRecord): Promise<void> {
 const queued = new Set<string>()
 let chain: Promise<void> = Promise.resolve()
 
+/**
+ * The longest one book holds up the queue: a broken file can leave epub.js or pdf.js
+ * waiting forever. A book that takes longer is left as it is (opening it fills in its
+ * title and author) and the next one starts.
+ */
+const EXTRACT_TIMEOUT_MS = 60_000
+
+function oneAtATime(book: BookRecord): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<void>((resolve) => {
+    timer = setTimeout(() => {
+      console.warn('Metadata extraction is taking too long; moving on from', book.title)
+      resolve()
+    }, EXTRACT_TIMEOUT_MS)
+  })
+  return Promise.race([extractMetadata(book), timeout]).finally(() => clearTimeout(timer))
+}
+
 export function queueMetadataExtraction(books: BookRecord[]): void {
   for (const book of books) {
     if (book.metadataReady || queued.has(book.id)) continue
     queued.add(book.id)
-    chain = chain.then(() => extractMetadata(book)).catch((err) => console.error(err))
+    chain = chain.then(() => oneAtATime(book)).catch((err) => console.error(err))
   }
 }
