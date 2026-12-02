@@ -65,7 +65,11 @@ async function extractEpub(data: ArrayBuffer): Promise<ExtractedMetadata> {
     if (md.description) patch.description = cleanText(md.description.replace(/<[^>]+>/g, ' ')).slice(0, 2000)
     // Project Gutenberg's placeholder (the title over coloured shapes) is no cover: Pagewell draws one
     const coverPath = (book as unknown as { packaging?: { coverPath?: string } }).packaging?.coverPath
-    if (isGeneratedGutenbergCover((md as { identifier?: string }).identifier, coverPath)) return { patch, noCover: true }
+    if (isGeneratedGutenbergCover((md as { identifier?: string }).identifier, coverPath)) {
+      // let epub.js finish replacing its resources (book.opened): destroying it sooner throws
+      await (book as unknown as { opened: Promise<unknown> }).opened
+      return { patch, noCover: true }
+    }
     let cover: Uint8Array | undefined
     try {
       const url = await book.coverUrl()
