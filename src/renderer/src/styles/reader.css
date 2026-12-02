@@ -297,21 +297,26 @@
 .reader-stage:has(.jump-history) .footer-chapter {
   visibility: hidden;
 }
+/* quiet, like the footer's own text: a way back, not a control on the page */
 .jump-btn {
-  height: 30px;
-  padding: 0 12px;
-  border: 1px solid color-mix(in srgb, var(--r-text) 16%, transparent);
+  height: 28px;
+  padding: 0 10px 0 8px;
+  border: none;
   border-radius: 4px;
-  background: color-mix(in srgb, var(--r-bg) 94%, var(--r-text));
-  color: var(--r-text);
-  font-size: 13px;
+  background: transparent;
+  color: var(--r-secondary);
+  font-size: 12px;
   display: flex;
   align-items: center;
   gap: 6px;
   animation: flyout-in 0.18s ease-out;
 }
 .jump-btn:hover {
-  background: color-mix(in srgb, var(--r-bg) 88%, var(--r-text));
+  background: var(--tb-hover);
+  color: var(--r-text);
+}
+.jump-btn:active {
+  background: var(--tb-pressed);
 }
 .jump-btn svg {
   width: 16px;
