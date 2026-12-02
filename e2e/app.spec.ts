@@ -4,7 +4,7 @@ import { createServer } from 'http'
 import type { AddressInfo } from 'net'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { FIXTURES, importFixtures, launchApp, Launched, openReader } from './launch'
+import { FIXTURES, importFixtures, launchApp, Launched, openReader, ROOT } from './launch'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -89,6 +89,48 @@ test.describe.serial('Pagewell', () => {
     await library.fill('#library-search', '')
     await library.click('nav >> text="全部"')
     await expect(library.locator('.book-tile')).toHaveCount(4)
+  })
+
+  test("Edit info: a book's title, author and cover", async () => {
+    const { library } = ctx
+    await library.click('nav >> text="全部"')
+    const book = await bookByTitle('紅樓夢')
+    const tile = library.locator(`.book-tile[data-book-id="${book.id}"]`)
+    const openDialog = async (): Promise<void> => {
+      await tile.click({ button: 'right' })
+      await library.click('.menu .menu-item:has-text("編輯資訊…")')
+      await expect(library.locator('.book-info-dialog')).toBeVisible()
+    }
+
+    await openDialog()
+    await library.fill('.book-info-dialog input[aria-label="書名"]', '紅樓夢（庚辰本）')
+    await library.fill('.book-info-dialog input[aria-label="作者"]', '曹霑')
+    await library.setInputFiles('[data-testid="cover-file"]', join(ROOT, 'resources', 'icon.png'))
+    await expect(library.locator('.book-info-dialog .book-info-cover img')).toBeVisible()
+    await library.click('.book-info-dialog button:has-text("儲存")')
+    await expect(library.locator('.book-info-dialog')).toHaveCount(0)
+    await expect.poll(async () => {
+      const b = await bookByTitle('紅樓夢')
+      return [b.title, b.author, b.hasCover]
+    }).toEqual(['紅樓夢（庚辰本）', '曹霑', true])
+    await expect(tile.locator('img')).toBeVisible()
+
+    // back to the cover Pagewell draws, and the title as it was
+    await openDialog()
+    await library.click('.book-info-dialog button:has-text("改用頁頁畫的封面")')
+    await expect(library.locator('.book-info-dialog .gc-slip-title')).toHaveText('紅樓夢（庚辰本）')
+    await library.fill('.book-info-dialog input[aria-label="書名"]', '紅樓夢')
+    await library.fill('.book-info-dialog input[aria-label="作者"]', '曹雪芹')
+    await library.keyboard.press('Enter')
+    await expect.poll(async () => (await bookByTitle('紅樓夢')).hasCover).toBe(false)
+    await expect(tile.locator('.gc-slip-title')).toHaveText('紅樓夢')
+
+    // Escape leaves the book as it was
+    await openDialog()
+    await library.fill('.book-info-dialog input[aria-label="書名"]', '別的書名')
+    await library.keyboard.press('Escape')
+    await expect(library.locator('.book-info-dialog')).toHaveCount(0)
+    expect((await bookByTitle('紅樓夢')).title).toBe('紅樓夢')
   })
 
   test('Windows title bar: native caption buttons, accent colour, Settings page', async () => {

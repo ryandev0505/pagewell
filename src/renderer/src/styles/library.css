@@ -1199,3 +1199,53 @@
   line-height: 16px;
   color: var(--text-secondary);
 }
+
+/* ------------------------------------------------------- edit info dialog */
+
+.dialog.book-info-dialog {
+  width: 520px;
+}
+.book-info {
+  display: grid;
+  grid-template-columns: 136px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.book-info-cover {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+.book-info-cover-box {
+  --cover-h: 180px;
+  height: var(--cover-h);
+  display: flex;
+  align-items: flex-end;
+}
+.book-info-cover .push-btn {
+  width: 100%;
+}
+.book-info-cover .btn.hyperlink {
+  padding: 0;
+  font-size: 12px;
+  text-align: left;
+}
+.book-info-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.book-info-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.book-info-fields label span {
+  font-size: 14px;
+}
+@media (max-width: 560px) {
+  .book-info {
+    grid-template-columns: 1fr;
+  }
+}

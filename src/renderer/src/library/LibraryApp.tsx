@@ -3,6 +3,7 @@ import { sortLocale } from '@shared/language'
 import type { LibrarySort, LibraryViewMode } from '@shared/types'
 import appIcon from '../../../../build/icon.svg'
 import { DialogHost } from '../components/Dialogs'
+import { BookInfoDialogHost } from './BookInfoDialog'
 import { IconChevronDown, IconDownload, IconGrid, IconLibrary, IconList, IconPlus, IconSearch, IconSort, IconX } from '../components/Icons'
 import { MenuHost, MenuItem, openMenuBelow } from '../components/Menu'
 import { updateSettings, useAppStore, useLibraryDark, useT } from '../lib/app-store'
@@ -383,6 +384,7 @@ export default function LibraryApp(): React.JSX.Element {
       )}
       <MenuHost />
       <DialogHost />
+      <BookInfoDialogHost />
     </div>
   )
 }

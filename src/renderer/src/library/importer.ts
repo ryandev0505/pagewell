@@ -15,7 +15,7 @@ async function canvasToJpeg(canvas: HTMLCanvasElement): Promise<Uint8Array> {
   return new Uint8Array(await blob.arrayBuffer())
 }
 
-async function imageUrlToJpeg(url: string, square = false): Promise<Uint8Array> {
+export async function imageUrlToJpeg(url: string, square = false): Promise<Uint8Array> {
   const img = new Image()
   img.decoding = 'async'
   img.src = url

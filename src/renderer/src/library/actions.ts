@@ -2,6 +2,7 @@ import type { BookRecord, ImportResult } from '@shared/types'
 import { confirmDialog, promptDialog, showToast } from '../components/Dialogs'
 import type { MenuItem } from '../components/Menu'
 import type { Translate } from '../lib/app-store'
+import { editBookInfo } from './BookInfoDialog'
 import { collectionIdOf } from './filter'
 import { useLibrary } from './library-store'
 
@@ -127,6 +128,7 @@ export function bookMenuItems(books: BookRecord[], t: Translate): MenuItem[] {
   }
   items.push({ separator: true })
   if (single) {
+    items.push({ label: t('editInfo'), onSelect: () => editBookInfo(single) })
     items.push({ label: t('showInExplorer'), onSelect: () => void window.folio.showInFolder(single.id) })
     items.push({ separator: true })
   }
