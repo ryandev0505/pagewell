@@ -333,7 +333,8 @@ export default function LibraryApp(): React.JSX.Element {
               <h1 className="page-title">{title}</h1>
               {(isHome || isLibraryPage) && !emptyLibrary && (
                 <div className="command-bar" role="toolbar">
-                  <button className="btn subtle" onClick={() => void addBooksViaDialog(t)}>
+                  {/* the page's main action, in the accent colour */}
+                  <button className="btn accent" onClick={() => void addBooksViaDialog(t)}>
                     <IconPlus />
                     <span>{t('addBooksShort')}</span>
                   </button>
