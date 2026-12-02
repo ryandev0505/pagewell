@@ -186,6 +186,7 @@ export const zhCN: Record<I18nKey, string> = {
   pageOf: '第 {n} 页，共 {total} 页',
   pagesLeftInChapter: '本章还剩 {n} 页',
   lastPageInChapter: '本章最后一页',
+  aboutMinutes: '约 {n} 分钟',
   colorYellow: '黄色',
   colorOrange: '橙色',
   colorGreen: '绿色',

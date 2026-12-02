@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { estimateCharsPerPage, locationCountsBySection, PageEstimator } from '../src/renderer/src/reader/pages'
+import { estimateCharsPerPage, locationCountsBySection, PageEstimator, ReadingPace } from '../src/renderer/src/reader/pages'
 
 describe('estimateCharsPerPage', () => {
   it('fits more Latin characters than CJK characters on a page', () => {
@@ -48,5 +48,30 @@ describe('PageEstimator', () => {
     expect(est.total()).toBe(11)
     est.setLayout(500, 'b')
     expect(est.total()).toBe(8)
+  })
+})
+
+describe('ReadingPace', () => {
+  it("learns this sitting's time per page from page turns, ignoring jumps, skims and breaks", () => {
+    const pace = new ReadingPace()
+    let t = 0
+    const turn = (page: number, seconds: number): void => {
+      t += seconds * 1000
+      pace.record(page, t)
+    }
+    pace.record(10, t)
+    turn(12, 80) // a spread: 40 s a page
+    turn(14, 70) // 35 s
+    turn(16, 90) // 45 s
+    expect(pace.secondsPerPage()).toBeUndefined() // too few turns yet
+    turn(60, 5) // a jump
+    turn(62, 1) // a skim
+    turn(64, 3600) // a break
+    turn(66, 80) // 40 s
+    turn(68, 76) // 38 s
+    expect(pace.secondsPerPage()).toBe(40)
+    // nine pages left in the chapter at 40 s each
+    expect(pace.minutesFor(9)).toBe(6)
+    expect(pace.minutesFor(0)).toBe(1)
   })
 })

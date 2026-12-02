@@ -35,6 +35,7 @@ import { engineSettings, marginPx, readerThemeColors, readingMarginPx, singleLin
 import { TocPanel } from './TocPanel'
 import { contextMenuItems, stopSpeaking } from './reader-actions'
 import { JumpHistory } from './JumpHistory'
+import { ReadingPace } from './pages'
 import { Toolbar } from './Toolbar'
 
 const CHROME_IDLE_MS = 2600
@@ -315,10 +316,13 @@ function handleKey(e: KeyboardEvent): void {
 
 let autoFinished = false
 let sawNotAtEnd = false
+/** this sitting's reading pace, for the minutes left in a chapter (one book per window) */
+const pace = new ReadingPace()
 
 function makeEvents(bookId: string): EngineEvents {
   return {
     onRelocate: (r) => {
+      pace.record(r.pageRight ?? r.pageLeft, Date.now())
       useReader.setState({ relocation: r })
       scheduleSave(bookId, r)
       // Books adds a book to Finished automatically at its end — only when the
@@ -405,22 +409,23 @@ function Footer(): React.JSX.Element | null {
     )
   }
   const page = r.pageRight ?? r.pageLeft
-  const detail = [
-    page && r.totalPages ? t('pageOf', { n: page, total: r.totalPages }) : t('readingProgress', { p: pct }),
-    r.pagesLeftInChapter === undefined
+  const left = r.pagesLeftInChapter
+  // what is left of the chapter, and about how long it takes at this sitting's pace
+  const minutes = left ? pace.minutesFor(left) : undefined
+  const chapterLeft =
+    left === undefined
       ? null
-      : r.pagesLeftInChapter === 0
+      : left === 0
         ? t('lastPageInChapter')
-        : t('pagesLeftInChapter', { n: r.pagesLeftInChapter })
-  ]
-    .filter(Boolean)
-    .join(t('listSeparator'))
+        : [t('pagesLeftInChapter', { n: left }), minutes ? t('aboutMinutes', { n: minutes }) : null].filter(Boolean).join(t('listSeparator'))
   return (
     <footer className="reader-footer">
       <span className="footer-chapter">{chapter}</span>
       <span className="footer-page" data-testid="page-number">
-        <span className="footer-compact">{page ? (r.totalPages ? `${page} / ${r.totalPages}` : page) : `${pct}%`}</span>
-        <span className="footer-detail">{detail}</span>
+        {chapterLeft && <span className="footer-left">{chapterLeft}</span>}
+        <span className="footer-count" title={page && r.totalPages ? t('pageOf', { n: page, total: r.totalPages }) : undefined}>
+          {page ? (r.totalPages ? `${page} / ${r.totalPages}` : page) : `${pct}%`}
+        </span>
       </span>
     </footer>
   )

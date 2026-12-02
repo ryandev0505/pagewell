@@ -126,3 +126,43 @@ export class PageEstimator {
     return sums[sums.length - 1]
   }
 }
+
+/**
+ * How fast the reader turns pages in this sitting: the median time a page takes, from
+ * turns of one or two pages forward that took 3 seconds to 3 minutes (a longer pause is a
+ * break, a quicker turn a skim, a longer move a jump). Known after five such turns.
+ */
+export class ReadingPace {
+  private last: { page: number; at: number } | null = null
+  private samples: number[] = []
+
+  /** Note the page now shown (the right page of a spread), at a time in ms. */
+  record(page: number | undefined, at: number): void {
+    if (!page) {
+      this.last = null
+      return
+    }
+    if (this.last) {
+      const pages = page - this.last.page
+      const perPage = (at - this.last.at) / 1000 / pages
+      if (pages >= 1 && pages <= 2 && perPage >= 3 && perPage <= 180) {
+        this.samples.push(perPage)
+        if (this.samples.length > 30) this.samples.shift()
+      }
+    }
+    this.last = { page, at }
+  }
+
+  secondsPerPage(): number | undefined {
+    if (this.samples.length < 5) return undefined
+    const sorted = [...this.samples].sort((a, b) => a - b)
+    const mid = sorted.length >> 1
+    return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2
+  }
+
+  /** About how many minutes some pages take at this pace, at least one; unknown until the pace is. */
+  minutesFor(pages: number): number | undefined {
+    const seconds = this.secondsPerPage()
+    return seconds === undefined ? undefined : Math.max(1, Math.round((pages * seconds) / 60))
+  }
+}

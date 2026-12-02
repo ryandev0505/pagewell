@@ -253,28 +253,17 @@
   text-overflow: ellipsis;
   transition: opacity 0.35s ease;
 }
+/* under the right page: what is left of the chapter, then the page number */
 .reader-footer .footer-page {
-  position: relative;
   flex: none;
-  text-align: right;
-}
-.reader-footer .footer-compact {
-  transition: opacity 0.15s;
-}
-.reader-footer .footer-detail {
-  position: absolute;
-  right: 0;
-  bottom: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 18px;
   white-space: nowrap;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.15s;
 }
-.reader-footer .footer-page:hover .footer-compact {
-  opacity: 0;
-}
-.reader-footer .footer-page:hover .footer-detail {
-  opacity: 1;
+.reader-footer .footer-count {
+  color: var(--r-text);
+  opacity: 0.62;
 }
 /* the chapter name steps back while reading, like the toolbar */
 .chrome-idle .reader-footer .footer-chapter {
