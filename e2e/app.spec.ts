@@ -1232,6 +1232,64 @@ test.describe.serial('Pagewell new versions', () => {
   })
 })
 
+test.describe.serial('Pagewell in the Microsoft Store', () => {
+  // PAGEWELL_STORE_APP=1 stands in for the Store version; opening the Store is only recorded
+  const env = { PAGEWELL_STORE_APP: '1' }
+
+  test('asks once for a rating, after a book is finished', async () => {
+    const userData = mkdtempSync(join(tmpdir(), 'pagewell-store-'))
+    const first = await launchApp(userData, env)
+    try {
+      const { app, library } = first
+      await expect(library.locator('.empty-state h2')).toBeVisible()
+      await expect(library.locator('[data-testid="rating-bar"]')).toHaveCount(0)
+      // Settings › About offers a rating at any time
+      await library.keyboard.press('Control+,')
+      await expect(library.locator('.settings-card', { hasText: '在 Microsoft Store 評分' })).toBeVisible()
+
+      await importFixtures(library, ['alice.epub'])
+      await library.click('nav >> text="全部"')
+      await expect(library.locator('[data-testid="rating-bar"]')).toHaveCount(0)
+      const id = await library.evaluate(async () => (await window.folio.getLibrary()).books[0].id)
+      await library.evaluate((bookId) => window.folio.updateBook(bookId, { finished: true }), id)
+      const bar = library.locator('[data-testid="rating-bar"]')
+      await expect(bar).toContainText('喜歡頁頁嗎？')
+      await bar.getByRole('button', { name: '評分' }).click()
+      await expect(bar).toHaveCount(0)
+      expect(await app.evaluate(() => (globalThis as { pagewellStoreReviewOpened?: boolean }).pagewellStoreReviewOpened)).toBe(true)
+      await expect.poll(() => library.evaluate(async () => (await window.folio.getLibrary()).settings.ratingAsked)).toBe(true)
+    } finally {
+      await first.app.close()
+    }
+
+    // never again
+    const second = await launchApp(userData, env)
+    try {
+      await second.library.click('nav >> text="全部"')
+      await expect(second.library.locator('.book-tile')).toHaveCount(1)
+      await expect(second.library.locator('[data-testid="rating-bar"]')).toHaveCount(0)
+    } finally {
+      await second.app.close()
+    }
+  })
+
+  test('the GitHub version never asks', async () => {
+    const { app, library } = await launchApp()
+    try {
+      await importFixtures(library, ['alice.epub'])
+      const id = await library.evaluate(async () => (await window.folio.getLibrary()).books[0].id)
+      await library.evaluate((bookId) => window.folio.updateBook(bookId, { finished: true }), id)
+      await library.click('nav >> text="全部"')
+      await expect(library.locator('.book-tile')).toHaveCount(1)
+      await expect(library.locator('[data-testid="rating-bar"]')).toHaveCount(0)
+      await library.keyboard.press('Control+,')
+      await expect(library.locator('.settings-card', { hasText: '在 Microsoft Store 評分' })).toHaveCount(0)
+    } finally {
+      await app.close()
+    }
+  })
+})
+
 test.describe.serial('Pagewell free books (network)', () => {
   test('Free Books shelves load; Sample adds to My Samples; LibriVox audiobooks stream', async () => {
     const online = await fetch('https://gutendex.com/books/?ids=11')

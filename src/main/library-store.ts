@@ -237,11 +237,12 @@ export function mergeSettings(stored: Partial<AppSettings> | undefined, language
 /** The update settings in `patch`, or the ones in `current` where `patch` has none that are valid. */
 function updateSettingsFrom(
   patch: Partial<AppSettings>,
-  current: Pick<AppSettings, 'checkForUpdates' | 'dismissedUpdate'>
-): Pick<AppSettings, 'checkForUpdates' | 'dismissedUpdate'> {
+  current: Pick<AppSettings, 'checkForUpdates' | 'dismissedUpdate' | 'ratingAsked'>
+): Pick<AppSettings, 'checkForUpdates' | 'dismissedUpdate' | 'ratingAsked'> {
   return {
     checkForUpdates: typeof patch.checkForUpdates === 'boolean' ? patch.checkForUpdates : current.checkForUpdates,
-    dismissedUpdate: typeof patch.dismissedUpdate === 'string' ? patch.dismissedUpdate : current.dismissedUpdate
+    dismissedUpdate: typeof patch.dismissedUpdate === 'string' ? patch.dismissedUpdate : current.dismissedUpdate,
+    ratingAsked: typeof patch.ratingAsked === 'boolean' ? patch.ratingAsked : current.ratingAsked
   }
 }
 

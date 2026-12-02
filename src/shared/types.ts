@@ -175,6 +175,8 @@ export interface AppSettings {
   checkForUpdates: boolean
   /** the new version whose notice the reader closed */
   dismissedUpdate?: string
+  /** the Microsoft Store version has asked once for a rating (answered either way) */
+  ratingAsked?: boolean
 }
 
 export interface UpdateStatus {
@@ -335,6 +337,10 @@ export interface FolioApi {
   openExternal(url: string): Promise<void>
   /** open a new GitHub issue in the browser: a problem report, or an idea */
   openFeedback(kind: 'bug' | 'idea'): Promise<void>
+  /** whether this is the Microsoft Store version */
+  isStoreApp(): Promise<boolean>
+  /** opens Pagewell's ratings and reviews in the Microsoft Store app */
+  openStoreReview(): Promise<void>
   getUpdateStatus(): Promise<UpdateStatus>
   /** ask GitHub now; resolves with the new status */
   checkForUpdates(): Promise<UpdateStatus>
@@ -401,6 +407,8 @@ export const IPC = {
   showInFolder: 'shell:show-in-folder',
   openExternal: 'shell:open-external',
   openFeedback: 'shell:open-feedback',
+  isStoreApp: 'app:is-store',
+  openStoreReview: 'shell:open-store-review',
   updateStatus: 'updates:status',
   checkForUpdates: 'updates:check',
   updateStatusChanged: 'event:update-status',

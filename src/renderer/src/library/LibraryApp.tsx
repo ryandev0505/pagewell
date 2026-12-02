@@ -4,6 +4,7 @@ import type { LibrarySort, LibraryViewMode } from '@shared/types'
 import appIcon from '../../../../build/icon.svg'
 import { DialogHost } from '../components/Dialogs'
 import { BookInfoDialogHost } from './BookInfoDialog'
+import { RatingBar } from './RatingBar'
 import { IconChevronDown, IconDownload, IconGrid, IconLibrary, IconList, IconPlus, IconSearch, IconSort, IconX } from '../components/Icons'
 import { MenuHost, MenuItem, openMenuBelow } from '../components/Menu'
 import { updateSettings, useAppStore, useLibraryDark, useT } from '../lib/app-store'
@@ -329,6 +330,7 @@ export default function LibraryApp(): React.JSX.Element {
           <div className="lib-content" onClick={(e) => e.target === e.currentTarget && useLibrary.getState().setSelection([])}>
             {/* Settings shows the new version in its own card */}
             {section !== 'settings' && <UpdateBar />}
+            {section !== 'settings' && <RatingBar />}
             <div className="page-header">
               <h1 className="page-title">{title}</h1>
               {(isHome || isLibraryPage) && !emptyLibrary && (

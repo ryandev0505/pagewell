@@ -47,6 +47,7 @@ import { cardImageName, isCardSpec } from '../shared/quote-card'
 import { renderCardPng } from './cards'
 import { pageColors } from '../shared/reader-themes'
 import { feedbackUrl } from '../shared/feedback'
+import { STORE_REVIEW_URI } from '../shared/store-app'
 import { LATEST_RELEASE_API } from '../shared/updates'
 import { UpdateChecker } from './updates'
 import { migrateLegacyData, syncTarget } from './legacy-data'
@@ -929,6 +930,14 @@ function registerIpc(): void {
   ipcMain.handle(IPC.openExternal, async (_e, url: unknown) => {
     const u = str(url)
     if (/^https?:\/\//i.test(u)) await shell.openExternal(u)
+  })
+  // the Microsoft Store version; tests stand in for it with PAGEWELL_STORE_APP=1
+  const storeApp = !!process.windowsStore || (isTest && process.env.PAGEWELL_STORE_APP === '1')
+  ipcMain.handle(IPC.isStoreApp, () => storeApp)
+  ipcMain.handle(IPC.openStoreReview, async () => {
+    // tests record the request instead of opening the Store
+    if (isTest) (globalThis as { pagewellStoreReviewOpened?: boolean }).pagewellStoreReviewOpened = true
+    else await shell.openExternal(STORE_REVIEW_URI)
   })
   ipcMain.handle(IPC.openFeedback, async (_e, kind: unknown) => {
     await shell.openExternal(feedbackUrl(kind === 'idea' ? 'idea' : 'bug', app.getVersion(), release()))

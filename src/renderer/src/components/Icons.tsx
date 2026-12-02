@@ -40,6 +40,7 @@ import {
   HeadphonesSoundWave20Regular,
   Notebook20Regular,
   Home20Regular,
+  Heart20Regular,
   Info20Filled,
   Info20Regular,
   PersonFeedback20Regular,
@@ -89,6 +90,8 @@ export const IconSample = (p: IconProps): React.JSX.Element => <DocumentText20Re
 export const IconStore = (p: IconProps): React.JSX.Element => <BookGlobe20Regular {...p} />
 export const IconHeadphones = (p: IconProps): React.JSX.Element => <Headphones20Regular {...p} />
 /** free audiobooks (public-domain recordings) */
+/** a rating in the Microsoft Store */
+export const IconHeart = (p: IconProps): React.JSX.Element => <Heart20Regular {...p} />
 export const IconAudioStore = (p: IconProps): React.JSX.Element => <HeadphonesSoundWave20Regular {...p} />
 export const IconGear = (p: IconProps): React.JSX.Element => <Settings20Regular {...p} />
 export const IconBookOpen = (p: IconProps): React.JSX.Element => <BookOpen20Regular {...p} />

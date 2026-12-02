@@ -6,6 +6,7 @@ import { confirmDialog } from '../components/Dialogs'
 import {
   IconAppTheme,
   IconFeedback,
+  IconHeart,
   IconGoal,
   IconHyphenation,
   IconInfo,
@@ -21,6 +22,7 @@ import {
 import { ToggleSwitch } from '../components/ToggleSwitch'
 import { updateReaderSettings, updateSettings, useAppStore, useT } from '../lib/app-store'
 import { checkForUpdatesNow, useUpdateStatus } from '../lib/updates'
+import { useStoreApp } from '../lib/store-app'
 
 /** One row of the settings page (a WinUI "settings card"): icon, title, description, control. */
 function SettingsCard({
@@ -53,6 +55,7 @@ export function SettingsPage(): React.JSX.Element {
   const [sync, setSync] = useState<SyncInfo | null>(null)
   const [legal, setLegal] = useState<LegalDocument | null>(null)
   const update = useUpdateStatus()
+  const storeApp = useStoreApp()
   const closeLegal = useCallback(() => setLegal(null), [])
 
   useEffect(() => {
@@ -184,6 +187,13 @@ export function SettingsPage(): React.JSX.Element {
             />
           </SettingsCard>
         </>
+      )}
+      {storeApp && (
+        <SettingsCard icon={<IconHeart />} title={t('rateInStore')} description={t('rateInStoreDesc')}>
+          <button className="btn" onClick={() => void window.folio.openStoreReview()}>
+            {t('rateAction')}
+          </button>
+        </SettingsCard>
       )}
       <SettingsCard icon={<IconFeedback />} title={t('feedback')} description={t('feedbackDesc')}>
         <button className="btn" onClick={() => void window.folio.openFeedback('bug')}>
