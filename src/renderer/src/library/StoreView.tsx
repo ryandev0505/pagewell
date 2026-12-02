@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { gutenbergMirror } from '@shared/gutenberg-mirror'
+import { bookLanguageName } from '@shared/language'
 import { GeneratedCover } from '../components/BookCover'
 import { showToast } from '../components/Dialogs'
 import { IconHeadphones, IconX } from '../components/Icons'
-import { useT } from '../lib/app-store'
+import { useAppStore, useT } from '../lib/app-store'
 import { gutenbergBooks, librivoxBooks, StoreItem } from '../lib/catalog'
 import type { I18nKey } from '../lib/i18n'
 import { openBook } from './actions'
@@ -126,6 +127,7 @@ function StoreShelf({ def, onOpen }: { def: ShelfDef; onOpen(item: StoreItem): v
 /** Details of a catalogue book: Get / Sample / Open. */
 export function StoreDetail({ item, onClose }: { item: StoreItem; onClose(): void }): React.JSX.Element {
   const t = useT()
+  const language = useAppStore((s) => s.settings.language)
   const owned = useLibrary((s) => s.books.find((b) => b.source === item.source))
   const [busy, setBusy] = useState<null | number>(null)
 
@@ -167,7 +169,7 @@ export function StoreDetail({ item, onClose }: { item: StoreItem; onClose(): voi
   }
 
   const progress = busy !== null ? (busy >= 0 ? `${Math.round(busy * 100)}%` : t('loadingStore')) : null
-  const meta = [item.language, item.durationText, item.downloads ? t('downloadsN', { n: item.downloads.toLocaleString() }) : '', t('publicDomain')]
+  const meta = [bookLanguageName(item.language, language), item.durationText, item.downloads ? t('downloadsN', { n: item.downloads.toLocaleString() }) : '', t('publicDomain')]
 
   return (
     <div className="dialog-backdrop store-sheet-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>

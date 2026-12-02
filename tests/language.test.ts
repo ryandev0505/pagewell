@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import * as OpenCC from 'opencc-js'
-import { inLanguage, isLanguage, languageFromLocales, languageLocale, sortLocale } from '../src/shared/language'
+import { bookLanguageName, inLanguage, isLanguage, languageFromLocales, languageLocale, sortLocale } from '../src/shared/language'
 import { mergeSettings } from '../src/main/library-store'
 import { zhCN } from '../src/renderer/src/lib/i18n-zh-cn'
 import { translate } from '../src/renderer/src/lib/i18n'
@@ -67,5 +67,14 @@ describe('the Simplified Chinese interface', () => {
     expect(translate('zh-CN', 'verticalText')).toBe('竖排')
     expect(translate('zh-CN', 'appName')).toBe('页页')
     expect(translate('zh-CN', 'removeConfirmTitle', { title: '西游记' })).toBe('要从书库中移除《西游记》吗？')
+  })
+})
+
+describe("a book's language", () => {
+  it('is named in the language of the interface', () => {
+    expect(bookLanguageName('zh', 'zh-TW')).toBe('中文')
+    expect(bookLanguageName('en', 'zh-TW')).toBe('英文')
+    expect(bookLanguageName('fr', 'en')).toBe('French')
+    expect(bookLanguageName(undefined, 'en')).toBe('')
   })
 })

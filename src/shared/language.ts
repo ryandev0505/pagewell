@@ -62,3 +62,13 @@ export function inLanguage<T>(language: Language, text: Record<Language, T>): T 
 export function sortLocale(language: Language): string {
   return language === 'en' ? 'en' : scriptLang(languageScript(language))
 }
+
+/** A book's language, named in the interface's language ('zh' → 中文 / Chinese); the code itself if unknown. */
+export function bookLanguageName(code: string | undefined, language: Language): string {
+  if (!code) return ''
+  try {
+    return new Intl.DisplayNames([languageLocale(language)], { type: 'language' }).of(code) ?? code
+  } catch {
+    return code
+  }
+}
