@@ -317,6 +317,8 @@ export const zhCN: Record<I18nKey, string> = {
   freeBooks: '免费书城',
   freeAudiobooks: '免费有声书',
   discover: '发现',
+  scrollBack: '向回滚动',
+  scrollOn: '向后滚动',
   searchHint: '在上方搜索框输入书名或作者，即可搜索书库、免费书城和免费有声书。',
   close: '关闭',
   searchNav: '搜索',

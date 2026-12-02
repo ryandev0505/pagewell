@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { gutenbergMirror } from '@shared/gutenberg-mirror'
 import { bookLanguageName } from '@shared/language'
 import { GeneratedCover } from '../components/BookCover'
+import { CardRow } from '../components/CardRow'
 import { showToast } from '../components/Dialogs'
 import { IconHeadphones, IconX } from '../components/Icons'
 import { useAppStore, useT } from '../lib/app-store'
@@ -125,11 +126,11 @@ function StoreShelf({ def, onOpen }: { def: ShelfDef; onOpen(item: StoreItem): v
           {t('loadingStore')}
         </div>
       ) : (
-        <div className="card-row">
+        <CardRow>
           {items.map((item) => (
             <StoreTile key={item.source} item={item} onOpen={onOpen} />
           ))}
-        </div>
+        </CardRow>
       )}
     </section>
   )

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { sortLocale } from '@shared/language'
+import { CardRow } from '../components/CardRow'
 import { useAppStore, useT } from '../lib/app-store'
 import { gutenbergBooks, librivoxBooks, StoreItem } from '../lib/catalog'
 import { BookGrid } from './BookViews'
@@ -66,11 +67,11 @@ export function SearchView(): React.JSX.Element {
             {t('loadingStore')}
           </div>
         ) : store.length ? (
-          <div className="card-row">
+          <CardRow>
             {store.map((item) => (
               <StoreTile key={item.source} item={item} onOpen={setSelected} />
             ))}
-          </div>
+          </CardRow>
         ) : (
           <p className="store-message">{t('noResults')}</p>
         )}
@@ -80,11 +81,11 @@ export function SearchView(): React.JSX.Element {
           <div className="section-header">
             <h2>{t('freeAudiobooks')}</h2>
           </div>
-          <div className="card-row">
+          <CardRow>
             {audio.map((item) => (
               <StoreTile key={item.source} item={item} onOpen={setSelected} />
             ))}
-          </div>
+          </CardRow>
         </section>
       )}
       {selected && <StoreDetail item={selected} onClose={() => setSelected(null)} />}
