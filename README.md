@@ -21,7 +21,9 @@ English · [繁體中文](README.zh-TW.md) · [简体中文](README.zh-CN.md)
 
 ## Download
 
-Get the latest version from [Releases](https://github.com/ryandev0505/pagewell/releases):
+Get it from the [Microsoft Store](https://apps.microsoft.com/detail/9NGJ6910SZ7H), which installs it and keeps it up to date.
+
+Or download the latest version from [Releases](https://github.com/ryandev0505/pagewell/releases):
 
 | File | What it is |
 | --- | --- |
@@ -30,7 +32,7 @@ Get the latest version from [Releases](https://github.com/ryandev0505/pagewell/r
 | `SHA256SUMS.txt` | Checksums, to check a download with `Get-FileHash` |
 
 - Requires Windows 11 (64-bit). It should also run on Windows 10, which Electron supports, but it hasn't been tested there. The Mica material needs Windows 11 22H2 or later; older systems get a solid background.
-- The installers are not code-signed yet, so SmartScreen may warn you the first time. Choose **More info**, then **Run anyway**.
+- The files on Releases are not code-signed yet, so SmartScreen may warn you the first time. Choose **More info**, then **Run anyway**.
 
 Add books with **Add books**, `Ctrl+O`, or by dragging files into the window, and double-click a cover to open it. To scroll instead of turning pages, open **Reading settings** in the reader and choose **Vertical scrolling**.
 

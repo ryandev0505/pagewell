@@ -21,7 +21,9 @@
 
 ## 下载
 
-在 [Releases](https://github.com/ryandev0505/pagewell/releases) 下载最新版：
+从 [Microsoft Store](https://apps.microsoft.com/detail/9NGJ6910SZ7H) 安装，之后由 Store 自动更新。
+
+也可以在 [Releases](https://github.com/ryandev0505/pagewell/releases) 下载最新版：
 
 | 文件 | 说明 |
 | --- | --- |
@@ -30,7 +32,7 @@
 | `SHA256SUMS.txt` | 校验和，可以用 `Get-FileHash` 核对下载的文件 |
 
 - 系统要求：Windows 11（64 位）。Windows 10 应该也能运行（Electron 支持），但没有实际测试过；云母（Mica）效果需要 Windows 11 22H2 或更高版本，较旧的系统使用纯色背景。
-- 安装文件目前没有代码签名，第一次运行时 SmartScreen 可能会提示风险，点击“更多信息”→“仍要运行”即可。
+- Releases 中的文件目前没有代码签名，第一次运行时 SmartScreen 可能会提示风险，点击“更多信息”→“仍要运行”即可。
 - 系统语言是简体中文时，第一次打开就是简体中文界面；也可以在“设置”→“语言”中切换。
 
 添加图书：点击顶部命令栏中的“添加图书”、按 `Ctrl+O`，或者把文件拖进窗口；双击封面打开。

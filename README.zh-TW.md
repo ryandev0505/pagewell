@@ -21,7 +21,9 @@
 
 ## 下載
 
-到 [Releases](https://github.com/ryandev0505/pagewell/releases) 下載最新版：
+從 [Microsoft Store](https://apps.microsoft.com/detail/9NGJ6910SZ7H) 安裝，之後由 Store 自動更新。
+
+也可以到 [Releases](https://github.com/ryandev0505/pagewell/releases) 下載最新版：
 
 | 檔案 | 說明 |
 | --- | --- |
@@ -30,7 +32,7 @@
 | `SHA256SUMS.txt` | 檢查碼，可用 `Get-FileHash` 核對下載的檔案 |
 
 - 系統需求：Windows 11（64 位元）。Windows 10 應該也能執行（Electron 支援），但沒有實際測試過；Mica 材質需要 Windows 11 22H2 以上，較舊的系統使用實色背景。
-- 安裝檔目前沒有程式碼簽章，第一次執行時 SmartScreen 可能顯示警告，按「其他資訊」→「仍要執行」即可。
+- Releases 的檔案目前沒有程式碼簽章，第一次執行時 SmartScreen 可能顯示警告，按「其他資訊」→「仍要執行」即可。
 
 加入書籍：按頁首的「加入書籍」、`Ctrl+O`，或把檔案拖進視窗；雙擊封面打開。
 想往下滑動閱讀：閱讀時按工具列的 **閱讀設定**，「版面」選 **垂直捲動**。
