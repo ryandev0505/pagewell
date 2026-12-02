@@ -6,6 +6,7 @@
  */
 
 import type { ChineseScript } from '@shared/language'
+import type { StoreItem } from './catalog'
 
 export interface Classic {
   /** Project Gutenberg ebook number */
@@ -14,13 +15,91 @@ export interface Classic {
   author: Record<ChineseScript, string>
   /** the author as Gutenberg's catalogue names them ('Last, First') */
   catalogueAuthor: string
+  /** one line on what the book is */
+  about: Record<ChineseScript, string>
+}
+
+const ABOUT: Record<number, [string, string]> = {
+  7337: [
+    "老子五千言，道家思想的源頭。",
+    "老子五千言，道家思想的源头。"
+  ],
+  23818: [
+    "唐敖等人海外遊歷奇國異俗，後半寫百位才女。",
+    "唐敖等人海外游历奇国异俗，后半写百位才女。"
+  ],
+  23839: [
+    "孔子與弟子的言行錄，儒家最重要的經典。",
+    "孔子与弟子的言行录，儒家最重要的经典。"
+  ],
+  23863: [
+    "一百零八條好漢聚義梁山泊的英雄傳奇。",
+    "一百零八条好汉聚义梁山泊的英雄传奇。"
+  ],
+  23864: [
+    "春秋時孫武所著的兵書，兵家經典。",
+    "春秋时孙武所著的兵书，兵家经典。"
+  ],
+  23873: [
+    "中國最早的詩歌總集，收西周至春秋三百零五篇。",
+    "中国最早的诗歌总集，收西周至春秋三百零五篇。"
+  ],
+  23910: [
+    "武王伐紂，眾神各歸其位的神魔小說。",
+    "武王伐纣，众神各归其位的神魔小说。"
+  ],
+  23950: [
+    "從桃園結義到三分歸晉，東漢末年的群雄爭戰。",
+    "从桃园结义到三分归晋，东汉末年的群雄争战。"
+  ],
+  23962: [
+    "唐僧師徒四人西天取經，一路降妖伏魔。",
+    "唐僧师徒四人西天取经，一路降妖伏魔。"
+  ],
+  24032: [
+    "寫科舉制度下讀書人百態的諷刺小說。",
+    "写科举制度下读书人百态的讽刺小说。"
+  ],
+  24226: [
+    "記黃帝至漢武帝三千年的紀傳體通史。",
+    "记黄帝至汉武帝三千年的纪传体通史。"
+  ],
+  24264: [
+    "以賈府興衰為背景，寫寶玉、黛玉、寶釵的情緣與人生。",
+    "以贾府兴衰为背景，写宝玉、黛玉、宝钗的情缘与人生。"
+  ],
+  25124: [
+    "晚清遊醫老殘一路行醫的見聞，寫盡官場積弊。",
+    "晚清游医老残一路行医的见闻，写尽官场积弊。"
+  ],
+  25192: [
+    "沈復回憶與妻子芸娘平凡日子的自傳散文。",
+    "沈复回忆与妻子芸娘平凡日子的自传散文。"
+  ],
+  25271: [
+    "魯迅回憶童年與青年時代的散文集。",
+    "鲁迅回忆童年与青年时代的散文集。"
+  ],
+  25288: [
+    "記山川地理與神話異獸的先秦古籍。",
+    "记山川地理与神话异兽的先秦古籍。"
+  ],
+  27166: [
+    "魯迅第一部小說集，收〈狂人日記〉、〈孔乙己〉、〈阿Q正傳〉等篇。",
+    "鲁迅第一部小说集，收《狂人日记》《孔乙己》《阿Q正传》等篇。"
+  ],
+  51828: [
+    "近五百篇談狐說鬼的文言短篇小說。",
+    "近五百篇谈狐说鬼的文言短篇小说。"
+  ]
 }
 
 const c = (gutenberg: number, hant: string, hans: string, authorHant: string, authorHans: string, catalogueAuthor: string): Classic => ({
   gutenberg,
   title: { hant, hans },
   author: { hant: authorHant, hans: authorHans },
-  catalogueAuthor
+  catalogueAuthor,
+  about: { hant: ABOUT[gutenberg]?.[0] ?? '', hans: ABOUT[gutenberg]?.[1] ?? '' }
 })
 
 /** In the order of the shelf: the four great novels first, then the rest by how widely they're read. */
@@ -75,4 +154,22 @@ export function chineseAuthorName(name: string | undefined, script: ChineseScrip
   const key = nameKey(name)
   if (!key || key === 'anonymous') return undefined
   return CHINESE_CLASSICS.find((book) => nameKey(book.catalogueAuthor) === key)?.author[script]
+}
+
+/**
+ * The shelf of Chinese classics in Free books, in the characters of the interface. It is
+ * listed here rather than asked of the catalogue, so it shows at once, and without covers,
+ * so each gets the thread-bound one Pagewell draws.
+ */
+export function classicStoreItems(script: ChineseScript): StoreItem[] {
+  return CHINESE_CLASSICS.map((book) => ({
+    kind: 'ebook',
+    source: `gutenberg:${book.gutenberg}`,
+    title: book.title[script],
+    author: book.author[script],
+    description: book.about[script],
+    subjects: [],
+    language: 'zh',
+    epubUrl: `https://www.gutenberg.org/ebooks/${book.gutenberg}.epub3.images`
+  }))
 }

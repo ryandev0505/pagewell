@@ -5,6 +5,7 @@ import { GeneratedCover } from '../components/BookCover'
 import { showToast } from '../components/Dialogs'
 import { IconHeadphones, IconX } from '../components/Icons'
 import { useAppStore, useT } from '../lib/app-store'
+import { classicStoreItems } from '../lib/classics'
 import { gutenbergBooks, librivoxBooks, StoreItem } from '../lib/catalog'
 import type { I18nKey } from '../lib/i18n'
 import { openBook } from './actions'
@@ -15,12 +16,21 @@ interface ShelfDef {
   key: string
   title: I18nKey
   sub: I18nKey
+  /** listed in the app, not fetched: never cached, so it follows the interface language */
+  local?: boolean
   load(): Promise<StoreItem[]>
 }
 
 const BOOK_SHELVES: ShelfDef[] = [
   { key: 'gutenberg-popular', title: 'shelfPopular', sub: 'shelfPopularSub', load: () => gutenbergBooks('sort=popular') },
-  { key: 'gutenberg-zh', title: 'shelfChinese', sub: 'shelfChineseSub', load: () => gutenbergBooks('languages=zh&sort=popular') },
+  // listed in the app: shows at once, in the interface's characters, with drawn covers
+  {
+    key: 'gutenberg-zh',
+    title: 'shelfChinese',
+    sub: 'shelfChineseSub',
+    local: true,
+    load: async () => classicStoreItems(useAppStore.getState().settings.language === 'zh-CN' ? 'hans' : 'hant')
+  },
   { key: 'gutenberg-adventure', title: 'shelfAdventure', sub: 'shelfAdventureSub', load: () => gutenbergBooks('topic=adventure&sort=popular') },
   { key: 'gutenberg-children', title: 'shelfChildren', sub: 'shelfChildrenSub', load: () => gutenbergBooks('topic=children&sort=popular') },
   { key: 'gutenberg-poetry', title: 'shelfPoetry', sub: 'shelfPoetrySub', load: () => gutenbergBooks('topic=poetry&sort=popular') }
@@ -40,6 +50,7 @@ const AUDIO_SHELVES: ShelfDef[] = [
 // Results are cached for the session so switching pages is instant.
 const cache = new Map<string, Promise<StoreItem[]>>()
 function cachedLoad(def: ShelfDef): Promise<StoreItem[]> {
+  if (def.local) return def.load()
   let p = cache.get(def.key)
   if (!p) {
     p = def.load().catch((err) => {
