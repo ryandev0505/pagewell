@@ -396,6 +396,12 @@ export function singleLine(text: string | undefined): string | undefined {
   return text?.replace(/\s+/g, ' ').trim()
 }
 
+/**
+ * The face for a book whose publisher names no font, under As published: a book face
+ * instead of the browser's Times New Roman, with the bundled 思源宋體 for Chinese text.
+ */
+export const BOOK_FONT = 'charis'
+
 /** CSS injected into every EPUB content document. */
 export function buildEpubCss(settings: EngineSettings, theme: ThemeColors, scrolled: boolean): string {
   const font = fontCss(settings.fontFamily, settings.script)
@@ -416,6 +422,8 @@ export function buildEpubCss(settings: EngineSettings, theme: ThemeColors, scrol
   if (theme.dark) rules.push(`img { filter: brightness(0.85) contrast(1.05); }`)
   const textSelectors = 'body, p, div, span, li, dd, dt, td, th, blockquote, h1, h2, h3, h4, h5, h6, em, i, b, strong, cite'
   if (font) rules.push(`${textSelectors} { font-family: ${font} !important; }`)
+  // :where() adds no weight: any font the publisher's CSS names still wins
+  else rules.push(`:where(html) { font-family: ${fontCss(BOOK_FONT, settings.script)}; }`)
   if (settings.bold) rules.push(`body, p, div, span, li, dd, dt, td, th, blockquote { font-weight: 700 !important; }`)
   if (settings.lineSpacing) rules.push(`p, li, blockquote, dd, div { line-height: ${settings.lineSpacing} !important; }`)
   if (settings.characterSpacing) rules.push(`body { letter-spacing: ${settings.characterSpacing}em !important; }`)

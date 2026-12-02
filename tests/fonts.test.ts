@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { fontCss, FONT_CHOICES, fontLabel, normalizeFontKey } from '../src/renderer/src/reader/themes'
+import { buildEpubCss, engineSettings, fontCss, FONT_CHOICES, fontLabel, normalizeFontKey, paperColors } from '../src/renderer/src/reader/themes'
+import { DEFAULT_READER_SETTINGS } from '../src/shared/types'
 
 describe('reading fonts', () => {
   it('lists Windows fonts and the open-licensed fonts that come with Pagewell, by their own names', () => {
@@ -59,5 +60,26 @@ describe('reading fonts', () => {
     expect(normalizeFontKey('segoe')).toBe('segoe')
     expect(normalizeFontKey('nonsense')).toBe('original')
     expect(normalizeFontKey(undefined)).toBe('original')
+  })
+})
+
+describe('As published', () => {
+  const theme = paperColors('white', false)
+  const settings = engineSettings(DEFAULT_READER_SETTINGS, 'epub', undefined, 'hant')
+
+  it("keeps the publisher's fonts, and gives a book that names none a book face instead of Times", () => {
+    expect(settings.fontFamily).toBe('original')
+    const css = buildEpubCss(settings, theme, false)
+    // no font forced on the text...
+    expect(css).not.toMatch(/font-family:[^;]*!important/)
+    // ...only a default with no weight, which any font the book's CSS names overrides
+    expect(css).toContain(`:where(html) { font-family: ${fontCss('charis', 'hant')}; }`)
+    expect(fontCss('charis', 'hans')).toContain('Folio Noto Serif SC')
+  })
+
+  it('leaves the default out when a font is chosen', () => {
+    const css = buildEpubCss({ ...settings, fontFamily: 'georgia' }, theme, false)
+    expect(css).not.toContain(':where(html)')
+    expect(css).toContain('Georgia')
   })
 })
