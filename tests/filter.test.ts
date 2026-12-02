@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BookRecord, Collection } from '../src/shared/types'
-import { booksForSection, homeShelves, progressLabel } from '../src/renderer/src/library/filter'
+import { booksForSection, homeShelves, lastReadDay, progressLabel } from '../src/renderer/src/library/filter'
 
 let n = 0
 function book(p: Partial<BookRecord>): BookRecord {
@@ -78,8 +78,22 @@ describe('home shelves & labels', () => {
     expect(shelves.finished.map((b) => b.id)).toEqual(['c'])
   })
 
+  it('leave a book opened but not yet read out of continue-reading', () => {
+    const opened = book({ id: 'e', lastOpenedAt: 99, progress: 0 })
+    expect(homeShelves([...books, opened]).continueReading.map((b) => b.id)).toEqual(['a'])
+  })
+
   it('formats progress', () => {
     expect(progressLabel(books[0])).toBe('30%')
     expect(progressLabel(books[1])).toBeNull()
+  })
+
+  it('says when a book was last read in words for the last week', () => {
+    const now = new Date(2026, 11, 2, 21, 0).getTime()
+    const at = (days: number, hour = 9): number => new Date(2026, 11, 2 - days, hour).getTime()
+    expect(lastReadDay(at(0), now)).toEqual({ key: 'today' })
+    expect(lastReadDay(at(1, 23), now)).toEqual({ key: 'yesterday' })
+    expect(lastReadDay(at(5), now)).toEqual({ key: 'daysAgo', n: 5 })
+    expect(lastReadDay(at(30), now)).toEqual({ key: 'date', date: at(30) })
   })
 })

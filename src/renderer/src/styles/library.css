@@ -730,39 +730,75 @@
 .shelf-text .badge {
   margin-top: 8px;
 }
-/* Continue reading: wide cards with the cover beside the text */
-.home-shelf.large {
-  --cover-h: 150px;
+/* Continue reading: the book read last as a large card, the others being read beside it */
+.continue-shelf .card-row {
+  align-items: flex-end;
 }
-.home-shelf.large .shelf-item {
-  flex-direction: row;
-  align-items: stretch;
-  gap: 16px;
-  width: 340px;
-  padding: 12px;
+.current-book {
+  --cover-h: 216px;
+  display: flex;
+  gap: 20px;
+  width: 460px;
+  max-width: calc(100vw - 420px);
+  min-width: 340px;
+  padding: 16px;
+  border-radius: 8px;
+  border: 1px solid var(--card-stroke);
   background: var(--card);
-  border-color: var(--card-stroke);
 }
-.home-shelf.large .shelf-item:hover {
+.current-book:hover {
   background: var(--card-hover);
 }
-.home-shelf.large .shelf-cover-box {
-  width: 100px;
+.current-book-cover {
   flex: none;
+  display: flex;
+  align-items: flex-end;
 }
-.home-shelf.large .shelf-info {
+.current-book-info {
   flex: 1;
   min-width: 0;
-  margin-top: 0;
-}
-.home-shelf.large .shelf-text {
   display: flex;
   flex-direction: column;
-  height: 100%;
 }
-.home-shelf.large .shelf-text .tile-progress {
+.current-book-title {
+  font-family: var(--font-display);
+  font-size: 20px;
+  line-height: 26px;
+  font-weight: 600;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.current-book-author {
+  margin-top: 4px;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.current-book-progress {
   margin-top: auto;
-  flex: none;
+  padding-top: 16px;
+}
+.current-book-when {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-secondary);
+}
+.current-book-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 16px;
+}
+.current-book-actions .btn.accent {
+  min-width: 120px;
+}
+.current-book-actions .tile-more {
+  opacity: 1;
 }
 
 /* ---------------------------------------------------------- reading goals */

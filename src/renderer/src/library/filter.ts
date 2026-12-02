@@ -107,8 +107,9 @@ export interface HomeShelves {
 }
 
 export function homeShelves(books: BookRecord[]): HomeShelves {
+  // a book opened and closed again at its first page isn't being read yet
   const continueReading = books
-    .filter((b) => b.lastOpenedAt && !b.finished)
+    .filter((b) => b.lastOpenedAt && !b.finished && b.progress > 0)
     .sort((a, b) => (b.lastOpenedAt ?? 0) - (a.lastOpenedAt ?? 0))
     .slice(0, 12)
   const wantToRead = books
@@ -135,6 +136,21 @@ export function finishedTimeline(books: BookRecord[]): { year: number; books: Bo
   return [...groups.entries()]
     .sort((a, b) => b[0] - a[0])
     .map(([year, list]) => ({ year, books: list.sort((a, b) => (b.finishedAt ?? 0) - (a.finishedAt ?? 0)) }))
+}
+
+export type LastReadDay = { key: 'today' } | { key: 'yesterday' } | { key: 'daysAgo'; n: number } | { key: 'date'; date: number }
+
+/** When a book was last read, by calendar day: today, yesterday, n days ago within a week, else the date. */
+export function lastReadDay(at: number, now = Date.now()): LastReadDay {
+  const day = (t: number): number => {
+    const d = new Date(t)
+    return Math.round(new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() / 86_400_000)
+  }
+  const days = day(now) - day(at)
+  if (days <= 0) return { key: 'today' }
+  if (days === 1) return { key: 'yesterday' }
+  if (days < 7) return { key: 'daysAgo', n: days }
+  return { key: 'date', date: at }
 }
 
 /** "12%" style progress label; null when the book was never opened. */
