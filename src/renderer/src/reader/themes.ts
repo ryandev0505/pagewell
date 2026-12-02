@@ -332,11 +332,20 @@ export function maxMeasurePx(fontSize: number): number {
   return Math.round(36 * 16 * TEXT_SCALE * (fontSize / 100))
 }
 
+/** The longest vertical line: a printed book's column holds about 40 characters. */
+export const VERTICAL_LINE_CHARS = 40
+
+/** epub.js's gap between columns for a viewport this wide (layout.js): a twelfth of it, made even. */
+export function epubColumnGap(width: number): number {
+  const section = Math.floor(width / 12)
+  return section % 2 === 0 ? section : section - 1
+}
+
 /**
- * Where a page of vertical text sits in the stage: lines of about 30 characters (the
- * column's height), centred, with room above and below, and across the window with
- * margins at the sides, up to about 32 lines (an open book's two pages). A whole window
- * of vertical lines is a wall of text.
+ * Where a page of vertical text sits in the stage: lines that run the height of the window
+ * up to 40 characters (a printed column), in whole characters, centred; across the window
+ * with margins at the sides, up to about 32 lines (an open book's two pages). A whole
+ * window of vertical lines is a wall of text.
  */
 export function verticalPageBox(
   stageWidth: number,
@@ -346,11 +355,16 @@ export function verticalPageBox(
 ): { top: number; bottom: number; side: number } {
   const em = 16 * TEXT_SCALE * (fontSize / 100)
   const pitch = em * Math.max(lineSpacing, VERTICAL_LINE_SPACING)
-  // epub.js pads a vertical page by 20px at each end of its lines and at its sides
-  const height = Math.min(stageHeight - 64 - 88, Math.round(30 * em) + 40)
+  // epub.js pads a vertical page by 20px at its sides
   const width = Math.min(stageWidth - 2 * Math.max(72, Math.round(stageWidth * 0.07)), Math.round(32 * pitch) + 40)
+  const side = Math.max(24, Math.ceil((stageWidth - width) / 2))
+  // ...and by half its column gap at each end of its lines
+  const pad = epubColumnGap(stageWidth - 2 * side) / 2
+  const room = stageHeight - 64 - 88 - 2 * pad
+  const chars = Math.max(1, Math.floor(Math.min(VERTICAL_LINE_CHARS * em, room) / em))
+  const height = Math.ceil(chars * em) + 2 * pad
   const top = Math.max(56, Math.round((stageHeight - height) / 2) - 12)
-  return { top, bottom: Math.max(0, stageHeight - top - height), side: Math.max(24, Math.ceil((stageWidth - width) / 2)) }
+  return { top, bottom: Math.max(0, stageHeight - top - height), side }
 }
 
 /**

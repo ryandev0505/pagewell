@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { isImagePage, maxMeasurePx, MIN_SPREAD_WIDTH, readingMarginPx, sampleTitle, singleLine, verticalPageBox } from '../src/renderer/src/reader/themes'
+import {
+  epubColumnGap,
+  isImagePage,
+  maxMeasurePx,
+  MIN_SPREAD_WIDTH,
+  readingMarginPx,
+  sampleTitle,
+  singleLine,
+  VERTICAL_LINE_CHARS,
+  verticalPageBox
+} from '../src/renderer/src/reader/themes'
 
 describe('labels and picture pages', () => {
   it('put a contents label on one line without touching its letters', () => {
@@ -68,11 +78,26 @@ describe('a page of vertical text', () => {
     const box = verticalPageBox(1860, 1180, 100, 1.8)
     const width = 1860 - 2 * box.side
     const height = 1180 - box.top - box.bottom
-    // lines of about 30 characters, and up to about 32 lines across, at 19.2 px text
-    expect(height).toBeLessThanOrEqual(Math.round(30 * 19.2) + 40)
+    // up to about 32 lines across, at 19.2 px text
     expect(width).toBeLessThanOrEqual(Math.round(32 * 19.2 * 1.85) + 40)
     expect(box.side).toBeGreaterThan(300)
     expect(box.top).toBeGreaterThanOrEqual(56)
+    // a line runs 40 characters, the most a printed column holds, plus epub.js's padding
+    // of half its column gap at each end
+    const pad = epubColumnGap(width) / 2
+    expect(Math.floor((height - 2 * pad) / 19.2)).toBe(VERTICAL_LINE_CHARS)
+  })
+
+  it('fills the height of a smaller window with whole characters', () => {
+    const box = verticalPageBox(1280, 760, 100, 1.8)
+    const width = 1280 - 2 * box.side
+    const height = 760 - box.top - box.bottom
+    const pad = epubColumnGap(width) / 2
+    const chars = (height - 2 * pad) / 19.2
+    // most of the stage, less the toolbar and footer
+    expect(height).toBeGreaterThan(760 - 64 - 88 - 19.2 - 1)
+    expect(chars).toBeLessThan(VERTICAL_LINE_CHARS)
+    expect(chars - Math.floor(chars)).toBeLessThan(0.1)
   })
 
   it('fits a small window', () => {
