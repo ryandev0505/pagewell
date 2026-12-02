@@ -17,6 +17,7 @@ import {
   verticalMarkup
 } from '../chinese'
 import { applyEpubPatches } from './epub-patches'
+import { snapSelectionToWords } from './text-ranges'
 import { Hyphenator, hyphenateDocument, loadHyphenator, stripSoftHyphens } from './hyphenation'
 import {
   buildEpubCss,
@@ -422,6 +423,8 @@ export class EpubEngine implements ReaderEngine {
       { passive: false }
     )
     doc.addEventListener('contextmenu', (e) => this.handleContextMenu(e, contents))
+    // a selection made with the mouse keeps whole words ("sit|ting" → "sitting")
+    doc.addEventListener('mouseup', () => snapSelectionToWords(doc))
     doc.addEventListener(
       'click',
       (e) => {

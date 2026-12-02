@@ -582,6 +582,38 @@ test.describe.serial('Pagewell', () => {
     await reader.close()
   })
 
+  test('EPUB: a selection made with the mouse keeps whole words', async () => {
+    const reader = await openReader(ctx.app, ctx.library, 'Alice')
+    await waitReady(reader)
+    // select from inside one long word to inside a later one, and let go of the mouse
+    const result = await reader.evaluate(() => {
+      const SHY = /­/g
+      for (const iframe of document.querySelectorAll('.reader-viewport iframe')) {
+        const doc = (iframe as HTMLIFrameElement).contentDocument
+        if (!doc) continue
+        for (const p of doc.querySelectorAll('p')) {
+          const node = doc.createTreeWalker(p, NodeFilter.SHOW_TEXT).nextNode() as Text | null
+          if (!node) continue
+          const words = [...node.data.matchAll(/[A-Za-z­]{6,}/g)]
+          if (words.length < 2) continue
+          const range = doc.createRange()
+          range.setStart(node, words[0].index! + 2)
+          range.setEnd(node, words[1].index! + 3)
+          const selection = doc.getSelection()!
+          selection.removeAllRanges()
+          selection.addRange(range)
+          doc.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
+          return { got: selection.toString().replace(SHY, ''), first: words[0][0].replace(SHY, ''), second: words[1][0].replace(SHY, '') }
+        }
+      }
+      return null
+    })
+    expect(result).not.toBeNull()
+    expect(result!.got.startsWith(result!.first)).toBe(true)
+    expect(result!.got.endsWith(result!.second)).toBe(true)
+    await reader.close()
+  })
+
   test('Audiobooks: import, Audiobooks section, player with resume position', async () => {
     const { library, app } = ctx
     await importFixtures(library, ['tone-audiobook.wav'])

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { tokenOffsets } from '../src/renderer/src/reader/engine/text-ranges'
+import { tokenOffsets, wordBounds } from '../src/renderer/src/reader/engine/text-ranges'
 
 const words = (text: string): string[] => tokenOffsets(text).map(([s, e]) => text.slice(s, e))
 
@@ -33,5 +33,28 @@ describe('epub.js next-spread patch', () => {
     expect(nextSpreadAvailable(6 * delta, 1016, delta, scrollWidth)).toBe(false)
     // a chapter ending part-way through a spread is not padded with an extra step
     expect(nextSpreadAvailable(5 * 1016, 1016, 1016, 6 * 1016 + 508)).toBe(false)
+  })
+})
+
+describe('selections widened to whole words', () => {
+  it('moves a start or end inside a word to the word’s edge', () => {
+    const text = 'Alice was beginning to get very tired of sitting by her sister'
+    const start = text.indexOf('ginning')
+    const end = text.indexOf('sitting') + 3
+    const b = wordBounds(text, start, text, end)
+    expect(text.slice(b.start, b.end)).toBe('beginning to get very tired of sitting')
+  })
+
+  it('leaves edges already between words, and Chinese text, as they are', () => {
+    const text = 'Alice was beginning'
+    expect(wordBounds(text, 6, text, 9)).toEqual({ start: 6, end: 9 })
+    const zh = '東勝神洲海外有一國土'
+    expect(wordBounds(zh, 1, zh, 3)).toEqual({ start: 1, end: 3 })
+  })
+
+  it('keeps soft hyphens inside the word', () => {
+    const text = 'tired of sit­ting by'
+    const b = wordBounds(text, 0, text, text.indexOf('sit') + 2)
+    expect(text.slice(b.start, b.end)).toBe('tired of sit­ting')
   })
 })

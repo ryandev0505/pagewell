@@ -15,3 +15,38 @@ export function tokenOffsets(text: string): [number, number][] {
   while ((m = TOKEN.exec(text))) out.push([m.index, m.index + m[0].length])
   return out
 }
+
+const HAN_OR_KANA = /[぀-ヿ㐀-鿿豈-﫿]/
+
+/**
+ * A selection of Latin text widened to whole words: a start inside a word moves to the
+ * word's start, an end inside a word to its end ("…tired of sit|ting" → "sitting"). Chinese
+ * and Japanese text, a character to a word, is left as it is.
+ */
+export function wordBounds(startText: string, start: number, endText: string, end: number): { start: number; end: number } {
+  const segmenter = new Intl.Segmenter('en', { granularity: 'word' })
+  const inside = (text: string, at: number): { index: number; end: number } | undefined => {
+    for (const s of segmenter.segment(text)) {
+      const segEnd = s.index + s.segment.length
+      if (s.index < at && at < segEnd) return s.isWordLike && !HAN_OR_KANA.test(s.segment) ? { index: s.index, end: segEnd } : undefined
+      if (s.index >= at) break
+    }
+    return undefined
+  }
+  return { start: inside(startText, start)?.index ?? start, end: inside(endText, end)?.end ?? end }
+}
+
+/**
+ * Widens a page's selection of Latin text to whole words (see wordBounds), when the mouse
+ * lets go: epub.js takes the selection's CFI a moment later, so a highlight keeps whole words.
+ */
+export function snapSelectionToWords(doc: Document): void {
+  const selection = doc.getSelection()
+  if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return
+  const range = selection.getRangeAt(0)
+  const { startContainer, endContainer, startOffset, endOffset } = range
+  // text nodes only (3): a selection that starts or ends between elements is left alone
+  if (startContainer.nodeType !== 3 || endContainer.nodeType !== 3) return
+  const b = wordBounds((startContainer as Text).data, startOffset, (endContainer as Text).data, endOffset)
+  if (b.start !== startOffset || b.end !== endOffset) selection.setBaseAndExtent(startContainer, b.start, endContainer, b.end)
+}
