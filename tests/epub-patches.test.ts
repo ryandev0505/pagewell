@@ -42,6 +42,27 @@ describe('fontsSettled', () => {
     const { nextFrame, frame } = frames()
     let done = false
     void fontsSettled({ status: 'loaded', ready: Promise.resolve() }, nextFrame).then(() => (done = true))
+    // two frames, for the loads its text needs to start
+    await frame()
+    await frame()
+    await frame()
+    expect(done).toBe(true)
+  })
+
+  it('waits for the faces it asked for, which Chromium reports loading only later', async () => {
+    const { fontsSettled } = await import('../src/renderer/src/reader/engine/epub-patches')
+    const { nextFrame, frame } = frames()
+    let arrived!: () => void
+    const loading = new Promise<void>((r) => (arrived = r))
+    let done = false
+    void fontsSettled({ status: 'loaded', ready: Promise.resolve() }, nextFrame, loading).then(() => (done = true))
+    await frame()
+    await frame()
+    await frame()
+    expect(done).toBe(false)
+
+    arrived()
+    await new Promise((r) => setTimeout(r, 0))
     await frame()
     await frame()
     expect(done).toBe(true)
@@ -50,7 +71,7 @@ describe('fontsSettled', () => {
   it('gives up on fonts that never arrive', async () => {
     const { fontsSettled } = await import('../src/renderer/src/reader/engine/epub-patches')
     const started = Date.now()
-    await fontsSettled({ status: 'loading', ready: new Promise(() => undefined) }, (done) => setTimeout(done, 0), 30)
+    await fontsSettled({ status: 'loading', ready: new Promise(() => undefined) }, (done) => setTimeout(done, 0), undefined, 30)
     expect(Date.now() - started).toBeLessThan(1000)
   })
 })

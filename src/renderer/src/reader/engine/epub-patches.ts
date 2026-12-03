@@ -127,20 +127,30 @@ export interface FontsLike {
 }
 
 /**
- * Resolves once a chapter's fonts have loaded: after two frames (by then the loads its
- * text needs have started), when the fonts are ready, and again if a font that arrived
- * brought in another. Never waits longer than `limit` ms, for fonts that never arrive.
+ * Resolves once a chapter's fonts have loaded: when the faces asked for (`loading`) have
+ * arrived, then after two frames and once the fonts are ready, and again if a font that
+ * arrived brought in another. (Chromium starts a document's own loads at a frame of its
+ * choosing, up to 150 ms on, and reports them only then, so the faces the text needs are
+ * asked for outright.) Never waits longer than `limit` ms, for fonts that never arrive.
  */
-export function fontsSettled(fonts: FontsLike | undefined, nextFrame: (done: () => void) => void, limit = 5000): Promise<void> {
+export function fontsSettled(
+  fonts: FontsLike | undefined,
+  nextFrame: (done: () => void) => void,
+  loading: Promise<unknown> = Promise.resolve(),
+  limit = 5000
+): Promise<void> {
   if (!fonts) return Promise.resolve()
-  const settled = new Promise<void>((resolve) => {
-    let rounds = 0
-    const check = (): void => {
-      if (fonts.status === 'loaded' || ++rounds > 3) resolve()
-      else void fonts.ready.then(() => nextFrame(check))
-    }
-    nextFrame(() => nextFrame(check))
-  })
+  const settled = loading.catch(() => undefined).then(
+    () =>
+      new Promise<void>((resolve) => {
+        let rounds = 0
+        const check = (): void => {
+          if (fonts.status === 'loaded' || ++rounds > 3) resolve()
+          else void fonts.ready.then(() => nextFrame(check))
+        }
+        nextFrame(() => nextFrame(check))
+      })
+  )
   let timer: ReturnType<typeof setTimeout> | undefined
   const timeout = new Promise<void>((resolve) => {
     timer = setTimeout(() => {
@@ -152,16 +162,18 @@ export function fontsSettled(fonts: FontsLike | undefined, nextFrame: (done: () 
 }
 
 /**
- * Starts loading the faces a chapter's text is set in. Chromium would start them only with
- * a later frame, which can come after the frames fontsSettled waits.
+ * Loads the faces a chapter's text is set in, upright and italic, regular and bold (a
+ * preface can be all in italics), for the characters it begins with; resolves once they
+ * are in.
  */
-function loadTextFonts(doc: Document | undefined): void {
+function loadTextFonts(doc: Document | undefined): Promise<unknown> {
   const text = doc?.querySelector('p') ?? doc?.body
   const win = doc?.defaultView
-  if (!doc?.fonts || !text || !win) return
+  if (!doc?.fonts || !text || !win) return Promise.resolve()
   const style = win.getComputedStyle(text)
-  const sample = (text.textContent ?? '').trim().slice(0, 200) || undefined
-  void doc.fonts.load(`${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`, sample).catch(() => undefined)
+  const sample = (doc.body.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 1000) || undefined
+  const faces = ['normal', 'italic'].flatMap((slant) => [style.fontWeight, '700'].map((weight) => `${slant} ${weight}`))
+  return Promise.all(faces.map((face) => doc.fonts.load(`${face} ${style.fontSize} ${style.fontFamily}`, sample).catch(() => [])))
 }
 
 /** The next frame, or 100 ms on, whichever comes first: a hidden or minimised window draws no frames. */
@@ -190,8 +202,7 @@ function patchPlaceAfterFonts(): void {
     const first = !this.displayed
     return display.call(this, request).then(async (view) => {
       if (first) {
-        loadTextFonts(this.document)
-        await fontsSettled(this.document?.fonts, nextFrameOrSoon)
+        await fontsSettled(this.document?.fonts, nextFrameOrSoon, loadTextFonts(this.document))
         // the chapter is wider now; size its frame before the page is placed in it
         this.expand()
       }
