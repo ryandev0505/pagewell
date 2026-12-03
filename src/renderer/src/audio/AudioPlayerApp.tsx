@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { BookRecord } from '@shared/types'
 import { BookCover, coverUrl } from '../components/BookCover'
 import { DialogHost, showToast } from '../components/Dialogs'
-import appIcon from '../../../../build/icon.svg'
+import appIcon from '../../../../build/icon-small.svg'
 import {
   IconList,
   IconMoon,

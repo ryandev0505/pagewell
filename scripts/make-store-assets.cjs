@@ -1,5 +1,6 @@
 // Writes the Microsoft Store package images to build/appx/, where electron-builder's
-// appx target looks for them: the app icon (build/icon.svg) centred on a transparent
+// appx target looks for them: the app icon (build/icon.svg, or icon-small.svg at 50 px
+// and smaller) centred on a transparent
 // tile of each size. Run with: npx electron scripts/make-store-assets.cjs
 const { app, BrowserWindow } = require('electron')
 const { readFileSync, writeFileSync, mkdirSync } = require('fs')
@@ -7,6 +8,8 @@ const { join } = require('path')
 
 const root = join(__dirname, '..')
 const svg = readFileSync(join(root, 'build', 'icon.svg'), 'utf8')
+// the upright, simpler icon where it is drawn 50 px or smaller
+const smallSvg = readFileSync(join(root, 'build', 'icon-small.svg'), 'utf8')
 const OUT = join(root, 'build', 'appx')
 
 // name, tile width and height, icon size as a share of the tile's shorter side
@@ -21,10 +24,10 @@ const ASSETS = [
 
 async function render(win, width, height, share) {
   const size = Math.round(Math.min(width, height) * share)
-  const src = `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`
+  const src = `data:image/svg+xml;base64,${Buffer.from(size <= 50 ? smallSvg : svg).toString('base64')}`
   await win.loadURL('data:text/html,<html><body style="margin:0;background:transparent"></body></html>')
   const dataUrl = await win.webContents.executeJavaScript(`new Promise(async (resolve) => {
-    const img = new Image(); img.src = ${JSON.stringify(src)}; await img.decode();
+    const img = new Image(); img.src = ${JSON.stringify(src)}; await img.decode(); await new Promise((r) => setTimeout(r, 250));
     const c = document.createElement('canvas'); c.width = ${width}; c.height = ${height};
     c.getContext('2d').drawImage(img, ${Math.round((width - size) / 2)}, ${Math.round((height - size) / 2)}, ${size}, ${size});
     resolve(c.toDataURL('image/png'));

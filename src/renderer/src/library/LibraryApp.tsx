@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { sortLocale } from '@shared/language'
 import type { LibrarySort, LibraryViewMode } from '@shared/types'
-import appIcon from '../../../../build/icon.svg'
+import appIcon from '../../../../build/icon-small.svg'
 import { DialogHost } from '../components/Dialogs'
 import { BookInfoDialogHost } from './BookInfoDialog'
 import { RatingBar } from './RatingBar'

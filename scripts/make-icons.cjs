@@ -1,4 +1,4 @@
-// Rasterises build/icon.svg with Electron and writes:
+// Rasterises build/icon.svg (and build/icon-small.svg for 32 px and smaller) with Electron and writes:
 //   resources/icon.png (512px, window/taskbar icon)
 //   build/icon.png     (512px, electron-builder)
 //   build/icon.ico     (16–256px, PNG-compressed entries)
@@ -9,14 +9,18 @@ const { join } = require('path')
 
 const root = join(__dirname, '..')
 const svg = readFileSync(join(root, 'build', 'icon.svg'), 'utf8')
+// upright and simpler, so a taskbar-sized icon stays sharp
+const smallSvg = readFileSync(join(root, 'build', 'icon-small.svg'), 'utf8')
+const SMALL_MAX = 32
 const SIZES = [16, 20, 24, 32, 40, 48, 64, 128, 256]
 
 async function render(win, size) {
+  const source = size <= SMALL_MAX ? smallSvg : svg
   const html = `<html><body style="margin:0;background:transparent">
-    <img src="data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}" width="${size}" height="${size}" style="display:block"></body></html>`
+    <img src="data:image/svg+xml;base64,${Buffer.from(source).toString('base64')}" width="${size}" height="${size}" style="display:block"></body></html>`
   await win.loadURL(`data:text/html;base64,${Buffer.from(html).toString('base64')}`)
   return win.webContents.executeJavaScript(`new Promise(async (resolve) => {
-    const img = document.querySelector('img'); await img.decode();
+    const img = document.querySelector('img'); await img.decode(); await new Promise((r) => setTimeout(r, 250));
     const c = document.createElement('canvas'); c.width = ${size}; c.height = ${size};
     c.getContext('2d').drawImage(img, 0, 0, ${size}, ${size});
     resolve(c.toDataURL('image/png'));
