@@ -1070,6 +1070,41 @@ test.describe.serial('Pagewell', () => {
   })
 })
 
+test.describe.serial('Pagewell chapters in one file', () => {
+  // Project Gutenberg's longer books put several chapters in one file, each starting at an
+  // anchor; the footer, the pages left and the contents have to tell them apart
+  test('the footer names the chapter a page is in, and the contents give each its own page', async () => {
+    const { app, library } = await launchApp()
+    try {
+      await importFixtures(library, ['alice-one-file.epub'])
+      const reader = await openReader(app, library, 'Alice in One File')
+      await waitReady(reader)
+      const pages = async (): Promise<number[]> => ((await readerState(reader)).toc as { page?: number }[]).map((t) => t.page ?? 0)
+      await expect.poll(async () => new Set(await pages()).size, { timeout: 30_000 }).toBe(3)
+      const [first, second, third] = await pages()
+      expect(first).toBeLessThan(second)
+      expect(second).toBeLessThan(third)
+
+      await reader.click('button[aria-label="目錄"]')
+      await reader.click('.toc-row >> nth=1')
+      await expect.poll(async () => (await readerState(reader)).relocation.chapterLabel ?? '').toMatch(/^CHAPTER II\. /)
+      // counted up to where chapter III starts, not to the end of the file
+      const { relocation: atSecond, toc } = await readerState(reader)
+      expect(atSecond.pagesLeftInChapter).toBe(toc[2].page - 1 - (atSecond.pageRight ?? atSecond.pageLeft))
+      expect(atSecond.pagesLeftInChapter).toBeGreaterThan(0)
+
+      await reader.click('button[aria-label="目錄"]')
+      await reader.click('.toc-row >> nth=0')
+      await expect.poll(async () => (await readerState(reader)).relocation.chapterLabel ?? '').toMatch(/^CHAPTER I\. /)
+      await reader.keyboard.press('ArrowRight')
+      await expect.poll(async () => (await readerState(reader)).relocation.chapterLabel ?? '').toMatch(/^CHAPTER I\. /)
+      await reader.close()
+    } finally {
+      await app.close()
+    }
+  })
+})
+
 test.describe.serial('Pagewell sync folder', () => {
   test('a library kept in a cloud folder picks up changes made by another PC', async () => {
     const userData = mkdtempSync(join(tmpdir(), 'pagewell-e2e-sync-'))

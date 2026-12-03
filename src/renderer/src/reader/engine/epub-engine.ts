@@ -130,6 +130,8 @@ export class EpubEngine implements ReaderEngine {
   private gutenberg = false
   /** chapters found in the text, when the book's contents don't list them */
   private foundChapters: FoundChapter[] = []
+  /** where contents entries that point into the middle of a section start (href → CFI) */
+  private anchorCfis = new Map<string, string>()
   private resizeObserver: ResizeObserver | null = null
   private resizeTimer: ReturnType<typeof setTimeout> | null = null
   private lastSize = ''
@@ -182,6 +184,7 @@ export class EpubEngine implements ReaderEngine {
     }
 
     await this.createRendition(this.opts.initialLocation)
+    void this.locateAnchors()
     // a Chinese book converted from plain text lists no chapters: find them in the text
     if (this.chinese && this.flatToc.length <= 2) void this.findChapters()
 
@@ -231,7 +234,7 @@ export class EpubEngine implements ReaderEngine {
           level,
           children: convert(nav.subitems ?? [], level + 1)
         }
-        this.flatToc.push({ item, spineIndex: this.spineIndexOf(nav.href) })
+        this.flatToc.push({ item, spineIndex: this.spineIndexOf(nav.href), cfi: this.anchorCfis.get(nav.href) })
         return item
       })
     this.flatToc = []
@@ -294,6 +297,58 @@ export class EpubEngine implements ReaderEngine {
     }
     if (this.destroyed || found.length < 2) return
     this.foundChapters = found
+    this.buildToc(this.navItems)
+    this.updateTocPages()
+    this.opts.events.onTocChanged?.(this.toc)
+    this.emitRelocation()
+  }
+
+  /**
+   * Where each contents entry starts in a section that holds more than one of them (as
+   * Project Gutenberg's longer books do): the CFI of the element its link points at.
+   * Without it, every chapter in the file would seem to start at the file's first page.
+   */
+  private async locateAnchors(): Promise<void> {
+    const bySection = new Map<number, NavItem[]>()
+    const visit = (list: NavItem[]): void => {
+      for (const nav of list) {
+        const index = this.spineIndexOf(nav.href)
+        if (index >= 0) bySection.set(index, [...(bySection.get(index) ?? []), nav])
+        visit(nav.subitems ?? [])
+      }
+    }
+    visit(this.navItems)
+    const sections = ((this.book.spine as any).spineItems ?? []) as Section[]
+    for (const [index, navs] of bySection) {
+      if (this.destroyed) return
+      const section = sections[index]
+      if (navs.length < 2 || !section) continue
+      let doc: Document
+      try {
+        // the loaded chapter's root element (the section's own document can be unloaded meanwhile)
+        doc = ((await section.load(this.book.load.bind(this.book))) as unknown as Element).ownerDocument
+      } catch {
+        continue
+      }
+      for (const nav of navs) {
+        const hash = nav.href.indexOf('#')
+        if (hash < 0) continue
+        let id: string
+        try {
+          id = decodeURIComponent(nav.href.slice(hash + 1))
+        } catch {
+          continue
+        }
+        const target = doc.getElementById(id) ?? doc.querySelector(`[name="${CSS.escape(id)}"]`)
+        if (!target) continue
+        try {
+          this.anchorCfis.set(nav.href, section.cfiFromElement(target))
+        } catch {
+          // an anchor without a CFI starts with its section, as before
+        }
+      }
+    }
+    if (this.destroyed || !this.anchorCfis.size) return
     this.buildToc(this.navItems)
     this.updateTocPages()
     this.opts.events.onTocChanged?.(this.toc)
@@ -539,8 +594,13 @@ export class EpubEngine implements ReaderEngine {
       progress = (loc.start.index + (d.total ? (d.page - 1) / d.total : 0)) / spineLength
     }
     if (loc.atEnd) progress = 1
-    // a page that starts before the first chapter but shows its heading is in that chapter
-    const chapter = this.chapterFor(loc.start.index, loc.start.cfi) ?? this.chapterFor(loc.end.index, loc.end.cfi)
+    // Turning pages, the spread is in the chapter whose heading is on it, if one starts
+    // there (Project Gutenberg's longer books run chapters on in one file); scrolling, the
+    // chapter at the top. A page before the first chapter that shows its heading is in it.
+    const chapter =
+      (this.settings.scrolled ? undefined : this.chapterFor(loc.end.index, loc.end.cfi)) ??
+      this.chapterFor(loc.start.index, loc.start.cfi) ??
+      this.chapterFor(loc.end.index, loc.end.cfi)
     const relocation: Relocation = {
       location: loc.start.cfi,
       progress: Math.max(0, Math.min(1, progress)),
@@ -593,7 +653,7 @@ export class EpubEngine implements ReaderEngine {
         relocation.totalPages = Math.max(this.estimator.total(), relocation.pageRight ?? relocation.pageLeft)
         this.updateTocPages()
         // a chapter that ends inside this section: count up to the page the next one starts on
-        const next = this.nextChapterInSection(loc.start.index, loc.start.cfi)
+        const next = this.nextChapterInSection(loc.end.index, loc.end.cfi)
         const nextPage = next ? this.pageAt(next.spineIndex, next.cfi) : undefined
         if (nextPage !== undefined) {
           relocation.pagesLeftInChapter = Math.max(0, nextPage - 1 - (relocation.pageRight ?? relocation.pageLeft))
