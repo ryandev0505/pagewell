@@ -1098,6 +1098,24 @@ test.describe.serial('Pagewell chapters in one file', () => {
       await expect.poll(async () => (await readerState(reader)).relocation.chapterLabel ?? '').toMatch(/^CHAPTER I\. /)
       await reader.keyboard.press('ArrowRight')
       await expect.poll(async () => (await readerState(reader)).relocation.chapterLabel ?? '').toMatch(/^CHAPTER I\. /)
+
+      // From the licence, a jump loads the chapters' file afresh, and its fonts arrive after
+      // the first layout: the page still has to be the one with chapter III's heading
+      await reader.evaluate(() => (window as any).__folioReader.getEngine().goToProgress(1))
+      // the licence, the book's second file
+      await expect.poll(async () => (await readerState(reader)).relocation.location).toMatch(/^epubcfi\(\/6\/4!/)
+      await reader.click('button[aria-label="目錄"]')
+      await reader.click('.toc-row >> nth=2')
+      await expect.poll(async () => (await readerState(reader)).relocation.location).toMatch(/^epubcfi\(\/6\/2!/)
+      await expect.poll(async () => (await readerState(reader)).relocation.chapterLabel ?? '').toMatch(/^CHAPTER III\. /)
+      const heading = await reader.evaluate(() => {
+        const frame = document.querySelector('.reader-viewport iframe') as HTMLIFrameElement
+        const viewport = (document.querySelector('.reader-viewport') as HTMLElement).getBoundingClientRect()
+        const at = frame.contentDocument!.getElementById('chap03')!.getBoundingClientRect()
+        return { x: frame.getBoundingClientRect().left + at.left - viewport.left, width: viewport.width }
+      })
+      expect(heading.x).toBeGreaterThanOrEqual(0)
+      expect(heading.x).toBeLessThan(heading.width)
       await reader.close()
     } finally {
       await app.close()

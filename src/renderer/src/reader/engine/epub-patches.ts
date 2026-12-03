@@ -12,6 +12,7 @@
  */
 import EpubCFI from 'epubjs/src/epubcfi'
 import DefaultViewManager from 'epubjs/src/managers/default'
+import IframeView from 'epubjs/src/managers/views/iframe'
 import Mapping from 'epubjs/src/mapping'
 import { rawOffset, SHY, visibleOffset } from './hyphenation'
 import { tokenOffsets } from './text-ranges'
@@ -114,6 +115,91 @@ function patchSoftHyphenOffsets(): void {
   }
 }
 
+/**
+ * A chapter's web fonts start loading with its first frame, which comes after epub.js has
+ * measured the chapter and placed the page: once they arrive the text reflows and the page
+ * shown is no longer the one asked for (a jump into Pride and Prejudice landed five spreads
+ * early). So a newly shown chapter is placed only once its text is set in its fonts.
+ */
+export interface FontsLike {
+  readonly status: string
+  readonly ready: Promise<unknown>
+}
+
+/**
+ * Resolves once a chapter's fonts have loaded: after two frames (by then the loads its
+ * text needs have started), when the fonts are ready, and again if a font that arrived
+ * brought in another. Never waits longer than `limit` ms, for fonts that never arrive.
+ */
+export function fontsSettled(fonts: FontsLike | undefined, nextFrame: (done: () => void) => void, limit = 5000): Promise<void> {
+  if (!fonts) return Promise.resolve()
+  const settled = new Promise<void>((resolve) => {
+    let rounds = 0
+    const check = (): void => {
+      if (fonts.status === 'loaded' || ++rounds > 3) resolve()
+      else void fonts.ready.then(() => nextFrame(check))
+    }
+    nextFrame(() => nextFrame(check))
+  })
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<void>((resolve) => {
+    timer = setTimeout(() => {
+      console.warn(`fonts not loaded after ${limit} ms (${fonts.status}); placing the page anyway`)
+      resolve()
+    }, limit)
+  })
+  return Promise.race([settled, timeout]).finally(() => clearTimeout(timer))
+}
+
+/**
+ * Starts loading the faces a chapter's text is set in. Chromium would start them only with
+ * a later frame, which can come after the frames fontsSettled waits.
+ */
+function loadTextFonts(doc: Document | undefined): void {
+  const text = doc?.querySelector('p') ?? doc?.body
+  const win = doc?.defaultView
+  if (!doc?.fonts || !text || !win) return
+  const style = win.getComputedStyle(text)
+  const sample = (text.textContent ?? '').trim().slice(0, 200) || undefined
+  void doc.fonts.load(`${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`, sample).catch(() => undefined)
+}
+
+/** The next frame, or 100 ms on, whichever comes first: a hidden or minimised window draws no frames. */
+function nextFrameOrSoon(done: () => void): void {
+  let called = false
+  const once = (): void => {
+    if (called) return
+    called = true
+    done()
+  }
+  requestAnimationFrame(once)
+  setTimeout(once, 100)
+}
+
+interface ViewProto {
+  displayed: boolean
+  document?: Document
+  display(request: unknown): Promise<unknown>
+  expand(): void
+}
+
+function patchPlaceAfterFonts(): void {
+  const proto = (IframeView as unknown as { prototype: ViewProto }).prototype
+  const display = proto.display
+  proto.display = function (this: ViewProto, request) {
+    const first = !this.displayed
+    return display.call(this, request).then(async (view) => {
+      if (first) {
+        loadTextFonts(this.document)
+        await fontsSettled(this.document?.fonts, nextFrameOrSoon)
+        // the chapter is wider now; size its frame before the page is placed in it
+        this.expand()
+      }
+      return view
+    })
+  }
+}
+
 let applied = false
 
 export function applyEpubPatches(): void {
@@ -121,6 +207,7 @@ export function applyEpubPatches(): void {
   applied = true
   patchNextSpread()
   patchSoftHyphenOffsets()
+  patchPlaceAfterFonts()
   ;(Mapping as unknown as { prototype: { splitTextNodeIntoRanges: typeof splitTextNodeIntoRanges } }).prototype.splitTextNodeIntoRanges =
     splitTextNodeIntoRanges
 }

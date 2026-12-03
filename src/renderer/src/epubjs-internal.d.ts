@@ -7,6 +7,10 @@ declare module 'epubjs/src/managers/default' {
   const DefaultViewManager: { prototype: Record<string, unknown> }
   export default DefaultViewManager
 }
+declare module 'epubjs/src/managers/views/iframe' {
+  const IframeView: { prototype: Record<string, unknown> }
+  export default IframeView
+}
 declare module 'epubjs/src/epubcfi' {
   const EpubCFI: { prototype: Record<string, unknown> }
   export default EpubCFI
