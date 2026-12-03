@@ -6,14 +6,18 @@
   --font-ui: 'Segoe UI Variable Text', 'Segoe UI', 'Microsoft JhengHei UI', 'Microsoft JhengHei', sans-serif;
   --font-display: 'Segoe UI Variable Display', 'Segoe UI', 'Microsoft JhengHei UI', 'Microsoft JhengHei', sans-serif;
   --font-serif: Georgia, 'Palatino Linotype', PMingLiU, serif;
+  /* page titles and section headings, set like a book's: Source Serif, 思源宋體 for Chinese */
+  --font-heading: 'Folio Source Serif', 'Folio Noto Serif TC', PMingLiU, serif;
 
-  /* accent: the Windows accent colour (set from the main process), shaded for the theme */
-  --accent-base: #0078d4;
-  --accent: color-mix(in srgb, var(--accent-base) 80%, #000);
-  --accent-hover: color-mix(in srgb, var(--accent-base) 72%, #000);
-  --accent-text: color-mix(in srgb, var(--accent-base) 70%, #000);
-  --on-accent: #ffffff;
-  --accent-soft: color-mix(in srgb, var(--accent-base) 14%, transparent);
+  /* Pagewell's own colours, the look of its shared pages: ink for controls and what is
+     chosen, and vermilion, the red of seals, only where something is marked */
+  --accent: #2f2b28;
+  --accent-hover: #4a4440;
+  --accent-text: #2f2b28;
+  --on-accent: #fbf8f1;
+  --accent-soft: rgba(47, 43, 40, 0.1);
+  --seal: #b13a2c;
+  --on-seal: #ffffff;
   --danger: #c42b1c;
   --success: #0f7b0f;
   --caution: #9d5d00;
@@ -23,7 +27,8 @@
   --caption-buttons-w: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 138px)));
 
   /* surfaces */
-  --window-bg: #f3f3f3;
+  /* the window: paper, not the desktop showing through */
+  --window-bg: #eeeae4;
   --layer: rgba(255, 255, 255, 0.5);
   --layer-solid: #f9f9f9;
   --layer-stroke: rgba(0, 0, 0, 0.0578);
@@ -85,19 +90,21 @@
   --font-ui: 'Segoe UI Variable Text', 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif;
   --font-display: 'Segoe UI Variable Display', 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif;
   --font-serif: Georgia, 'Palatino Linotype', SimSun, serif;
+  --font-heading: 'Folio Source Serif', 'Folio Noto Serif SC', SimSun, serif;
 }
 
 :root[data-appearance='dark'] {
-  --accent: color-mix(in srgb, var(--accent-base) 55%, #fff);
-  --accent-hover: color-mix(in srgb, var(--accent-base) 62%, #fff);
-  --accent-text: color-mix(in srgb, var(--accent-base) 45%, #fff);
-  --on-accent: #000000;
-  --accent-soft: color-mix(in srgb, var(--accent-base) 26%, transparent);
+  --accent: #ece4d6;
+  --accent-hover: #d9d0c0;
+  --accent-text: #ece4d6;
+  --on-accent: #1f1d1b;
+  --accent-soft: rgba(236, 228, 214, 0.16);
+  --seal: #c9553f;
   --danger: #ff99a4;
   --success: #6ccb5f;
   --caution: #fce100;
 
-  --window-bg: #202020;
+  --window-bg: #23211f;
   --layer: rgba(58, 58, 58, 0.3);
   --layer-solid: #282828;
   --layer-stroke: rgba(0, 0, 0, 0.1);
@@ -158,10 +165,6 @@ body {
   -webkit-font-smoothing: antialiased;
   user-select: none;
   cursor: default;
-}
-/* Windows 11: the window's Mica material shows through */
-:root[data-mica] body {
-  background: transparent;
 }
 
 button,
@@ -588,9 +591,10 @@ input[type='range'].slider:hover::-webkit-slider-thumb {
   font-weight: 600;
   white-space: nowrap;
 }
+/* new: a vermilion mark, as a seal marks a page */
 .badge.new {
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--seal);
+  color: var(--on-seal);
 }
 .badge.finished {
   background: color-mix(in srgb, var(--success) 16%, transparent);

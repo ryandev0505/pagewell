@@ -13,17 +13,6 @@ const bookId = params.get('bookId') ?? ''
 
 document.documentElement.dataset.window = windowKind
 
-// The Windows accent colour, and the Mica material behind the library / audiobook windows.
-{
-  const root = document.documentElement
-  const setAccent = (accent: string): void => root.style.setProperty('--accent-base', accent)
-  void window.folio.getSystemAppearance().then(({ accent, mica }) => {
-    setAccent(accent)
-    if (mica) root.dataset.mica = ''
-  })
-  window.folio.onAccentChanged(setAccent)
-}
-
 // Windows dims a title bar while its window is inactive; the title bars here follow.
 {
   const root = document.documentElement

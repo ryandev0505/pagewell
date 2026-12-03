@@ -16,8 +16,7 @@ import {
   screen,
   session,
   type Session,
-  shell,
-  systemPreferences
+  shell
 } from 'electron'
 import { createHash } from 'crypto'
 import { cpSync, createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'fs'
@@ -55,24 +54,9 @@ import { formatFromPath, LibraryStore } from './library-store'
 
 /** Height of the title bar area (the Windows caption buttons are drawn in it). */
 const TITLEBAR_HEIGHT = 48
-/** Windows 11 22H2 (build 22621) and later can draw the Mica material behind a window. */
-const SUPPORTS_MICA = process.platform === 'win32' && Number(release().split('.')[2] ?? 0) >= 22621
-/** windows that show Mica (their title bar overlay stays transparent) */
-const micaWindows = new WeakSet<BrowserWindow>()
-
-function accentColor(): string {
-  try {
-    const rgba = systemPreferences.getAccentColor?.()
-    if (rgba && /^[0-9a-f]{6}/i.test(rgba)) return `#${rgba.slice(0, 6)}`
-  } catch {
-    // not available on this system
-  }
-  return '#0078d4'
-}
-
-/** The library and audiobook windows: Mica on Windows 11, the Windows window colour otherwise. */
+/** The library and audiobook windows: the colour of their paper, with ink for the caption buttons (base.css --window-bg). */
 function libraryColors(): TitleBarColors {
-  return isDarkLibrary() ? { color: '#202020', symbolColor: '#ffffff' } : { color: '#f3f3f3', symbolColor: '#1a1a1a' }
+  return isDarkLibrary() ? { color: '#23211f', symbolColor: '#ece6dc' } : { color: '#eeeae4', symbolColor: '#2f2b28' }
 }
 
 // Allow tests (and power users) to point the app at a separate profile.
@@ -183,8 +167,7 @@ function visibleBounds(bounds: WindowBounds | undefined, fallback: WindowBounds)
   return visible ? b : { width: b.width, height: b.height }
 }
 
-function baseOptions(colors: TitleBarColors, bounds: WindowBounds, mica = false): BrowserWindowConstructorOptions {
-  const useMica = mica && SUPPORTS_MICA
+function baseOptions(colors: TitleBarColors, bounds: WindowBounds): BrowserWindowConstructorOptions {
   return {
     x: bounds.x,
     y: bounds.y,
@@ -193,8 +176,8 @@ function baseOptions(colors: TitleBarColors, bounds: WindowBounds, mica = false)
     show: false,
     // The page draws its own title bar; Windows draws the minimize / maximize / close buttons.
     titleBarStyle: 'hidden',
-    titleBarOverlay: { color: useMica ? '#00000000' : colors.color, symbolColor: colors.symbolColor, height: TITLEBAR_HEIGHT },
-    ...(useMica ? { backgroundMaterial: 'mica' as const, backgroundColor: '#00000000' } : { backgroundColor: colors.color }),
+    titleBarOverlay: { color: colors.color, symbolColor: colors.symbolColor, height: TITLEBAR_HEIGHT },
+    backgroundColor: colors.color,
     icon: join(__dirname, '../../resources/icon.png'),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -257,12 +240,11 @@ function saveBounds(win: BrowserWindow, key: 'libraryBounds' | 'readerBounds'): 
 function createLibraryWindow(): BrowserWindow {
   const bounds = visibleBounds(store.getSettings().libraryBounds, { width: 1240, height: 800 })
   const win = new BrowserWindow({
-    ...baseOptions(libraryColors(), bounds, true),
+    ...baseOptions(libraryColors(), bounds),
     minWidth: 760,
     minHeight: 500,
     title: APP_NAME[store.getSettings().language]
   })
-  if (SUPPORTS_MICA) micaWindows.add(win)
   hardenWebContents(win)
   if (bounds.maximized) win.maximize()
   win.once('ready-to-show', () => reveal(win))
@@ -306,12 +288,11 @@ function openReader(bookId: string): void {
     bounds = { ...bounds, x: bounds.x + 28 * open.length, y: bounds.y + 28 * open.length }
   }
   const win = new BrowserWindow({
-    ...baseOptions(audio ? libraryColors() : colors, bounds, audio),
+    ...baseOptions(audio ? libraryColors() : colors, bounds),
     minWidth: audio ? 360 : 560,
     minHeight: audio ? 560 : 440,
     title: book.title
   })
-  if (audio && SUPPORTS_MICA) micaWindows.add(win)
   hardenWebContents(win)
   if (bounds.maximized) win.maximize()
   readerWindows.set(bookId, win)
@@ -953,19 +934,11 @@ function registerIpc(): void {
     const c = colors as TitleBarColors
     if (!win || win.isDestroyed() || !c || typeof c.color !== 'string') return
     try {
-      if (micaWindows.has(win)) {
-        win.setTitleBarOverlay({ color: '#00000000', symbolColor: c.symbolColor, height: TITLEBAR_HEIGHT })
-      } else {
-        win.setTitleBarOverlay({ color: c.color, symbolColor: c.symbolColor, height: TITLEBAR_HEIGHT })
-        win.setBackgroundColor(c.color)
-      }
+      win.setTitleBarOverlay({ color: c.color, symbolColor: c.symbolColor, height: TITLEBAR_HEIGHT })
+      win.setBackgroundColor(c.color)
     } catch (err) {
       console.error('setTitleBarOverlay failed', err)
     }
-  })
-  ipcMain.handle(IPC.systemAppearance, (event) => {
-    const win = senderWindow(event)
-    return { accent: accentColor(), mica: !!win && micaWindows.has(win) }
   })
   ipcMain.on(IPC.toggleFullScreen, (event) => {
     const win = senderWindow(event)
@@ -1031,11 +1004,6 @@ if (gotLock) {
     libraryWindow = createLibraryWindow()
     // a moment after the library window opens, so the check never slows the start
     updates.setAutomatic(store.getSettings().checkForUpdates, isTest ? 0 : 5000)
-
-    systemPreferences.on?.('accent-color-changed', () => {
-      const accent = accentColor()
-      for (const w of allWindows()) w.webContents.send(IPC.accentChanged, accent)
-    })
 
     nativeTheme.on('updated', () => {
       for (const win of allWindows()) win.webContents.send(IPC.settingsChanged, store.getSettings())

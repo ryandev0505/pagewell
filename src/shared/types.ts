@@ -352,8 +352,6 @@ export interface FolioApi {
   isFullScreen(): Promise<boolean>
   closeWindow(): void
   /** the Windows accent colour and whether this window shows the Mica material */
-  getSystemAppearance(): Promise<SystemAppearance>
-  onAccentChanged(cb: (accent: string) => void): () => void
   onLibraryChanged(cb: (state: LibraryState) => void): () => void
   onSettingsChanged(cb: (settings: AppSettings) => void): () => void
   onBookDataChanged(cb: (id: string, data: BookData) => void): () => void
@@ -417,8 +415,6 @@ export const IPC = {
   toggleFullScreen: 'window:toggle-fullscreen',
   isFullScreen: 'window:is-fullscreen',
   closeWindow: 'window:close',
-  systemAppearance: 'window:system-appearance',
-  accentChanged: 'event:accent-changed',
   libraryChanged: 'event:library-changed',
   settingsChanged: 'event:settings-changed',
   bookDataChanged: 'event:bookdata-changed',
@@ -437,12 +433,6 @@ export const IPC = {
   syncEnable: 'sync:enable',
   syncDisable: 'sync:disable'
 } as const
-
-export interface SystemAppearance {
-  /** #rrggbb */
-  accent: string
-  mica: boolean
-}
 
 export interface SyncInfo {
   enabled: boolean

@@ -97,7 +97,7 @@ export default function AudioPlayerApp({ bookId }: { bookId: string }): React.JS
 
   useEffect(() => {
     document.documentElement.dataset.appearance = dark ? 'dark' : 'light'
-    window.folio.setTitleBarColors(dark ? { color: '#202020', symbolColor: '#ffffff' } : { color: '#f3f3f3', symbolColor: '#1a1a1a' })
+    window.folio.setTitleBarColors(dark ? { color: '#23211f', symbolColor: '#ece6dc' } : { color: '#eeeae4', symbolColor: '#2f2b28' })
   }, [dark])
 
   /** Current position and whole-book progress, or null before anything is loaded. */

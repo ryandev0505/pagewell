@@ -9,8 +9,8 @@
   --tb-hover: color-mix(in srgb, var(--r-text) 8%, transparent);
   --tb-pressed: color-mix(in srgb, var(--r-text) 4%, transparent);
   --tb-active: color-mix(in srgb, var(--r-text) 13%, transparent);
-  /* the accent on the page: the Windows accent colour, lifted on a dark page */
-  --r-accent: var(--accent-base);
+  /* the accent on the page: its own ink, light or dark */
+  --r-accent: var(--r-text);
   --r-separator: color-mix(in srgb, var(--r-text) 12%, transparent);
   --margin-x: 64px;
   height: 100%;
@@ -21,9 +21,6 @@
   transition: background-color 0.25s ease, color 0.25s ease;
 }
 
-.reader-root[class*='-dark'] {
-  --r-accent: color-mix(in srgb, var(--accent-base) 62%, #fff);
-}
 
 /* ---------------------------------------------------------------- toolbar */
 
@@ -1351,7 +1348,7 @@
   user-select: text;
 }
 .pdfViewer .textLayer ::selection {
-  background: color-mix(in srgb, var(--accent-base) 30%, transparent);
+  background: rgba(0, 110, 255, 0.22);
 }
 
 /* Rice paper: a subtle fibre texture behind the (transparent) pages */

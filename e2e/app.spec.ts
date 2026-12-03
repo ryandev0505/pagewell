@@ -133,7 +133,7 @@ test.describe.serial('Pagewell', () => {
     expect((await bookByTitle('紅樓夢')).title).toBe('紅樓夢')
   })
 
-  test('Windows title bar: native caption buttons, accent colour, Settings page', async () => {
+  test('Windows title bar: native caption buttons, Pagewell colours, Settings page', async () => {
     const { app, library } = ctx
     // Windows draws minimize / maximize / close at the right (window controls overlay)
     const overlay = (page: Page): Promise<{ visible: boolean; x: number; width: number; inner: number }> =>
@@ -148,8 +148,13 @@ test.describe.serial('Pagewell', () => {
     // the title bar search box stays clear of them
     const search = await library.locator('#library-search').boundingBox()
     expect(search!.x + search!.width).toBeLessThan(lib.x + lib.width)
-    // the Windows accent colour is used
-    expect(await library.evaluate(() => document.documentElement.style.getPropertyValue('--accent-base'))).toMatch(/^#[0-9a-f]{6}$/i)
+    // Pagewell's own colours, not the desktop's: ink for controls, vermilion for what is marked, paper behind
+    const colours = await library.evaluate(() => {
+      const style = getComputedStyle(document.documentElement)
+      return { accent: style.getPropertyValue('--accent').trim(), seal: style.getPropertyValue('--seal').trim(), body: getComputedStyle(document.body).backgroundColor }
+    })
+    expect(colours).toEqual({ accent: '#2f2b28', seal: '#b13a2c', body: 'rgb(238, 234, 228)' })
+    expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('window=library'))!.getBackgroundColor().toLowerCase())).toBe('#eeeae4')
     // Settings is a page of the navigation pane (Ctrl+,)
     await library.keyboard.press('Control+,')
     await expect(library.locator('.settings-page')).toBeVisible()

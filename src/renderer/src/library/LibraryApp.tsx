@@ -105,7 +105,7 @@ export default function LibraryApp(): React.JSX.Element {
   useEffect(() => {
     document.documentElement.dataset.appearance = dark ? 'dark' : 'light'
     // the caption buttons follow the app theme (the window colour shows only without Mica)
-    window.folio.setTitleBarColors(dark ? { color: '#202020', symbolColor: '#ffffff' } : { color: '#f3f3f3', symbolColor: '#1a1a1a' })
+    window.folio.setTitleBarColors(dark ? { color: '#23211f', symbolColor: '#ece6dc' } : { color: '#eeeae4', symbolColor: '#2f2b28' })
   }, [dark])
 
   useEffect(() => {
