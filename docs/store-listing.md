@@ -22,7 +22,7 @@ How Pagewell goes into the Microsoft Store, and the text of its Store listing.
    The package's display name, 頁頁 Pagewell, must be one of the names reserved in step 2.
 
    This writes `release/Pagewell-<version>.appx`. It is unsigned: the Store signs it.
-5. Start a submission. Upload the `.appx` under **Packages**. Fill in **Store listings** with the text below, the screenshots from `docs/screenshots/`, and the answers below for **Properties** and **Age ratings**.
+5. Start a submission. Upload the `.appx` under **Packages**. Fill in **Store listings** with the text below, the screenshots listed under [Screenshots](#screenshots), and the answers below for **Properties** and **Age ratings**.
 6. Submit for certification. Certification can take up to three business days.
 
 The tile images in `build/appx/` come from `build/icon.svg`. To make them again, run `npx electron scripts/make-store-assets.cjs`.
@@ -37,6 +37,50 @@ The tile images in `build/appx/` come from `build/icon.svg`. To make them again,
 | Support contact | https://github.com/ryandev0505/pagewell/issues |
 | Does it collect personal information? | No. Books, highlights, notes and reading time stay on the PC, or in a sync folder the reader chooses. |
 | Age rating questionnaire | No violence, no user-generated content shared through the app, no purchases. Free books come from Project Gutenberg and LibriVox. |
+
+### Screenshots
+
+Each listing takes its own screenshots, in this order, from `release/store-screenshots/<language>/`. The first is the showcase of quote cards (2400×1060, from `npx tsx e2e/card-shots.ts`); the others are README screenshots (`npx tsx e2e/docs-shots.ts`, 1860×1230 at 1.5×) copied there with a number in front.
+
+| | 繁體中文 (zh-TW) | English (en-US) | 简体中文 (zh-CN) |
+| --- | --- | --- | --- |
+| 1 | `01-showcase.png` | `01-showcase-en.png` | `01-showcase-zh-CN.png` |
+| 2 | `vertical.png` | `reader-en.png` | `vertical-zh-CN.png` |
+| 3 | `chinese.png` | `library-en.png` | `library-zh-CN.png` |
+| 4 | `library.png` | `vertical.png` | `chinese-zh-CN.png` |
+| 5 | `free-books.png` | | |
+| 6 | `notes.png` | | |
+
+### What's new
+
+The text for **What's new in this version** in each listing.
+
+1.7 (繁體中文):
+
+> - 新的外觀：墨色的按鈕、紙色的背景，朱紅只留給你畫的線；圖示改成「頁」字方印。
+> - 沒有封面的書，頁頁畫一張：中文書是線裝書，其他是布面精裝。書名、作者和封面都能自己改。
+> - Project Gutenberg 的中文書排得像印刷書：段首縮兩格、段落之間不空行；目錄沒有章回時，從內文找出來。
+> - 首頁放大正在讀的書；頁尾寫著本章還剩幾頁、大約幾分鐘。
+> - 修正：一個檔案裡有好幾章的書，頁尾章名和目錄頁碼會錯；從目錄跳章有時停在前面幾頁，直排時還可能停在兩頁之間；畫的線在換字級、打開面板或回到那一章之後，會從頁面上消失。
+> - 排版細節：直排置中、排到最後一行；首字放大不再多佔一行；書中插圖不會跑到下一頁。
+
+1.7 (English):
+
+> - A new look: ink for the controls, paper behind, vermilion only for what you mark; the icon is a seal with 頁 cut into it.
+> - A book without a cover gets one drawn: thread-bound for a Chinese title, cloth for any other. Change a book's title, author and cover yourself.
+> - Chinese books from Project Gutenberg are set as a printed book: paragraphs indented two characters with no space between them, and the chapters found in the text when the contents list none.
+> - Home opens on the book you're reading; the footer shows the pages left in the chapter and about how long they take.
+> - Fixed: in books with several chapters in one file, the footer and the contents named the wrong chapter and page; a jump from the contents could stop a few pages early, or in vertical lines across two pages; a highlight could vanish from the page after a change of type, with a panel open, or on coming back to its chapter.
+> - Finer typesetting: vertical text centred and run to its last line; a large first letter no longer holds an extra line; illustrations stay on their page.
+
+1.7 (简体中文):
+
+> - 新的外观：墨色的按钮、纸色的背景，朱红只留给你画的线；图标改成“頁”字方印。
+> - 没有封面的书，页页画一张：中文书是线装书，其他是布面精装。书名、作者和封面都可以自己改。
+> - Project Gutenberg 的中文书排得像印刷书：段首缩两格、段落之间不空行；目录没有章回时，从正文里找出来。
+> - 首页放大正在读的书；页脚写着本章还剩几页、大约几分钟。
+> - 修正：一个文件里有好几章的书，页脚章名和目录页码会出错；从目录跳章有时停在前面几页，竖排时还可能停在两页之间；画的线在换字号、打开面板或回到那一章之后，会从页面上消失。
+> - 排版细节：竖排居中、排到最后一行；首字放大不再多占一行；书中插图不会跑到下一页；简体弯引号旁不再有空隙。
 
 ## Listing: 繁體中文
 
