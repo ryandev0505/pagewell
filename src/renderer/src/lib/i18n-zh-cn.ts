@@ -268,6 +268,7 @@ export const zhCN: Record<I18nKey, string> = {
   save: '保存',
   finishedDate: '读完日期',
   audiobooks: '有声书',
+  formatAudio: '有声书',
   mySamples: '我的试读',
   emptyAudiobooks: '添加的有声书（MP3、M4A、M4B 等）会显示在这里。',
   emptySamples: '在免费书城点击“试读”获取的试读本会显示在这里。',

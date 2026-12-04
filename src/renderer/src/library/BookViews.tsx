@@ -174,7 +174,7 @@ export function BookList({ books, lang }: { books: BookRecord[]; lang: Language 
             <span className="bl-title-text">{book.title}</span>
           </div>
           <div className="bl-author">{book.author || t('unknownAuthor')}</div>
-          <div className="bl-kind">{book.format.toUpperCase()}</div>
+          <div className="bl-kind">{book.format === 'audio' ? t('formatAudio') : book.format.toUpperCase()}</div>
           <div className="bl-progress">
             <BookStatus book={book} />
           </div>
