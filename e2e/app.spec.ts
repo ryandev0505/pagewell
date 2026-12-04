@@ -1178,6 +1178,45 @@ test.describe.serial('Pagewell chapters in one file', () => {
   })
 })
 
+test.describe.serial('Pagewell pictures', () => {
+  // Project Gutenberg gives a figure a width (<div class="figcenter" style="width: 550px">);
+  // narrower than the column and centred, its picture used to run on into the next page
+  test('a picture keeps to a figure the book gives a width', async () => {
+    const { app, library } = await launchApp()
+    try {
+      await importFixtures(library, ['alice.epub'])
+      const reader = await openReader(app, library, 'Alice')
+      await waitReady(reader)
+      // a page of text (the book opens on its cover, a page that is one picture)
+      await reader.click('button[aria-label="目錄"]')
+      await reader.click('.toc-row:has-text("CHAPTER I.")')
+      await expect.poll(async () => (await readerState(reader)).relocation.chapterLabel ?? '').toMatch(/^CHAPTER I\./)
+      const edges = await reader.evaluate(() => {
+        // the chapter shown, as epub.js laid it out (with its cap on pictures)
+        const manager = (window as any).__folioReader.getEngine().rendition.manager
+        const doc = manager.views.first().document as Document
+        const column = manager.layout.columnWidth as number
+        const figure = doc.createElement('div')
+        figure.setAttribute('style', `width: ${Math.round(column) - 120}px; margin: 0 auto; text-align: center`)
+        const picture = doc.createElement('img')
+        picture.src = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="2000" height="500"/>')}`
+        figure.appendChild(picture)
+        doc.body.insertBefore(figure, doc.body.firstChild)
+        return new Promise<{ figure: number; picture: number; width: number }>((done) =>
+          picture.addEventListener('load', () =>
+            done({ figure: figure.getBoundingClientRect().right, picture: picture.getBoundingClientRect().right, width: picture.getBoundingClientRect().width })
+          )
+        )
+      })
+      expect(edges.width).toBeGreaterThan(100)
+      expect(edges.picture).toBeLessThanOrEqual(edges.figure + 0.5)
+      await reader.close()
+    } finally {
+      await app.close()
+    }
+  })
+})
+
 test.describe.serial('Pagewell sync folder', () => {
   test('a library kept in a cloud folder picks up changes made by another PC', async () => {
     const userData = mkdtempSync(join(tmpdir(), 'pagewell-e2e-sync-'))

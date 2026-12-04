@@ -445,6 +445,11 @@ export function buildEpubCss(settings: EngineSettings, theme: ThemeColors, scrol
     // the columns on <html> and pads it 20px top and bottom.
     const h = 'calc(100vh - 40px)'
     rules.push(
+      // A figure the book gives a width (Project Gutenberg: <div class="figcenter" style="width:
+      // 550px">) keeps to the column, and its picture to the figure: epub.js caps pictures at
+      // the column's width, so the picture in a narrower, centred figure ran into the next page.
+      `body div, body figure { max-width: 100%; }`,
+      `body img { max-width: 100% !important; }`,
       `html.${IMAGE_PAGE_CLASS} body { column-span: all !important; height: ${h} !important; margin: 0 !important; padding: 0 !important; display: flex !important; flex-direction: column !important; justify-content: center !important; text-align: center !important; overflow: hidden !important; }`,
       `html.${IMAGE_PAGE_CLASS} body > * { width: 100% !important; margin: 0 auto !important; }`,
       `html.${IMAGE_PAGE_CLASS} img { width: auto !important; height: auto !important; max-width: 100% !important; max-height: ${h} !important; object-fit: contain; }`,
