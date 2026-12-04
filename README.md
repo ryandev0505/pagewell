@@ -17,7 +17,7 @@ English · [繁體中文](README.zh-TW.md) · [简体中文](README.zh-CN.md)
 
 - **Typesetting comes first.** Two pages side by side on a wide window, lines kept to about 70 characters, hyphenation that works, and six papers and type styles you can adjust. Chinese books can run in vertical lines, with margins all round.
 - **What you share is a page of a book.** A quote card sets the passage in the frame of an old book's page, with your note in the margin in vermilion. A reading review is a colophon, a calendar of the days you read and a contents page of the books you finished. Ink and vermilion, nothing else.
-- **At home on Windows.** Native Fluent design, each book in its own window, and sync through OneDrive, Dropbox or Google Drive. Your books and notes stay on your PC.
+- **At home on Windows.** Windows controls in Pagewell's own ink and paper, each book in its own window, and sync through OneDrive, Dropbox or Google Drive. Your books and notes stay on your PC.
 
 ## Download
 
@@ -31,7 +31,7 @@ Or download the latest version from [Releases](https://github.com/ryandev0505/pa
 | `Pagewell-<version>-portable.exe` | Portable copy, no installation |
 | `SHA256SUMS.txt` | Checksums, to check a download with `Get-FileHash` |
 
-- Requires Windows 11 (64-bit). It should also run on Windows 10, which Electron supports, but it hasn't been tested there. The Mica material needs Windows 11 22H2 or later; older systems get a solid background.
+- Requires Windows 11 (64-bit). It should also run on Windows 10, which Electron supports, but it hasn't been tested there.
 - The files on Releases are not code-signed yet, so SmartScreen may warn you the first time. Choose **More info**, then **Run anyway**.
 
 Add books with **Add books**, `Ctrl+O`, or by dragging files into the window, and double-click a cover to open it. To scroll instead of turning pages, open **Reading settings** in the reader and choose **Vertical scrolling**.
@@ -44,18 +44,19 @@ Add books with **Add books**, `Ctrl+O`, or by dragging files into the window, an
 - **Reading review**: a year or a month of reading as cards to share: a colophon of what it came to (time read, days, the longest run, books finished, the hour you usually read, the book you spent longest with); a calendar with a vermilion circle round each day you read; and the books you finished as a contents page. In Chinese, the colophon and the contents run in vertical lines.
 - Views for All, Want to read, Finished, Books, Audiobooks, PDFs and My samples, plus your own collections (drag books into them).
 - Grid or list, sorted by recent, title, author or by hand.
+- A book without a cover gets one drawn by Pagewell: a thread-bound book with its title on a paper slip for a Chinese title, a cloth binding for any other. **Edit info** changes a book's title, author and cover. A TXT book takes its title and author from its first lines or from its file name (《書名》作者).
 - **Free books** from Project Gutenberg and **Free audiobooks** from LibriVox, all in the public domain. Get a sample first if you like.
 - **Sync**: keep the library in a OneDrive, Dropbox or Google Drive folder, and share collections, bookmarks, highlights, progress and goals between PCs.
 - English, Traditional Chinese and Simplified Chinese (the first start follows the Windows language), light and dark.
 
 **Reading**
-- Two pages side by side on a wide window; a single column keeps to about 70 characters a line. Turn pages with the arrows, the keyboard or the mouse wheel. A running footer shows the chapter and the page; hover the page number to see the pages left in the chapter.
+- Two pages side by side on a wide window; a single column keeps to about 70 characters a line. Turn pages with the arrows, the keyboard or the mouse wheel. A running footer shows the chapter, the pages left in it and about how long they take at your pace, and the page number.
 - Scroll through an EPUB continuously across chapters; scroll a PDF vertically or horizontally.
 - Pick the paper and the type separately. Six papers, each with a light and a dark page (or automatic): White, Rice Paper (with a fibre texture), Mist, Kraft, Celadon and High Contrast. Six type styles, each previewed with the book's own title: As Published, Classic, Elegant, Clear, and a Chinese serif and sans with more leading for Chinese text.
 - Adjust any type style: font, bold, line spacing, character and word spacing, margins, justification and columns. Each style remembers its own changes.
 - Fonts: the publisher's, Windows fonts (Georgia, Palatino Linotype, Microsoft JhengHei and more), and bundled open fonts (Charis SIL, Crimson Pro, Source Serif 4, Inter, Fira Sans, Noto Serif, Noto Sans, jf open huninn). Chinese text in a Latin serif falls back to Noto Serif. Simplified characters are set in the faces drawn for them (Noto Serif SC, Microsoft YaHei, SimSun, KaiTi), with punctuation where mainland China puts it; Traditional ones in the Taiwan faces (Noto Serif TC, Microsoft JhengHei, PMingLiU, DFKai-SB).
-- **Chinese books**: set any Chinese book in **vertical lines**, read right to left, about 30 characters a line with margins all round. Show a Simplified book in **Traditional** characters, or a Traditional book in **Simplified** ones (Pagewell asks once, and remembers per book); highlights and notes stay on their words, and a search finds the book's own characters too. Taiwan or mainland terms are an option. A narrow space sets Chinese apart from Latin letters and digits, and the stray spaces that scanned and plain-text books leave between characters are taken out.
-- Highlight in five marker colours or underline, and add notes. The notes pane lists them by chapter, with your bookmarks on a second tab.
+- **Chinese books**: set any Chinese book in **vertical lines**, read right to left, in lines that run the height of the window, up to the 40 characters of a printed column. Show a Simplified book in **Traditional** characters, or a Traditional book in **Simplified** ones (Pagewell asks once, and remembers per book); highlights and notes stay on their words, and a search finds the book's own characters too. Taiwan or mainland terms are an option. A narrow space sets Chinese apart from Latin letters and digits, and the stray spaces that scanned and plain-text books leave between characters are taken out. Chinese books from Project Gutenberg are set as a printed book: paragraphs indented two characters, with no space between them, and when their contents list no chapters, the chapters (第一回…) are found in the text.
+- Highlight in five marker colours or underline, and add notes; a selection made with the mouse keeps whole words. The notes pane lists them by chapter, with your bookmarks on a second tab.
 - **Quote cards**: set a passage as a page of a book: the frame of an old book's page, ruled lines when it runs vertically, the title in the last line, your note in the margin in vermilion, and the 頁頁 seal. On your paper and in your type, horizontal or vertical, as a post (4:5), a story (9:16) or a square; copy it or save it as a PNG.
 - Contents with page numbers, PDF thumbnails, and search for words, phrases or a page number. After a jump, a "Back to page N" button in the footer takes you back.
 - Read aloud with Windows voices, auto-hyphenation, and your place remembered.
@@ -114,7 +115,7 @@ npm run icons        # app icons (png, ico) from build/icon.svg
 PAGEWELL_EXE=release/win-unpacked/Pagewell.exe npx playwright test   # E2E against the packaged app
 npx playwright test --grep network   # the online test (needs Project Gutenberg and LibriVox)
 PAGEWELL_HIDDEN=1 npx playwright test   # windows render off screen: no window appears or takes focus
-npx tsx e2e/docs-shots.ts            # regenerate docs/screenshots/ (--zh-CN: only the Simplified Chinese ones)
+npx tsx e2e/docs-shots.ts            # regenerate docs/screenshots/ from a library of real books, off screen (--zh-CN: only the Simplified Chinese ones)
 npx tsx e2e/card-shots.ts            # the quote cards, reading reviews and showcase in docs/screenshots/ (off screen)
 ```
 
@@ -123,7 +124,7 @@ Every push runs [CI](.github/workflows/ci.yml) on Windows: typecheck, unit tests
 ### Project structure
 
 ```
-src/main/            main process: windows (title bar, Mica, accent colour), IPC, library storage, book file streaming
+src/main/            main process: windows (title bar, paper colours), IPC, library storage, book file streaming
 src/preload/         the window.folio API exposed through contextBridge (sandboxed)
 src/shared/          types, IPC channel names, papers and type styles shared by both sides
 src/renderer/src/
@@ -157,5 +158,5 @@ Bug reports and pull requests are welcome; please read [CONTRIBUTING.md](CONTRIB
 - Pagewell is free software under the GNU General Public License, version 3 or (at your option) any later version. See [LICENSE](LICENSE). It comes with absolutely no warranty.
 - The libraries, fonts and data included in the app keep their own licences, listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and under Settings → About in the app. `npm run notices` generates that file from what the build actually bundles.
 - The test books in `e2e/fixtures/` are public-domain works from Project Gutenberg and a PDF made from one of them; see [e2e/fixtures/README.md](e2e/fixtures/README.md). They are not part of the app.
-- The interface icons are Microsoft's Fluent UI System Icons (MIT). The app icon is original to this project (`build/icon.svg`).
+- The interface icons are Microsoft's Fluent UI System Icons (MIT). The app icon, the 頁 seal, is original to this project (`build/icon.svg`); its glyph is from Noto Serif TC (SIL Open Font License).
 - Free Books and Free Audiobooks use the public APIs of Gutendex (Project Gutenberg) and LibriVox. Pagewell is not affiliated with Project Gutenberg or LibriVox. Project Gutenberg is a registered trademark of the Project Gutenberg Literary Archive Foundation. Windows is a trademark of Microsoft Corporation.
