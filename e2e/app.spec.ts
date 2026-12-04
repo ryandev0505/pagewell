@@ -359,14 +359,23 @@ test.describe.serial('Pagewell', () => {
     await expect.poll(async () => (await readerState(reader)).data.annotations.map((a: any) => a.color)).toEqual(['blue'])
     await expect.poll(() => reader.locator('g[ref="folio-hl"]').count()).toBe(1)
 
-    // typography changes re-render the chapter without duplicating marks
+    // typography changes re-render the chapter without duplicating marks, and the mark is
+    // drawn again over its words (hyphenation rewrites the text after epub.js puts marks in)
     for (const size of ['.rp-size-step.large', '.rp-size-step.small']) {
       await reader.click('button[aria-label="閱讀設定"]')
       await reader.click(size)
       await reader.keyboard.press('Escape')
       await reader.waitForTimeout(1200)
       expect(await reader.locator('g[ref="folio-hl"]').count()).toBe(1)
+      const drawn = await reader.locator('g[ref="folio-hl"]').first().boundingBox()
+      expect(drawn?.width ?? 0).toBeGreaterThan(20)
     }
+    // ...and opens its menu when clicked
+    const redrawn = await reader.locator('g[ref="folio-hl"]').first().boundingBox()
+    await reader.mouse.click(redrawn!.x + 4, redrawn!.y + redrawn!.height / 2)
+    await expect(reader.locator('.selection-menu')).toBeVisible()
+    await reader.keyboard.press('Escape')
+    await expect(reader.locator('.selection-menu')).toHaveCount(0)
 
     // bookmark
     await reader.click('.bookmark-btn')

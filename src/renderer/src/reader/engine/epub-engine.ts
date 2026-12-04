@@ -467,6 +467,7 @@ export class EpubEngine implements ReaderEngine {
     }
     if (this.cjk) tidyDocumentSpaces(doc)
     if (this.settings.hyphenate && this.hyphenator) hyphenateDocument(doc, this.hyphenator)
+    this.reattachMarks(contents)
 
     doc.addEventListener(
       'wheel',
@@ -493,6 +494,30 @@ export class EpubEngine implements ReaderEngine {
       },
       true
     )
+  }
+
+  /**
+   * epub.js puts a chapter's marks back in (a render hook) before the content hook above
+   * rewrites its text: converted characters, tidied spaces and soft hyphens replace the text
+   * of the nodes the marks' ranges are in, which empties the ranges, so the marks vanish
+   * after a resize, a change of type or a return to the chapter. Put them in again from
+   * their CFIs, on the text as it now is.
+   */
+  private reattachMarks(contents: Contents): void {
+    const rendition = this.rendition as any
+    const view = rendition?.manager?.views?.all?.().find((v: any) => v.contents === contents)
+    const store = rendition?.annotations
+    if (!view || !store) return
+    for (const hash of store._annotationsBySectionIndex?.[view.index] ?? []) {
+      const annotation = store._annotations?.[hash]
+      if (!annotation) continue
+      try {
+        annotation.detach(view)
+        annotation.attach(view)
+      } catch (err) {
+        console.warn('Could not draw a mark again', annotation.cfiRange, err)
+      }
+    }
   }
 
   /**
