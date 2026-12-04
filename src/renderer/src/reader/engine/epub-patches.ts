@@ -79,6 +79,36 @@ function patchNextSpread(): void {
 }
 
 /**
+ * In vertical lines a page is as tall as the layout, and next() and prev() step by
+ * `layout.height`; DefaultViewManager.moveTo lines a page up by `layout.delta` instead. A
+ * vertical view sets delta to the height when it renders, but the next layout calculation (a
+ * resize) puts the width back, so after that a jump within the file shown stopped across two
+ * pages: the end of one and the top of the next.
+ */
+export function verticalPageTop(top: number, pageHeight: number, scrollHeight: number): number {
+  if (pageHeight <= 0) return 0
+  const page = Math.floor(top / pageHeight) * pageHeight
+  return Math.max(0, Math.min(page, scrollHeight - pageHeight))
+}
+
+interface MovingManager extends PagedManager {
+  layout: { delta: number; height: number }
+  moveTo(offset: { left: number; top: number }, width: number): void
+  scrollTo(x: number, y: number, silent: boolean): void
+}
+
+function patchVerticalMoveTo(): void {
+  const proto = (DefaultViewManager as unknown as { prototype: MovingManager }).prototype
+  const original = proto.moveTo
+  proto.moveTo = function (this: MovingManager, offset, width) {
+    original.call(this, offset, width)
+    if (!this.isPaginated || this.settings.axis !== 'vertical') return
+    // the horizontal position as epub.js set it; the page by its height
+    this.scrollTo(this.container.scrollLeft, verticalPageTop(offset.top, this.layout.height, this.container.scrollHeight), true)
+  }
+}
+
+/**
  * Auto-hyphenation inserts soft hyphens into rendered text (hyphenation.ts).
  * CFI text offsets are counted without them and mapped back when resolved, so
  * a CFI is the same whether or not the page was hyphenated.
@@ -266,6 +296,7 @@ export function applyEpubPatches(): void {
   if (applied) return
   applied = true
   patchNextSpread()
+  patchVerticalMoveTo()
   patchSoftHyphenOffsets()
   patchPlaceAfterFonts()
   ;(Mapping as unknown as { prototype: { splitTextNodeIntoRanges: typeof splitTextNodeIntoRanges } }).prototype.splitTextNodeIntoRanges =

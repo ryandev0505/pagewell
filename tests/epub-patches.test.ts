@@ -76,6 +76,24 @@ describe('fontsSettled', () => {
   })
 })
 
+describe('verticalPageTop', () => {
+  it('lines a vertical page up by the page height, not the width', async () => {
+    const { verticalPageTop } = await import('../src/renderer/src/reader/engine/epub-patches')
+    // 西遊記 at 1.5×: pages 607 high and 1066 wide; epub.js put 6900 at 6396 (6 × 1066)
+    expect(verticalPageTop(6900, 607, 64342)).toBe(11 * 607)
+    expect(verticalPageTop(607, 607, 64342)).toBe(607)
+    expect(verticalPageTop(606.5, 607, 64342)).toBe(0)
+  })
+
+  it('keeps to the last page and never goes above the first', async () => {
+    const { verticalPageTop } = await import('../src/renderer/src/reader/engine/epub-patches')
+    expect(verticalPageTop(64300, 607, 64342)).toBe(64342 - 607)
+    expect(verticalPageTop(-20, 607, 64342)).toBe(0)
+    expect(verticalPageTop(300, 607, 400)).toBe(0)
+    expect(verticalPageTop(300, 0, 400)).toBe(0)
+  })
+})
+
 /** CSSRule.IMPORT_RULE and CSSRule.FONT_FACE_RULE */
 const IMPORT = 3
 const FONT_FACE = 5

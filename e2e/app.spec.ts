@@ -799,8 +799,9 @@ test.describe.serial('Pagewell', () => {
     await expect.poll(pageText, { timeout: 15_000 }).toContain('東勝神洲')
     expect(await pageText()).not.toContain('东胜神洲')
 
-    // a highlight made on the Traditional page stays on the same words in Simplified
-    const selected = await reader.evaluate(() => {
+    // a highlight made on the Traditional page stays on the same words in Simplified (the
+    // page is placed once its fonts are in: select again until the words are on it)
+    const select = (): Promise<boolean> => reader.evaluate(() => {
       for (const iframe of document.querySelectorAll('.reader-viewport iframe')) {
         const doc = (iframe as HTMLIFrameElement).contentDocument
         const win = (iframe as HTMLIFrameElement).contentWindow
@@ -824,7 +825,7 @@ test.describe.serial('Pagewell', () => {
       }
       return false
     })
-    expect(selected).toBe(true)
+    await expect.poll(select, { timeout: 15_000 }).toBe(true)
     await expect(reader.locator('.selection-menu')).toBeVisible()
     await reader.click('.sel-color >> nth=0')
     await expect.poll(async () => (await readerState(reader)).data.annotations.map((a: any) => a.text)).toEqual(['東勝神洲'])
@@ -895,6 +896,28 @@ test.describe.serial('Pagewell', () => {
     expect(await reader.evaluate(([a, b]) => (window as any).__folioReader.getEngine().cfiHelper.compare(a, b), [after, before])).toBe(1)
     await reader.keyboard.press('ArrowRight')
     await expect.poll(async () => (await readerState(reader)).relocation.location).toBe(before)
+
+    // once the window has changed size, a jump within the file shown lands on a page, not
+    // across the end of one and the top of the next (epub.js then lined vertical pages up
+    // by their width)
+    await app.evaluate(({ BrowserWindow }) => {
+      const win = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('window=reader'))!
+      const bounds = win.getBounds()
+      win.setBounds({ ...bounds, width: bounds.width - 80 })
+    })
+    await reader.waitForTimeout(1500)
+    const resized = await settled()
+    await reader.click('button[aria-label="目錄"]')
+    await reader.click('.toc-row >> nth=1')
+    await expect.poll(async () => (await readerState(reader)).relocation.location).not.toBe(resized)
+    await settled()
+    const page = await reader.evaluate(() => {
+      const manager = (window as any).__folioReader.getEngine().rendition.manager
+      return { top: manager.container.scrollTop as number, height: manager.layout.height as number }
+    })
+    expect(page.top).toBeGreaterThan(page.height)
+    const off = page.top % page.height
+    expect(Math.min(off, page.height - off)).toBeLessThan(1)
     await reader.close()
   })
 
