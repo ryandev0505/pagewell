@@ -430,6 +430,10 @@ export function buildEpubCss(settings: EngineSettings, theme: ThemeColors, scrol
     )
   }
   if (theme.dark) rules.push(`img { filter: brightness(0.85) contrast(1.05); }`)
+  // A large first letter (Project Gutenberg: <span class="letra"> floated at 250%, letter or
+  // picture) is as tall as a line of its size, a line taller than the letter, and the text
+  // beside it ran one line too far: end its box at its baseline.
+  if (!settings.vertical) rules.push(`p > span:first-child { text-box: trim-end text alphabetic; }`)
   const textSelectors = 'body, p, div, span, li, dd, dt, td, th, blockquote, h1, h2, h3, h4, h5, h6, em, i, b, strong, cite'
   if (font) rules.push(`${textSelectors} { font-family: ${font} !important; }`)
   // :where() adds no weight: any font the publisher's CSS names still wins

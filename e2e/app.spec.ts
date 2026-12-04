@@ -1215,6 +1215,49 @@ test.describe.serial('Pagewell pictures', () => {
       await app.close()
     }
   })
+
+  // Project Gutenberg's large first letter: <span class="letra"> floated at 250%, with no
+  // line height of its own, was a line box taller than the letter and held one line too many
+  test("a chapter's large first letter takes the lines beside it and no more", async () => {
+    const { app, library } = await launchApp()
+    try {
+      await importFixtures(library, ['alice.epub'])
+      const reader = await openReader(app, library, 'Alice')
+      await waitReady(reader)
+      await reader.click('button[aria-label="目錄"]')
+      await reader.click('.toc-row:has-text("CHAPTER I.")')
+      await expect.poll(async () => (await readerState(reader)).relocation.chapterLabel ?? '').toMatch(/^CHAPTER I\./)
+      const lines = await reader.evaluate(() => {
+        const doc = (window as any).__folioReader.getEngine().rendition.manager.views.first().document as Document
+        const p = doc.createElement('p')
+        p.setAttribute('style', 'text-indent: 0')
+        const letter = doc.createElement('span')
+        letter.setAttribute('style', 'float: left; font-size: 250%; margin-top: -1%')
+        letter.textContent = 'I'
+        const text = doc.createTextNode(
+          'T is a truth universally acknowledged, that a single man in possession of a good fortune must be in want of a wife. ' +
+            'However little known the feelings or views of such a man may be on his first entering a neighbourhood, this truth is so well fixed.'
+        )
+        p.append(letter, text)
+        doc.body.insertBefore(p, doc.body.firstChild)
+        const range = doc.createRange()
+        range.selectNodeContents(text)
+        // the left edge of each line of the text, top to bottom
+        const starts = new Map<number, number>()
+        for (const rect of range.getClientRects()) {
+          const top = Math.round(rect.top)
+          starts.set(top, Math.min(starts.get(top) ?? Infinity, rect.left))
+        }
+        return { paragraph: p.getBoundingClientRect().left, starts: [...starts.entries()].sort((a, b) => a[0] - b[0]).map((e) => e[1]) }
+      })
+      // two lines beside the letter, the third at the margin
+      expect(lines.starts[1]).toBeGreaterThan(lines.paragraph + 10)
+      expect(lines.starts[2]).toBeLessThan(lines.paragraph + 1)
+      await reader.close()
+    } finally {
+      await app.close()
+    }
+  })
 })
 
 test.describe.serial('Pagewell sync folder', () => {
