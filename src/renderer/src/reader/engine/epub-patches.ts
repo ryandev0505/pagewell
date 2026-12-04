@@ -161,6 +161,9 @@ export function fontsSettled(
   return Promise.race([settled, timeout]).finally(() => clearTimeout(timer))
 }
 
+/** The id of the <style> the reader puts in every chapter (its type, colours and fonts). */
+export const READER_STYLE_ID = 'folio-reader-style'
+
 /** CSSRule.IMPORT_RULE (a chapter's rules come from its own window, so no instanceof). */
 const IMPORT_RULE = 3
 
@@ -168,36 +171,35 @@ interface SheetLike {
   readonly cssRules: ArrayLike<{ readonly type: number; readonly styleSheet?: SheetLike | null }>
 }
 
-function sheetImportsArrived(sheet: SheetLike): boolean {
+/**
+ * Whether the stylesheets the reader's style @imports are in. It imports the bundled
+ * @font-face rules; until they arrive the chapter knows none of its faces, so
+ * `fonts.load()` finds nothing to wait for and `fonts.status` says loaded. (On a slow PC
+ * that is after the text is first laid out.) Only the reader's own style is looked at:
+ * a book's stylesheets have loaded with the chapter, and one that never would must not
+ * hold up every page.
+ */
+export function importsArrived(sheet: SheetLike | null | undefined): boolean {
+  if (!sheet) return true
   let rules: SheetLike['cssRules']
   try {
     rules = sheet.cssRules
   } catch {
-    return true // another origin's sheet, which ours is not
+    return true // a sheet whose rules may not be read has arrived
   }
-  return Array.from(rules).every((rule) => rule.type !== IMPORT_RULE || (!!rule.styleSheet && sheetImportsArrived(rule.styleSheet)))
+  return Array.from(rules).every((rule) => rule.type !== IMPORT_RULE || (!!rule.styleSheet && importsArrived(rule.styleSheet)))
 }
 
-/**
- * Whether the stylesheets a chapter @imports are all in. The reader's style imports the
- * bundled @font-face rules; until they arrive the chapter knows none of its faces, so
- * `fonts.load()` finds nothing to wait for and `fonts.status` says loaded. (On a slow PC
- * that is after the text is first laid out.)
- */
-export function importsArrived(doc: { readonly styleSheets: ArrayLike<SheetLike> }): boolean {
-  return Array.from(doc.styleSheets).every(sheetImportsArrived)
-}
-
-/** Resolves once a chapter's imported stylesheets are in, looking each frame; gives up after `limit` ms. */
+/** Resolves once the reader style's imports are in, looking each frame; gives up after `limit` ms. */
 export function whenImportsArrive(
-  doc: { readonly styleSheets: ArrayLike<SheetLike> },
+  sheet: () => SheetLike | null | undefined,
   nextFrame: (done: () => void) => void,
   limit = 5000
 ): Promise<void> {
   const started = Date.now()
   return new Promise((resolve) => {
     const check = (): void => {
-      if (importsArrived(doc) || Date.now() - started > limit) resolve()
+      if (importsArrived(sheet()) || Date.now() - started > limit) resolve()
       else nextFrame(check)
     }
     check()
@@ -247,7 +249,8 @@ function patchPlaceAfterFonts(): void {
       if (first) {
         const doc = this.document
         // the faces are known only once the stylesheet that declares them is in
-        const loading = doc ? whenImportsArrive(doc, nextFrameOrSoon).then(() => loadTextFonts(doc)) : undefined
+        const style = (): CSSStyleSheet | null | undefined => (doc?.getElementById(READER_STYLE_ID) as HTMLStyleElement | null)?.sheet
+        const loading = doc ? whenImportsArrive(style, nextFrameOrSoon).then(() => loadTextFonts(doc)) : undefined
         await fontsSettled(doc?.fonts, nextFrameOrSoon, loading)
         // the chapter is wider now; size its frame before the page is placed in it
         this.expand()

@@ -84,39 +84,44 @@ interface FakeSheet {
   cssRules: { type: number; styleSheet?: FakeSheet | null }[]
 }
 
-/** A chapter whose style @imports the bundled @font-face rules, not yet arrived. */
-function chapter(): { doc: { styleSheets: FakeSheet[] }; fonts: FakeSheet; arrive: () => void } {
+/** The reader's style in a chapter, which @imports the bundled @font-face rules, not yet arrived. */
+function readerStyle(): { sheet: FakeSheet; fonts: FakeSheet; arrive: () => void } {
   const fonts: FakeSheet = { cssRules: [{ type: FONT_FACE }, { type: FONT_FACE }] }
   const imported: { type: number; styleSheet: FakeSheet | null } = { type: IMPORT, styleSheet: null }
-  const style: FakeSheet = { cssRules: [imported, { type: 1 }] }
-  return { doc: { styleSheets: [{ cssRules: [{ type: 1 }] }, style] }, fonts, arrive: () => (imported.styleSheet = fonts) }
+  return { sheet: { cssRules: [imported, { type: 1 }] }, fonts, arrive: () => (imported.styleSheet = fonts) }
 }
 
 describe('importsArrived', () => {
-  it("is false until the stylesheet a chapter's style imports is in", async () => {
+  it("is false until the stylesheet the reader's style imports is in", async () => {
     const { importsArrived } = await import('../src/renderer/src/reader/engine/epub-patches')
-    const { doc, arrive } = chapter()
-    expect(importsArrived(doc)).toBe(false)
+    const { sheet, arrive } = readerStyle()
+    expect(importsArrived(sheet)).toBe(false)
     arrive()
-    expect(importsArrived(doc)).toBe(true)
+    expect(importsArrived(sheet)).toBe(true)
   })
 
-  it('looks into the imported sheets for imports of their own', async () => {
+  it('looks into the imported sheet for imports of its own', async () => {
     const { importsArrived } = await import('../src/renderer/src/reader/engine/epub-patches')
-    const { doc, fonts, arrive } = chapter()
+    const { sheet, fonts, arrive } = readerStyle()
     arrive()
     fonts.cssRules.unshift({ type: IMPORT, styleSheet: null })
-    expect(importsArrived(doc)).toBe(false)
+    expect(importsArrived(sheet)).toBe(false)
   })
 
-  it("passes over a sheet whose rules it may not read (another origin's)", async () => {
+  it('takes a sheet whose rules it may not read as arrived', async () => {
     const { importsArrived } = await import('../src/renderer/src/reader/engine/epub-patches')
     const unreadable = {
       get cssRules(): never {
         throw new DOMException('cannot access rules', 'SecurityError')
       }
     }
-    expect(importsArrived({ styleSheets: [unreadable] })).toBe(true)
+    expect(importsArrived({ cssRules: [{ type: IMPORT, styleSheet: unreadable }] })).toBe(true)
+  })
+
+  it('has nothing to wait for in a chapter without the style', async () => {
+    const { importsArrived } = await import('../src/renderer/src/reader/engine/epub-patches')
+    expect(importsArrived(null)).toBe(true)
+    expect(importsArrived(undefined)).toBe(true)
   })
 })
 
@@ -124,9 +129,9 @@ describe('whenImportsArrive', () => {
   it('waits, frame by frame, for the imported stylesheet', async () => {
     const { whenImportsArrive } = await import('../src/renderer/src/reader/engine/epub-patches')
     const { nextFrame, frame } = frames()
-    const { doc, arrive } = chapter()
+    const { sheet, arrive } = readerStyle()
     let done = false
-    void whenImportsArrive(doc, nextFrame).then(() => (done = true))
+    void whenImportsArrive(() => sheet, nextFrame).then(() => (done = true))
     await frame()
     await frame()
     expect(done).toBe(false)
@@ -138,8 +143,9 @@ describe('whenImportsArrive', () => {
 
   it('gives up on a stylesheet that never arrives', async () => {
     const { whenImportsArrive } = await import('../src/renderer/src/reader/engine/epub-patches')
+    const { sheet } = readerStyle()
     const started = Date.now()
-    await whenImportsArrive(chapter().doc, (done) => setTimeout(done, 5), 30)
+    await whenImportsArrive(() => sheet, (done) => setTimeout(done, 5), 30)
     expect(Date.now() - started).toBeLessThan(1000)
   })
 })

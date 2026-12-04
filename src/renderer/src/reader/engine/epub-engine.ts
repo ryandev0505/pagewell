@@ -16,7 +16,7 @@ import {
   tidyDocumentSpaces,
   verticalMarkup
 } from '../chinese'
-import { applyEpubPatches } from './epub-patches'
+import { applyEpubPatches, READER_STYLE_ID as STYLE_ID } from './epub-patches'
 import { snapSelectionToWords } from './text-ranges'
 import { Hyphenator, hyphenateDocument, loadHyphenator, stripSoftHyphens } from './hyphenation'
 import {
@@ -51,7 +51,6 @@ const CHARS_PER_LOCATION = 1024
  * locations are generated again.
  */
 export const LOCATIONS_VERSION = 2
-const STYLE_ID = 'folio-reader-style'
 const XML_NS = 'http://www.w3.org/XML/1998/namespace'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
