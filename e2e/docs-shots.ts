@@ -1,88 +1,90 @@
-// Screenshots for README / docs: `npx tsx e2e/docs-shots.ts`
-// Each window is captured from the desktop, so the Mica material and the
-// Windows caption buttons look exactly as they do on screen.
-import type { ElectronApplication, Page } from '@playwright/test'
-import { execFileSync } from 'child_process'
-import { mkdirSync } from 'fs'
+// Screenshots for the README and the Microsoft Store listing: `npx tsx e2e/docs-shots.ts`
+// (`--zh-CN` takes only the Simplified Chinese ones).
+//
+// The windows are drawn off screen (PAGEWELL_HIDDEN=1), so taking the screenshots never
+// gets in the way of someone using the computer, and captured at 1.5× through the
+// DevTools protocol, as on a display scaled to 150%. The window paints its own paper,
+// so the shot is the window as it looks on screen, except for the Windows caption
+// buttons, which Windows draws.
+import type { CDPSession, ElectronApplication, Page } from '@playwright/test'
+import { mkdirSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { importFixtures, launchApp, openReader, ROOT } from './launch'
+import { stageShelves, stageShowcase } from './showcase'
 
 const DOCS = join(ROOT, 'docs', 'screenshots')
+const SCALE = 1.5
+const LIBRARY = { width: 1240, height: 800 }
+const READER = { width: 1240, height: 820 }
+const AUDIO = { width: 420, height: 700 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Kind = 'library' | 'reader' | 'audio'
 
 /**
- * Copies the window's area of the screen (the window is kept on top while capturing).
- * The area is the window's client area in physical pixels, which for this frameless
- * window is exactly what the app draws: scaling the window's bounds by the display
- * scale, or DWM's frame bounds, can take in a pixel or two of the window behind it.
+ * One DevTools session per window: the 1.5× scale is set in it, and the shot taken through
+ * it (Playwright's page.screenshot draws at 1× whatever the session says, lessons 66).
  */
-async function captureWindow(app: ElectronApplication, kind: Kind, name: string): Promise<void> {
-  const hwnd = await app.evaluate(({ BrowserWindow }, k) => {
-    const win = BrowserWindow.getAllWindows().find((w) => {
-      const url = w.webContents.getURL()
-      return k === 'library' ? !url.includes('window=reader') && !url.includes('window=audio') : url.includes(`window=${k}`)
-    })!
-    // the highest level, so other always-on-top windows on the desktop don't end up in the shot
-    win.setAlwaysOnTop(true, 'screen-saver')
-    win.focus()
-    return win.getNativeWindowHandle().readBigUInt64LE(0).toString()
-  }, kind)
-  await new Promise((r) => setTimeout(r, 700))
-  const file = join(DOCS, `${name}.png`)
-  const ps = `
-Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-Add-Type @"
-using System; using System.Runtime.InteropServices;
-public class DPI { [DllImport("user32.dll")] public static extern bool SetProcessDPIAware(); }
-"@
-[DPI]::SetProcessDPIAware() | Out-Null
-Add-Type @"
-using System; using System.Runtime.InteropServices;
-public struct RECT { public int Left, Top, Right, Bottom; }
-public struct POINT { public int X, Y; }
-public class Client {
-  [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out RECT r);
-  [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h, ref POINT p);
-}
-"@
-$h = [IntPtr]${hwnd}
-$r = New-Object RECT; [Client]::GetClientRect($h, [ref]$r) | Out-Null
-$p = New-Object POINT; [Client]::ClientToScreen($h, [ref]$p) | Out-Null
-$bmp = New-Object System.Drawing.Bitmap $r.Right, $r.Bottom
-$g = [System.Drawing.Graphics]::FromImage($bmp)
-$g.CopyFromScreen($p.X, $p.Y, 0, 0, $bmp.Size)
-$bmp.Save('${file.replace(/\\/g, '\\\\')}')
-`
-  execFileSync('powershell.exe', ['-NoProfile', '-Command', ps])
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().forEach((w) => w.setAlwaysOnTop(false)))
-  console.log('shot', name)
-}
+const sessions = new WeakMap<Page, { cdp: CDPSession; box: { width: number; height: number } }>()
 
-async function placeWindow(app: ElectronApplication, kind: Kind, width: number, height: number): Promise<void> {
+/** Gives a window its size, and its page the 1.5× pixels of a display scaled to 150%. */
+async function size(app: ElectronApplication, page: Page, kind: Kind, box: { width: number; height: number }): Promise<void> {
   await app.evaluate(
     ({ BrowserWindow }, { k, width, height }) => {
-      const win = BrowserWindow.getAllWindows().find((w) => {
-        const url = w.webContents.getURL()
-        return k === 'library' ? !url.includes('window=reader') && !url.includes('window=audio') : url.includes(`window=${k}`)
-      })!
+      const win = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes(`window=${k}`))!
       win.setBounds({ x: 60, y: 40, width, height })
     },
-    { k: kind, width, height }
+    { k: kind, ...box }
   )
+  const cdp = sessions.get(page)?.cdp ?? (await page.context().newCDPSession(page))
+  await cdp.send('Emulation.setDeviceMetricsOverride', { ...box, deviceScaleFactor: SCALE, mobile: false })
+  sessions.set(page, { cdp, box })
+  await page.waitForTimeout(600)
+}
+
+async function shot(page: Page, name: string): Promise<void> {
+  // in the library, the pointer in the title bar, so no item in the navigation pane is hovered
+  if (page.url().includes('window=library')) await page.mouse.move(1000, 22)
+  await page.waitForTimeout(300)
+  const session = sessions.get(page)
+  if (!session) throw new Error(`${name}: size() the window first`)
+  const { data } = await session.cdp.send('Page.captureScreenshot', { format: 'png' })
+  const png = Buffer.from(data, 'base64')
+  // the PNG header gives the size: check it is the 1.5× one
+  const [width, height] = [png.readUInt32BE(16), png.readUInt32BE(20)]
+  const want = [Math.round(session.box.width * SCALE), Math.round(session.box.height * SCALE)]
+  if (width !== want[0] || height !== want[1]) throw new Error(`${name}: ${width}×${height}, not ${want[0]}×${want[1]}`)
+  writeFileSync(join(DOCS, `${name}.png`), png)
+  console.log('shot', name, `${width}×${height}`)
+}
+
+/** Waits for the book to be laid out again in vertical lines. */
+async function waitVertical(page: Page): Promise<void> {
+  await page.waitForFunction(() => document.querySelector('.reader-viewport iframe') && (window as any).__folioReader.useReader.getState().status === 'ready', null, { timeout: 30_000 })
+  await page.waitForTimeout(2500)
+}
+
+/** Turns a page on and back, so the "Back to page N" a jump leaves isn't in the shot. */
+async function settleJump(page: Page): Promise<void> {
+  await page.keyboard.press('ArrowRight')
+  await page.waitForTimeout(700)
+  await page.keyboard.press('ArrowLeft')
+  await page.waitForTimeout(900)
 }
 
 async function waitReady(page: Page): Promise<void> {
   await page.waitForFunction(() => (window as any).__folioReader?.useReader.getState().status === 'ready', null, { timeout: 60_000 })
-  await page.waitForTimeout(1200)
+  await page.waitForTimeout(1500)
 }
 
-/** keep the reader's toolbar visible (it fades while reading) */
+/**
+ * Shows the reader's toolbar and the chapter in the footer, which fade while reading: the
+ * pointer at the top of the window, between the book's title and the buttons.
+ */
 async function wake(page: Page): Promise<void> {
-  await page.mouse.move(500, 420)
-  await page.mouse.move(520, 440)
-  await page.waitForTimeout(250)
+  await page.mouse.move(620, 60)
+  await page.mouse.move(640, 50)
+  await page.waitForTimeout(400)
 }
 
 /** move off a toolbar button just clicked, so its tooltip isn't in the shot */
@@ -91,76 +93,147 @@ async function rest(page: Page): Promise<void> {
   await page.waitForTimeout(400)
 }
 
+/** Selects a sentence on the page shown, as a reader would, and waits for the selection menu. */
 async function selectText(page: Page): Promise<void> {
+  let problem = 'no chapter frame'
   for (let i = 0; i < 10; i++) {
-    for (const frame of page.frames().filter((f) => f !== page.mainFrame())) {
-      await frame
+    // the page shown, not the frames of the background pagination
+    const shown = await (await page.$('.reader-viewport iframe'))?.contentFrame()
+    if (shown) {
+      problem = await shown
         .evaluate(() => {
+          const viewer = window.parent.document.querySelector('.reader-viewport')!.getBoundingClientRect()
+          // the frame is as wide as the whole chapter, so measure against the viewer
+          const frameLeft = window.frameElement!.getBoundingClientRect().left
+          // a paragraph on the page shown that opens with a sentence of plain text (not with
+          // a drop cap): the sentence ends with . ! or ?, and a closing quotation mark
+          const sentenceEnd = /[.!?][”’]?(?=\s|$)/g
           const p = [...document.querySelectorAll('p')].find((el) => {
             const r = el.getBoundingClientRect()
-            return (el.textContent ?? '').length > 120 && r.left >= 0 && r.left < window.innerWidth && r.top > 0
+            const first = el.firstChild
+            const shownAt = frameLeft + r.left
+            if (first?.nodeType !== Node.TEXT_NODE || shownAt < viewer.left || shownAt >= viewer.right - 100 || r.top <= 0) return false
+            sentenceEnd.lastIndex = 30
+            const end = sentenceEnd.exec((first as Text).data)
+            return !!end && end.index < 220
           })
-          const node = p && document.createTreeWalker(p, NodeFilter.SHOW_TEXT).nextNode()
-          if (!node) return
+          if (!p) return 'no paragraph on the page opens with a sentence'
+          const node = p.firstChild as Text
+          const start = node.data.length - node.data.trimStart().length
+          sentenceEnd.lastIndex = 30
+          const end = sentenceEnd.exec(node.data)!
           const range = document.createRange()
-          range.setStart(node, 0)
-          range.setEnd(node, Math.min(48, (node.textContent ?? '').length))
+          range.setStart(node, start)
+          range.setEnd(node, end.index + end[0].length)
           window.getSelection()!.removeAllRanges()
           window.getSelection()!.addRange(range)
           document.dispatchEvent(new Event('selectionchange'))
+          return ''
         })
-        .catch(() => undefined)
+        .catch((e: Error) => e.message)
     }
     await page.waitForTimeout(600)
     if (await page.locator('.selection-menu').count()) return
   }
+  throw new Error(`selectText: no selection menu (${problem})`)
+}
+
+/** Marks the selection in one of the menu's colours, and checks the mark was made. */
+async function mark(page: Page, color: number): Promise<void> {
+  const count = (): Promise<number> => page.evaluate(() => (window as any).__folioReader.useReader.getState().data.annotations.length)
+  const before = await count()
+  await page.click(`.sel-color >> nth=${color}`)
+  await page.waitForTimeout(400)
+  if ((await count()) !== before + 1) throw new Error(`mark: still ${before} marks`)
+}
+
+/** Waits for the catalogue covers under `scope` to load, and says if any did not. */
+async function coversIn(page: Page, scope: string): Promise<void> {
+  const selector = `${scope} .store-tile img`
+  await page
+    .waitForFunction((sel) => [...document.querySelectorAll(sel)].every((img) => (img as HTMLImageElement).complete), selector, { timeout: 60_000 })
+    .catch(() => undefined)
+  const broken = await page.evaluate((sel) => [...document.querySelectorAll(sel)].filter((img) => !(img as HTMLImageElement).naturalWidth).length, selector)
+  if (broken) console.warn(`${scope}: ${broken} covers did not load`)
+}
+
+/** Opens the reader on a contents entry. */
+async function toChapter(page: Page, label: string): Promise<void> {
+  await page.click('button[aria-label="目錄"]')
+  await page.click(`.toc-row:has-text("${label}")`)
+  await page.waitForTimeout(1500)
+  await settleJump(page)
 }
 
 /**
  * The screenshots of README.zh-CN.md: the Simplified Chinese interface, and a Simplified
  * book set in the Simplified face of 思源宋體, across the page and in vertical lines.
- * `npx tsx e2e/docs-shots.ts --zh-CN` takes only these.
  */
 async function simplifiedShots(app: ElectronApplication, library: Page): Promise<void> {
   await importFixtures(library, ['xiyouji-simplified.epub'])
+  await stageShelves(library, false)
+  await library.evaluate(async () => {
+    const simplified: [string, string, string][] = [
+      ['紅樓夢', '红楼梦', '曹雪芹'],
+      ['水滸傳', '水浒传', '施耐庵'],
+      ['三國志演義', '三国志演义', '罗贯中'],
+      ['論語', '论语', '孔子'],
+      ['浮生六記', '浮生六记', '沈复'],
+      ['吶喊', '呐喊', '鲁迅']
+    ]
+    const { books } = await window.folio.getLibrary()
+    for (const [from, title, author] of simplified) {
+      const book = books.find((b) => b.title.includes(from))
+      if (book) await window.folio.updateBook(book.id, { title, author })
+    }
+  })
   await library.evaluate(async () => {
     const s = await window.folio.getLibrary()
-    const classics = s.collections?.find((c: any) => c.name === '經典名著')
-    if (classics) await window.folio.renameCollection(classics.id, '经典名著')
-    // a mainland reader's shelf: the books by their Chinese names, the Simplified edition
-    // in Continue reading rather than the Traditional one
+    for (const [from, to] of [
+      ['經典名著', '经典名著'],
+      ['英國小說', '英国小说']
+    ]) {
+      const c = s.collections?.find((x: any) => x.name === from)
+      if (c) await window.folio.renameCollection(c.id, to)
+    }
+    // a mainland reader's shelf: the Simplified edition of 西游记 in Continue reading
     for (const b of s.books) {
-      if (b.title.includes('西游记')) await window.folio.updateBook(b.id, { author: '吴承恩', progress: 0.08, lastOpenedAt: Date.now() + 1000 })
-      if (b.title.includes('西遊記')) await window.folio.updateBook(b.id, { lastOpenedAt: 0 })
-      if (b.title.includes('hongloumeng')) await window.folio.updateBook(b.id, { title: '红楼梦', author: '曹雪芹' })
+      if (b.title.includes('西游记')) await window.folio.updateBook(b.id, { progress: 0.08, lastOpenedAt: Date.now() + 1000 })
+      if (b.title.includes('西遊記')) await window.folio.updateBook(b.id, { lastOpenedAt: 0, progress: 0 })
     }
     await window.folio.updateSettings({ language: 'zh-CN' })
   })
   await library.click('nav >> text="首页"')
-  await library.waitForTimeout(600)
-  await captureWindow(app, 'library', 'library-zh-CN')
+  await library.evaluate(() => document.querySelectorAll('*').forEach((el) => el.scrollTop && (el.scrollTop = 0)))
+  await shot(library, 'library-zh-CN')
 
   await library.evaluate(() => window.folio.updateSettings({ reader: { paper: 'rice', typeStyle: 'ming' } as any }))
   const zh = await openReader(app, library, '西游记')
+  await size(app, zh, 'reader', READER)
   await waitReady(zh)
-  await placeWindow(app, 'reader', 1240, 820)
-  for (let i = 0; i < 3; i++) await zh.keyboard.press('ArrowRight')
+  await zh.click('button[aria-label="目录"]')
+  await zh.click('.toc-row >> nth=1')
+  await zh.waitForTimeout(1500)
+  await zh.keyboard.press('ArrowRight')
   await zh.waitForTimeout(800)
   await wake(zh)
-  await captureWindow(app, 'reader', 'chinese-zh-CN')
+  await shot(zh, 'chinese-zh-CN')
   await zh.click('button[aria-label="阅读设置"]')
   await zh.waitForTimeout(500)
   await rest(zh)
-  await captureWindow(app, 'reader', 'reading-settings-zh-CN')
-  // the same book in vertical lines, into the first chapter's prose
+  await shot(zh, 'reading-settings-zh-CN')
   await zh.locator('.rp-chinese .rp-toggle:has-text("竖排") button').click()
   await zh.keyboard.press('Escape')
-  await zh.waitForTimeout(1500)
-  for (let i = 0; i < 4; i++) await zh.keyboard.press('ArrowLeft')
-  await zh.waitForTimeout(1000)
+  await waitVertical(zh)
+  await zh.click('button[aria-label="目录"]')
+  await zh.click('.toc-row >> nth=1')
+  await zh.waitForTimeout(2000)
+  // into the chapter's text: in vertical lines the next page is to the left
+  await zh.keyboard.press('ArrowLeft')
+  await zh.waitForTimeout(1200)
   await wake(zh)
   await rest(zh)
-  await captureWindow(app, 'reader', 'vertical-zh-CN')
+  await shot(zh, 'vertical-zh-CN')
   await zh.click('button[aria-label="阅读设置"]')
   await zh.locator('.rp-chinese .rp-toggle:has-text("竖排") button').click()
   await zh.close()
@@ -169,25 +242,17 @@ async function simplifiedShots(app: ElectronApplication, library: Page): Promise
 
 async function main(): Promise<void> {
   mkdirSync(DOCS, { recursive: true })
-  const { app, library } = await launchApp()
+  const { app, library } = await launchApp(undefined, { PAGEWELL_HIDDEN: '1' })
   try {
-    await importFixtures(library, ['alice.epub', 'xiyouji.epub', 'sample.pdf', 'hongloumeng.txt', 'tone-audiobook.wav'])
-    await library.evaluate(async () => {
-      // (no named helper functions in here: tsx would inject __name into the page)
-      const s = await window.folio.getLibrary()
-      const ids: Record<string, string> = {}
-      for (const b of s.books) {
-        for (const part of ['Sample PDF', 'hongloumeng', 'Alice', '西遊記']) if (b.title.includes(part)) ids[part] = b.id
-      }
-      await window.folio.updateBook(ids['Sample PDF'], { finished: true, finishedAt: Date.now() })
-      await window.folio.updateBook(ids.hongloumeng, { wantToRead: true })
-      await window.folio.updateBook(ids.Alice, { progress: 0.37, lastOpenedAt: Date.now() })
-      await window.folio.updateBook(ids['西遊記'], { progress: 0.12, lastOpenedAt: Date.now() - 60_000 })
-      await window.folio.createCollection('經典名著', [ids.Alice, ids['西遊記'], ids.hongloumeng])
-      for (let i = 0; i < 14; i++) window.folio.addReadingTime(60)
-      await window.folio.updateSettings({ appearance: 'light', language: 'zh-TW' })
+    // Project Gutenberg's own site is at times down for maintenance: Free books' covers come
+    // from its mirror, the same files
+    await app.evaluate(({ session }) => {
+      session.defaultSession.webRequest.onBeforeRequest({ urls: ['https://www.gutenberg.org/cache/epub/*'] }, (details, callback) =>
+        callback({ redirectURL: details.url.replace('https://www.gutenberg.org/', 'https://gutenberg.pglaf.org/') })
+      )
     })
-    await placeWindow(app, 'library', 1240, 800)
+    await size(app, library, 'library', LIBRARY)
+    await stageShowcase(app, library)
     await library.mouse.move(5, 300)
     if (process.argv.includes('--zh-CN')) {
       await simplifiedShots(app, library)
@@ -196,64 +261,95 @@ async function main(): Promise<void> {
 
     // ---------------------------------------------------------------- library
     await library.click('nav >> text="首頁"')
-    await captureWindow(app, 'library', 'library')
+    await shot(library, 'library')
     await library.click('nav >> text="全部"')
-    await captureWindow(app, 'library', 'library-all')
+    await shot(library, 'library-all')
     await library.evaluate(() => window.folio.updateSettings({ libraryView: 'list' }))
-    await captureWindow(app, 'library', 'library-list')
+    await shot(library, 'library-list')
     await library.evaluate(() => window.folio.updateSettings({ libraryView: 'grid' }))
     await library.click('nav >> text="已讀完"')
-    await captureWindow(app, 'library', 'finished')
+    await shot(library, 'finished')
     await library.keyboard.press('Control+,')
-    await captureWindow(app, 'library', 'settings')
+    await shot(library, 'settings')
     await library.click('nav >> text="免費書庫"')
-    await library.locator('[data-shelf="gutenberg-popular"] .store-tile').first().waitFor({ timeout: 90_000 }).catch(() => undefined)
-    await library.waitForTimeout(2500)
-    await captureWindow(app, 'library', 'free-books')
+    await library.locator('[data-shelf="gutenberg-popular"] .store-tile').first().waitFor({ timeout: 180_000 })
+    await coversIn(library, '[data-shelf="gutenberg-popular"]')
+    await library.waitForTimeout(1500)
+    await shot(library, 'free-books')
     await library.keyboard.press('Control+f')
-    await library.keyboard.type('alice')
-    await library.waitForTimeout(3500)
-    await captureWindow(app, 'library', 'search')
+    // a search that finds the library's own copy and Free books' covers of the author's other
+    // books (all with their own covers: Project Gutenberg draws a placeholder for some books)
+    await library.keyboard.type('Doyle')
+    // the search starts after a pause in typing; then wait for Free books' results (gutendex.com
+    // can take a minute) and their covers
+    const answered = await library
+      .locator('.search-view .store-tile')
+      .first()
+      .waitFor({ timeout: 180_000 })
+      .then(() => true)
+      .catch(() => false)
+    if (!answered) throw new Error('search: Free books did not answer (gutendex.com); take the shots again later')
+    await coversIn(library, '.search-view')
+    await library.waitForTimeout(1500)
+    await shot(library, 'search')
+    await library.fill('#library-search', '')
     await library.evaluate(() => window.folio.updateSettings({ appearance: 'dark' }))
     await library.click('nav >> text="首頁"')
-    await library.evaluate(() => document.querySelector('.goals-shelf')?.scrollIntoView())
-    await captureWindow(app, 'library', 'library-dark')
+    await shot(library, 'library-dark')
     await library.evaluate(() => window.folio.updateSettings({ appearance: 'light' }))
 
     // ----------------------------------------------------------------- reader
-    const r = await openReader(app, library, 'Alice')
+    const r = await openReader(app, library, 'Pride and Prejudice')
+    await size(app, r, 'reader', READER)
     await waitReady(r)
-    await placeWindow(app, 'reader', 1240, 820)
-    await r.click('button[aria-label="目錄"]')
-    await r.click('.toc-row:has-text("CHAPTER I.")')
-    await r.waitForTimeout(1200)
+    await toChapter(r, 'Chapter I.')
     await wake(r)
-    await captureWindow(app, 'reader', 'reader')
+    await shot(r, 'reader')
+    // rice paper and the Classic type, on a page of plain text
     await r.click('button[aria-label="閱讀設定"]')
-    await r.waitForTimeout(500)
-    await rest(r)
-    await captureWindow(app, 'reader', 'reading-settings')
     await r.click('.paper-swatch[aria-label="宣紙"]')
     await r.click('.type-item[aria-label="書卷"]')
     await r.waitForTimeout(1200)
     await r.keyboard.press('Escape')
     await r.waitForTimeout(600)
+    await toChapter(r, 'CHAPTER IV.')
+    // two spreads into the chapter: text only, the paper's fibres between the lines (its
+    // opening letter, floated, can fall at the top of the page after its paragraph begins)
+    for (let i = 0; i < 2; i++) {
+      await r.keyboard.press('ArrowRight')
+      await r.waitForTimeout(900)
+    }
     await wake(r)
-    await captureWindow(app, 'reader', 'paper-rice')
+    await shot(r, 'paper-rice')
     await r.click('button[aria-label="閱讀設定"]')
     await r.click('.paper-swatch[aria-label="牛皮紙"]')
     await r.keyboard.press('Escape')
-    await r.click('button[aria-label="目錄"]')
-    await rest(r)
-    await captureWindow(app, 'reader', 'table-of-contents')
-    await r.keyboard.press('Escape')
     await r.click('button[aria-label="搜尋"]')
-    await r.fill('.search-panel input', 'Rabbit')
-    await r.waitForTimeout(2000)
-    await r.click('.result-row >> nth=4')
-    await r.waitForTimeout(1000)
+    await r.fill('.search-panel input', 'Darcy')
+    await r.waitForTimeout(2500)
+    // a result in the story (the first ones are in the list of illustrations), on a spread of
+    // text: a chapter opens with a picture, and the search pane would cover half of it
+    const results = r.locator('.result-row:has-text("CHAPTER X.")')
+    const tries = Math.min(8, await results.count())
+    for (let i = 0; i < tries; i++) {
+      await results.nth(i).click()
+      await r.waitForTimeout(1200)
+      const pictures = await r.evaluate(() => {
+        const viewer = document.querySelector('.reader-viewport')!.getBoundingClientRect()
+        const views = (window as any).__folioReader.getEngine().rendition.manager.views.all() as { iframe: HTMLIFrameElement; document: Document }[]
+        return views.flatMap((view) => {
+          const left = view.iframe.getBoundingClientRect().left
+          return [...view.document.images].filter((img) => {
+            const box = img.getBoundingClientRect()
+            return left + box.right > viewer.left && left + box.left < viewer.right
+          })
+        }).length
+      })
+      if (!pictures) break
+      if (i === tries - 1) console.warn('search-in-book: every result tried shows a picture')
+    }
     await rest(r)
-    await captureWindow(app, 'reader', 'search-in-book')
+    await shot(r, 'search-in-book')
     await r.keyboard.press('Escape')
     await r.click('button[aria-label="閱讀設定"]')
     await r.click('.reading-pane button[role="radio"][aria-label="深色"]')
@@ -261,87 +357,137 @@ async function main(): Promise<void> {
     await r.click('.type-item[aria-label="原書"]')
     await r.keyboard.press('Escape')
     await r.waitForTimeout(800)
+    // a page of the story to mark (toChapter also clears the "back to page" of the search)
+    await toChapter(r, 'CHAPTER VI.')
+    await r.keyboard.press('ArrowRight')
+    await r.waitForTimeout(800)
     await selectText(r)
-    await captureWindow(app, 'reader', 'selection-menu')
-    await r.click('.sel-color >> nth=0')
-    await r.waitForTimeout(400)
+    await shot(r, 'selection-menu')
+    await mark(r, 0)
+    // a few more marks, on the pages after, in other colours
+    for (const color of [2, 3, 1]) {
+      await r.keyboard.press('ArrowRight')
+      await r.waitForTimeout(800)
+      await selectText(r)
+      await mark(r, color)
+    }
+    // ...made over the past weeks, as a reader's are (saved from the library window, so the
+    // reader hears of it)
+    await library.evaluate(async () => {
+      const { books } = await window.folio.getLibrary()
+      const book = books.find((b) => b.title.includes('Pride and Prejudice'))!
+      const data = await window.folio.getBookData(book.id)
+      const count = data.annotations.length
+      const annotations = data.annotations.map((a, i) => ({ ...a, createdAt: Date.now() - (count - i) * 5 * 86_400_000 }))
+      await window.folio.saveBookData(book.id, { annotations })
+    })
+    await r.waitForTimeout(500)
     await r.click('button[aria-label="筆記與書籤"]')
     await r.waitForTimeout(800)
     await wake(r)
-    await captureWindow(app, 'reader', 'notes')
+    await shot(r, 'notes')
     await r.click('button[aria-label="筆記與書籤"]')
     await r.click('button[aria-label="閱讀設定"]')
     await r.click('.reading-pane button[role="radio"][aria-label="淺色"]')
     await r.keyboard.press('Escape')
     await r.close()
 
-    // a Chinese classic on rice paper, in the Chinese serif type style
+    // a Chinese classic on rice paper, in the Chinese serif type style, and in vertical lines
+    // (西遊記: Project Gutenberg's 紅樓夢 mixes in Simplified characters and ends sentences with '.')
     await library.evaluate(() => window.folio.updateSettings({ reader: { paper: 'rice', typeStyle: 'ming' } as any }))
     const zh = await openReader(app, library, '西遊記')
+    await size(app, zh, 'reader', READER)
     await waitReady(zh)
-    await placeWindow(app, 'reader', 1240, 820)
-    for (let i = 0; i < 3; i++) await zh.keyboard.press('ArrowRight')
+    // 第二回: this edition repeats a passage in 第一回
+    await zh.click('button[aria-label="目錄"]')
+    await zh.click('.toc-row >> nth=1')
+    await zh.waitForTimeout(1500)
+    await zh.keyboard.press('ArrowRight')
     await zh.waitForTimeout(800)
     await wake(zh)
-    await captureWindow(app, 'reader', 'chinese')
-    // the same book in vertical lines, a few pages on
+    await shot(zh, 'chinese')
+    await zh.click('button[aria-label="閱讀設定"]')
+    await zh.waitForTimeout(500)
+    await rest(zh)
+    await shot(zh, 'reading-settings')
+    await zh.keyboard.press('Escape')
+    await zh.click('button[aria-label="目錄"]')
+    await zh.waitForTimeout(500)
+    await rest(zh)
+    await shot(zh, 'table-of-contents')
+    await zh.keyboard.press('Escape')
     await zh.click('button[aria-label="閱讀設定"]')
     await zh.locator('.rp-chinese .rp-toggle:has-text("直排") button').click()
     await zh.keyboard.press('Escape')
-    await zh.waitForTimeout(1500)
-    // into the first chapter's prose, past the e-text's own header
-    for (let i = 0; i < 4; i++) await zh.keyboard.press('ArrowLeft')
-    await zh.waitForTimeout(1000)
+    await waitVertical(zh)
+    await zh.click('button[aria-label="目錄"]')
+    await zh.click('.toc-row >> nth=1')
+    await zh.waitForTimeout(2000)
+    // into the chapter's text: in vertical lines the next page is to the left
+    await zh.keyboard.press('ArrowLeft')
+    await zh.waitForTimeout(1200)
     await wake(zh)
     await rest(zh)
-    await captureWindow(app, 'reader', 'vertical')
+    await shot(zh, 'vertical')
     await zh.click('button[aria-label="閱讀設定"]')
     await zh.locator('.rp-chinese .rp-toggle:has-text("直排") button').click()
     await zh.close()
     await library.evaluate(() => window.folio.updateSettings({ reader: { paper: 'white', typeStyle: 'book' } as any }))
 
-    const pdf = await openReader(app, library, 'Sample PDF')
+    const pdf = await openReader(app, library, 'The Art of War')
+    await size(app, pdf, 'reader', READER)
     await waitReady(pdf)
-    await placeWindow(app, 'reader', 1240, 820)
-    await pdf.waitForTimeout(1200)
+    for (let i = 0; i < 3; i++) await pdf.keyboard.press('ArrowRight')
+    await pdf.waitForTimeout(1500)
     await wake(pdf)
-    await captureWindow(app, 'reader', 'pdf')
+    await shot(pdf, 'pdf')
     await pdf.close()
 
-    const audio = await openReader(app, library, 'tone-audiobook')
+    const audio = await openReader(app, library, 'Secret Garden')
     await audio.waitForSelector('.audio-root')
-    await app.evaluate(({ BrowserWindow }) => {
-      const win = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('window=audio'))!
-      win.setBounds({ x: 60, y: 40, width: 420, height: 700 })
-    })
-    await audio.waitForTimeout(800)
-    await captureWindow(app, 'audio', 'audio-player')
+    await size(app, audio, 'audio', AUDIO)
+    await audio.waitForTimeout(1500)
+    await shot(audio, 'audio-player')
     await audio.close()
 
     // ------------------------------------------- English interface (README.md)
+    await stageShelves(library, false)
     await library.evaluate(async () => {
       const s = await window.folio.getLibrary()
-      const classics = s.collections?.find((c: any) => c.name === '經典名著')
-      if (classics) await window.folio.renameCollection(classics.id, 'Classics')
+      for (const [from, to] of [
+        ['經典名著', 'Chinese classics'],
+        ['英國小說', 'English novels']
+      ]) {
+        const c = s.collections?.find((x: any) => x.name === from)
+        if (c) await window.folio.renameCollection(c.id, to)
+      }
       await window.folio.updateSettings({ language: 'en' })
     })
     await library.click('nav >> text="Home"')
     await library.evaluate(() => document.querySelectorAll('*').forEach((el) => el.scrollTop && (el.scrollTop = 0)))
     await library.waitForTimeout(400)
-    await captureWindow(app, 'library', 'library-en')
-    const en = await openReader(app, library, 'Alice')
+    await shot(library, 'library-en')
+    const en = await openReader(app, library, 'Pride and Prejudice')
+    await size(app, en, 'reader', READER)
     await waitReady(en)
-    await placeWindow(app, 'reader', 1240, 820)
-    await en.waitForTimeout(1200)
+    await en.click('button[aria-label="Table of contents"]')
+    await en.click('.toc-row:has-text("Chapter I.")')
+    await en.waitForTimeout(1500)
+    await settleJump(en)
     await wake(en)
-    await captureWindow(app, 'reader', 'reader-en')
+    await shot(en, 'reader-en')
     await en.close()
 
     // ------------------------------------- Simplified Chinese interface (README.zh-CN.md)
     await library.evaluate(async () => {
       const s = await window.folio.getLibrary()
-      const classics = s.collections?.find((c: any) => c.name === 'Classics')
-      if (classics) await window.folio.renameCollection(classics.id, '經典名著')
+      for (const [from, to] of [
+        ['Chinese classics', '經典名著'],
+        ['English novels', '英國小說']
+      ]) {
+        const c = s.collections?.find((x: any) => x.name === from)
+        if (c) await window.folio.renameCollection(c.id, to)
+      }
     })
     await simplifiedShots(app, library)
   } finally {

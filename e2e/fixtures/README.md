@@ -12,3 +12,16 @@ them is part of the app.
 | `hongloumeng.txt` | 《紅樓夢》, 曹雪芹 | Project Gutenberg eBook #24264. Public domain in the USA; the file includes the Project Gutenberg License. |
 | `sample.pdf` | "Pagewell Sample PDF": chapters I–III of *Alice's Adventures in Wonderland* | Made from `alice.epub` by `npx electron scripts/make-sample-pdf.cjs`. The text is in the public domain. |
 | `tone-audiobook.wav` | A few seconds of a sine tone, used as an audiobook | Generated for this project. |
+
+## The showcase library
+
+The README and Microsoft Store screenshots (`npx tsx e2e/docs-shots.ts`) show a library of
+real books rather than these fixtures. `e2e/showcase.ts` downloads them once into
+`.cache/showcase/` (not committed):
+
+| Book | Source and licence |
+| --- | --- |
+| *Pride and Prejudice* (Jane Austen), *Frankenstein* (Mary Shelley), *Moby Dick* (Herman Melville), *The Adventures of Sherlock Holmes* (Arthur Conan Doyle), *Jane Eyre* (Charlotte Brontë), *The Great Gatsby* (F. Scott Fitzgerald), *Wuthering Heights* (Emily Brontë) | Project Gutenberg eBooks #1342, #84, #2701, #1661, #1260, #64317 and #768. Public domain in the USA; each file includes the Project Gutenberg License. |
+| 《紅樓夢》, 《三國志演義》, 《水滸傳》, 《論語》, 《浮生六記》, 《吶喊》 | Project Gutenberg eBooks #24264, #23950, #23863, #23839, #25192 and #27166. Public domain in the USA; each file includes the Project Gutenberg License. |
+| *The Art of War* (Sun Tzŭ, translated by Lionel Giles, 1910), as a PDF | Chapters I–XIII of Project Gutenberg eBook #132, typeset by `e2e/showcase.ts` with Chromium's PDF printer. Public domain. |
+| *The Secret Garden* (Frances Hodgson Burnett), an audiobook | LibriVox recording #56, streamed from the Internet Archive as Free audiobooks does. LibriVox recordings are in the public domain. |

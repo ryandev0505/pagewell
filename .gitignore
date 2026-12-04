@@ -12,3 +12,6 @@ src/renderer/public/fonts
 
 # development notes (kept locally, not published)
 tasks
+
+# downloaded books for the README and Store screenshots (e2e/showcase.ts)
+.cache
