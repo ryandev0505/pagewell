@@ -78,8 +78,8 @@ describe('a page of vertical text', () => {
     const box = verticalPageBox(1860, 1180, 100, 1.8)
     const width = 1860 - 2 * box.side
     const height = 1180 - box.top - box.bottom
-    // up to about 32 lines across, at 19.2 px text
-    expect(width).toBeLessThanOrEqual(Math.round(32 * 19.2 * 1.85) + 40)
+    // up to 32 lines across, at 19.2 px text, and epub.js's 20 px at each side
+    expect(width).toBeLessThanOrEqual(Math.ceil(32 * 19.2 * 1.85) + 41)
     expect(box.side).toBeGreaterThan(300)
     expect(box.top).toBeGreaterThanOrEqual(56)
     // a line runs 40 characters, the most a printed column holds, plus epub.js's padding
@@ -98,6 +98,27 @@ describe('a page of vertical text', () => {
     expect(height).toBeGreaterThan(760 - 64 - 88 - 19.2 - 1)
     expect(chars).toBeLessThan(VERTICAL_LINE_CHARS)
     expect(chars - Math.floor(chars)).toBeLessThan(0.1)
+  })
+
+  it('holds a whole number of lines, so the text stands in the middle', () => {
+    // vertical lines fill a page from the right: room for part of a line would be blank at the left
+    for (const [stageWidth, fontSize] of [
+      [1240, 100],
+      [1240, 110],
+      [1860, 100],
+      [1860, 110],
+      [1280, 135],
+      [900, 100]
+    ]) {
+      const box = verticalPageBox(stageWidth, 800, fontSize, 1.8)
+      const pitch = 16 * 1.2 * (fontSize / 100) * 1.85
+      const lines = (stageWidth - 2 * box.side - 40) / pitch
+      expect(lines - Math.floor(lines)).toBeLessThan(2 / pitch)
+      expect(Math.floor(lines)).toBeLessThanOrEqual(32)
+    }
+    // the 32 lines of a large window are all there (the side margin is rounded down, not up)
+    const large = verticalPageBox(1860, 1180, 100, 1.8)
+    expect(Math.floor((1860 - 2 * large.side - 40) / (19.2 * 1.85))).toBe(32)
   })
 
   it('fits a small window', () => {

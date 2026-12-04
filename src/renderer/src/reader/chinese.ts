@@ -224,7 +224,9 @@ export function convertDocument(doc: Document, convert: Convert): void {
 
 // ------------------------------------------------------------------ vertical text
 
-const VERTICAL_CSS = 'html { writing-mode: vertical-rl !important; -epub-writing-mode: vertical-rl !important; }'
+// a page runs to its last line, as in a printed book (the default keeps two lines of a
+// paragraph together, leaving a blank line at the left of some pages)
+const VERTICAL_CSS = 'html { writing-mode: vertical-rl !important; -epub-writing-mode: vertical-rl !important; orphans: 1; widows: 1; }'
 const CORNER_QUOTES: Record<string, string> = { '“': '「', '”': '」', '‘': '『', '’': '』' }
 const LATIN = /[A-Za-z]/
 

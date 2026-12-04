@@ -359,9 +359,12 @@ export function verticalPageBox(
 ): { top: number; bottom: number; side: number } {
   const em = 16 * TEXT_SCALE * (fontSize / 100)
   const pitch = em * Math.max(lineSpacing, VERTICAL_LINE_SPACING)
-  // epub.js pads a vertical page by 20px at its sides
-  const width = Math.min(stageWidth - 2 * Math.max(72, Math.round(stageWidth * 0.07)), Math.round(32 * pitch) + 40)
-  const side = Math.max(24, Math.ceil((stageWidth - width) / 2))
+  // epub.js pads a vertical page by 20px at its sides; between them, a whole number of lines
+  // (vertical lines fill a page from the right, so room for part of a line was left blank at
+  // the left and the text stood off centre)
+  const across = stageWidth - 2 * Math.max(72, Math.round(stageWidth * 0.07)) - 40
+  const lines = Math.max(1, Math.min(32, Math.floor(across / pitch)))
+  const side = Math.max(24, Math.floor((stageWidth - Math.ceil(lines * pitch) - 40) / 2))
   // ...and by half its column gap at each end of its lines
   const pad = epubColumnGap(stageWidth - 2 * side) / 2
   const room = stageHeight - 64 - 88 - 2 * pad
