@@ -1100,7 +1100,19 @@ test.describe.serial('Pagewell chapters in one file', () => {
       await expect.poll(async () => (await readerState(reader)).relocation.chapterLabel ?? '').toMatch(/^CHAPTER I\. /)
 
       // From the licence, a jump loads the chapters' file afresh, and its fonts arrive after
-      // the first layout: the page still has to be the one with chapter III's heading
+      // the first layout: the page still has to be the one with chapter III's heading. The
+      // faces are declared in a stylesheet the page's style imports; on a slow PC it comes
+      // after the text is first laid out, so here it is held back on purpose.
+      await app.evaluate(({ session }) => {
+        session.defaultSession.webRequest.onBeforeRequest((details, callback) => {
+          if (details.url.includes('folio-fonts.css')) setTimeout(() => callback({}), 300)
+          else callback({})
+        })
+      })
+      // ...asked for by each chapter, not taken from the cache
+      const cdp = await reader.context().newCDPSession(reader)
+      await cdp.send('Network.enable')
+      await cdp.send('Network.setCacheDisabled', { cacheDisabled: true })
       await reader.evaluate(() => (window as any).__folioReader.getEngine().goToProgress(1))
       // the licence, the book's second file
       await expect.poll(async () => (await readerState(reader)).relocation.location).toMatch(/^epubcfi\(\/6\/4!/)
@@ -1108,6 +1120,17 @@ test.describe.serial('Pagewell chapters in one file', () => {
       await reader.click('.toc-row >> nth=2')
       await expect.poll(async () => (await readerState(reader)).relocation.location).toMatch(/^epubcfi\(\/6\/2!/)
       await expect.poll(async () => (await readerState(reader)).relocation.chapterLabel ?? '').toMatch(/^CHAPTER III\. /)
+      // ...and stays there once the text is set in its font
+      await expect
+        .poll(() =>
+          reader.evaluate(() => {
+            const doc = (document.querySelector('.reader-viewport iframe') as HTMLIFrameElement).contentDocument!
+            return [...(doc.fonts as unknown as Iterable<FontFace>)].some((f) => f.family === 'Folio Charis' && f.status === 'loaded') && doc.fonts.status === 'loaded'
+          })
+        )
+        .toBe(true)
+      await reader.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+      expect((await readerState(reader)).relocation.chapterLabel).toMatch(/^CHAPTER III\. /)
       const heading = await reader.evaluate(() => {
         const frame = document.querySelector('.reader-viewport iframe') as HTMLIFrameElement
         const viewport = (document.querySelector('.reader-viewport') as HTMLElement).getBoundingClientRect()
