@@ -153,8 +153,13 @@ const CJK_CHAR = String.raw`[\u3001-\u303f\u3400-\u9fff\uf900-\ufaff\uff01-\uff6
  * Ideographic spaces (indents, verse) are not touched.
  */
 export function tidyCjkSpaces(text: string): string {
-  return text.replace(new RegExp(`(?<=${CJK_CHAR})[ \t\r\n]+(?=${CJK_CHAR})`, 'g'), (spaces) => ZERO_WIDTH_SPACE.repeat(spaces.length))
+  return text.replace(CJK_GAP, (spaces) => ZERO_WIDTH_SPACE.repeat(spaces.length))
 }
+
+/** Curly quotes, which a mainland edition sets between Chinese characters (“…”, ‘…’). */
+const CURLY = '[‘’“”]*'
+/** Whitespace with Chinese on both sides, curly quotes in between allowed (？”⏎祖, ：⏎“静). */
+const CJK_GAP = new RegExp(`(?<=${CJK_CHAR}${CURLY})[ \t\r\n]+(?=${CURLY}${CJK_CHAR})`, 'g')
 
 /** Tidies the stray spaces between Chinese characters in a content document. */
 export function tidyDocumentSpaces(doc: Document): void {

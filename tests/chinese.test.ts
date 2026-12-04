@@ -93,6 +93,13 @@ describe('Simplified books shown in Traditional', () => {
     expect(tidyCjkSpaces('第 1 回　花果山 Mountain')).toBe('第 1 回　花果山 Mountain')
   })
 
+  it('closes the gaps beside the curly quotes of a mainland edition too', () => {
+    // Project Gutenberg wraps lines after ” and before “: justified, the break was a wide gap
+    expect(tidyCjkSpaces('如何？”\n悟空道：\n“静字门中是甚正果？” 祖师道')).toBe('如何？”​悟空道：​“静字门中是甚正果？”​祖师道')
+    // a quotation in Latin text keeps its spaces, even with Chinese inside the quotes
+    expect(tidyCjkSpaces('he said “a” “b”, then “你好” and left')).toBe('he said “a” “b”, then “你好” and left')
+  })
+
   it('turns a query typed in Traditional into Simplified for searching', async () => {
     const toSimplified = await loadSimplified()
     expect(toSimplified('東勝神洲')).toBe('东胜神洲')
