@@ -742,6 +742,17 @@
 .continue-shelf .card-row {
   align-items: flex-end;
 }
+/* ...each as tall as one with a two-line title, so a long title doesn't lift its cover above
+   the others: the title and author under the cover, the progress at the foot */
+.continue-shelf .shelf-text {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(2lh + 16px + 8px + 16px);
+}
+.continue-shelf .shelf-text .tile-progress {
+  flex: none;
+  margin-top: auto;
+}
 .current-book {
   --cover-h: 216px;
   display: flex;
