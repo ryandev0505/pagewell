@@ -304,6 +304,13 @@
   width: var(--cover-h, 210px);
   border-radius: 6px;
 }
+/* in a row of books, an audiobook's square is as wide as a book's cover, at the foot of
+   the box (as wide as the box, a column narrower than the box squeezed and cropped it) */
+.tile-cover-box .book-cover.is-audio,
+.shelf-cover-box .book-cover.is-audio {
+  width: calc(var(--cover-h, 210px) * 2 / 3);
+  height: calc(var(--cover-h, 210px) * 2 / 3);
+}
 .book-cover img {
   display: block;
   width: 100%;
@@ -664,7 +671,8 @@
   height: 40px;
 }
 .bl-thumb.is-audio {
-  width: 40px;
+  width: 28px;
+  height: 28px;
 }
 .bl-thumb img {
   width: 100%;
