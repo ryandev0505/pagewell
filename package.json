@@ -153,6 +153,8 @@
     "opencc-js": "1.4.2"
   },
   "overrides": {
-    "@xmldom/xmldom": "0.8.15"
+    "@xmldom/xmldom": "0.8.15",
+    "tar": "^8.0.2",
+    "minimatch@9 || 10": "^11.0.8"
   }
 }
