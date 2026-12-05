@@ -1,0 +1,50 @@
+import { createElement, ReactNode } from 'react'
+import { Popover } from '../components/Popover'
+import { useAppStore, useT } from '../lib/app-store'
+import type { NoteNode } from './engine/notes'
+import { getEngine, recordJump, usePageScript, useReader } from './reader-store'
+import { BOOK_FONT, fontCss, textStyle } from './themes'
+
+function close(): void {
+  useReader.setState({ bookNote: null })
+}
+
+/** A note's pieces as elements of the app's own: text, and the few elements a note keeps. */
+function pieces(nodes: NoteNode[]): ReactNode[] {
+  return nodes.map((node, i) =>
+    typeof node === 'string' ? node : createElement(node.tag, { key: i }, ...(node.tag === 'br' ? [] : pieces(node.children)))
+  )
+}
+
+/**
+ * A footnote or an endnote of the book, shown at the link that points at it, so reading
+ * goes on from the same page. "Go to note" opens the note where the book has it.
+ */
+export function BookNotePopover(): React.JSX.Element | null {
+  const t = useT()
+  const note = useReader((s) => s.bookNote)
+  const reader = useAppStore((s) => s.settings.reader)
+  const script = usePageScript()
+  if (!note) return null
+  // the type the page is set in (a book in its publisher's fonts: the book face)
+  const fontFamily = fontCss(textStyle(reader).fontFamily, script) || fontCss(BOOK_FONT, script)
+  return (
+    <Popover anchorRect={note.rect} onClose={close} placement="bottom" className="book-note" offset={2}>
+      <div className="book-note-text" aria-label={t('bookNote')} style={{ fontFamily }}>
+        {pieces(note.content)}
+      </div>
+      <div className="book-note-actions">
+        <button
+          className="book-note-go"
+          onClick={() => {
+            close()
+            recordJump()
+            void getEngine()?.goTo(note.target)
+          }}
+        >
+          {t('goToNote')}
+        </button>
+      </div>
+    </Popover>
+  )
+}

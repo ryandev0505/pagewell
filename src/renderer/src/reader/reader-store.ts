@@ -4,7 +4,7 @@ import type { Annotation, BookData, Bookmark, BookRecord, ChineseDisplay, Highli
 import { useAppStore } from '../lib/app-store'
 import { getLanguage } from '../lib/i18n'
 import { shownScript } from './chinese'
-import type { ReaderEngine, Relocation, SearchResult, SelectionInfo, TocItem } from './engine/types'
+import type { BookNote, ReaderEngine, Relocation, SearchResult, SelectionInfo, TocItem } from './engine/types'
 
 export type ReaderPanel = 'toc' | 'appearance' | 'search' | null
 export type NotesTab = 'notes' | 'bookmarks'
@@ -31,6 +31,8 @@ interface ReaderState {
   selection: SelectionInfo | null
   activeAnnotation: { id: string; rect: DOMRect } | null
   noteEditor: { id: string; rect: DOMRect } | null
+  /** a footnote or an endnote of the book, shown at its link */
+  bookNote: BookNote | null
   searchQuery: string
   searchResults: SearchResult[]
   searching: boolean
@@ -85,6 +87,7 @@ export const useReader = create<ReaderState>(() => ({
   selection: null,
   activeAnnotation: null,
   noteEditor: null,
+  bookNote: null,
   searchQuery: '',
   searchResults: [],
   searching: false,

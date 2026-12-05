@@ -21,6 +21,7 @@ import { applyEpubPatches, READER_STYLE_ID as STYLE_ID } from './epub-patches'
 import { snapSelectionToWords } from './text-ranges'
 import { Hyphenator, hyphenateDocument, loadHyphenator, stripSoftHyphens } from './hyphenation'
 import { InkPictures } from './ink-pictures'
+import { linkKind, noteContent, noteElement, NoteNode } from './notes'
 import {
   buildEpubCss,
   EngineSettings,
@@ -503,10 +504,70 @@ export class EpubEngine implements ReaderEngine {
           e.preventDefault()
           e.stopPropagation()
           if (/^https?:/i.test(href)) this.opts.events.onExternalLink(href)
+        } else if (!/^[a-z][a-z0-9+.-]*:/i.test(href)) {
+          // a link into the book: a note is shown here, anything else is gone to
+          e.preventDefault()
+          e.stopPropagation()
+          void this.followLink(anchor, contents)
         }
       },
       true
     )
+  }
+
+  /** A link's target as epub.js takes it: the file's path from the package document, and the anchor. */
+  private resolveLink(doc: Document, href: string): string | null {
+    try {
+      // epub.js gives each chapter a <base> with its path in the book
+      const base = doc.querySelector('base')?.getAttribute('href') ?? ''
+      const url = new URL(href, new URL(base, 'http://book/'))
+      return (this.book as any).path.relative(decodeURIComponent(url.pathname)) + url.hash
+    } catch {
+      return null
+    }
+  }
+
+  private async followLink(anchor: HTMLAnchorElement, contents: Contents): Promise<void> {
+    const target = this.resolveLink(contents.document, anchor.getAttribute('href') ?? '')
+    if (!target) return
+    const kind = linkKind(anchor)
+    if (kind !== 'jump') {
+      const content = await this.noteAt(target, anchor, contents, kind === 'note').catch(() => null)
+      if (this.destroyed) return
+      if (content) {
+        const r = anchor.getBoundingClientRect()
+        const frame = (contents.window.frameElement as HTMLElement | null)?.getBoundingClientRect() ?? new DOMRect()
+        this.opts.events.onNote?.({ content, target, rect: new DOMRect(frame.left + r.left, frame.top + r.top, r.width, r.height) })
+        return
+      }
+    }
+    this.opts.events.onLinkJump?.()
+    await this.rendition?.display(target)
+  }
+
+  /** The note a link points at, ready to show, or null when it points at something else. */
+  private async noteAt(target: string, anchor: Element, contents: Contents, sure: boolean): Promise<NoteNode[] | null> {
+    const hash = target.indexOf('#')
+    if (hash < 0) return null
+    const id = decodeURIComponent(target.slice(hash + 1))
+    const here = (contents as unknown as { sectionIndex: number }).sectionIndex
+    const section = hash > 0 ? ((this.book.spine as any).get(target.slice(0, hash)) as Section | null) : null
+    const find = (doc: Document): Element | null => doc.getElementById(id) ?? doc.querySelector(`[name="${CSS.escape(id)}"]`)
+    const refId = anchor.getAttribute('id')
+    if (!section || section.index === here) {
+      // on the page's own chapter, whose text is already as it is shown
+      const el = find(contents.document)
+      const note = el && noteElement(el, sure)
+      return note ? noteContent(note, refId) : null
+    }
+    try {
+      const doc = ((await section.load(this.book.load.bind(this.book))) as unknown as Element).ownerDocument
+      const el = find(doc)
+      const note = el && noteElement(el, sure)
+      return note ? noteContent(note, refId, (text) => this.shownText(text)) : null
+    } finally {
+      section.unload()
+    }
   }
 
   /**

@@ -1534,6 +1534,86 @@ test.describe.serial('Pagewell books as publishers make them', () => {
     }
   })
 
+  // A link to a footnote or an endnote used to leave the page for the note, with no way
+  // back but the note's own link
+  test('a note opens at its mark; other links go where they point, with a way back', async () => {
+    const { app, library } = await launchApp()
+    try {
+      await importFixtures(library, ['published.epub'])
+      const reader = await openReader(app, library, 'Alice as Published')
+      await waitReady(reader)
+      const chapter = async (): Promise<string> => (await readerState(reader)).relocation.chapterLabel ?? ''
+      const goTo = (target: string): Promise<void> => reader.evaluate((t) => (window as any).__folioReader.getEngine().goTo(t), target)
+      // a click on a link in the chapter shown (it need not be on the page in view)
+      const follow = (id: string): Promise<void> =>
+        reader.evaluate((linkId) => {
+          for (const frame of document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')) {
+            const link = frame.contentDocument?.getElementById(linkId)
+            if (link) return link.click()
+          }
+          throw new Error(`no link #${linkId}`)
+        }, id)
+      await goTo('chapter-1.xhtml')
+      await expect.poll(chapter).toMatch(/^CHAPTER I\./)
+      const page = reader.frameLocator('.reader-viewport iframe')
+      const note = reader.locator('.book-note')
+      const text = note.locator('.book-note-text')
+
+      // an endnote, in another file: its text without the link back, at the mark
+      await page.locator('#noteref-1').click()
+      await expect(text).toHaveText("Alice's sister is thought to be Lorina Liddell, the eldest of the three sisters the story was first told to.")
+      const mark = await page.locator('#noteref-1').boundingBox()
+      const slip = await note.boundingBox()
+      expect(slip!.y).toBeGreaterThan(mark!.y)
+      expect(slip!.y - (mark!.y + mark!.height)).toBeLessThan(40)
+      expect(slip!.x).toBeLessThan(mark!.x)
+      expect(slip!.x + slip!.width).toBeGreaterThan(mark!.x)
+      expect(await chapter()).toMatch(/^CHAPTER I\./)
+      await reader.keyboard.press('Escape')
+      await expect(note).toHaveCount(0)
+
+      // a footnote in the chapter itself
+      await page.locator('#fnref-1').click()
+      await expect(text).toContainText('the White Rabbit is late for the Duchess')
+      // a click on the page puts the slip away
+      await page.locator('h2').click()
+      await expect(note).toHaveCount(0)
+
+      // a bracketed number without note markup (Project Gutenberg): the note, without its label
+      await follow('pg-noteref-3')
+      await expect(text).toHaveText(/^A note without EPUB's markup, as Project Gutenberg sets them/)
+      await reader.keyboard.press('Escape')
+
+      // Go to note opens the note where the book has it; the footer leads back
+      const before = (await readerState(reader)).relocation.location
+      await page.locator('#noteref-1').click()
+      await note.locator('.book-note-go').click()
+      await expect(note).toHaveCount(0)
+      await expect.poll(chapter).toBe('Endnotes')
+      await reader.click('.jump-btn.left')
+      await expect.poll(async () => (await readerState(reader)).relocation.location).toBe(before)
+
+      // a note's own number links back to the text: that is gone to, not shown as a note
+      await follow('pg-backref-3')
+      await expect(reader.locator('.jump-btn.left')).toBeVisible()
+      await expect(note).toHaveCount(0)
+      // (turning a page ends that way back: the next link starts its own)
+      await reader.keyboard.press('ArrowRight')
+      await expect(reader.locator('.jump-btn.left')).toHaveCount(0)
+      // ...and so is any other link, with the way back in the footer
+      await goTo('imprint.xhtml')
+      await expect.poll(chapter).toBe('Imprint')
+      await page.locator('#to-licence').click()
+      await expect.poll(chapter).toBe('The Full Project Gutenberg License')
+      await expect(note).toHaveCount(0)
+      await reader.click('.jump-btn.left')
+      await expect.poll(chapter).toBe('Imprint')
+      await reader.close()
+    } finally {
+      await app.close()
+    }
+  })
+
   // A book made in vertical lines (its stylesheet sets the writing mode, its spine turns
   // pages right to left) that boxes <html> in, as IDPF's vertical sample does: the first
   // page was set askew and every page after it was blank

@@ -1156,6 +1156,70 @@
   margin-top: 8px;
 }
 
+/* ------------------------------------------------- a note of the book's own */
+
+/* a slip laid on the page at the note's mark: the page's type, a size down */
+.book-note {
+  width: min(380px, calc(100vw - 32px));
+  padding: 14px 16px 8px;
+}
+.book-note-text {
+  max-height: min(46vh, 340px);
+  overflow-y: auto;
+  font-size: 15px;
+  line-height: 1.6;
+  user-select: text;
+  overflow-wrap: break-word;
+  /* a long note scrolls: its bar in the margin, as quiet as the slip */
+  margin-right: -10px;
+  padding-right: 10px;
+}
+.book-note-text::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--text) 26%, transparent);
+  background-clip: content-box;
+}
+.book-note-text p,
+.book-note-text div,
+.book-note-text blockquote {
+  margin: 0;
+}
+.book-note-text p + p,
+.book-note-text div + div,
+.book-note-text p + blockquote,
+.book-note-text blockquote + p {
+  margin-top: 0.6em;
+}
+.book-note-text blockquote {
+  padding-left: 1em;
+  color: var(--text-secondary);
+}
+.book-note-text rt {
+  font-size: 0.5em;
+}
+.book-note-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--divider);
+}
+.book-note-go {
+  height: 28px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.book-note-go:hover {
+  background: var(--subtle-hover);
+  color: var(--text);
+}
+.book-note-go:active {
+  background: var(--subtle-pressed);
+}
+
 /* ------------------------------------------------------------- notes pane */
 
 /* the shared list styles (bookmarks, empty states) take the paper's colours in here */

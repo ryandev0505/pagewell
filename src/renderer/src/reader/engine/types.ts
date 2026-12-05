@@ -1,5 +1,6 @@
 import type { Annotation, Bookmark } from '@shared/types'
 import type { EngineSettings, ThemeColors } from '../themes'
+import type { NoteNode } from './notes'
 
 export interface TocItem {
   id: string
@@ -66,6 +67,16 @@ export interface ContextInfo {
   annotationId: string | null
 }
 
+/** A footnote or an endnote of the book, shown over the page at the link that points at it. */
+export interface BookNote {
+  /** the note's text, as text and a few known elements (engine/notes.ts) */
+  content: NoteNode[]
+  /** where the note is in the book, to go there */
+  target: string
+  /** the link, in viewport coordinates */
+  rect: DOMRect
+}
+
 export interface EngineEvents {
   onRelocate(r: Relocation): void
   onSelection(sel: SelectionInfo | null): void
@@ -77,6 +88,10 @@ export interface EngineEvents {
   /** wheel events from inside the content (iframes don't bubble to the app) */
   onWheel(e: WheelEvent): void
   onExternalLink(url: string): void
+  /** a link in the text points at a note: show it */
+  onNote?(note: BookNote): void
+  /** a link in the text is about to take the reader elsewhere in the book */
+  onLinkJump?(): void
   onLocationsReady?(serialized: string): void
   onContextMenu(info: ContextInfo): void
   /** the contents changed after opening (chapters found in the text) */

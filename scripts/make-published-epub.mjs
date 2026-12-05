@@ -1,8 +1,9 @@
 // Writes e2e/fixtures/published.epub: the opening of Alice's Adventures in Wonderland (from
 // the alice.epub fixture, public domain) marked up the way publishers' own EPUBs are, with
 // the things Project Gutenberg's files don't have: a heading kept for screen readers and
-// moved off the page, notes at the end of the book that the text links to, and a footnote
-// in the chapter itself. The notes are written for this fixture.
+// moved off the page, notes at the end of the book that the text links to, a footnote in
+// the chapter itself, and a note marked only by a bracketed number, as Project Gutenberg's
+// own are. The notes are written for this fixture.
 // Run with: node scripts/make-published-epub.mjs
 import { readFileSync, writeFileSync } from 'fs'
 import { dirname, join } from 'path'
@@ -39,7 +40,7 @@ aside.footnote { font-size: smaller; margin: 1em 0; }
 const imprint = `<section class="imprint" id="imprint" epub:type="imprint">
 <header><h2 epub:type="title">Imprint</h2></header>
 <p>This book was made for Pagewell's tests from Project Gutenberg's edition of the text, which is in the public domain.</p>
-<p>Its notes were written for the tests.</p>
+<p>Its notes were written for the tests. The licence is at <a href="licence.xhtml" id="to-licence">the end of the book</a>.</p>
 </section>`
 
 /** A paragraph with a link to a note put in after its nth sentence end (or at its end). */
@@ -54,9 +55,11 @@ const body = `<section id="chapter-1" epub:type="chapter">
 ${withNote(paragraphs[0], noteref(1))}
 ${withNote(paragraphs[1], '<a href="#fn-1" id="fnref-1" class="noteref" epub:type="noteref">*</a>')}
 <aside id="fn-1" class="footnote" epub:type="footnote"><p>* A footnote set in the chapter itself: the White Rabbit is late for the Duchess.</p></aside>
-${paragraphs.slice(2, 6).join('\n')}
+${withNote(paragraphs[2], '<a href="#pg-note-3" id="pg-noteref-3">[3]</a>')}
+${paragraphs.slice(3, 6).join('\n')}
 ${withNote(paragraphs[6], noteref(2))}
 ${paragraphs.slice(7).join('\n')}
+<p class="foot"><a id="pg-note-3"></a><a href="#pg-noteref-3" id="pg-backref-3">[3]</a> A note without EPUB's markup, as Project Gutenberg sets them: a bracketed number that links to the note, whose own number links back.</p>
 </section>`
 
 const endnotes = `<section id="endnotes" epub:type="endnotes">

@@ -256,6 +256,8 @@ export const zhCN: Record<I18nKey, string> = {
   returnForward: '回到',
   goBackTo: '返回第 {n} 页',
   returnTo: '回到第 {n} 页',
+  bookNote: '注释',
+  goToNote: '前往注释',
   goToPage: '前往第 {n} 页',
   addedToFinished: '已加入“已读完”',
   editFinishedDate: '编辑读完日期…',

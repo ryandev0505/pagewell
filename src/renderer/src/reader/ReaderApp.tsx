@@ -31,6 +31,7 @@ import {
   visibleBookmark
 } from './reader-store'
 import { SearchPanel } from './SearchPanel'
+import { BookNotePopover } from './BookNotePopover'
 import { NoteEditor, SelectionMenu } from './SelectionMenu'
 import { readsVertically } from './published-vertical'
 import { engineSettings, marginPx, readerThemeColors, readingMarginPx, singleLine, stepFontSize, textStyle, verticalPageBox } from './themes'
@@ -184,9 +185,9 @@ function handleWheel(e: WheelEvent): void {
 
 function closeTransient(): boolean {
   const s = useReader.getState()
-  if (s.panel || s.selection || s.activeAnnotation) {
+  if (s.panel || s.selection || s.activeAnnotation || s.bookNote) {
     getEngine()?.clearSelection()
-    useReader.setState({ panel: null, selection: null, activeAnnotation: null })
+    useReader.setState({ panel: null, selection: null, activeAnnotation: null, bookNote: null })
     return true
   }
   return false
@@ -351,10 +352,15 @@ function makeEvents(bookId: string): EngineEvents {
     onActivity: (e) => pointerMoved(e),
     onContentMouseDown: () => {
       const s = useReader.getState()
-      if (s.panel || s.selection || s.activeAnnotation) useReader.setState({ panel: null, selection: null, activeAnnotation: null })
+      if (s.panel || s.selection || s.activeAnnotation || s.bookNote) {
+        useReader.setState({ panel: null, selection: null, activeAnnotation: null, bookNote: null })
+      }
     },
     onWheel: handleWheel,
     onExternalLink: (url) => void window.folio.openExternal(url),
+    onNote: (note) => useReader.setState({ bookNote: note, selection: null, activeAnnotation: null, panel: null }),
+    // a link in the text went elsewhere in the book: the footer offers the way back
+    onLinkJump: () => recordJump(),
     onLocationsReady: (serialized) => void window.folio.saveBookData(bookId, { locations: serialized, locationsVersion: LOCATIONS_VERSION }),
     onTocChanged: (toc) => useReader.setState({ toc })
   }
@@ -849,6 +855,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
       {panel === 'appearance' && <ReadingPane />}
       {panel === 'search' && <SearchPanel anchorRef={searchRef} />}
       <SelectionMenu />
+      <BookNotePopover />
       <NoteEditor />
       <MenuHost />
       {cardDraft && <CardComposer key={cardDraft.id} draft={cardDraft} />}
