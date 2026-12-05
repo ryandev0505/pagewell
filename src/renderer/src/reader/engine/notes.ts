@@ -100,6 +100,8 @@ const DROPPED: ReadonlySet<string> = new Set(['script', 'style', 'img', 'svg', '
 export const LONGEST_NOTE_SHOWN = 6000
 /** How deep a note's markup is followed (a file can nest elements without end). */
 const DEEPEST_NOTE = 32
+/** How many pieces of markup a note is read for: text needs few, a file of empty elements has no end. */
+const MOST_NOTE_NODES = 4000
 
 /** A block's pieces without the white space at its start and end (what its label and its link back leave). */
 function trimmed(nodes: NoteNode[]): NoteNode[] {
@@ -129,8 +131,9 @@ export function noteContent(note: Element, refId: string | null, text: (s: strin
     return BACKLINK_ROLE.test(roles(el)) || RETURN_MARK.test(el.textContent ?? '') || (!!refId && href.endsWith(`#${refId}`))
   }
   let room = LONGEST_NOTE_SHOWN
+  let nodesLeft = MOST_NOTE_NODES
   const walk = (node: Node, depth: number): NoteNode[] => {
-    if (room <= 0 || depth > DEEPEST_NOTE) return []
+    if (room <= 0 || nodesLeft-- <= 0 || depth > DEEPEST_NOTE) return []
     if (node.nodeType === 3) {
       if (!node.nodeValue) return []
       // the page's text may carry the soft hyphens of auto-hyphenation; a line break in the markup is a space

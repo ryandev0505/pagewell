@@ -73,6 +73,11 @@ describe('noteContent', () => {
     expect(shown).not.toContain('after')
     const deep = element(`<aside epub:type="footnote">${'<span>'.repeat(5000)}deep${'</span>'.repeat(5000)}shallow</aside>`)
     expect(noteText(noteContent(deep, null))).toBe('shallow')
+    // a note of empty elements without end: read so far and no further
+    const empty = element(`<aside epub:type="footnote">start${'<br/>'.repeat(50000)}end</aside>`)
+    const pieces = noteContent(empty, null)
+    expect(noteText(pieces)).toBe('start')
+    expect(JSON.stringify(pieces).length).toBeLessThan(200000)
   })
 
   it('leaves out the soft hyphens the page was hyphenated with', () => {
