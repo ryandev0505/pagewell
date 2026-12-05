@@ -558,9 +558,11 @@ test.describe.serial('Pagewell', () => {
     await reader.waitForTimeout(600)
     const pages: number[] = []
     for (let i = 0; i < 30; i++) {
-      pages.push((await readerState(reader)).relocation.pageLeft)
+      const page = (await readerState(reader)).relocation.pageLeft
+      pages.push(page)
       await reader.keyboard.press('ArrowRight')
-      await reader.waitForTimeout(120)
+      // the next page once it is shown: a slow runner can take longer than a fixed wait
+      await expect.poll(async () => (await readerState(reader)).relocation.pageLeft, { timeout: 5_000 }).not.toBe(page)
     }
     const steps = pages.slice(1).map((p, i) => p - pages[i])
     // one spread forward = +2, or +1 when a chapter ended on a left-hand page
