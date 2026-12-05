@@ -45,7 +45,7 @@ Add books with **Add books**, `Ctrl+O`, or by dragging files into the window, an
 - Views for All, Want to read, Finished, Books, Audiobooks, PDFs and My samples, plus your own collections (drag books into them).
 - Grid or list, sorted by recent, title, author or by hand.
 - A book without a cover gets one drawn by Pagewell: a thread-bound book with its title on a paper slip for a Chinese title, a cloth binding for any other. **Edit info** changes a book's title, author and cover. A TXT book takes its title and author from its first lines or from its file name (《書名》作者).
-- **Free books** from Project Gutenberg and **Free audiobooks** from LibriVox, all in the public domain. Get a sample first if you like.
+- **Free books** from Project Gutenberg and **Free audiobooks** from LibriVox, all in the public domain. Get a sample first if you like. A library with no books yet offers six classics to start with.
 - **Sync**: keep the library in a OneDrive, Dropbox or Google Drive folder, and share collections, bookmarks, highlights, progress and goals between PCs.
 - English, Traditional Chinese and Simplified Chinese (the first start follows the Windows language), light and dark.
 
