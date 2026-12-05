@@ -5,6 +5,7 @@ import type { NavItem } from 'epubjs/types/navigation'
 import type { Annotation, Bookmark } from '@shared/types'
 import { estimateCharsPerPage, locationCountsBySection, PageEstimator } from '../pages'
 import { scriptLang } from '@shared/language'
+import { isGeneratedGutenbergCover } from '../../lib/covers'
 import {
   Convert,
   convertDocument,
@@ -201,7 +202,7 @@ export class EpubEngine implements ReaderEngine {
       }
     }
 
-    await this.createRendition(this.opts.initialLocation)
+    await this.createRendition(this.opts.initialLocation ?? (await this.pastPlaceholderCover()))
     void this.locateAnchors()
     // a Chinese book converted from plain text lists no chapters: find them in the text
     if (this.chinese && this.flatToc.length <= 2) void this.findChapters()
@@ -225,6 +226,28 @@ export class EpubEngine implements ReaderEngine {
     this.opts.container.addEventListener('wheel', () => this.extendScroll(), { passive: true })
     this.resizeObserver = new ResizeObserver(() => this.scheduleResize())
     this.resizeObserver.observe(this.opts.container)
+  }
+
+  /**
+   * Where a book opens for the first time when its first page is the cover Project
+   * Gutenberg draws for a book that has none (the title over coloured shapes): the page
+   * after it. The library shows such a book in a cover of Pagewell's own, and the
+   * placeholder is no page of the book; it stays where it is for a reader who turns back.
+   */
+  private async pastPlaceholderCover(): Promise<string | undefined> {
+    const [first, second] = ((this.book.spine as any).spineItems ?? []) as Section[]
+    if (!this.gutenberg || !first || !second) return undefined
+    try {
+      const doc = ((await first.load(this.book.load.bind(this.book))) as unknown as Element).ownerDocument
+      const picture = doc.querySelector('image, img')
+      const path = picture?.getAttribute('xlink:href') ?? picture?.getAttribute('href') ?? picture?.getAttribute('src') ?? undefined
+      // (the book is known to be Project Gutenberg's: its picture's name says the rest)
+      return isImagePage(doc) && isGeneratedGutenbergCover('gutenberg.org', path) ? second.href : undefined
+    } catch {
+      return undefined
+    } finally {
+      first.unload()
+    }
   }
 
   private onLocationsLoaded(): void {

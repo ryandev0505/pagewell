@@ -1825,6 +1825,18 @@ test.describe.serial('Pagewell before its first book', () => {
       await importFixtures(library, ['alice.epub'])
       await expect(library.locator('.welcome')).toHaveCount(0)
       await expect(library.locator('.home-view')).toBeVisible()
+
+      // A classic from Free books has the cover Project Gutenberg draws for a book without
+      // one (the title over coloured shapes). The library shows Pagewell's own instead, and
+      // the book opens on its first page of text; the placeholder stays a page back.
+      await importFixtures(library, ['alice.epub', 'xiyouji.epub'])
+      const reader = await openReader(app, library, '西遊記')
+      await waitReady(reader)
+      const place = async (): Promise<string> => (await readerState(reader)).relocation?.location ?? ''
+      await expect.poll(place).toMatch(/^epubcfi\(\/6\/4[!\[]/)
+      await reader.keyboard.press('ArrowLeft')
+      await expect.poll(place).toMatch(/^epubcfi\(\/6\/2[!\[]/)
+      await reader.close()
     } finally {
       await app.close()
     }
