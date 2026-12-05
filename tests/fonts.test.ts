@@ -1,7 +1,21 @@
 import { readFileSync } from 'fs'
 import { join } from 'path'
 import { describe, expect, it } from 'vitest'
-import { buildEpubCss, engineSettings, fontCss, FONT_CHOICES, fontLabel, normalizeFontKey, paperColors } from '../src/renderer/src/reader/themes'
+import {
+  bitmapNudge,
+  buildEpubCss,
+  engineSettings,
+  fontCss,
+  FONT_CHOICES,
+  FONT_SIZES,
+  fontLabel,
+  normalizeFontKey,
+  paperColors,
+  screenFit,
+  ScreenSize,
+  screenPx,
+  TEXT_SCALE
+} from '../src/renderer/src/reader/themes'
 import { DEFAULT_READER_SETTINGS } from '../src/shared/types'
 
 describe('reading fonts', () => {
@@ -42,9 +56,86 @@ describe('reading fonts', () => {
     expect(fontCss('palatino', 'hans')).toBe("'Palatino Linotype', 'Book Antiqua', KaiTi, STKaiti, 'Folio Noto Serif SC', SimSun, serif")
   })
 
+  it("sets Chinese in Georgia (書卷) in Windows' 明體, else 思源宋體, so it reads apart from 明體", () => {
+    expect(fontCss('georgia')).toBe("Georgia, PMingLiU, MingLiU, 'Folio Noto Serif TC', serif")
+    expect(fontCss('georgia', 'hans')).toBe("Georgia, SimSun, NSimSun, 'Folio Noto Serif SC', serif")
+    expect(fontCss('notoserif')).not.toContain('PMingLiU, MingLiU, \'Folio')
+  })
+
+  it("keeps 書卷's 新細明體 and 宋体 off the sizes Windows draws them from bitmaps", () => {
+    const at = (fontSize: number, pixelRatio = 1): ScreenSize => ({ fontSize, pixelRatio })
+    expect(screenPx(at(100))).toBeCloseTo(19.2)
+    // on a 1× screen 70% is 13.44 px and 80% 15.36 px, 新細明體's bitmap sizes: set at 14 and
+    // 17 px, and 90% (17.28 px) at 18, so each size is larger than the one below
+    expect(screenFit('georgia', 'hant', at(70))).toEqual({ px: 14, bitmapFree: false })
+    expect(screenFit('georgia', 'hant', at(80)).px).toBeCloseTo(17, 9)
+    expect(screenFit('georgia', 'hant', at(90)).px).toBeCloseTo(18, 9)
+    // on a 1.5× screen 70% is 20.16 px: 21
+    expect(screenFit('georgia', 'hant', at(70, 1.5)).px).toBeCloseTo(21, 9)
+    // drawn from outlines as it is
+    for (const size of [at(100), at(110), at(80, 1.5), at(70, 2), { px: 17 }]) {
+      expect(screenFit('georgia', 'hant', size)).toEqual({ px: screenPx(size), bitmapFree: false })
+    }
+    // 宋体's bitmaps run from 12 to 17 px: 90% is set at 18; 70% and 80% would be 17% or more
+    // larger, so their Chinese is 思源宋体
+    expect(screenFit('georgia', 'hans', at(90)).px).toBeCloseTo(18, 9)
+    expect(screenFit('georgia', 'hans', at(80))).toEqual({ px: 15.36, bitmapFree: true })
+    expect(fontCss('georgia', 'hans', false, true)).toBe("Georgia, 'Folio Noto Serif SC', SimSun, serif")
+    expect(fontCss('georgia', 'hant', true, true)).toBe("'Folio Ellipsis Serif TC', Georgia, 'Folio Noto Serif TC', PMingLiU, MingLiU, serif")
+    // the type-style samples (17 px): 宋体 at 18
+    expect(screenFit('georgia', 'hans', { px: 17 }).px).toBe(18)
+    // the other fonts have no bitmaps to keep away from; 新細明體 chosen by name stays itself
+    expect(screenFit('palatino', 'hant', at(70))).toEqual({ px: 13.44, bitmapFree: false })
+    expect(screenFit('mingliu', 'hant', at(70))).toEqual({ px: 13.44, bitmapFree: false })
+    expect(fontCss('mingliu', 'hant', false, true)).toBe(fontCss('mingliu'))
+  })
+
+  it('sets the page at the size its Chinese is drawn at, spacing and all', () => {
+    const settings = (fontSize: number, typeStyle: 'classic' | 'elegant' = 'classic') => ({ ...DEFAULT_READER_SETTINGS, fontSize, typeStyle })
+    // 80% on a 1× screen: 17 px, so the lines, the indent and the columns are spaced for 17 px
+    const at80 = engineSettings(settings(80), 'epub', undefined, 'hant', 1)
+    expect(at80.fontSize * TEXT_SCALE).toBeCloseTo(106.25, 9)
+    expect(at80.bitmapFree).toBe(false)
+    expect(buildEpubCss(at80, paperColors('white', false), false)).toContain('html { font-size: 106.25% !important;')
+    expect(engineSettings(settings(80), 'epub', undefined, 'hant', 1.5).fontSize).toBe(80)
+    expect(engineSettings(settings(100), 'epub', undefined, 'hant', 1).fontSize).toBe(100)
+    expect(engineSettings(settings(80, 'elegant'), 'epub', undefined, 'hant', 1).fontSize).toBe(80)
+    // 宋体 at 80%: 思源宋体, at the reader's size
+    const hans = engineSettings(settings(80), 'epub', undefined, 'hans', 1)
+    expect(hans).toMatchObject({ fontSize: 80, bitmapFree: true })
+    expect(buildEpubCss(hans, paperColors('white', false), false)).toContain("font-family: Georgia, 'Folio Noto Serif SC', SimSun, serif !important")
+  })
+
+  it('sets each text size at its own whole size drawn from outlines, larger than the one below', () => {
+    for (const [script, bitmaps] of [
+      ['hant', [12, 13, 15, 16, 20]],
+      ['hans', [12, 13, 14, 15, 16, 17]]
+    ] as const) {
+      for (const pixelRatio of [1, 1.25, 1.5, 1.75, 2]) {
+        let below = 0
+        for (const fontSize of FONT_SIZES) {
+          const px = screenPx({ fontSize, pixelRatio })
+          const nudge = bitmapNudge({ fontSize, pixelRatio }, [...bitmaps])
+          if (nudge === null) continue
+          const drawn = Math.round(px * nudge)
+          expect(bitmaps, `${script} ${fontSize}% at ${pixelRatio}×`).not.toContain(drawn)
+          expect(drawn, `${script} ${fontSize}% at ${pixelRatio}×`).toBeGreaterThan(below)
+          expect(Math.abs(drawn / px - 1)).toBeLessThanOrEqual(0.12)
+          below = drawn
+        }
+      }
+    }
+    // a size off the steps (an earlier version's) takes the nearest
+    expect(bitmapNudge({ px: 16.32 }, [12, 13, 15, 16, 20])! * 16.32).toBeCloseTo(17)
+    // never down to the sizes below 12 px
+    expect(bitmapNudge({ px: 12.4 }, [12, 13, 15, 16, 20])).toBeNull()
+  })
+
   it("gives a Chinese book in a Latin font a Chinese face's ellipsis, in the middle of the line", () => {
     expect(fontCss('charis', 'hant', true)).toBe("'Folio Ellipsis Serif TC', 'Folio Charis', 'Folio Noto Serif TC', PMingLiU, MingLiU, serif")
-    expect(fontCss('georgia', 'hans', true)).toBe("'Folio Ellipsis Serif SC', Georgia, 'Folio Noto Serif SC', SimSun, serif")
+    // 新細明體's and 宋体's own
+    expect(fontCss('georgia', 'hant', true)).toBe("'Folio Ellipsis Ming TC', Georgia, PMingLiU, MingLiU, 'Folio Noto Serif TC', serif")
+    expect(fontCss('georgia', 'hans', true)).toBe("'Folio Ellipsis Song SC', Georgia, SimSun, NSimSun, 'Folio Noto Serif SC', serif")
     // 標楷體's own; 楷体 puts it on the baseline, so Simplified 楷书 takes 思源宋体's
     expect(fontCss('palatino', 'hant', true)).toMatch(/^'Folio Ellipsis Kai TC', 'Palatino Linotype'/)
     expect(fontCss('palatino', 'hans', true)).toMatch(/^'Folio Ellipsis Serif SC', 'Palatino Linotype'/)
@@ -65,10 +156,12 @@ describe('reading fonts', () => {
     )
     expect([...named].sort()).toEqual([
       "'Folio Ellipsis Kai TC'",
+      "'Folio Ellipsis Ming TC'",
       "'Folio Ellipsis Sans SC'",
       "'Folio Ellipsis Sans TC'",
       "'Folio Ellipsis Serif SC'",
-      "'Folio Ellipsis Serif TC'"
+      "'Folio Ellipsis Serif TC'",
+      "'Folio Ellipsis Song SC'"
     ])
     for (const family of named) expect(script).toContain(`[${family}, `)
     expect(script).toContain('unicode-range: U+2026; }')
@@ -126,7 +219,7 @@ describe('As published', () => {
   it("sets a Chinese book's ellipsis in a Chinese face, with the publisher's fonts or a chosen one", () => {
     expect(buildEpubCss(settings, theme, false, false, true)).toContain(`:where(html) { font-family: 'Folio Ellipsis Serif TC', 'Folio Charis',`)
     expect(buildEpubCss({ ...settings, fontFamily: 'georgia' }, theme, false, false, true)).toContain(
-      "font-family: 'Folio Ellipsis Serif TC', Georgia, 'Folio Noto Serif TC'"
+      "font-family: 'Folio Ellipsis Ming TC', Georgia, PMingLiU"
     )
     expect(buildEpubCss({ ...settings, fontFamily: 'georgia' }, theme, false, false, false)).not.toContain('Ellipsis')
   })

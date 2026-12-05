@@ -79,13 +79,16 @@ for (const name of ['Noto Sans TC', 'Noto Serif TC', 'Noto Sans SC', 'Noto Serif
 
 // A Latin font sets the ellipsis of Chinese text (……) on the baseline; a Chinese book in a
 // Latin font takes it from one of these, in the middle of the line (themes.ts, ELLIPSIS).
-// Each holds U+2026 alone: 思源宋體's and 思源黑體's, and 標楷體's where Windows has it.
+// Each holds U+2026 alone: 思源宋體's and 思源黑體's, and 標楷體's, 新細明體's and 宋体's
+// where Windows has them.
 for (const [family, dir, local] of [
   ['Folio Ellipsis Serif TC', 'noto-serif-tc'],
   ['Folio Ellipsis Serif SC', 'noto-serif-sc'],
   ['Folio Ellipsis Sans TC', 'noto-sans-tc'],
   ['Folio Ellipsis Sans SC', 'noto-sans-sc'],
-  ['Folio Ellipsis Kai TC', 'noto-serif-tc', 'DFKai-SB']
+  ['Folio Ellipsis Kai TC', 'noto-serif-tc', 'DFKai-SB'],
+  ['Folio Ellipsis Ming TC', 'noto-serif-tc', 'PMingLiU'],
+  ['Folio Ellipsis Song SC', 'noto-serif-sc', 'SimSun']
 ]) {
   const src = `${local ? `local('${local}'), ` : ''}url(${dir}/${dir}-latin-wght-normal.woff2) format('woff2-variations')`
   css.push(

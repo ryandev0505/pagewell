@@ -89,6 +89,10 @@ export function isCustomized(settings: ReaderSettings, style: TypeStyleId): bool
 
 /** Everything the reading engines need, resolved from the persisted settings. */
 export interface EngineSettings {
+  /**
+   * the text size (% of the default) the page is set at: the reader's, or near it where the
+   * font's Chinese face would be drawn from bitmaps (see MING_BITMAPS)
+   */
   fontSize: number
   fontFamily: string
   bold: boolean
@@ -118,6 +122,8 @@ export interface EngineSettings {
   vertical: boolean
   /** a type style made for Chinese text (明體, 黑體): a Chinese book gets a book's paragraphs */
   chineseStyle: boolean
+  /** the font's Chinese face left out: drawn from bitmaps at this size and every size near it */
+  bitmapFree: boolean
 }
 
 /** Vertical lines need room between them: at least this line spacing. */
@@ -127,7 +133,8 @@ export function engineSettings(
   settings: ReaderSettings,
   kind: 'epub' | 'pdf' | null,
   chinese?: ChineseDisplay,
-  script: ChineseScript = 'hant'
+  script: ChineseScript = 'hant',
+  pixelRatio = 1
 ): EngineSettings {
   const style = textStyle(settings)
   const vertical = kind === 'epub' && !!chinese?.vertical
@@ -136,8 +143,10 @@ export function engineSettings(
   const simplified = kind === 'epub' && !traditional && !!chinese?.simplified
   // Horizontal scrolling is offered for PDFs only; vertical text always turns pages.
   const scrollMode: ScrollMode = vertical ? 'paged' : settings.scrollMode === 'horizontal' && kind !== 'pdf' ? 'vertical' : settings.scrollMode
+  const size: ScreenSize = { fontSize: settings.fontSize, pixelRatio }
+  const fit = screenFit(style.fontFamily, script, size)
   return {
-    fontSize: settings.fontSize,
+    fontSize: fit.px === screenPx(size) ? settings.fontSize : (100 * fit.px) / (16 * TEXT_SCALE * pixelRatio),
     fontFamily: style.fontFamily,
     bold: style.bold,
     lineSpacing: kind === 'epub' && chinese?.vertical ? Math.max(style.lineSpacing || 0, VERTICAL_LINE_SPACING) : style.lineSpacing,
@@ -155,7 +164,8 @@ export function engineSettings(
     mainlandTerms: simplified && !!chinese?.mainlandTerms,
     script,
     vertical,
-    chineseStyle: settings.typeStyle === 'ming' || settings.typeStyle === 'hei'
+    chineseStyle: settings.typeStyle === 'ming' || settings.typeStyle === 'hei',
+    bitmapFree: fit.bitmapFree
   }
 }
 
@@ -176,6 +186,17 @@ export interface FontFace {
   css: string
   /** a Latin font's stack for a Chinese book, which takes its ellipsis from a Chinese face */
   chineseCss?: string
+  /** the Chinese face's bitmap sizes, and what is set at them (see MING_BITMAPS) */
+  bitmaps?: Bitmaps
+}
+
+type Stacks = { css: string; chineseCss: string }
+
+interface Bitmaps {
+  /** sizes in whole screen pixels at which the Chinese face is drawn from bitmaps */
+  px: number[]
+  /** the stacks without the face, where no size close enough is drawn from outlines */
+  without: Stacks
 }
 
 /**
@@ -204,23 +225,103 @@ const KAI: Record<ChineseScript, string> = {
   hant: `DFKai-SB, ${SERIF.hant}`,
   hans: `KaiTi, STKaiti, ${SERIF.hans}`
 }
-const CHINESE = { serif: SERIF, sans: SANS, kai: KAI }
+// Windows' own 明體, the type of Taiwan's printed books (新細明體 comes with Traditional
+// Chinese Windows, 宋体 with Simplified), else 思源宋體: Georgia's Chinese (書卷), so that
+// it reads apart from 明體's 思源宋體
+const MING: Record<ChineseScript, string> = {
+  hant: "PMingLiU, MingLiU, 'Folio Noto Serif TC', serif",
+  hans: "SimSun, NSimSun, 'Folio Noto Serif SC', serif"
+}
+const CHINESE = { serif: SERIF, sans: SANS, kai: KAI, ming: MING }
+// 新細明體 and 宋体 hold bitmaps for small text, which Windows draws at these sizes (screen
+// pixels, rounded) instead of their outlines: hard-edged characters beside smoothed Latin
+// ones; below 12 px, too. Their outlines are drawn at whole pixels. So a text size that falls
+// on a bitmap is set, spacing and all, at the nearest whole size drawn from outlines, each
+// larger than the size below: on a 1× screen 70% (13.44 px) at 14 px, 80% at 17, 90% at 18.
+// Where none is within 12% (宋体's bitmaps run from 12 to 17 px), the Chinese is 思源宋體.
+const MING_BITMAPS: Record<ChineseScript, number[]> = {
+  hant: [12, 13, 15, 16, 20],
+  hans: [12, 13, 14, 15, 16, 17]
+}
+const MAX_NUDGE = 0.12
+
+/** The size of text on the screen: the reading text at a text size (FONT_SIZES) on a screen of this scale, or `px` screen pixels. */
+export type ScreenSize = { fontSize: number; pixelRatio: number } | { px: number }
+
+/** Text of this size in screen pixels: the reading text is the browser's 16px at the reading size. */
+export function screenPx(size: ScreenSize): number {
+  return 'px' in size ? size.px : (16 * textPercent(size.fontSize) * size.pixelRatio) / 100
+}
+
+/** The reading text's size, % of the browser's 16px. */
+function textPercent(fontSize: number): number {
+  return Math.round(fontSize * TEXT_SCALE * 1000) / 1000
+}
+
+/** The whole size nearest `px` at which a face with these bitmaps is drawn from outlines, `floor` or larger; null when none is within 12%. */
+function outlineSize(px: number, bitmaps: number[], floor = 12): number | null {
+  let best: number | null = null
+  for (let n = Math.max(floor, Math.ceil(px * (1 - MAX_NUDGE))); n <= px * (1 + MAX_NUDGE); n++) {
+    if (!bitmaps.includes(n) && (best === null || Math.abs(n - px) < Math.abs(best - px))) best = n
+  }
+  return best
+}
+
+/**
+ * How much to scale a face with these bitmaps for text of this size: 1 where it is drawn
+ * from outlines as it is; null where no size close enough is. Each of the reading text's
+ * sizes gets a size larger than the one below.
+ */
+export function bitmapNudge(size: ScreenSize, bitmaps: number[]): number | null {
+  const px = screenPx(size)
+  let target: number | null = null
+  if ('px' in size || !FONT_SIZES.includes(size.fontSize)) target = outlineSize(px, bitmaps)
+  else {
+    let floor = 12
+    for (const step of FONT_SIZES) {
+      const n = outlineSize(screenPx({ fontSize: step, pixelRatio: size.pixelRatio }), bitmaps, floor)
+      if (step === size.fontSize) {
+        target = n
+        break
+      }
+      if (n !== null) floor = n + 1
+    }
+  }
+  return target === null ? null : target === Math.round(px) ? 1 : target / px
+}
+
+/**
+ * How a font is set for text of a size on the screen: at `px` screen pixels, nudged where
+ * its Chinese face would be drawn from bitmaps; or without that face (`bitmapFree`).
+ */
+export function screenFit(key: string | undefined, script: ChineseScript, size: ScreenSize): { px: number; bitmapFree: boolean } {
+  const px = screenPx(size)
+  const bitmaps = fontChoice(key)[script].bitmaps
+  const nudge = bitmaps ? bitmapNudge(size, bitmaps.px) : 1
+  return nudge === null ? { px, bitmapFree: true } : { px: px * nudge, bitmapFree: false }
+}
 
 // A Latin font sets the ellipsis of Chinese text (……) on the baseline. A Chinese book takes
 // it from a Chinese face instead, in the middle of the line: these families hold U+2026
-// alone (folio-fonts.css). 標楷體 has its own; 微軟正黑體, 微軟雅黑 and 楷体 put theirs on the
-// baseline as well, so sans text takes 思源黑體's and Simplified 楷书 思源宋体's.
+// alone (folio-fonts.css). 標楷體, 新細明體 and 宋体 have their own; 微軟正黑體, 微軟雅黑 and
+// 楷体 put theirs on the baseline as well, so sans text takes 思源黑體's and Simplified 楷书
+// 思源宋体's.
 const ELLIPSIS: Record<keyof typeof CHINESE, Record<ChineseScript, string>> = {
   serif: { hant: "'Folio Ellipsis Serif TC'", hans: "'Folio Ellipsis Serif SC'" },
   sans: { hant: "'Folio Ellipsis Sans TC'", hans: "'Folio Ellipsis Sans SC'" },
-  kai: { hant: "'Folio Ellipsis Kai TC'", hans: "'Folio Ellipsis Serif SC'" }
+  kai: { hant: "'Folio Ellipsis Kai TC'", hans: "'Folio Ellipsis Serif SC'" },
+  ming: { hant: "'Folio Ellipsis Ming TC'", hans: "'Folio Ellipsis Song SC'" }
 }
 
 const latin = (key: string, name: string, family: string, chinese: keyof typeof CHINESE): FontChoice => {
+  const stacks = (group: keyof typeof CHINESE, script: ChineseScript): Stacks => ({
+    css: `${family}, ${CHINESE[group][script]}`,
+    chineseCss: `${ELLIPSIS[group][script]}, ${family}, ${CHINESE[group][script]}`
+  })
   const face = (script: ChineseScript): FontFace => ({
     label: name,
-    css: `${family}, ${CHINESE[chinese][script]}`,
-    chineseCss: `${ELLIPSIS[chinese][script]}, ${family}, ${CHINESE[chinese][script]}`
+    ...stacks(chinese, script),
+    ...(chinese === 'ming' && { bitmaps: { px: MING_BITMAPS[script], without: stacks('serif', script) } })
   })
   return { key, hant: face('hant'), hans: face('hans') }
 }
@@ -229,7 +330,7 @@ const names = (zhTW: string, zhCN: string, en: string): Names => ({ 'zh-TW': zhT
 /** Reading fonts: Windows fonts and the open-licensed (SIL OFL) fonts that come with Pagewell ('Folio …' family names are internal, from the app's earlier name). */
 export const FONT_CHOICES: FontChoice[] = [
   { key: 'original', hant: { label: '', css: '' }, hans: { label: '', css: '' } },
-  latin('georgia', 'Georgia', 'Georgia', 'serif'),
+  latin('georgia', 'Georgia', 'Georgia', 'ming'),
   // Palatino is drawn from pen lettering; its Chinese is 楷書, the brush hand (典雅)
   latin('palatino', 'Palatino Linotype', "'Palatino Linotype', 'Book Antiqua'", 'kai'),
   latin('times', 'Times New Roman', "'Times New Roman'", 'serif'),
@@ -295,10 +396,12 @@ export function fontChoice(key: string | undefined): FontChoice {
 
 /**
  * CSS font-family stack for a reading font, for text in a script; empty = the publisher's
- * fonts. `chinese`: for a Chinese book (or passage).
+ * fonts. `chinese`: for a Chinese book (or passage). `bitmapFree`: without its Chinese face,
+ * where Windows would draw it from bitmaps (screenFit).
  */
-export function fontCss(key: string | undefined, script: ChineseScript = 'hant', chinese = false): string {
-  const face = fontChoice(key)[script]
+export function fontCss(key: string | undefined, script: ChineseScript = 'hant', chinese = false, bitmapFree = false): string {
+  const choice = fontChoice(key)[script]
+  const face = bitmapFree && choice.bitmaps ? choice.bitmaps.without : choice
   return (chinese && face.chineseCss) || face.css
 }
 
@@ -449,10 +552,10 @@ export function buildEpubCss(
   chineseParagraphs = false,
   chinese = false
 ): string {
-  const font = fontCss(settings.fontFamily, settings.script, chinese)
+  const font = fontCss(settings.fontFamily, settings.script, chinese, settings.bitmapFree)
   const rules: string[] = [
     `@import url("${bundledFontsCssUrl()}");`,
-    `html { font-size: ${Math.round(settings.fontSize * TEXT_SCALE)}% !important; color-scheme: ${theme.dark ? 'dark' : 'light'}; }`,
+    `html { font-size: ${textPercent(settings.fontSize)}% !important; color-scheme: ${theme.dark ? 'dark' : 'light'}; }`,
     `html, body { background: transparent !important; }`,
     `body { color: ${theme.text} !important; -webkit-font-smoothing: antialiased; overflow-wrap: break-word; }`,
     `a, a:link, a:visited { color: ${theme.link} !important; }`,

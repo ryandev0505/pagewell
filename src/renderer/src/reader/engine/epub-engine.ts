@@ -916,7 +916,8 @@ export class EpubEngine implements ReaderEngine {
       prev.wordSpacing !== settings.wordSpacing ||
       prev.hyphenate !== settings.hyphenate ||
       prev.justify !== settings.justify ||
-      prev.chineseStyle !== settings.chineseStyle
+      prev.chineseStyle !== settings.chineseStyle ||
+      prev.bitmapFree !== settings.bitmapFree
     if (settings.hyphenate) await this.ensureHyphenator()
     this.updateInjectedStyles()
     if (typographyChanged) {
@@ -1344,6 +1345,6 @@ export class EpubEngine implements ReaderEngine {
 
   /** Font stack currently applied (used by tests/diagnostics). */
   get fontStack(): string {
-    return fontCss(this.settings.fontFamily, this.settings.script)
+    return fontCss(this.settings.fontFamily, this.settings.script, false, this.settings.bitmapFree)
   }
 }

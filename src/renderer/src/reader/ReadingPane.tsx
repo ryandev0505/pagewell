@@ -15,11 +15,16 @@ import {
   PAPER_LABELS,
   PAPER_ORDER,
   paperColors,
+  screenFit,
   textStyle,
   TYPE_STYLE_LABELS,
   TYPE_STYLE_ORDER,
   sampleTitle
 } from './themes'
+import { usePixelRatio } from './pixel-ratio'
+
+/** The type styles' samples are set at this size, in px (reader.css .type-sample). */
+const SAMPLE_PX = 17
 
 function pdfEngine(): PdfEngine | null {
   const e = getEngine()
@@ -174,6 +179,7 @@ export function ReadingPane(): React.JSX.Element {
   const systemDark = useAppStore((s) => s.systemDark)
   const language = useAppStore((s) => s.settings.language)
   const script = usePageScript()
+  const ratio = usePixelRatio()
   const kind = useReader((s) => s.engineKind)
   const pdfZoom = useReader((s) => s.pdfZoom)
   const book = useReader((s) => s.book)
@@ -316,6 +322,8 @@ export function ReadingPane(): React.JSX.Element {
             <div className="type-list" role="radiogroup" aria-label={t('typeStyle')}>
               {TYPE_STYLE_ORDER.map((s) => {
                 const st = textStyle(reader, s)
+                // off the sizes a Chinese face draws from bitmaps
+                const fit = screenFit(st.fontFamily, script, { px: SAMPLE_PX * ratio })
                 const selected = reader.typeStyle === s
                 const name = t(TYPE_STYLE_LABELS[s])
                 return (
@@ -328,7 +336,14 @@ export function ReadingPane(): React.JSX.Element {
                     aria-label={name}
                     onClick={() => void updateReaderSettings({ typeStyle: s })}
                   >
-                    <span className="type-sample" style={{ fontFamily: fontCss(st.fontFamily, script) || undefined, fontWeight: st.bold ? 700 : 400 }}>
+                    <span
+                      className="type-sample"
+                      style={{
+                        fontFamily: fontCss(st.fontFamily, script, false, fit.bitmapFree) || undefined,
+                        fontSize: fit.px / ratio,
+                        fontWeight: st.bold ? 700 : 400
+                      }}
+                    >
                       {sample}
                     </span>
                     <span className="type-name">

@@ -795,7 +795,7 @@ test.describe.serial('Pagewell', () => {
     try {
       const reader = await openReader(ctx.app, library, '西遊記')
       await waitReady(reader)
-      // 書卷 (the book's own fonts, else Charis), 經典 (Georgia), 典雅 (Palatino, 標楷體), 清晰 (Inter)
+      // 原書 (the book's own fonts, else Charis), 書卷 (Georgia, 新細明體), 典雅 (Palatino, 標楷體), 清晰 (Inter)
       for (const [style, latinFont] of [
         ['book', 'Folio Charis'],
         ['classic', 'Georgia'],
@@ -817,6 +817,109 @@ test.describe.serial('Pagewell', () => {
       await alice.close()
     } finally {
       await setStyle(before)
+    }
+  })
+
+  test("書卷 sets Chinese in 新細明體, which tells it from 明體's 思源宋體", async () => {
+    // 新細明體 comes with Traditional Chinese Windows; without it 書卷 falls back to 思源宋體
+    test.skip(!existsSync('C:/Windows/Fonts/mingliu.ttc'), '新細明體 is not installed')
+    // the outline of 永 as the page's font draws it, against each font alone
+    const glyph = (page: Page, families: string[]): Promise<string[]> =>
+      page.evaluate(async (list) => {
+        const doc = (document.querySelector('.reader-viewport iframe') as HTMLIFrameElement | null)?.contentDocument
+        if (!doc?.body || !doc.defaultView) return []
+        const page = doc.defaultView.getComputedStyle(doc.body).fontFamily
+        const canvas = doc.createElement('canvas').getContext('2d')!
+        const out: string[] = []
+        for (const family of [page, ...list]) {
+          await doc.fonts.load(`100px ${family}`, '永')
+          canvas.font = `100px ${family}`
+          const m = canvas.measureText('永')
+          out.push([m.actualBoundingBoxLeft, m.actualBoundingBoxRight, m.actualBoundingBoxAscent, m.actualBoundingBoxDescent].map(Math.round).join(','))
+        }
+        return out
+      }, families)
+    const { library } = ctx
+    const before = await library.evaluate(async () => (await window.folio.getLibrary()).settings.reader)
+    const setReader = (patch: { typeStyle?: string; fontSize?: number }): Promise<unknown> =>
+      library.evaluate((p) => window.folio.updateSettings({ reader: p as any }), patch)
+    try {
+      const reader = await openReader(ctx.app, library, '西遊記')
+      await waitReady(reader)
+      const fonts = ['PMingLiU', "'Folio Noto Serif TC'"]
+      // (between two layouts there is no page to measure)
+      const isMingLiU = async (): Promise<boolean> => { const [page, ming] = await glyph(reader, fonts); return !!page && page === ming }
+      const isNoto = async (): Promise<boolean> => { const [page, , serif] = await glyph(reader, fonts); return !!page && page === serif }
+      await setReader({ typeStyle: 'classic', fontSize: 100 })
+      await expect.poll(async () => (await glyph(reader, fonts))[0] ?? '', { timeout: 15_000 }).not.toBe('')
+      await expect.poll(isMingLiU).toBe(true)
+      const [, mingliu, noto] = await glyph(reader, fonts)
+      expect(mingliu).not.toBe(noto)
+      // Windows draws 新細明體 from bitmaps at some sizes: 80% is 15 px on a 1× screen. There
+      // the page is set at 17 px, drawn from outlines (70% is at 14); on a 1.5× screen (23 px)
+      // at its own size.
+      const cdp = await reader.context().newCDPSession(reader)
+      const screen = (deviceScaleFactor: number): Promise<unknown> =>
+        cdp.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor, mobile: false })
+      const iframe = '.reader-viewport iframe'
+      const screenPx = (): Promise<number> =>
+        reader.evaluate((sel) => {
+          const doc = (document.querySelector(sel) as HTMLIFrameElement | null)?.contentDocument
+          return doc?.body ? parseFloat(getComputedStyle(doc.body).fontSize) * devicePixelRatio : 0
+        }, iframe)
+      // the share of grey among the pixels of Chinese drawn as the page draws it, at its size on
+      // this screen: outlines are smoothed, bitmaps two-tone
+      const smoothness = (): Promise<number> =>
+        reader.evaluate(async (sel) => {
+          const doc = (document.querySelector(sel) as HTMLIFrameElement | null)?.contentDocument
+          if (!doc?.body || !doc.defaultView) return 0
+          const { fontFamily, fontSize } = doc.defaultView.getComputedStyle(doc.body)
+          const px = parseFloat(fontSize) * devicePixelRatio
+          const text = '永說聞道天'
+          await doc.fonts.load(`${px}px ${fontFamily}`, text)
+          const canvas = doc.createElement('canvas')
+          canvas.width = Math.ceil(px * 6)
+          canvas.height = Math.ceil(px * 2)
+          const c = canvas.getContext('2d')!
+          c.fillStyle = '#fff'
+          c.fillRect(0, 0, canvas.width, canvas.height)
+          c.fillStyle = '#000'
+          c.font = `${px}px ${fontFamily}`
+          c.fillText(text, 0, Math.round(px * 1.4))
+          const { data } = c.getImageData(0, 0, canvas.width, canvas.height)
+          let dark = 0
+          let grey = 0
+          for (let i = 0; i < data.length; i += 4) {
+            if (data[i] < 64) dark++
+            else if (data[i] < 200) grey++
+          }
+          return grey / Math.max(1, grey + dark)
+        }, iframe)
+      await screen(1)
+      await setReader({ fontSize: 80 })
+      await expect.poll(screenPx).toBeCloseTo(17)
+      await expect.poll(smoothness).toBeGreaterThan(0.25)
+      // its characters at 17 px too
+      const advance = await reader.evaluate(async (sel) => {
+        const doc = (document.querySelector(sel) as HTMLIFrameElement).contentDocument!
+        const { fontFamily, fontSize } = doc.defaultView!.getComputedStyle(doc.body)
+        const c = doc.createElement('canvas').getContext('2d')!
+        c.font = `${parseFloat(fontSize) * devicePixelRatio}px ${fontFamily}`
+        return c.measureText('永').width
+      }, iframe)
+      expect(advance).toBeCloseTo(17, 0)
+      expect(await isMingLiU()).toBe(true)
+      await screen(1.5)
+      await expect.poll(screenPx).toBeCloseTo(23.04)
+      await expect.poll(isMingLiU).toBe(true)
+      expect(await smoothness()).toBeGreaterThan(0.25)
+      await cdp.send('Emulation.clearDeviceMetricsOverride')
+      // 明體 keeps 思源宋體
+      await setReader({ typeStyle: 'ming' })
+      await expect.poll(isNoto).toBe(true)
+      await reader.close()
+    } finally {
+      await setReader({ typeStyle: before.typeStyle, fontSize: before.fontSize })
     }
   })
 

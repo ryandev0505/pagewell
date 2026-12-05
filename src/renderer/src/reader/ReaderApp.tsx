@@ -14,6 +14,7 @@ import { EpubEngine, LOCATIONS_VERSION } from './engine/epub-engine'
 import { PdfEngine } from './engine/pdf-engine'
 import type { EngineEvents, ReaderEngine, Relocation } from './engine/types'
 import { NotesSidebar } from './NotesSidebar'
+import { pixelRatio, usePixelRatio } from './pixel-ratio'
 import {
   clearJump,
   getEngine,
@@ -483,9 +484,10 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
   const chinese = useReader((s) => s.data.chinese)
   const theme = useMemo(() => readerThemeColors(settings, systemDark), [settings, systemDark])
   const script = usePageScript()
+  const ratio = usePixelRatio()
   const engSettings = useMemo(
-    () => engineSettings(settings, kindForSettings, chinese, script),
-    [settings, kindForSettings, chinese, script]
+    () => engineSettings(settings, kindForSettings, chinese, script, ratio),
+    [settings, kindForSettings, chinese, script, ratio]
   )
   const shownTitle = useReader((s) => s.shownTitle)
   const baseMargin = marginPx(textStyle(settings).margins)
@@ -505,11 +507,11 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
   const [stageHeight, setStageHeight] = useState(0)
   const verticalBox =
     kind === 'epub' && engSettings.vertical && stageWidth && stageHeight
-      ? verticalPageBox(stageWidth, stageHeight, settings.fontSize, engSettings.lineSpacing)
+      ? verticalPageBox(stageWidth, stageHeight, engSettings.fontSize, engSettings.lineSpacing)
       : null
   const margin =
     kind === 'epub' && !engSettings.scrolled && !engSettings.vertical && stageWidth
-      ? readingMarginPx(stageWidth, baseMargin, settings.fontSize, engSettings.multipleColumns)
+      ? readingMarginPx(stageWidth, baseMargin, engSettings.fontSize, engSettings.multipleColumns)
       : baseMargin
   // Keep the paged viewport a multiple of 4 px wide and an even number of px
   // high: column and spread widths are then whole pixels at any display
@@ -556,7 +558,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
       if (disposed || !viewportRef.current) return
       const app = useAppStore.getState()
       const kind = record.format === 'pdf' ? 'pdf' : 'epub'
-      const readerSettings = engineSettings(app.settings.reader, kind, data.chinese, pageScript())
+      const readerSettings = engineSettings(app.settings.reader, kind, data.chinese, pageScript(), pixelRatio())
       const th = readerThemeColors(app.settings.reader, app.systemDark)
       const events = makeEvents(bookId)
       const container = viewportRef.current
