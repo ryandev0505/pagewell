@@ -411,7 +411,7 @@ function Footer(): React.JSX.Element | null {
       <footer className="reader-footer scrolled">
         <span className="footer-chapter">{chapter}</span>
         <span className="footer-page">
-          {kind === 'pdf' && r.pageLeft ? t('pageOf', { n: r.pageLeft, total: r.totalPages ?? '' }) : `${pct}%`}
+          {kind === 'pdf' && r.pageLeft ? t('pageOf', { n: r.pageLeft, total: r.totalPages ?? '' }) : r.progressGuessed ? '' : `${pct}%`}
         </span>
       </footer>
     )
@@ -432,7 +432,8 @@ function Footer(): React.JSX.Element | null {
       <span className="footer-page" data-testid="page-number">
         {chapterLeft && <span className="footer-left">{chapterLeft}</span>}
         <span className="footer-count" title={page && r.totalPages ? t('pageOf', { n: page, total: r.totalPages }) : undefined}>
-          {page ? (r.totalPages ? `${page} / ${r.totalPages}` : page) : `${pct}%`}
+          {/* a book just opened: no page numbers yet, and no percentage until its text is measured */}
+          {page ? (r.totalPages ? `${page} / ${r.totalPages}` : page) : r.progressGuessed ? '' : `${pct}%`}
         </span>
       </span>
     </footer>

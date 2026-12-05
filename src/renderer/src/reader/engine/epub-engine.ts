@@ -750,6 +750,7 @@ export class EpubEngine implements ReaderEngine {
     const relocation: Relocation = {
       location: loc.start.cfi,
       progress: Math.max(0, Math.min(1, progress)),
+      progressGuessed: !this.locationsReady && !this.opts.fixedLayout && !loc.atEnd,
       chapterId: chapter?.item.id,
       chapterLabel: chapter?.item.label,
       atStart: !!loc.atStart,

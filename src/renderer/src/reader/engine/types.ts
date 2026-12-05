@@ -18,6 +18,8 @@ export interface Relocation {
   location: string
   /** 0..1 */
   progress: number
+  /** the progress is a guess from the number of the book's files: its text isn't measured yet */
+  progressGuessed?: boolean
   chapterId?: string
   chapterLabel?: string
   /** page numbers shown under the left/right page */
