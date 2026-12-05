@@ -1485,6 +1485,79 @@ test.describe.serial('Pagewell in the Microsoft Store', () => {
   })
 })
 
+test.describe.serial('Pagewell free books while gutenberg.org is down', () => {
+  test("covers and downloads come from the mirror when gutenberg.org doesn't answer", async () => {
+    test.setTimeout(120_000)
+    const { app, library } = await launchApp()
+    try {
+      // Offline: the catalogue lists Alice, www.gutenberg.org takes every request and never
+      // answers, and Project Gutenberg's mirror has the book and its cover.
+      const epub = readFileSync(join(FIXTURES, 'alice.epub')).toString('base64')
+      await app.evaluate(({ session, nativeImage }, epubBase64) => {
+        const g = globalThis as unknown as { __gutenbergAsked: number }
+        g.__gutenbergAsked = 0
+        const alice = {
+          id: 11,
+          title: "Alice's Adventures in Wonderland",
+          authors: [{ name: 'Carroll, Lewis' }],
+          languages: ['en'],
+          formats: {
+            'application/epub+zip': 'https://www.gutenberg.org/ebooks/11.epub3.images',
+            'image/jpeg': 'https://www.gutenberg.org/cache/epub/11/pg11.cover.medium.jpg'
+          }
+        }
+        const pixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+        const cover = nativeImage.createFromDataURL(`data:image/png;base64,${pixel}`).resize({ width: 120, height: 180 }).toJPEG(80)
+        for (const ses of [session.defaultSession, session.fromPartition('store-net')]) {
+          ses.protocol.handle('https', (req) => {
+            const url = new URL(req.url)
+            if (url.hostname === 'gutendex.com') {
+              const results = url.search.includes('topic=') ? [] : [alice]
+              return new Response(JSON.stringify({ results }), { headers: { 'content-type': 'application/json' } })
+            }
+            if (url.hostname === 'www.gutenberg.org') {
+              g.__gutenbergAsked++
+              return new Promise<Response>(() => undefined)
+            }
+            if (url.hostname === 'gutenberg.pglaf.org' && url.pathname === '/cache/epub/11/pg11-images-3.epub') {
+              return new Response(Buffer.from(epubBase64, 'base64'), { headers: { 'content-type': 'application/epub+zip' } })
+            }
+            if (url.hostname === 'gutenberg.pglaf.org' && url.pathname === '/cache/epub/11/pg11.cover.medium.jpg') {
+              return new Response(cover, { headers: { 'content-type': 'image/jpeg' } })
+            }
+            return new Response('not found', { status: 404 })
+          })
+        }
+      }, epub)
+
+      await library.click('nav >> text="免費書庫"')
+      const tile = library.locator('[data-shelf="gutenberg-popular"] .store-tile', { hasText: "Alice's Adventures in Wonderland" })
+      await expect(tile).toBeVisible({ timeout: 30_000 })
+      // the cover gives up on gutenberg.org and shows the mirror's copy
+      await expect
+        .poll(
+          () =>
+            tile
+              .locator('img')
+              .evaluate((img: HTMLImageElement) => (img.complete && img.naturalWidth > 0 ? new URL(img.src).hostname : img.src)),
+          { timeout: 30_000 }
+        )
+        .toBe('gutenberg.pglaf.org')
+      // and so does Sample, with the book's cover
+      await tile.click()
+      await library.click('.store-sheet button:has-text("試讀")')
+      await expect
+        .poll(async () => (await library.evaluate(() => window.folio.getLibrary())).books.map((b) => `${b.sample} ${b.hasCover}`), {
+          timeout: 60_000
+        })
+        .toEqual(['true true'])
+      expect(await app.evaluate(() => (globalThis as unknown as { __gutenbergAsked: number }).__gutenbergAsked)).toBeGreaterThan(0)
+    } finally {
+      await app.close()
+    }
+  })
+})
+
 test.describe.serial('Pagewell free books (network)', () => {
   test('Free Books shelves load; Sample adds to My Samples; LibriVox audiobooks stream', async () => {
     const online = await fetch('https://gutendex.com/books/?ids=11')

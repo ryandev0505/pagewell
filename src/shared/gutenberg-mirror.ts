@@ -5,6 +5,12 @@
  */
 export const GUTENBERG_MIRROR = 'https://gutenberg.pglaf.org'
 
+/**
+ * How long www.gutenberg.org gets to start answering before the mirror is asked instead.
+ * A site that is down doesn't always say so: it can take the request and never answer.
+ */
+export const GUTENBERG_WAIT_MS = 10_000
+
 /** The EPUB links Gutendex lists, and the cached file each one redirects to. */
 const EPUB_FILES: Record<string, (id: string) => string> = {
   'epub3.images': (id) => `pg${id}-images-3.epub`,

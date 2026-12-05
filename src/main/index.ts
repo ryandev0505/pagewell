@@ -39,7 +39,7 @@ import {
   TitleBarColors,
   WindowBounds
 } from '../shared/types'
-import { gutenbergMirror } from '../shared/gutenberg-mirror'
+import { fetchWithMirror } from './store-fetch'
 import { checkStoreUrl, isStoreUrl, STORE_API_HOSTS, STORE_DOWNLOAD_HOSTS } from './store-url'
 import { inLanguage, languageFromLocales } from '../shared/language'
 import { cardImageName, isCardSpec } from '../shared/quote-card'
@@ -509,19 +509,9 @@ function storeNet(): Session {
   return storeSession
 }
 
-/** Fetches a store file, from Project Gutenberg's mirror when www.gutenberg.org fails. */
-async function fetchStoreFile(url: string): Promise<Response> {
-  const mirror = gutenbergMirror(url)
-  try {
-    const res = await storeNet().fetch(url)
-    if (res.ok || !mirror) return res
-    await res.body?.cancel().catch(() => undefined)
-    console.warn(`${url} answered ${res.status}; trying ${mirror}`)
-  } catch (err) {
-    if (!mirror) throw err
-    console.warn(`${url} failed; trying ${mirror}`, err)
-  }
-  return storeNet().fetch(mirror)
+/** Fetches a store file, from Project Gutenberg's mirror when www.gutenberg.org is down. */
+function fetchStoreFile(url: string): Promise<Response> {
+  return fetchWithMirror((u, init) => storeNet().fetch(u, init), url)
 }
 
 /** Download a file with progress (fraction 0..1, or -1 when the size is unknown). */

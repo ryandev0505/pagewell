@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { gutenbergMirror } from '@shared/gutenberg-mirror'
+import { useEffect, useRef, useState } from 'react'
+import { GUTENBERG_WAIT_MS, gutenbergMirror } from '@shared/gutenberg-mirror'
 import { bookLanguageName } from '@shared/language'
 import { GeneratedCover } from '../components/BookCover'
 import { CardRow } from '../components/CardRow'
@@ -66,15 +66,26 @@ function cachedLoad(def: ShelfDef): Promise<StoreItem[]> {
 export function StoreCover({ item }: { item: StoreItem }): React.JSX.Element {
   // www.gutenberg.org first, then Project Gutenberg's mirror, then a generated cover
   const [src, setSrc] = useState(item.coverUrl)
+  const img = useRef<HTMLImageElement>(null)
   useEffect(() => setSrc(item.coverUrl), [item.coverUrl])
   const onError = (): void => {
     const mirror = src && src === item.coverUrl ? gutenbergMirror(src) : null
     setSrc(mirror ?? undefined)
   }
+  // a www.gutenberg.org that is down can leave the request unanswered: no error ever comes
+  const mirror = src ? gutenbergMirror(src) : null
+  useEffect(() => {
+    if (!mirror) return
+    const timer = window.setTimeout(() => {
+      const shown = img.current?.complete && img.current.naturalWidth > 0
+      if (!shown) setSrc(mirror)
+    }, GUTENBERG_WAIT_MS)
+    return () => window.clearTimeout(timer)
+  }, [mirror])
   return (
     <div className={`book-cover store-cover ${item.kind === 'audiobook' ? 'is-audio' : 'is-book'}`}>
       {src ? (
-        <img src={src} alt={item.title} draggable={false} onError={onError} />
+        <img ref={img} src={src} alt={item.title} draggable={false} onError={onError} />
       ) : (
         <GeneratedCover title={item.title} author={item.author} format={item.kind === 'audiobook' ? 'audio' : 'epub'} />
       )}
