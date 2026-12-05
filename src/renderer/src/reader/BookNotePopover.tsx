@@ -1,7 +1,7 @@
 import { createElement, ReactNode } from 'react'
 import { Popover } from '../components/Popover'
 import { useAppStore, useT } from '../lib/app-store'
-import type { NoteNode } from './engine/notes'
+import { NOTE_TAGS, NoteNode } from './engine/notes'
 import { getEngine, recordJump, usePageScript, useReader } from './reader-store'
 import { BOOK_FONT, fontCss, textStyle } from './themes'
 
@@ -9,11 +9,16 @@ function close(): void {
   useReader.setState({ bookNote: null })
 }
 
-/** A note's pieces as elements of the app's own: text, and the few elements a note keeps. */
+/**
+ * A note's pieces as elements of the app's own: text, and the few elements a note keeps.
+ * Anything else (the engine gives none) is shown as the text in it.
+ */
 function pieces(nodes: NoteNode[]): ReactNode[] {
-  return nodes.map((node, i) =>
-    typeof node === 'string' ? node : createElement(node.tag, { key: i }, ...(node.tag === 'br' ? [] : pieces(node.children)))
-  )
+  return nodes.flatMap((node, i) => {
+    if (typeof node === 'string') return [node]
+    if (!NOTE_TAGS.has(node.tag)) return pieces(node.children)
+    return [createElement(node.tag, { key: i }, ...(node.tag === 'br' ? [] : pieces(node.children)))]
+  })
 }
 
 /**

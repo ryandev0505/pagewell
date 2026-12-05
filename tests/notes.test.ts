@@ -1,6 +1,6 @@
 import { DOMParser } from '@xmldom/xmldom'
 import { describe, expect, it } from 'vitest'
-import { isNoteMark, noteContent, noteText } from '../src/renderer/src/reader/engine/notes'
+import { isNoteMark, LONGEST_NOTE_SHOWN, NOTE_TAGS, noteContent, noteText } from '../src/renderer/src/reader/engine/notes'
 
 describe('isNoteMark', () => {
   it('knows the marks books refer to notes with', () => {
@@ -57,8 +57,26 @@ describe('noteContent', () => {
     expect(noteText(content)).toBe('東勝神洲： 佛教所说的四大部洲之一。')
   })
 
+  it('takes an element named like something every object has for no element at all', () => {
+    const note = element('<aside epub:type="footnote"><constructor>built</constructor> <toString>in</toString> <__proto__>names</__proto__></aside>')
+    const content = noteContent(note, null)
+    expect(content).toEqual([{ tag: 'p', children: ['built', ' ', 'in', ' ', 'names'] }])
+    const tags = (nodes: typeof content): string[] => nodes.flatMap((n) => (typeof n === 'string' ? [] : [n.tag, ...tags(n.children)]))
+    for (const tag of tags(content)) expect(NOTE_TAGS.has(tag)).toBe(true)
+  })
+
+  it('shows the start of a note the book makes endless, and goes no deeper than a note does', () => {
+    const long = element(`<aside epub:type="footnote"><p>${'word '.repeat(5000)}</p><p>after</p></aside>`)
+    const shown = noteText(noteContent(long, null))
+    expect(shown.length).toBe(LONGEST_NOTE_SHOWN + 1)
+    expect(shown.endsWith('…')).toBe(true)
+    expect(shown).not.toContain('after')
+    const deep = element(`<aside epub:type="footnote">${'<span>'.repeat(5000)}deep${'</span>'.repeat(5000)}shallow</aside>`)
+    expect(noteText(noteContent(deep, null))).toBe('shallow')
+  })
+
   it('leaves out the soft hyphens the page was hyphenated with', () => {
-    const note = element('<p>A note with­out its hy­phens.</p>')
+    const note = element('<p>A note with\u00adout its hy\u00adphens.</p>')
     expect(noteText(noteContent(note, null))).toBe('A note without its hyphens.')
   })
 })

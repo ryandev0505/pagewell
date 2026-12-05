@@ -85,9 +85,21 @@ export function noteElement(target: Element, sure: boolean): Element | null {
   return note
 }
 
-const INLINE = new Set<NoteTag>(['em', 'i', 'b', 'strong', 'sup', 'sub', 'cite', 'q', 'ruby', 'rt', 'rp', 'small', 'u', 's'])
-const BLOCKS: Record<string, NoteTag> = { p: 'p', blockquote: 'blockquote', li: 'p', div: 'div', dd: 'p', ul: 'div', ol: 'div', td: 'p' }
-const DROPPED = new Set(['script', 'style', 'img', 'svg', 'video', 'audio', 'iframe', 'object', 'math', 'head', 'template'])
+/** The elements a note keeps. The popover draws these and no others (BookNotePopover.tsx). */
+export const NOTE_TAGS: ReadonlySet<string> = new Set<NoteTag>([
+  'p', 'blockquote', 'div', 'em', 'i', 'b', 'strong', 'sup', 'sub', 'cite', 'q', 'ruby', 'rt', 'rp', 'br', 'small', 'u', 's'
+])
+const INLINE: ReadonlySet<string> = new Set<NoteTag>(['em', 'i', 'b', 'strong', 'sup', 'sub', 'cite', 'q', 'ruby', 'rt', 'rp', 'small', 'u', 's'])
+// a Map: a book's element can have any name (constructor, toString), which an object would answer for
+const BLOCKS: ReadonlyMap<string, NoteTag> = new Map<string, NoteTag>([
+  ['p', 'p'], ['blockquote', 'blockquote'], ['li', 'p'], ['div', 'div'], ['dd', 'p'], ['ul', 'div'], ['ol', 'div'], ['td', 'p']
+])
+const DROPPED: ReadonlySet<string> = new Set(['script', 'style', 'img', 'svg', 'video', 'audio', 'iframe', 'object', 'math', 'head', 'template'])
+
+/** The most of a note the slip shows; a longer one ends in … there, and Go to note opens it whole. */
+export const LONGEST_NOTE_SHOWN = 6000
+/** How deep a note's markup is followed (a file can nest elements without end). */
+const DEEPEST_NOTE = 32
 
 /** A block's pieces without the white space at its start and end (what its label and its link back leave). */
 function trimmed(nodes: NoteNode[]): NoteNode[] {
@@ -107,7 +119,8 @@ export function noteText(nodes: NoteNode[]): string {
 /**
  * A note for the popover: its text in paragraphs with emphasis kept; links, pictures and
  * every attribute left out, and the link back to the text with them. `text` maps the
- * note's text (a book shown in the other Chinese characters).
+ * note's text (a book shown in the other Chinese characters). The book says what a note
+ * is, so its length and depth are bounded here whatever the book says.
  */
 export function noteContent(note: Element, refId: string | null, text: (s: string) => string = (s) => s): NoteNode[] {
   const isBacklink = (el: Element): boolean => {
@@ -115,21 +128,29 @@ export function noteContent(note: Element, refId: string | null, text: (s: strin
     const href = el.getAttribute('href') ?? ''
     return BACKLINK_ROLE.test(roles(el)) || RETURN_MARK.test(el.textContent ?? '') || (!!refId && href.endsWith(`#${refId}`))
   }
-  const walk = (node: Node): NoteNode[] => {
-    // the page's text may carry the soft hyphens of auto-hyphenation; a line break in the markup is a space
-    if (node.nodeType === 3) return node.nodeValue ? [text(stripSoftHyphens(node.nodeValue).replace(/\s+/g, ' '))] : []
+  let room = LONGEST_NOTE_SHOWN
+  const walk = (node: Node, depth: number): NoteNode[] => {
+    if (room <= 0 || depth > DEEPEST_NOTE) return []
+    if (node.nodeType === 3) {
+      if (!node.nodeValue) return []
+      // the page's text may carry the soft hyphens of auto-hyphenation; a line break in the markup is a space
+      const shown = text(stripSoftHyphens(node.nodeValue).replace(/\s+/g, ' '))
+      room -= shown.length
+      return [room < 0 ? `${shown.slice(0, shown.length + room)}…` : shown]
+    }
     if (node.nodeType !== 1) return []
     const el = node as Element
     const name = el.localName.toLowerCase()
     if (DROPPED.has(name) || isBacklink(el)) return []
     if (name === 'br') return [{ tag: 'br', children: [] }]
-    const children = Array.from(el.childNodes).flatMap(walk)
-    const tag = INLINE.has(name as NoteTag) ? (name as NoteTag) : BLOCKS[name]
+    const children = Array.from(el.childNodes).flatMap((child) => walk(child, depth + 1))
+    const block = BLOCKS.get(name)
+    const tag = block ?? (INLINE.has(name) ? (name as NoteTag) : undefined)
     if (!tag) return children
     if (!noteText(children).trim()) return []
-    return [{ tag, children: BLOCKS[name] ? trimmed(children) : children }]
+    return [{ tag, children: block ? trimmed(children) : children }]
   }
-  const nodes = trimmed(Array.from(note.childNodes).flatMap(walk))
+  const nodes = trimmed(Array.from(note.childNodes).flatMap((child) => walk(child, 0)))
   // a note that is bare text (an <li> or <aside> with no paragraph in it) is one paragraph
   const blocks = nodes.some((node) => typeof node !== 'string' && (node.tag === 'p' || node.tag === 'div' || node.tag === 'blockquote'))
   if (blocks) return nodes.filter((node) => typeof node !== 'string' || node.trim() !== '')
