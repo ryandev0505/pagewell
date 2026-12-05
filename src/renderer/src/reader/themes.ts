@@ -569,7 +569,16 @@ export function buildEpubCss(
     `body { color: ${theme.text} !important; -webkit-font-smoothing: antialiased; overflow-wrap: break-word; }`,
     `a, a:link, a:visited { color: ${theme.link} !important; }`,
     `::selection { background: ${theme.dark ? 'rgba(120,160,255,0.45)' : 'rgba(0,110,255,0.22)'}; }`,
-    `img, svg, video { max-width: 100%; }`
+    `img, svg, video { max-width: 100%; }`,
+    // Project Gutenberg's notice keeps to pages of its own, and the text starts on a new
+    // one. (Its stylesheet says as much for <section class="pgheader">; its files now have
+    // <header id="pg-header">.) The notice's last line, "*** START OF THE PROJECT GUTENBERG
+    // EBOOK ... ***", takes a page too: with two pages side by side the notice then fills
+    // the first two, and the text starts on a left page. The break is asked of what follows
+    // the notice, not of the notice: its stylesheet has every part of it inherit the
+    // notice's breaks (#pg-header div { all: initial; ... inherit }), and wins unless told.
+    `#pg-header + * { break-before: column !important; }`,
+    `#pg-start-separator { break-before: column !important; }`
   ]
   if (theme.forceColors) {
     rules.push(
@@ -621,6 +630,8 @@ export function buildEpubCss(
       // (the whole height, less 20px at each end: Project Gutenberg caps a cover at 95% of its
       // box and sets it at the top, which left it above the middle)
       `html.${IMAGE_PAGE_CLASS} svg { width: 100% !important; height: 100vh !important; max-height: none !important; padding: 20px 0 !important; box-sizing: border-box !important; }`,
+      // "*** START OF ... ***" stands in the upper middle of its page, as a half-title does
+      `#pg-start-separator { margin-top: 30vh !important; text-align: center !important; }`,
       // the picture lies on the page's paper: Project Gutenberg sets its covers on a grey slab
       // (.x-ebookmaker-cover { background-color: grey }) as wide as the two pages
       `html.${IMAGE_PAGE_CLASS} body :not(img, svg, image, picture) { background-color: transparent !important; }`

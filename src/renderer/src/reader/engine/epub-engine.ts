@@ -202,7 +202,7 @@ export class EpubEngine implements ReaderEngine {
       }
     }
 
-    await this.createRendition(this.opts.initialLocation ?? (await this.pastPlaceholderCover()))
+    await this.createRendition(this.opts.initialLocation ?? (await this.startOfText()))
     void this.locateAnchors()
     // a Chinese book converted from plain text lists no chapters: find them in the text
     if (this.chinese && this.flatToc.length <= 2) void this.findChapters()
@@ -230,23 +230,35 @@ export class EpubEngine implements ReaderEngine {
 
   /**
    * Where a book opens for the first time when its first page is the cover Project
-   * Gutenberg draws for a book that has none (the title over coloured shapes): the page
-   * after it. The library shows such a book in a cover of Pagewell's own, and the
-   * placeholder is no page of the book; it stays where it is for a reader who turns back.
+   * Gutenberg draws for a book that has none (the title over coloured shapes): at its
+   * text, past that placeholder and Project Gutenberg's notice, which stay in the book for
+   * a reader who turns back. The library shows such a book in a cover of Pagewell's own.
+   * (A book with a cover of its own opens on it.)
    */
-  private async pastPlaceholderCover(): Promise<string | undefined> {
+  private async startOfText(): Promise<string | undefined> {
     const [first, second] = ((this.book.spine as any).spineItems ?? []) as Section[]
     if (!this.gutenberg || !first || !second) return undefined
+    const load = async (section: Section): Promise<Document> =>
+      ((await section.load(this.book.load.bind(this.book))) as unknown as Element).ownerDocument
     try {
-      const doc = ((await first.load(this.book.load.bind(this.book))) as unknown as Element).ownerDocument
-      const picture = doc.querySelector('image, img')
+      const cover = await load(first)
+      const picture = cover.querySelector('image, img')
       const path = picture?.getAttribute('xlink:href') ?? picture?.getAttribute('href') ?? picture?.getAttribute('src') ?? undefined
       // (the book is known to be Project Gutenberg's: its picture's name says the rest)
-      return isImagePage(doc) && isGeneratedGutenbergCover('gutenberg.org', path) ? second.href : undefined
+      if (!isImagePage(cover) || !isGeneratedGutenbergCover('gutenberg.org', path)) return undefined
     } catch {
       return undefined
     } finally {
       first.unload()
+    }
+    try {
+      // the notice heads the first file of the text, and ends its page (themes.ts)
+      const text = (await load(second)).querySelector('#pg-header')?.nextElementSibling
+      return text ? second.cfiFromElement(text) : second.href
+    } catch {
+      return second.href
+    } finally {
+      second.unload()
     }
   }
 

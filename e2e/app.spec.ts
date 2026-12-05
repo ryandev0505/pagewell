@@ -1842,7 +1842,18 @@ test.describe.serial('Pagewell before its first book', () => {
       const reader = await openReader(app, library, '西遊記')
       await waitReady(reader)
       const place = async (): Promise<string> => (await readerState(reader)).relocation?.location ?? ''
+      const shown = (): Promise<string> => reader.evaluate(() => (window as any).__folioReader.getEngine().visibleText() as string)
       await expect.poll(place).toMatch(/^epubcfi\(\/6\/4[!\[]/)
+      // ...past Project Gutenberg's notice, which has pages of its own: the text starts a page
+      await expect.poll(shown).toContain('第一回')
+      expect(await shown()).not.toContain('Project Gutenberg')
+      // no percentage is shown while it would be a guess from the number of files
+      expect(await reader.locator('.reader-footer .footer-count').textContent()).not.toMatch(/^[1-9]\d?%$/)
+      // a page back is the notice, its last line on a page of its own; then the placeholder
+      await reader.keyboard.press('ArrowLeft')
+      await expect.poll(shown).toContain('The Project Gutenberg eBook of')
+      expect(await shown()).toContain('*** START OF THE PROJECT GUTENBERG EBOOK')
+      expect(await shown()).not.toContain('第一回')
       await reader.keyboard.press('ArrowLeft')
       await expect.poll(place).toMatch(/^epubcfi\(\/6\/2[!\[]/)
       await reader.close()
