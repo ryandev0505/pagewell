@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chineseAuthorName, classicByGutenberg, CHINESE_CLASSICS, gutenbergNumber } from '../src/renderer/src/lib/classics'
+import { chineseAuthorName, classicByGutenberg, CHINESE_CLASSICS, gutenbergNumber, starterBooks } from '../src/renderer/src/lib/classics'
 
 describe('Chinese classics on Project Gutenberg', () => {
   it('are found by the number in a Gutenberg identifier', () => {
@@ -16,6 +16,26 @@ describe('Chinese classics on Project Gutenberg', () => {
     expect(chineseAuthorName('Lu Xun', 'hans')).toBe('鲁迅')
     expect(chineseAuthorName('Lewis Carroll', 'hant')).toBeUndefined()
     expect(chineseAuthorName('Anonymous', 'hant')).toBeUndefined()
+  })
+
+  it('head the books an empty library offers, in the characters of the interface', () => {
+    expect(starterBooks('zh-TW').map((b) => b.title)).toEqual(['西遊記', '紅樓夢', '三國志演義', '水滸傳', '論語', '道德經'])
+    expect(starterBooks('zh-CN')[0]).toMatchObject({ title: '西游记', author: '吴承恩', source: 'gutenberg:23962' })
+  })
+
+  it('give way to English classics under the English interface, each with where to get it', () => {
+    const books = starterBooks('en')
+    expect(books).toHaveLength(6)
+    expect(books[0]).toMatchObject({
+      kind: 'ebook',
+      source: 'gutenberg:1342',
+      title: 'Pride and Prejudice',
+      author: 'Jane Austen',
+      epubUrl: 'https://www.gutenberg.org/ebooks/1342.epub3.images',
+      coverUrl: 'https://www.gutenberg.org/cache/epub/1342/pg1342.cover.medium.jpg'
+    })
+    expect(new Set(books.map((b) => b.source)).size).toBe(6)
+    for (const book of books) expect(book.description).toBeTruthy()
   })
 
   it('list each book once, with both sets of characters', () => {

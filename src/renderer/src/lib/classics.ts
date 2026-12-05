@@ -6,6 +6,7 @@
  */
 
 import type { ChineseScript } from '@shared/language'
+import type { Language } from '@shared/types'
 import type { StoreItem } from './catalog'
 
 export interface Classic {
@@ -123,6 +124,43 @@ export const CHINESE_CLASSICS: Classic[] = [
   c(23873, '詩經', '诗经', '佚名', '佚名', 'Anonymous'),
   c(25288, '山海經', '山海经', '佚名', '佚名', 'Anonymous')
 ]
+
+/**
+ * English classics on Project Gutenberg for a reader's first book: the ebook number, the
+ * title, the author, and a line on what the book is. Numbers checked against gutenberg.org
+ * on 2026-12-06.
+ */
+const ENGLISH_STARTERS: [number, string, string, string][] = [
+  [1342, 'Pride and Prejudice', 'Jane Austen', 'Elizabeth Bennet and Mr. Darcy, each sure of being right about the other.'],
+  [11, 'Alice\u2019s Adventures in Wonderland', 'Lewis Carroll', 'Alice follows a white rabbit down a hole, and nothing after that makes sense.'],
+  [1661, 'The Adventures of Sherlock Holmes', 'Arthur Conan Doyle', 'Twelve cases from Baker Street, as Dr. Watson tells them.'],
+  [84, 'Frankenstein', 'Mary Shelley', 'A student of science makes a living creature, and abandons it.'],
+  [2701, 'Moby Dick', 'Herman Melville', 'Captain Ahab hunts the white whale that took his leg.'],
+  [64317, 'The Great Gatsby', 'F. Scott Fitzgerald', 'Long Island in the summer of 1922, and the man who gives the parties.']
+]
+
+/** How many books the empty library offers. */
+const STARTER_COUNT = 6
+
+/**
+ * Books to start with, for a library that has none: the Chinese classics that head the
+ * Free books shelf under a Chinese interface, English ones under the English one. Listed
+ * here, so they show at once and without the network; getting one needs it.
+ */
+export function starterBooks(language: Language): StoreItem[] {
+  if (language !== 'en') return classicStoreItems(language === 'zh-CN' ? 'hans' : 'hant').slice(0, STARTER_COUNT)
+  return ENGLISH_STARTERS.map(([id, title, author, about]) => ({
+    kind: 'ebook',
+    source: `gutenberg:${id}`,
+    title,
+    author,
+    coverUrl: `https://www.gutenberg.org/cache/epub/${id}/pg${id}.cover.medium.jpg`,
+    description: about,
+    subjects: [],
+    language: 'en',
+    epubUrl: `https://www.gutenberg.org/ebooks/${id}.epub3.images`
+  }))
+}
 
 /** The ebook number in a Project Gutenberg identifier (http://www.gutenberg.org/23962). */
 export function gutenbergNumber(identifier: string | undefined): number | undefined {

@@ -1178,6 +1178,35 @@
   min-height: calc(100% - 96px);
 }
 
+/* the library before its first book: add your own, or start with a classic */
+.welcome {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100% - 96px);
+}
+.welcome-add {
+  flex: 1 0 auto;
+  min-height: 220px;
+}
+/* its one sentence on one line */
+.welcome-add p {
+  max-width: 460px;
+}
+.welcome-starters {
+  flex: 0 0 auto;
+  padding-top: 20px;
+  border-top: 1px solid var(--divider);
+}
+/* one row: the books that fit, the rest left out (Free books has them all) */
+.welcome-row {
+  display: flex;
+  gap: 8px;
+  margin: 4px -8px 0;
+  height: 268px;
+  overflow: hidden;
+  flex-wrap: wrap;
+}
+
 .file-drop-overlay {
   position: fixed;
   inset: 0;

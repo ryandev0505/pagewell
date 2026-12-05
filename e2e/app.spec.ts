@@ -1783,6 +1783,44 @@ test.describe.serial('Pagewell books of fixed pages', () => {
   })
 })
 
+test.describe.serial('Pagewell before its first book', () => {
+  // an empty library was one sentence and a button: a reader without files to add (most who
+  // find the app in the Store) had nothing to read
+  test('an empty library offers classics to start with', async () => {
+    const { app, library } = await launchApp()
+    try {
+      await expect(library.locator('.welcome .empty-state h2')).toHaveText('你的資料庫是空的')
+      const tiles = library.locator('.welcome-row .store-tile')
+      await expect(tiles).toHaveCount(6)
+      await expect(tiles.first().locator('.store-tile-title')).toHaveText('西遊記')
+      // a Chinese classic wears the thread-bound cover Pagewell draws
+      await expect(tiles.first().locator('.gc-thread .gc-slip-title')).toHaveText('西遊記')
+      // a book opens its sheet from Free books: get it, or a sample
+      await tiles.first().click()
+      const sheet = library.locator('.store-sheet')
+      await expect(sheet.locator('.store-sheet-title')).toHaveText('西遊記')
+      await expect(sheet.locator('[data-testid="store-get"]')).toHaveText('取得')
+      await library.keyboard.press('Escape')
+      await expect(sheet).toHaveCount(0)
+      // English classics under the English interface
+      await library.evaluate(() => window.folio.updateSettings({ language: 'en' }))
+      await expect(tiles.first().locator('.store-tile-title')).toHaveText('Pride and Prejudice')
+      await expect(library.locator('.welcome-starters h2')).toHaveText('Or start with a classic')
+      await library.evaluate(() => window.folio.updateSettings({ language: 'zh-TW' }))
+      // the rest are in Free books
+      await library.click('.welcome-starters .see-all')
+      await expect(library.locator('.store-view')).toBeVisible()
+      // with a book in it, the library shows its books
+      await library.click('nav >> text="首頁"')
+      await importFixtures(library, ['alice.epub'])
+      await expect(library.locator('.welcome')).toHaveCount(0)
+      await expect(library.locator('.home-view')).toBeVisible()
+    } finally {
+      await app.close()
+    }
+  })
+})
+
 test.describe.serial('Pagewell sync folder', () => {
   test('a library kept in a cloud folder picks up changes made by another PC', async () => {
     const userData = mkdtempSync(join(tmpdir(), 'pagewell-e2e-sync-'))

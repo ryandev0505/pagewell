@@ -5,12 +5,13 @@ import appIcon from '../../../../build/icon-small.svg'
 import { DialogHost } from '../components/Dialogs'
 import { BookInfoDialogHost } from './BookInfoDialog'
 import { RatingBar } from './RatingBar'
-import { IconChevronDown, IconDownload, IconGrid, IconLibrary, IconList, IconPlus, IconSearch, IconSort, IconX } from '../components/Icons'
+import { IconChevronDown, IconDownload, IconGrid, IconList, IconPlus, IconSearch, IconSort, IconX } from '../components/Icons'
 import { MenuHost, MenuItem, openMenuBelow } from '../components/Menu'
 import { updateSettings, useAppStore, useLibraryDark, useT } from '../lib/app-store'
 import '../styles/library.css'
 import { addBooksViaDialog, importPaths, newCollection, removeBooksWithConfirm } from './actions'
 import { BookGrid, BookList } from './BookViews'
+import { EmptyLibrary } from './EmptyLibrary'
 import { booksForSection, collectionIdOf, finishedTimeline } from './filter'
 import { HomeView } from './HomeView'
 import { queueMetadataExtraction } from './importer'
@@ -267,16 +268,7 @@ export default function LibraryApp(): React.JSX.Element {
   } else if (section === 'store' || section === 'audiostore') {
     content = <StoreView kind={section === 'store' ? 'books' : 'audio'} />
   } else if (emptyLibrary) {
-    content = (
-      <div className="empty-state fill">
-        <IconLibrary />
-        <h2>{t('emptyLibraryTitle')}</h2>
-        <p>{t('emptyLibraryBody')}</p>
-        <button className="btn accent" onClick={() => void addBooksViaDialog(t)}>
-          {t('addBooksShort')}
-        </button>
-      </div>
-    )
+    content = <EmptyLibrary />
   } else if (isHome) {
     content = <HomeView books={books} />
   } else if (!visible.length) {
