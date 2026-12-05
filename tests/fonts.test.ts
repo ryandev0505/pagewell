@@ -34,6 +34,12 @@ describe('reading fonts', () => {
     expect(fontCss('original')).toBe('')
   })
 
+  it('sets Chinese in Palatino (典雅) in 楷書 where Windows has it, else in 思源宋體', () => {
+    expect(fontCss('palatino')).toBe("'Palatino Linotype', 'Book Antiqua', DFKai-SB, 'Folio Noto Serif TC', PMingLiU, MingLiU, serif")
+    // 標楷體 has hardly any Simplified characters: Simplified text goes to 楷体, then 思源宋体
+    expect(fontCss('palatino', 'hans')).toBe("'Palatino Linotype', 'Book Antiqua', KaiTi, STKaiti, 'Folio Noto Serif SC', SimSun, serif")
+  })
+
   it('sets Simplified text in the Simplified faces, and names the face it uses', () => {
     expect(fontCss('notoserif', 'hans')).toBe("'Folio Noto Serif SC', SimSun, serif")
     expect(fontCss('charis', 'hans')).toBe("'Folio Charis', 'Folio Noto Serif SC', SimSun, serif")

@@ -195,8 +195,14 @@ const SANS: Record<ChineseScript, string> = {
   hant: "'Microsoft JhengHei', 'Microsoft JhengHei UI', sans-serif",
   hans: "'Microsoft YaHei', 'Microsoft YaHei UI', sans-serif"
 }
+// 楷書 where Windows has it (標楷體 comes with Traditional Chinese Windows, 楷体 with
+// Simplified), else 思源宋體; 標楷體 has hardly any Simplified characters
+const KAI: Record<ChineseScript, string> = {
+  hant: `DFKai-SB, ${SERIF.hant}`,
+  hans: `KaiTi, STKaiti, ${SERIF.hans}`
+}
 
-const latin = (key: string, name: string, family: string, chinese: Record<ChineseScript, string>): FontChoice => ({
+const latin =(key: string, name: string, family: string, chinese: Record<ChineseScript, string>): FontChoice => ({
   key,
   hant: { label: name, css: `${family}, ${chinese.hant}` },
   hans: { label: name, css: `${family}, ${chinese.hans}` }
@@ -207,7 +213,8 @@ const names = (zhTW: string, zhCN: string, en: string): Names => ({ 'zh-TW': zhT
 export const FONT_CHOICES: FontChoice[] = [
   { key: 'original', hant: { label: '', css: '' }, hans: { label: '', css: '' } },
   latin('georgia', 'Georgia', 'Georgia', SERIF),
-  latin('palatino', 'Palatino Linotype', "'Palatino Linotype', 'Book Antiqua'", SERIF),
+  // Palatino is drawn from pen lettering; its Chinese is 楷書, the brush hand (典雅)
+  latin('palatino', 'Palatino Linotype', "'Palatino Linotype', 'Book Antiqua'", KAI),
   latin('times', 'Times New Roman', "'Times New Roman'", SERIF),
   latin('segoe', 'Segoe UI', "'Segoe UI'", SANS),
   latin('charis', 'Charis SIL', "'Folio Charis'", SERIF),
