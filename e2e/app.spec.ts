@@ -1852,13 +1852,29 @@ test.describe.serial('Pagewell before its first book', () => {
       expect(await shown()).not.toContain('Project Gutenberg')
       // no percentage is shown while it would be a guess from the number of files
       expect(await reader.locator('.reader-footer .footer-count').textContent()).not.toMatch(/^[1-9]\d?%$/)
-      // a page back is the notice, its last line on a page of its own; then the placeholder
+      // In a shorter window the notice runs to a second page. The text still starts a left
+      // page: it never shares a spread with the notice's last line.
+      await app.evaluate(({ BrowserWindow }) => {
+        const win = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('window=reader'))!
+        win.setBounds({ ...win.getBounds(), height: 520 })
+      })
+      await reader.waitForTimeout(1500)
+      await expect.poll(shown).toContain('第一回')
+      expect(await shown()).not.toContain('START OF THE PROJECT')
+      // a page back is the notice's last line, on a page of its own; before it the rest of
+      // the notice, and then the placeholder cover
       await reader.keyboard.press('ArrowLeft')
-      await expect.poll(shown).toContain('The Project Gutenberg eBook of')
-      expect(await shown()).toContain('*** START OF THE PROJECT GUTENBERG EBOOK')
+      await expect.poll(shown).toContain('*** START OF THE PROJECT GUTENBERG EBOOK')
       expect(await shown()).not.toContain('第一回')
-      await reader.keyboard.press('ArrowLeft')
-      await expect.poll(place).toMatch(/^epubcfi\(\/6\/2[!\[]/)
+      const notice: string[] = [await shown()]
+      for (let i = 0; i < 4 && !/^epubcfi\(\/6\/2[!\[]/.test(await place()); i++) {
+        const before = await place()
+        await reader.keyboard.press('ArrowLeft')
+        await expect.poll(place).not.toBe(before)
+        notice.push(await shown())
+      }
+      expect(await place()).toMatch(/^epubcfi\(\/6\/2[!\[]/)
+      expect(notice.join(' ')).toContain('The Project Gutenberg eBook of')
       await reader.close()
     } finally {
       await app.close()

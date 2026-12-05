@@ -524,6 +524,9 @@ export function readingMarginPx(stageWidth: number, baseMargin: number, fontSize
 /** The margin at the sides of a fixed page: the page fills the window, clear of its edges. */
 export const FIXED_PAGE_MARGIN = 16
 
+/** Marks a chapter whose Project Gutenberg notice is followed by a blank page (see buildEpubCss). */
+export const NOTICE_PAD_CLASS = 'folio-notice-pad'
+
 /** Marks an EPUB document that is a single picture with little or no text. */
 export const IMAGE_PAGE_CLASS = 'folio-image-page'
 
@@ -632,6 +635,10 @@ export function buildEpubCss(
       `html.${IMAGE_PAGE_CLASS} svg { width: 100% !important; height: 100vh !important; max-height: none !important; padding: 20px 0 !important; box-sizing: border-box !important; }`,
       // "*** START OF ... ***" stands in the upper middle of its page, as a half-title does
       `#pg-start-separator { margin-top: 30vh !important; text-align: center !important; }`,
+      // ...and is followed by a blank page when the text would otherwise start on a right
+      // page (a notice that runs to two pages in a short window): the reader marks the
+      // chapter once it is set in its type
+      `html.${NOTICE_PAD_CLASS} #pg-start-separator::after { content: ''; display: block; height: 1px; break-before: column; }`,
       // the picture lies on the page's paper: Project Gutenberg sets its covers on a grey slab
       // (.x-ebookmaker-cover { background-color: grey }) as wide as the two pages
       `html.${IMAGE_PAGE_CLASS} body :not(img, svg, image, picture) { background-color: transparent !important; }`

@@ -33,6 +33,7 @@ import {
   IMAGE_PAGE_CLASS,
   isImagePage,
   MIN_SPREAD_WIDTH,
+  NOTICE_PAD_CLASS,
   singleLine,
   ThemeColors
 } from '../themes'
@@ -535,6 +536,29 @@ export class EpubEngine implements ReaderEngine {
     if (this.settings.hyphenate && this.hyphenator) hyphenateDocument(doc, this.hyphenator)
     if (!this.theme.dark) this.inkPictures.apply(doc)
     this.reattachMarks(contents)
+    this.whenTypeSet(contents)
+  }
+
+  /** Asks to be told when a chapter is set in its type (epub-patches.ts), for what depends on where its text falls. */
+  private whenTypeSet(contents: Contents): void {
+    ;(contents as unknown as { onTypeSet?: () => void }).onTypeSet = () => this.startTextOnLeftPage(contents.document)
+  }
+
+  /**
+   * With two pages side by side, the text after Project Gutenberg's notice starts on a
+   * left page, the notice and its last line (a page of its own) filling the spread before
+   * it. A notice that runs to two pages would leave the text on a right page, beside that
+   * last line: a blank page then follows the line (themes.ts).
+   */
+  private startTextOnLeftPage(doc: Document): void {
+    const text = doc.querySelector('#pg-header + *')
+    if (!text) return
+    const root = doc.documentElement
+    root.classList.remove(NOTICE_PAD_CLASS)
+    const layout = this.rendition?._layout
+    if (this.pagesAcross < 2 || !(layout?.width > 0)) return
+    const page = Math.floor(text.getBoundingClientRect().left / (layout.width / 2))
+    root.classList.toggle(NOTICE_PAD_CLASS, page % 2 === 1)
   }
 
   /** What the reader hears of a chapter: the wheel, the context menu, selections and links. */
@@ -1484,6 +1508,7 @@ export class EpubEngine implements ReaderEngine {
       style.textContent = css
       contents.document.head.appendChild(style)
       if (hyphenator) hyphenateDocument(contents.document, hyphenator)
+      this.whenTypeSet(contents)
     })
     const cancel = (): void => {
       cancelled = true

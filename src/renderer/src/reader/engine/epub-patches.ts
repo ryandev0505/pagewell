@@ -269,6 +269,8 @@ function nextFrameOrSoon(done: () => void): void {
 interface ViewProto {
   displayed: boolean
   document?: Document
+  /** the chapter's contents; the reader may ask to be told when its type is set (epub-engine.ts) */
+  contents?: { onTypeSet?: () => void }
   display(request: unknown): Promise<unknown>
   expand(): void
 }
@@ -285,6 +287,8 @@ function patchPlaceAfterFonts(): void {
         const style = (): CSSStyleSheet | null | undefined => (doc?.getElementById(READER_STYLE_ID) as HTMLStyleElement | null)?.sheet
         const loading = doc ? whenImportsArrive(style, nextFrameOrSoon).then(() => loadTextFonts(doc)) : undefined
         await fontsSettled(doc?.fonts, nextFrameOrSoon, loading)
+        // the chapter is set in its type: what depends on where its text falls is done now
+        this.contents?.onTypeSet?.()
         // the chapter is wider now; size its frame before the page is placed in it
         this.expand()
       }
