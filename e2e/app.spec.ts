@@ -1511,6 +1511,30 @@ test.describe.serial('Pagewell pictures', () => {
   })
 })
 
+test.describe.serial('Pagewell books as publishers make them', () => {
+  // Standard Ebooks keeps the heading of its imprint for screen readers and moves it off the
+  // page (position: absolute; left: -999em). epub.js measured the chapter out to it: the
+  // imprint was followed by some fifty blank pages
+  test('a heading moved off the page adds no blank pages', async () => {
+    const { app, library } = await launchApp()
+    try {
+      await importFixtures(library, ['published.epub'])
+      const reader = await openReader(app, library, 'Alice as Published')
+      await waitReady(reader)
+      await expect.poll(async () => (await readerState(reader)).relocation.chapterLabel ?? '').toBe('Imprint')
+      const shown = (): Promise<string> => reader.evaluate(() => (window as any).__folioReader.getEngine().visibleText() as string)
+      await expect.poll(shown).toContain("made for Pagewell's tests")
+      // the imprint is one page: the next is the chapter, with its text on it
+      await reader.keyboard.press('ArrowRight')
+      await expect.poll(async () => (await readerState(reader)).relocation.chapterLabel ?? '').toMatch(/^CHAPTER I\./)
+      await expect.poll(shown).toContain('Alice was beginning to get very tired')
+      await reader.close()
+    } finally {
+      await app.close()
+    }
+  })
+})
+
 test.describe.serial('Pagewell sync folder', () => {
   test('a library kept in a cloud folder picks up changes made by another PC', async () => {
     const userData = mkdtempSync(join(tmpdir(), 'pagewell-e2e-sync-'))

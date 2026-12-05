@@ -10,6 +10,7 @@
  *
  * The replacement splits on real offsets and yields one range per CJK char.
  */
+import Contents from 'epubjs/src/contents'
 import EpubCFI from 'epubjs/src/epubcfi'
 import DefaultViewManager from 'epubjs/src/managers/default'
 import IframeView from 'epubjs/src/managers/views/iframe'
@@ -292,11 +293,46 @@ function patchPlaceAfterFonts(): void {
   }
 }
 
+/**
+ * Contents.textWidth measures a chapter by the box round everything in it. A heading a
+ * publisher keeps for screen readers and moves off the page (Standard Ebooks: position:
+ * absolute; left: -999em) made the chapter as wide as that distance, so its last page was
+ * followed by dozens of blank ones. A chapter's pages start at its left edge: what lies
+ * before it is on no page. (A right-to-left book's pages run the other way, from the right
+ * edge; it is measured as before.)
+ */
+export function pagedTextWidth(left: number, right: number, rtl: boolean): number {
+  return rtl ? right - left : right - Math.max(0, left)
+}
+
+const SIDE_WIDTHS = ['paddingRight', 'paddingLeft', 'marginRight', 'marginLeft', 'borderRightWidth', 'borderLeftWidth'] as const
+
+interface ContentsProto {
+  document: Document
+  content?: HTMLElement
+  textWidth(): number
+}
+
+function patchTextWidth(): void {
+  const proto = (Contents as unknown as { prototype: ContentsProto }).prototype
+  proto.textWidth = function (this: ContentsProto) {
+    const content = this.content || this.document.body
+    const range = this.document.createRange()
+    range.selectNodeContents(content)
+    const rect = range.getBoundingClientRect()
+    const style = this.document.defaultView?.getComputedStyle(content)
+    // as epub.js: the text's box, and the padding, margins and borders at its sides
+    const sides = style ? SIDE_WIDTHS.reduce((sum, prop) => sum + (parseFloat(style[prop]) || 0), 0) : 0
+    return Math.round(pagedTextWidth(rect.left, rect.right, style?.direction === 'rtl') + sides)
+  }
+}
+
 let applied = false
 
 export function applyEpubPatches(): void {
   if (applied) return
   applied = true
+  patchTextWidth()
   patchNextSpread()
   patchVerticalMoveTo()
   patchSoftHyphenOffsets()

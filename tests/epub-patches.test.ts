@@ -167,3 +167,18 @@ describe('whenImportsArrive', () => {
     expect(Date.now() - started).toBeLessThan(1000)
   })
 })
+
+describe('pagedTextWidth', () => {
+  it("leaves out what a book puts before the chapter's left edge", async () => {
+    const { pagedTextWidth } = await import('../src/renderer/src/reader/engine/epub-patches')
+    // Standard Ebooks' imprint: a heading at left: -999em, the text on one page 1124 wide
+    expect(pagedTextWidth(-28771, 1078, false)).toBe(1078)
+    // a chapter with nothing off the page is measured as epub.js does: from where its text starts
+    expect(pagedTextWidth(46, 5574, false)).toBe(5528)
+  })
+
+  it('measures a right-to-left chapter, whose pages run to the left, whole', async () => {
+    const { pagedTextWidth } = await import('../src/renderer/src/reader/engine/epub-patches')
+    expect(pagedTextWidth(-4450, 1078, true)).toBe(5528)
+  })
+})

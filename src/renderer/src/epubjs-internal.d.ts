@@ -11,6 +11,10 @@ declare module 'epubjs/src/managers/views/iframe' {
   const IframeView: { prototype: Record<string, unknown> }
   export default IframeView
 }
+declare module 'epubjs/src/contents' {
+  const Contents: { prototype: Record<string, unknown> }
+  export default Contents
+}
 declare module 'epubjs/src/epubcfi' {
   const EpubCFI: { prototype: Record<string, unknown> }
   export default EpubCFI
