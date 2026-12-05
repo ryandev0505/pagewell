@@ -184,6 +184,7 @@ export function ReadingPane(): React.JSX.Element {
   const pdfZoom = useReader((s) => s.pdfZoom)
   const book = useReader((s) => s.book)
   const chineseBook = useReader((s) => s.chineseBook)
+  const verticalBook = useReader((s) => s.verticalBook)
   const simplifiedBook = useReader((s) => s.simplifiedBook)
   const shownTitle = useReader((s) => s.shownTitle)
   const chinese = useReader((s) => s.data.chinese)
@@ -392,6 +393,10 @@ export function ReadingPane(): React.JSX.Element {
           <div className="rp-line">
             <h3>{t('layout')}</h3>
           </div>
+          {/* a vertical book in another language (Japanese) has no Chinese options: its lines are set here */}
+          {!isPdf && verticalBook && !chineseBook && (
+            <Toggle label={t('verticalText')} on={!!chinese?.vertical} onChange={(v) => updateChineseDisplay({ vertical: v })} />
+          )}
           {!isPdf && chinese?.vertical ? (
             <p className="rp-hint">{t('verticalPagesHint')}</p>
           ) : (

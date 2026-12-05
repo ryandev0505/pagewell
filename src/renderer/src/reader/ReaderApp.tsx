@@ -32,6 +32,7 @@ import {
 } from './reader-store'
 import { SearchPanel } from './SearchPanel'
 import { NoteEditor, SelectionMenu } from './SelectionMenu'
+import { readsVertically } from './published-vertical'
 import { engineSettings, marginPx, readerThemeColors, readingMarginPx, singleLine, stepFontSize, textStyle, verticalPageBox } from './themes'
 import { TocPanel } from './TocPanel'
 import { contextMenuItems, stopSpeaking } from './reader-actions'
@@ -552,9 +553,12 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
       // fonts then have the right faces from the first page)
       useReader.setState({ book: record, simplifiedBook: /^zh[-_](cn|hans|sg)\b/i.test(record.language ?? '') })
       document.title = record.title
-      const data = await window.folio.getBookData(bookId)
-      useReader.setState({ data })
+      let data = await window.folio.getBookData(bookId)
       const file = await window.folio.readBookFile(bookId)
+      // a book its publisher set in vertical lines opens in them, until the reader says otherwise
+      const verticalBook = record.format === 'epub' && (await readsVertically(file).catch(() => false))
+      if (verticalBook && data.chinese?.vertical === undefined) data = { ...data, chinese: { ...data.chinese, vertical: true } }
+      useReader.setState({ data, verticalBook })
       if (disposed || !viewportRef.current) return
       const app = useAppStore.getState()
       const kind = record.format === 'pdf' ? 'pdf' : 'epub'
@@ -597,7 +601,8 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
           initialLocation: data.location,
           // locations taken on an older version of the chapter markup are generated again
           cachedLocations: data.locationsVersion === LOCATIONS_VERSION ? data.locations : undefined,
-          cjk
+          cjk,
+          verticalBook
         })
       }
       setEngine(created)

@@ -279,7 +279,22 @@ export function curlyQuotes(text: string): string {
  * markup it is about to load rather than on the page.
  */
 export function verticalMarkup(xhtml: string): string {
-  const style = `<style>${VERTICAL_CSS}</style>`
-  const withStyle = xhtml.includes('</head>') ? xhtml.replace('</head>', `${style}</head>`) : xhtml.replace(/<body\b/, `${style}<body`)
-  return withStyle.replace(/>([^<]+)</g, (_, text: string) => `>${cornerQuotes(text)}<`)
+  return withStyle(xhtml, VERTICAL_CSS).replace(/>([^<]+)</g, (_, text: string) => `>${cornerQuotes(text)}<`)
+}
+
+// Every element: a book made in vertical lines sets them on its body, or on blocks in it.
+// Its margins at the left and right were the space before and after a block of vertical
+// lines (草枕 keeps 12em clear after its text); beside horizontal lines they narrow the column.
+const HORIZONTAL_CSS =
+  'html, body, body * { writing-mode: horizontal-tb !important; -epub-writing-mode: horizontal-tb !important; } ' +
+  'body :is(div, section, article, p, h1, h2, h3, h4, h5, h6) { margin-left: 0 !important; margin-right: 0 !important; }'
+
+/** The markup of a chapter its publisher made in vertical lines, set in horizontal ones. */
+export function horizontalMarkup(xhtml: string): string {
+  return withStyle(xhtml, HORIZONTAL_CSS)
+}
+
+function withStyle(xhtml: string, css: string): string {
+  const style = `<style>${css}</style>`
+  return xhtml.includes('</head>') ? xhtml.replace('</head>', `${style}</head>`) : xhtml.replace(/<body\b/, `${style}<body`)
 }

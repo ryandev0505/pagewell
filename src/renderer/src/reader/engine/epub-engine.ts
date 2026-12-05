@@ -10,6 +10,7 @@ import {
   convertDocument,
   cornerQuotes,
   curlyQuotes,
+  horizontalMarkup,
   loadDisplayConverter,
   loadSimplified,
   loadTraditional,
@@ -89,6 +90,8 @@ export interface EpubEngineOptions {
   cachedLocations?: string
   /** Hint for page estimation; detected from the book language when omitted. */
   cjk?: boolean
+  /** the publisher set the book in vertical lines, its pages turning right to left */
+  verticalBook?: boolean
 }
 
 function stripHash(href: string): string {
@@ -159,6 +162,10 @@ export class EpubEngine implements ReaderEngine {
     this.cjk = this.opts.cjk ?? /^(zh|ja|ko)/i.test(md.language ?? '')
     this.chinese = this.cjk && !/^(ja|ko)/i.test(md.language ?? '')
     this.gutenberg = /gutenberg\.org/i.test(String((md as { identifier?: string }).identifier ?? ''))
+    // A book made in vertical lines turns its pages right to left. Vertical pages are turned
+    // here (ReaderApp), and its horizontal ones read left to right: epub.js lays both out as
+    // it does any other book's.
+    if (this.opts.verticalBook) (this.book as any).package.metadata.direction = 'ltr'
     // A Chinese chapter's paragraphs are split and its headings marked where epub.js loads
     // it, so the page, search and the locations all see the same markup.
     ;(this.book.spine as any).hooks.content.register((doc: Document) => {
@@ -171,6 +178,8 @@ export class EpubEngine implements ReaderEngine {
     // replaced the resource URLs there.)
     ;(this.book.spine as any).hooks.serialize.register((_output: string, section: { output: string }) => {
       if (this.settings.vertical) section.output = verticalMarkup(section.output)
+      // a book made in vertical lines, read in horizontal ones
+      else if (this.opts.verticalBook) section.output = horizontalMarkup(section.output)
     })
     const nav = await this.book.loaded.navigation
     this.navItems = nav.toc

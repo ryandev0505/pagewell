@@ -557,6 +557,9 @@ export function buildEpubCss(
     `@import url("${bundledFontsCssUrl()}");`,
     `html { font-size: ${textPercent(settings.fontSize)}% !important; color-scheme: ${theme.dark ? 'dark' : 'light'}; }`,
     `html, body { background: transparent !important; }`,
+    // The page is epub.js's to lay out, on <body>. A book that boxes <html> in (a vertical
+    // book: margin: auto 1em; max-height: 28em) set its text off every page.
+    `html { margin: 0 !important; padding: 0 !important; max-width: none !important; max-height: none !important; }`,
     `body { color: ${theme.text} !important; -webkit-font-smoothing: antialiased; overflow-wrap: break-word; }`,
     `a, a:link, a:visited { color: ${theme.link} !important; }`,
     `::selection { background: ${theme.dark ? 'rgba(120,160,255,0.45)' : 'rgba(0,110,255,0.22)'}; }`,

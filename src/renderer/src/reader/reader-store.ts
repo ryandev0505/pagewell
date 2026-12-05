@@ -48,6 +48,8 @@ interface ReaderState {
   speaking: boolean
   /** the book's text is Chinese (the Reading settings pane shows the Chinese options) */
   chineseBook: boolean
+  /** the publisher set the book in vertical lines (Reading settings offers horizontal ones) */
+  verticalBook: boolean
   /** the book's text reads as Simplified (Reading settings offers Traditional); before the
    * text is read, what the book's metadata says (zh-CN) */
   simplifiedBook: boolean
@@ -94,6 +96,7 @@ export const useReader = create<ReaderState>(() => ({
   tocVersion: 0,
   tocTab: 'toc',
   chineseBook: false,
+  verticalBook: false,
   simplifiedBook: false,
   traditionalBook: false,
   conversionPrompt: null,

@@ -1533,6 +1533,84 @@ test.describe.serial('Pagewell books as publishers make them', () => {
       await app.close()
     }
   })
+
+  // A book made in vertical lines (its stylesheet sets the writing mode, its spine turns
+  // pages right to left) that boxes <html> in, as IDPF's vertical sample does: the first
+  // page was set askew and every page after it was blank
+  test('a book made in vertical lines opens in them, and can be read in horizontal ones', async () => {
+    const { app, library } = await launchApp()
+    try {
+      await importFixtures(library, ['vertical.epub'])
+      const reader = await openReader(app, library, '直排本')
+      await waitReady(reader)
+      const shown = (): Promise<string> => reader.evaluate(() => (window as any).__folioReader.getEngine().visibleText() as string)
+      const writingMode = (): Promise<string> =>
+        reader.evaluate(() => {
+          // the page may be re-rendering for a moment
+          const root = (document.querySelector('.reader-viewport iframe') as HTMLIFrameElement | null)?.contentDocument?.documentElement
+          return root ? getComputedStyle(root).writingMode : ''
+        })
+      // the page settles: the same place twice in a row
+      const settled = async (): Promise<string> => {
+        let last = ''
+        for (let i = 0; i < 30; i++) {
+          const now = (await readerState(reader)).relocation?.location ?? ''
+          if (now && now === last) return now
+          last = now
+          await reader.waitForTimeout(300)
+        }
+        return last
+      }
+      const compare = (a: string, b: string): Promise<number> =>
+        reader.evaluate(([x, y]) => (window as any).__folioReader.getEngine().cfiHelper.compare(x, y), [a, b])
+
+      // it opens as Pagewell sets vertical text: the page's box, the text on the first page
+      await expect.poll(writingMode).toBe('vertical-rl')
+      await expect(reader.locator('.reader-root.is-vertical')).toHaveCount(1)
+      await expect.poll(shown).toContain('蓋聞天地之數')
+      // the left arrow goes on, to a page with text on it (a paragraph that runs over from
+      // the first page counts as shown on both: other paragraphs come into view)
+      const first = await settled()
+      const firstPage = await shown()
+      await reader.keyboard.press('ArrowLeft')
+      await expect.poll(async () => (await readerState(reader)).relocation.location).not.toBe(first)
+      const second = await settled()
+      expect(await compare(second, first)).toBe(1)
+      await expect.poll(async () => (await shown()).length).toBeGreaterThan(200)
+      expect(await shown()).not.toBe(firstPage)
+      await reader.keyboard.press('ArrowRight')
+      await expect.poll(async () => (await readerState(reader)).relocation.location).toBe(first)
+
+      // Reading settings turns it to horizontal lines, which read and turn left to right
+      await reader.click('button[aria-label="閱讀設定"]')
+      const toggle = reader.locator('.reading-pane .rp-toggle:has-text("直排") button')
+      await expect(toggle).toHaveAttribute('aria-checked', 'true')
+      await toggle.click()
+      await expect.poll(writingMode, { timeout: 15_000 }).toBe('horizontal-tb')
+      await expect(reader.locator('.reader-root.is-vertical')).toHaveCount(0)
+      await reader.keyboard.press('Escape')
+      await expect.poll(shown).toContain('蓋聞天地之數')
+      const start = await settled()
+      await reader.keyboard.press('ArrowRight')
+      await expect.poll(async () => (await readerState(reader)).relocation.location).not.toBe(start)
+      expect(await compare(await settled(), start)).toBe(1)
+      await expect.poll(async () => (await shown()).length).toBeGreaterThan(200)
+      await reader.close()
+
+      // the choice is kept: the book opens in horizontal lines again
+      const again = await openReader(app, library, '直排本')
+      await waitReady(again)
+      const mode = (): Promise<string> =>
+        again.evaluate(() => {
+          const root = (document.querySelector('.reader-viewport iframe') as HTMLIFrameElement | null)?.contentDocument?.documentElement
+          return root ? getComputedStyle(root).writingMode : ''
+        })
+      await expect.poll(mode).toBe('horizontal-tb')
+      await again.close()
+    } finally {
+      await app.close()
+    }
+  })
 })
 
 test.describe.serial('Pagewell sync folder', () => {
