@@ -1316,42 +1316,91 @@ test.describe.serial('Pagewell pictures', () => {
       await library.evaluate(() => window.folio.updateSettings({ reader: { paper: 'rice', background: 'light' } as any }))
       const reader = await openReader(app, library, 'Alice with Pictures')
       await waitReady(reader)
-      // what the page shows a little inside a picture's corner, where its own paper is, or at
-      // its centre, which in the drawing is ink
-      const cornerOf = async (id: string, centre = false): Promise<number[]> => {
-        const at = await reader.evaluate(
+      // where on the page a picture's corner is (a little inside it, where its own paper is),
+      // or its centre (in the drawing, ink), and whether the page shows it
+      const place = (id: string, centre = false): Promise<{ x: number; y: number; shown: boolean }> =>
+        reader.evaluate(
           ([pictureId, middle]) => {
-            const frame = document.querySelector('.reader-viewport iframe') as HTMLIFrameElement
-            const picture = frame.contentDocument!.getElementById(pictureId as string)!
+            const frame = document.querySelector('.reader-viewport iframe') as HTMLIFrameElement | null
+            const picture = frame?.contentDocument?.getElementById(pictureId as string)
+            if (!frame || !picture) return { x: 0, y: 0, shown: false }
             const f = frame.getBoundingClientRect()
             const r = picture.getBoundingClientRect()
             return {
               x: Math.floor(f.left + r.left + (middle ? r.width / 2 : 6)),
               y: Math.floor(f.top + r.top + (middle ? r.height / 2 : 6)),
-              shown: r.width > 100 && f.left + r.right <= innerWidth
+              shown:
+                r.width > 100 && f.left + r.left >= 0 && f.left + r.right <= innerWidth && f.top + r.top >= 0 && f.top + r.bottom <= innerHeight
             }
           },
           [id, centre]
         )
-        expect(at.shown, `${id} is on the page`).toBe(true)
+      // A paper whose page is restyled and its fonts loaded again: a page turned before then
+      // is placed in the text as laid out without them
+      const paper = async (background: 'light' | 'dark'): Promise<void> => {
+        await library.evaluate((b) => window.folio.updateSettings({ reader: { background: b } as any }), background)
+        await expect
+          .poll(() =>
+            reader.evaluate(async (dark) => {
+              const doc = (document.querySelector('.reader-viewport iframe') as HTMLIFrameElement | null)?.contentDocument
+              const style = doc?.getElementById('folio-reader-style') as HTMLStyleElement | null
+              const rules = style?.sheet ? Array.from(style.sheet.cssRules) : []
+              // CSSRule.IMPORT_RULE: the bundled fonts' stylesheet
+              const imported = rules.length > 0 && rules.every((r) => r.type !== 3 || !!(r as CSSImportRule).styleSheet)
+              if (!doc || !imported || style!.textContent!.includes('data-folio-ink') === dark) return false
+              await doc.fonts.ready
+              return true
+            }, background === 'dark')
+          )
+          .toBe(true)
+      }
+      // the page a picture is on: a smaller window (as on CI) sets the two on different pages
+      const turnTo = async (id: string): Promise<void> => {
+        await reader.evaluate(async (pictureId) => {
+          const rendition = (window as any).__folioReader.getEngine().rendition
+          const view = rendition.manager.views.first()
+          await rendition.display(view.section.cfiFromElement(view.document.getElementById(pictureId)))
+        }, id)
+        // ...and stays there (the page settles once its fonts are in)
+        let last = ''
+        await expect
+          .poll(
+            async () => {
+              const now = JSON.stringify(await place(id))
+              const settled = now === last && JSON.parse(now).shown
+              last = now
+              return settled
+            },
+            { message: `${id} is on the page`, intervals: [300] }
+          )
+          .toBe(true)
+      }
+      // what the page shows there
+      const colourAt = async (id: string, centre = false): Promise<number[]> => {
+        const at = await place(id, centre)
         const png = await reader.screenshot({ clip: { x: at.x, y: at.y, width: 2, height: 2 } })
         return app.evaluate(({ nativeImage }, data) => {
           const bgra = nativeImage.createFromBuffer(Buffer.from(data, 'base64')).toBitmap()
           return [bgra[2], bgra[1], bgra[0]]
         }, png.toString('base64'))
       }
-      // rice paper is #f6f3ea, with fibres: the drawing's white is gone, the colour picture's stays
-      await expect.poll(async () => (await cornerOf('drawing'))[2], { timeout: 15_000 }).toBeLessThan(242)
-      expect(await cornerOf('colour')).toEqual([255, 255, 255])
-      // and the drawing's black is the text's ink on this paper, #2c2a26, not a harsher black
-      const ink = await cornerOf('drawing', true)
+      // rice paper is #f6f3ea, with fibres: the drawing's white is gone...
+      await turnTo('drawing')
+      await expect.poll(async () => (await colourAt('drawing'))[2], { timeout: 15_000 }).toBeLessThan(242)
+      // ...and its black is the text's ink on this paper, #2c2a26, not a harsher black
+      const ink = await colourAt('drawing', true)
       expect(Math.max(...ink.map((c, i) => Math.abs(c - [0x2c, 0x2a, 0x26][i])))).toBeLessThan(16)
+      // the colour picture's white stays
+      await turnTo('colour')
+      expect(await colourAt('colour')).toEqual([255, 255, 255])
       // a dark paper keeps the picture (dimmed a little, as every picture there)
-      await library.evaluate(() => window.folio.updateSettings({ reader: { background: 'dark' } as any }))
-      await expect.poll(async () => (await cornerOf('drawing'))[0], { timeout: 15_000 }).toBeGreaterThan(190)
+      await paper('dark')
+      await turnTo('drawing')
+      await expect.poll(async () => (await colourAt('drawing'))[0], { timeout: 15_000 }).toBeGreaterThan(190)
       // and a light one takes its paper again
-      await library.evaluate(() => window.folio.updateSettings({ reader: { background: 'light' } as any }))
-      await expect.poll(async () => (await cornerOf('drawing'))[2], { timeout: 15_000 }).toBeLessThan(242)
+      await paper('light')
+      await turnTo('drawing')
+      await expect.poll(async () => (await colourAt('drawing'))[2], { timeout: 15_000 }).toBeLessThan(242)
       await reader.close()
     } finally {
       await app.close()
