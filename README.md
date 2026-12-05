@@ -59,6 +59,9 @@ Add books with **Add books**, `Ctrl+O`, or by dragging files into the window, an
 - Highlight in five marker colours or underline, and add notes; a selection made with the mouse keeps whole words. The notes pane lists them by chapter, with your bookmarks on a second tab.
 - **Quote cards**: set a passage as a page of a book: the frame of an old book's page, ruled lines when it runs vertically, the title in the last line, your note in the margin in vermilion, and the 頁頁 seal. On your paper and in your type, horizontal or vertical, as a post (4:5), a story (9:16) or a square; copy it or save it as a PNG.
 - Contents with page numbers, PDF thumbnails, and search for words, phrases or a page number. After a jump, a "Back to page N" button in the footer takes you back.
+- **Notes**: click a note's mark in the text and the note opens there, on a slip over the page, instead of sending you to the back of the book; "Go to note" opens it where the book has it. Any other link in the book goes where it points, and the footer offers the way back.
+- **Books made in vertical lines** (vertical EPUBs from Taiwan and Japan) open in them, set the way Pagewell sets vertical text; turn Vertical text off in Reading settings to read one in horizontal lines.
+- **Books of fixed pages** (comics, picture books): each page is shown as made, scaled to the window, two side by side meeting at the fold when the window is wide, or one at a time. In a book that turns right to left (a manga), the left arrow goes on.
 - Read aloud with Windows voices, auto-hyphenation, and your place remembered.
 - TXT files: the encoding (UTF-8, UTF-16, Big5, GBK…) is detected and the text is split into chapters.
 
