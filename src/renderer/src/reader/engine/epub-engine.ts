@@ -942,6 +942,11 @@ export class EpubEngine implements ReaderEngine {
     }
   }
 
+  /**
+   * The text on the pages in view. A paragraph that runs over from the page before, or on
+   * to the next, is in view only in part: when pages are turned, the text starts and ends
+   * where the pages do (Speak used to read such a paragraph from its start, a page back).
+   */
   visibleText(): string {
     const host = this.opts.container.querySelector('.epub-container') as HTMLElement | null
     const area = (host ?? this.opts.container).getBoundingClientRect()
@@ -950,20 +955,52 @@ export class EpubEngine implements ReaderEngine {
       const doc = contents.document
       const frame = (contents.window.frameElement as HTMLElement | null)?.getBoundingClientRect()
       if (!doc?.body || !frame) continue
+      const pages = this.pagesRange(contents)
       const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT)
       const range = doc.createRange()
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        if (!node.textContent?.trim()) continue
+        const text = node.textContent
+        if (!text?.trim()) continue
+        if (pages && !pages.intersectsNode(node)) continue
         range.selectNodeContents(node)
         const r = range.getBoundingClientRect()
         const left = frame.left + r.left
         const top = frame.top + r.top
         if (left + r.width > area.left && left < area.right && top + r.height > area.top && top < area.bottom) {
-          parts.push(node.textContent)
+          const from = pages && node === pages.startContainer ? pages.startOffset : 0
+          const to = pages && node === pages.endContainer ? pages.endOffset : text.length
+          parts.push(text.slice(from, to))
         }
       }
     }
     return stripSoftHyphens(parts.join(' ')).replace(/\s+/g, ' ').trim()
+  }
+
+  /** In a chapter, from where the pages in view start to where they end; null when that isn't known. */
+  private pagesRange(contents: Contents): Range | null {
+    const loc = this.location
+    const body = contents.document?.body
+    if (!loc || !body || this.settings.scrolled) return null
+    const index = (contents as unknown as { sectionIndex: number }).sectionIndex
+    if (index < loc.start.index || index > loc.end.index) return null
+    const at = (cfi: string): Range | null => (contents as unknown as { range(cfi: string): Range | null }).range(cfi)
+    try {
+      const range = contents.document.createRange()
+      range.selectNodeContents(body)
+      if (index === loc.start.index) {
+        const start = at(loc.start.cfi)
+        if (!start) return null
+        range.setStart(start.startContainer, start.startOffset)
+      }
+      if (index === loc.end.index) {
+        const end = at(loc.end.cfi)
+        if (!end) return null
+        range.setEnd(end.endContainer, end.endOffset)
+      }
+      return range.collapsed ? null : range
+    } catch {
+      return null
+    }
   }
 
   private async ensureConverter(): Promise<void> {

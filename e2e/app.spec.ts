@@ -1662,16 +1662,21 @@ test.describe.serial('Pagewell books as publishers make them', () => {
       await expect.poll(writingMode).toBe('vertical-rl')
       await expect(reader.locator('.reader-root.is-vertical')).toHaveCount(1)
       await expect.poll(shown).toContain('蓋聞天地之數')
-      // the left arrow goes on, to a page with text on it (a paragraph that runs over from
-      // the first page counts as shown on both: other paragraphs come into view)
+      // the left arrow goes on, to a page with text on it
       const first = await settled()
       const firstPage = await shown()
+      // ...the first page's text ends where the page does: its long first paragraph runs on
+      expect(firstPage.length).toBeLessThan(1500)
       await reader.keyboard.press('ArrowLeft')
       await expect.poll(async () => (await readerState(reader)).relocation.location).not.toBe(first)
       const second = await settled()
       expect(await compare(second, first)).toBe(1)
       await expect.poll(async () => (await shown()).length).toBeGreaterThan(200)
-      expect(await shown()).not.toBe(firstPage)
+      // ...and the second page's starts where it does, not at the start of that paragraph
+      const secondPage = await shown()
+      expect(secondPage).not.toContain('蓋聞天地之數')
+      expect(secondPage.length).toBeLessThan(1500)
+      expect(firstPage.endsWith(secondPage.slice(0, 6))).toBe(false)
       await reader.keyboard.press('ArrowRight')
       await expect.poll(async () => (await readerState(reader)).relocation.location).toBe(first)
 
