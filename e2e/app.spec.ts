@@ -253,6 +253,16 @@ test.describe.serial('Pagewell', () => {
         return 9999
       })
     await expect.poll(coverOffset).toBeLessThan(12)
+    // ...on the page's paper: Project Gutenberg's stylesheet sets a cover on a grey slab
+    const coverGround = (): Promise<string> =>
+      reader.evaluate(() => {
+        for (const f of document.querySelectorAll('.reader-viewport iframe')) {
+          const slab = (f as HTMLIFrameElement).contentDocument?.querySelector('.x-ebookmaker-cover')
+          if (slab) return getComputedStyle(slab).backgroundColor
+        }
+        return 'no cover'
+      })
+    await expect.poll(coverGround).toBe('rgba(0, 0, 0, 0)')
 
     // jump to chapter 1 via the TOC popover
     await reader.click('button[aria-label="目錄"]')

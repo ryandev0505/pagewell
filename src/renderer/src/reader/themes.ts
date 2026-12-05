@@ -617,7 +617,10 @@ export function buildEpubCss(
       `html.${IMAGE_PAGE_CLASS} body { column-span: all !important; height: ${h} !important; margin: 0 !important; padding: 0 !important; display: flex !important; flex-direction: column !important; justify-content: center !important; text-align: center !important; overflow: hidden !important; }`,
       `html.${IMAGE_PAGE_CLASS} body > * { width: 100% !important; margin: 0 auto !important; }`,
       `html.${IMAGE_PAGE_CLASS} img { width: auto !important; height: auto !important; max-width: 100% !important; max-height: ${h} !important; object-fit: contain; }`,
-      `html.${IMAGE_PAGE_CLASS} svg { width: 100% !important; height: ${h} !important; }`
+      `html.${IMAGE_PAGE_CLASS} svg { width: 100% !important; height: ${h} !important; }`,
+      // the picture lies on the page's paper: Project Gutenberg sets its covers on a grey slab
+      // (.x-ebookmaker-cover { background-color: grey }) as wide as the two pages
+      `html.${IMAGE_PAGE_CLASS} body :not(img, svg, image, picture) { background-color: transparent !important; }`
     )
   }
   if (scrolled) {
