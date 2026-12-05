@@ -607,6 +607,7 @@ export function buildEpubCss(
     // A page that is one picture (a cover, a plate) spans the whole spread and sits in its
     // middle, instead of filling the left page and leaving the right one blank. epub.js sets
     // the columns on <html> and pads it 20px top and bottom.
+    // the picture keeps 20px clear of the top and the bottom of the page
     const h = 'calc(100vh - 40px)'
     rules.push(
       // A figure the book gives a width (Project Gutenberg: <div class="figcenter" style="width:
@@ -614,10 +615,12 @@ export function buildEpubCss(
       // the column's width, so the picture in a narrower, centred figure ran into the next page.
       `body div, body figure { max-width: 100%; }`,
       `body img { max-width: 100% !important; }`,
-      `html.${IMAGE_PAGE_CLASS} body { column-span: all !important; height: ${h} !important; margin: 0 !important; padding: 0 !important; display: flex !important; flex-direction: column !important; justify-content: center !important; text-align: center !important; overflow: hidden !important; }`,
+      `html.${IMAGE_PAGE_CLASS} body { column-span: all !important; height: 100vh !important; margin: 0 !important; padding: 0 !important; display: flex !important; flex-direction: column !important; justify-content: center !important; text-align: center !important; overflow: hidden !important; }`,
       `html.${IMAGE_PAGE_CLASS} body > * { width: 100% !important; margin: 0 auto !important; }`,
       `html.${IMAGE_PAGE_CLASS} img { width: auto !important; height: auto !important; max-width: 100% !important; max-height: ${h} !important; object-fit: contain; }`,
-      `html.${IMAGE_PAGE_CLASS} svg { width: 100% !important; height: ${h} !important; }`,
+      // (the whole height, less 20px at each end: Project Gutenberg caps a cover at 95% of its
+      // box and sets it at the top, which left it above the middle)
+      `html.${IMAGE_PAGE_CLASS} svg { width: 100% !important; height: 100vh !important; max-height: none !important; padding: 20px 0 !important; box-sizing: border-box !important; }`,
       // the picture lies on the page's paper: Project Gutenberg sets its covers on a grey slab
       // (.x-ebookmaker-cover { background-color: grey }) as wide as the two pages
       `html.${IMAGE_PAGE_CLASS} body :not(img, svg, image, picture) { background-color: transparent !important; }`

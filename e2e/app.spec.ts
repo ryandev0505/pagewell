@@ -248,7 +248,11 @@ test.describe.serial('Pagewell', () => {
           const fr = f.getBoundingClientRect()
           const pic = el.getBoundingClientRect()
           if (fr.left + pic.right <= vp.left || fr.left + pic.left >= vp.right) continue
-          return Math.abs(fr.left + pic.left + pic.width / 2 - (vp.left + vp.width / 2))
+          // off the middle of the page, across it or down it
+          return Math.max(
+            Math.abs(fr.left + pic.left + pic.width / 2 - (vp.left + vp.width / 2)),
+            Math.abs(fr.top + pic.top + pic.height / 2 - (vp.top + vp.height / 2))
+          )
         }
         return 9999
       })
