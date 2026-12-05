@@ -246,7 +246,9 @@ function loadTextFonts(doc: Document | undefined): Promise<unknown> {
   const win = doc?.defaultView
   if (!doc?.fonts || !text || !win) return Promise.resolve()
   const style = win.getComputedStyle(text)
-  const sample = (doc.body.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 1000) || undefined
+  // and the ellipsis: a Chinese book in a Latin font takes it from a face of its own, 1 em
+  // wide, which must not arrive after the page is placed (themes.ts)
+  const sample = (doc.body.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 1000) + '…'
   const faces = ['normal', 'italic'].flatMap((slant) => [style.fontWeight, '700'].map((weight) => `${slant} ${weight}`))
   return Promise.all(faces.map((face) => doc.fonts.load(`${face} ${style.fontSize} ${style.fontFamily}`, sample).catch(() => [])))
 }

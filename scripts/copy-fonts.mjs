@@ -72,6 +72,25 @@ for (const name of ['Noto Sans TC', 'Noto Serif TC', 'Noto Sans SC', 'Noto Serif
   }
   css.push(faceCss)
   copyFileSync(join(pkg, 'LICENSE'), join(dest, `${dir}-LICENSE.txt`))
+  // its latin subset has the ellipsis (U+2026), taken below
+  const latin = faceCss.split('@font-face').find((rule) => rule.includes(`${dir}-latin-wght-normal.woff2`))
+  if (!latin?.includes('U+2000-206F')) throw new Error(`no ellipsis in the latin subset of ${name}`)
+}
+
+// A Latin font sets the ellipsis of Chinese text (……) on the baseline; a Chinese book in a
+// Latin font takes it from one of these, in the middle of the line (themes.ts, ELLIPSIS).
+// Each holds U+2026 alone: 思源宋體's and 思源黑體's, and 標楷體's where Windows has it.
+for (const [family, dir, local] of [
+  ['Folio Ellipsis Serif TC', 'noto-serif-tc'],
+  ['Folio Ellipsis Serif SC', 'noto-serif-sc'],
+  ['Folio Ellipsis Sans TC', 'noto-sans-tc'],
+  ['Folio Ellipsis Sans SC', 'noto-sans-sc'],
+  ['Folio Ellipsis Kai TC', 'noto-serif-tc', 'DFKai-SB']
+]) {
+  const src = `${local ? `local('${local}'), ` : ''}url(${dir}/${dir}-latin-wght-normal.woff2) format('woff2-variations')`
+  css.push(
+    `@font-face { font-family: '${family}'; font-style: normal; font-weight: 200 900; font-display: swap; src: ${src}; unicode-range: U+2026; }`
+  )
 }
 
 writeFileSync(join(dest, 'folio-fonts.css'), css.join('\n') + '\n')

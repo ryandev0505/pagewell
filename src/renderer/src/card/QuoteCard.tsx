@@ -67,7 +67,7 @@ export function QuoteCard({ spec, onReady }: { spec: QuoteCardSpec; onReady?(): 
     height,
     background: colors.bg,
     color: colors.text,
-    fontFamily: fontCss(typography.fontFamily, script) || 'serif',
+    fontFamily: fontCss(typography.fontFamily, script, cjk) || 'serif',
     '--ink': colors.text,
     '--ink-soft': colors.secondary,
     '--vermilion': vermilion

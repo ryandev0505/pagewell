@@ -452,7 +452,7 @@ export class EpubEngine implements ReaderEngine {
       style.id = STYLE_ID
       doc.head.appendChild(style)
     }
-    style.textContent = buildEpubCss(this.settings, this.theme, this.settings.scrolled, this.chineseParagraphs())
+    style.textContent = buildEpubCss(this.settings, this.theme, this.settings.scrolled, this.chineseParagraphs(), this.chinese)
     doc.documentElement.classList.toggle(IMAGE_PAGE_CLASS, isImagePage(doc))
     if (this.chineseParagraphs()) markUnindented(doc)
     if (this.converter) {
@@ -530,7 +530,7 @@ export class EpubEngine implements ReaderEngine {
   }
 
   updateInjectedStyles(): void {
-    const css = buildEpubCss(this.settings, this.theme, this.settings.scrolled, this.chineseParagraphs())
+    const css = buildEpubCss(this.settings, this.theme, this.settings.scrolled, this.chineseParagraphs(), this.chinese)
     const list = (this.rendition?.getContents() as unknown as Contents[]) ?? []
     for (const contents of list) {
       const style = contents.document?.getElementById(STYLE_ID)
@@ -1273,7 +1273,7 @@ export class EpubEngine implements ReaderEngine {
     // so the visible rendition is unaffected once the hidden one is destroyed.
     ;(this.book as any).rendition = visible
     spineHooks.hooks = hooksBefore
-    const css = buildEpubCss(this.settings, this.theme, false, this.chineseParagraphs())
+    const css = buildEpubCss(this.settings, this.theme, false, this.chineseParagraphs(), this.chinese)
     const hyphenator = this.settings.hyphenate ? this.hyphenator : null
     hidden.hooks.content.register((contents: Contents) => {
       const style = contents.document.createElement('style')

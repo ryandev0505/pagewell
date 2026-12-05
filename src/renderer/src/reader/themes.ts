@@ -173,6 +173,8 @@ export interface FontFace {
   label: string | Names
   /** CSS font-family stack; empty = the publisher's fonts */
   css: string
+  /** a Latin font's stack for a Chinese book, which takes its ellipsis from a Chinese face */
+  chineseCss?: string
 }
 
 /**
@@ -201,27 +203,41 @@ const KAI: Record<ChineseScript, string> = {
   hant: `DFKai-SB, ${SERIF.hant}`,
   hans: `KaiTi, STKaiti, ${SERIF.hans}`
 }
+const CHINESE = { serif: SERIF, sans: SANS, kai: KAI }
 
-const latin =(key: string, name: string, family: string, chinese: Record<ChineseScript, string>): FontChoice => ({
-  key,
-  hant: { label: name, css: `${family}, ${chinese.hant}` },
-  hans: { label: name, css: `${family}, ${chinese.hans}` }
-})
+// A Latin font sets the ellipsis of Chinese text (……) on the baseline. A Chinese book takes
+// it from a Chinese face instead, in the middle of the line: these families hold U+2026
+// alone (folio-fonts.css). 標楷體 has its own; 微軟正黑體, 微軟雅黑 and 楷体 put theirs on the
+// baseline as well, so sans text takes 思源黑體's and Simplified 楷书 思源宋体's.
+const ELLIPSIS: Record<keyof typeof CHINESE, Record<ChineseScript, string>> = {
+  serif: { hant: "'Folio Ellipsis Serif TC'", hans: "'Folio Ellipsis Serif SC'" },
+  sans: { hant: "'Folio Ellipsis Sans TC'", hans: "'Folio Ellipsis Sans SC'" },
+  kai: { hant: "'Folio Ellipsis Kai TC'", hans: "'Folio Ellipsis Serif SC'" }
+}
+
+const latin = (key: string, name: string, family: string, chinese: keyof typeof CHINESE): FontChoice => {
+  const face = (script: ChineseScript): FontFace => ({
+    label: name,
+    css: `${family}, ${CHINESE[chinese][script]}`,
+    chineseCss: `${ELLIPSIS[chinese][script]}, ${family}, ${CHINESE[chinese][script]}`
+  })
+  return { key, hant: face('hant'), hans: face('hans') }
+}
 const names = (zhTW: string, zhCN: string, en: string): Names => ({ 'zh-TW': zhTW, 'zh-CN': zhCN, en })
 
 /** Reading fonts: Windows fonts and the open-licensed (SIL OFL) fonts that come with Pagewell ('Folio …' family names are internal, from the app's earlier name). */
 export const FONT_CHOICES: FontChoice[] = [
   { key: 'original', hant: { label: '', css: '' }, hans: { label: '', css: '' } },
-  latin('georgia', 'Georgia', 'Georgia', SERIF),
+  latin('georgia', 'Georgia', 'Georgia', 'serif'),
   // Palatino is drawn from pen lettering; its Chinese is 楷書, the brush hand (典雅)
-  latin('palatino', 'Palatino Linotype', "'Palatino Linotype', 'Book Antiqua'", KAI),
-  latin('times', 'Times New Roman', "'Times New Roman'", SERIF),
-  latin('segoe', 'Segoe UI', "'Segoe UI'", SANS),
-  latin('charis', 'Charis SIL', "'Folio Charis'", SERIF),
-  latin('crimson', 'Crimson Pro', "'Folio Crimson'", SERIF),
-  latin('sourceserif', 'Source Serif 4', "'Folio Source Serif'", SERIF),
-  latin('inter', 'Inter', "'Folio Inter'", SANS),
-  latin('fira', 'Fira Sans', "'Folio Fira Sans'", SANS),
+  latin('palatino', 'Palatino Linotype', "'Palatino Linotype', 'Book Antiqua'", 'kai'),
+  latin('times', 'Times New Roman', "'Times New Roman'", 'serif'),
+  latin('segoe', 'Segoe UI', "'Segoe UI'", 'sans'),
+  latin('charis', 'Charis SIL', "'Folio Charis'", 'serif'),
+  latin('crimson', 'Crimson Pro', "'Folio Crimson'", 'serif'),
+  latin('sourceserif', 'Source Serif 4', "'Folio Source Serif'", 'serif'),
+  latin('inter', 'Inter', "'Folio Inter'", 'sans'),
+  latin('fira', 'Fira Sans', "'Folio Fira Sans'", 'sans'),
   {
     key: 'jhenghei',
     hant: { label: names('微軟正黑體', '微软正黑体', 'Microsoft JhengHei'), css: SANS.hant },
@@ -276,9 +292,13 @@ export function fontChoice(key: string | undefined): FontChoice {
   return FONT_CHOICES.find((f) => f.key === k) ?? FONT_CHOICES[0]
 }
 
-/** CSS font-family stack for a reading font, for text in a script; empty = the publisher's fonts. */
-export function fontCss(key: string | undefined, script: ChineseScript = 'hant'): string {
-  return fontChoice(key)[script].css
+/**
+ * CSS font-family stack for a reading font, for text in a script; empty = the publisher's
+ * fonts. `chinese`: for a Chinese book (or passage).
+ */
+export function fontCss(key: string | undefined, script: ChineseScript = 'hant', chinese = false): string {
+  const face = fontChoice(key)[script]
+  return (chinese && face.chineseCss) || face.css
 }
 
 /** A reading font's name as the font list shows it: the face that sets text in this script. */
@@ -418,10 +438,17 @@ export const BOOK_FONT = 'charis'
 
 /**
  * CSS injected into every EPUB content document. `chineseParagraphs`: set this Chinese
- * book's paragraphs as a printed book does (see chinese-paragraphs.ts).
+ * book's paragraphs as a printed book does (see chinese-paragraphs.ts). `chinese`: the
+ * book is in Chinese.
  */
-export function buildEpubCss(settings: EngineSettings, theme: ThemeColors, scrolled: boolean, chineseParagraphs = false): string {
-  const font = fontCss(settings.fontFamily, settings.script)
+export function buildEpubCss(
+  settings: EngineSettings,
+  theme: ThemeColors,
+  scrolled: boolean,
+  chineseParagraphs = false,
+  chinese = false
+): string {
+  const font = fontCss(settings.fontFamily, settings.script, chinese)
   const rules: string[] = [
     `@import url("${bundledFontsCssUrl()}");`,
     `html { font-size: ${Math.round(settings.fontSize * TEXT_SCALE)}% !important; color-scheme: ${theme.dark ? 'dark' : 'light'}; }`,
@@ -444,7 +471,7 @@ export function buildEpubCss(settings: EngineSettings, theme: ThemeColors, scrol
   const textSelectors = 'body, p, div, span, li, dd, dt, td, th, blockquote, h1, h2, h3, h4, h5, h6, em, i, b, strong, cite'
   if (font) rules.push(`${textSelectors} { font-family: ${font} !important; }`)
   // :where() adds no weight: any font the publisher's CSS names still wins
-  else rules.push(`:where(html) { font-family: ${fontCss(BOOK_FONT, settings.script)}; }`)
+  else rules.push(`:where(html) { font-family: ${fontCss(BOOK_FONT, settings.script, chinese)}; }`)
   if (chineseParagraphs) rules.push(...chineseParagraphCss())
   if (settings.bold) rules.push(`body, p, div, span, li, dd, dt, td, th, blockquote { font-weight: 700 !important; }`)
   if (settings.lineSpacing) rules.push(`p, li, blockquote, dd, div { line-height: ${settings.lineSpacing} !important; }`)

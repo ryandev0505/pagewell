@@ -774,6 +774,52 @@ test.describe.serial('Pagewell', () => {
     await reader.close()
   })
 
+  test('Chinese in a Latin type style: the ellipsis sits in the middle of the line', async () => {
+    // where the page's font puts …, measured on a canvas in the chapter (em fractions above
+    // the baseline: a Latin ellipsis sits on it, ≈ 0.1; a Chinese one in the middle, ≈ 0.4)
+    const ellipsis = (page: Page): Promise<{ family: string; up: number }> =>
+      page.evaluate(async () => {
+        // (between two layouts there may be no chapter)
+        const doc = (document.querySelector('.reader-viewport iframe') as HTMLIFrameElement | null)?.contentDocument
+        if (!doc?.body || !doc.defaultView) return { family: '', up: 0 }
+        const family = doc.defaultView.getComputedStyle(doc.body).fontFamily
+        await doc.fonts.load(`100px ${family}`, '…')
+        const canvas = doc.createElement('canvas').getContext('2d')!
+        canvas.font = `100px ${family}`
+        return { family, up: canvas.measureText('…').actualBoundingBoxAscent / 100 }
+      })
+    const { library } = ctx
+    const before = await library.evaluate(async () => (await window.folio.getLibrary()).settings.reader.typeStyle)
+    const setStyle = (typeStyle: string): Promise<unknown> =>
+      library.evaluate((s) => window.folio.updateSettings({ reader: { typeStyle: s } as any }), typeStyle)
+    try {
+      const reader = await openReader(ctx.app, library, '西遊記')
+      await waitReady(reader)
+      // 書卷 (the book's own fonts, else Charis), 經典 (Georgia), 典雅 (Palatino, 標楷體), 清晰 (Inter)
+      for (const [style, latinFont] of [
+        ['book', 'Folio Charis'],
+        ['classic', 'Georgia'],
+        ['elegant', 'Palatino Linotype'],
+        ['clear', 'Folio Inter']
+      ]) {
+        await setStyle(style)
+        await expect.poll(async () => (await ellipsis(reader)).family).toContain(latinFont)
+        expect((await ellipsis(reader)).up, style).toBeGreaterThan(0.3)
+      }
+      await reader.close()
+      // an English book keeps the Latin ellipsis
+      await setStyle('book')
+      const alice = await openReader(ctx.app, library, 'Alice')
+      await waitReady(alice)
+      const latin = await ellipsis(alice)
+      expect(latin.family).not.toContain('Ellipsis')
+      expect(latin.up).toBeLessThan(0.2)
+      await alice.close()
+    } finally {
+      await setStyle(before)
+    }
+  })
+
   test('Chinese: a Simplified book shown in Traditional, searched in Traditional, highlights kept', async () => {
     const { app, library } = ctx
     await importFixtures(library, ['xiyouji-simplified.epub'])

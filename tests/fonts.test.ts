@@ -1,3 +1,5 @@
+import { readFileSync } from 'fs'
+import { join } from 'path'
 import { describe, expect, it } from 'vitest'
 import { buildEpubCss, engineSettings, fontCss, FONT_CHOICES, fontLabel, normalizeFontKey, paperColors } from '../src/renderer/src/reader/themes'
 import { DEFAULT_READER_SETTINGS } from '../src/shared/types'
@@ -38,6 +40,38 @@ describe('reading fonts', () => {
     expect(fontCss('palatino')).toBe("'Palatino Linotype', 'Book Antiqua', DFKai-SB, 'Folio Noto Serif TC', PMingLiU, MingLiU, serif")
     // 標楷體 has hardly any Simplified characters: Simplified text goes to 楷体, then 思源宋体
     expect(fontCss('palatino', 'hans')).toBe("'Palatino Linotype', 'Book Antiqua', KaiTi, STKaiti, 'Folio Noto Serif SC', SimSun, serif")
+  })
+
+  it("gives a Chinese book in a Latin font a Chinese face's ellipsis, in the middle of the line", () => {
+    expect(fontCss('charis', 'hant', true)).toBe("'Folio Ellipsis Serif TC', 'Folio Charis', 'Folio Noto Serif TC', PMingLiU, MingLiU, serif")
+    expect(fontCss('georgia', 'hans', true)).toBe("'Folio Ellipsis Serif SC', Georgia, 'Folio Noto Serif SC', SimSun, serif")
+    // 標楷體's own; 楷体 puts it on the baseline, so Simplified 楷书 takes 思源宋体's
+    expect(fontCss('palatino', 'hant', true)).toMatch(/^'Folio Ellipsis Kai TC', 'Palatino Linotype'/)
+    expect(fontCss('palatino', 'hans', true)).toMatch(/^'Folio Ellipsis Serif SC', 'Palatino Linotype'/)
+    // 微軟正黑體 and 微軟雅黑 put it on the baseline too: 思源黑體's
+    expect(fontCss('inter', 'hant', true)).toMatch(/^'Folio Ellipsis Sans TC', 'Folio Inter'/)
+    expect(fontCss('segoe', 'hans', true)).toMatch(/^'Folio Ellipsis Sans SC', 'Segoe UI'/)
+    // an English book keeps the Latin font's; a Chinese font already has its own
+    expect(fontCss('charis', 'hant', false)).toBe("'Folio Charis', 'Folio Noto Serif TC', PMingLiU, MingLiU, serif")
+    for (const key of ['original', 'notoserif', 'notosans', 'mingliu', 'kai', 'jhenghei', 'huninn']) {
+      expect(fontCss(key, 'hant', true)).toBe(fontCss(key, 'hant'))
+    }
+  })
+
+  it('defines every ellipsis face it names, for U+2026 alone', () => {
+    const script = readFileSync(join(__dirname, '..', 'scripts', 'copy-fonts.mjs'), 'utf8')
+    const named = new Set(
+      FONT_CHOICES.flatMap((f) => [f.hant.chineseCss, f.hans.chineseCss]).flatMap((css) => (css ? [css.split(', ')[0]] : []))
+    )
+    expect([...named].sort()).toEqual([
+      "'Folio Ellipsis Kai TC'",
+      "'Folio Ellipsis Sans SC'",
+      "'Folio Ellipsis Sans TC'",
+      "'Folio Ellipsis Serif SC'",
+      "'Folio Ellipsis Serif TC'"
+    ])
+    for (const family of named) expect(script).toContain(`[${family}, `)
+    expect(script).toContain('unicode-range: U+2026; }')
   })
 
   it('sets Simplified text in the Simplified faces, and names the face it uses', () => {
@@ -87,5 +121,13 @@ describe('As published', () => {
     const css = buildEpubCss({ ...settings, fontFamily: 'georgia' }, theme, false)
     expect(css).not.toContain(':where(html)')
     expect(css).toContain('Georgia')
+  })
+
+  it("sets a Chinese book's ellipsis in a Chinese face, with the publisher's fonts or a chosen one", () => {
+    expect(buildEpubCss(settings, theme, false, false, true)).toContain(`:where(html) { font-family: 'Folio Ellipsis Serif TC', 'Folio Charis',`)
+    expect(buildEpubCss({ ...settings, fontFamily: 'georgia' }, theme, false, false, true)).toContain(
+      "font-family: 'Folio Ellipsis Serif TC', Georgia, 'Folio Noto Serif TC'"
+    )
+    expect(buildEpubCss({ ...settings, fontFamily: 'georgia' }, theme, false, false, false)).not.toContain('Ellipsis')
   })
 })
