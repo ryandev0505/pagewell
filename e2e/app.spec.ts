@@ -1582,6 +1582,9 @@ test.describe.serial('Pagewell books as publishers make them', () => {
       expect(slip!.y - (mark!.y + mark!.height)).toBeLessThan(40)
       expect(slip!.x).toBeLessThan(mark!.x)
       expect(slip!.x + slip!.width).toBeGreaterThan(mark!.x)
+      // ...and on the page of its mark, clear of the facing page
+      const stage = await reader.locator('.reader-viewport').boundingBox()
+      expect(slip!.x + slip!.width).toBeLessThanOrEqual(stage!.x + stage!.width / 2 + 1)
       expect(await chapter()).toMatch(/^CHAPTER I\./)
       await reader.keyboard.press('Escape')
       await expect(note).toHaveCount(0)

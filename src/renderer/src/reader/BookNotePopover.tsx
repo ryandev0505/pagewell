@@ -1,6 +1,7 @@
 import { createElement, ReactNode } from 'react'
 import { Popover } from '../components/Popover'
 import { useAppStore, useT } from '../lib/app-store'
+import { EpubEngine } from './engine/epub-engine'
 import { NOTE_TAGS, NoteNode } from './engine/notes'
 import { getEngine, recordJump, usePageScript, useReader } from './reader-store'
 import { BOOK_FONT, fontCss, textStyle } from './themes'
@@ -31,10 +32,23 @@ export function BookNotePopover(): React.JSX.Element | null {
   const reader = useAppStore((s) => s.settings.reader)
   const script = usePageScript()
   if (!note) return null
+  // the slip keeps to the page its mark is on, clear of the facing page
+  const stage = document.querySelector('.reader-viewport')?.getBoundingClientRect()
+  const engine = getEngine()
+  const across = engine instanceof EpubEngine ? engine.pagesAcross : 1
+  const middle = stage ? stage.left + stage.width / 2 : 0
+  const onLeft = note.rect.left + note.rect.width / 2 < middle
+  const within = !stage
+    ? undefined
+    : across < 2
+      ? { left: stage.left, right: stage.right }
+      : onLeft
+        ? { left: stage.left, right: middle }
+        : { left: middle, right: stage.right }
   // the type the page is set in (a book in its publisher's fonts: the book face)
   const fontFamily = fontCss(textStyle(reader).fontFamily, script) || fontCss(BOOK_FONT, script)
   return (
-    <Popover anchorRect={note.rect} onClose={close} placement="bottom" className="book-note" offset={2}>
+    <Popover anchorRect={note.rect} onClose={close} placement="bottom" className="book-note" offset={2} within={within}>
       <div className="book-note-text" aria-label={t('bookNote')} style={{ fontFamily }}>
         {pieces(note.content)}
       </div>

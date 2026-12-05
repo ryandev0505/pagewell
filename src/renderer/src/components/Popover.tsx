@@ -13,6 +13,8 @@ interface PopoverProps {
   placement?: 'bottom' | 'top'
   /** Distance between anchor and arrow tip. */
   offset?: number
+  /** Keep between these sides (viewport x) when the popover fits there: a page of a spread. */
+  within?: { left: number; right: number }
   style?: React.CSSProperties
 }
 
@@ -38,6 +40,7 @@ export function Popover({
   className,
   placement = 'bottom',
   offset = 6,
+  within,
   style
 }: PopoverProps): React.JSX.Element {
   const ref = useRef<HTMLDivElement>(null)
@@ -58,6 +61,7 @@ export function Popover({
       const cx = rect.left + rect.width / 2
       let left = Math.round(cx - w / 2)
       left = Math.max(MARGIN, Math.min(left, vw - w - MARGIN))
+      if (within && within.right - within.left >= w) left = Math.max(within.left, Math.min(left, within.right - w))
       let side = placement
       const below = rect.bottom + offset + 8
       const above = rect.top - offset - 8 - h
@@ -76,7 +80,7 @@ export function Popover({
       ro.disconnect()
       window.removeEventListener('resize', compute)
     }
-  }, [anchorRef, anchorRect, placement, offset])
+  }, [anchorRef, anchorRect, placement, offset, within?.left, within?.right])
 
   useEffect(() => {
     const onDown = (e: MouseEvent): void => {

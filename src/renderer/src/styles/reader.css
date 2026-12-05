@@ -1161,7 +1161,7 @@
 /* a slip laid on the page at the note's mark: the page's type, a size down */
 .book-note {
   width: min(380px, calc(100vw - 32px));
-  padding: 14px 16px 8px;
+  padding: 14px 16px 6px;
 }
 .book-note-text {
   max-height: min(46vh, 340px);
@@ -1199,9 +1199,7 @@
 .book-note-actions {
   display: flex;
   justify-content: flex-end;
-  margin-top: 8px;
-  padding-top: 6px;
-  border-top: 1px solid var(--divider);
+  margin: 4px -8px 0 0;
 }
 .book-note-go {
   height: 28px;

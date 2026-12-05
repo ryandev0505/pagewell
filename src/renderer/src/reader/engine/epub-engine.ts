@@ -900,6 +900,11 @@ export class EpubEngine implements ReaderEngine {
     return this.estimator?.total() ?? 0
   }
 
+  /** How many pages are in view side by side. */
+  get pagesAcross(): number {
+    return !this.settings.scrolled && !this.settings.vertical && this.rendition?._layout?.divisor > 1 ? 2 : 1
+  }
+
   /** Whether the pages shown are set in vertical lines (they turn right to left). */
   get vertical(): boolean {
     return this.settings.vertical
