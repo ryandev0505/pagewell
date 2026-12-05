@@ -134,22 +134,25 @@ export function engineSettings(
   kind: 'epub' | 'pdf' | null,
   chinese?: ChineseDisplay,
   script: ChineseScript = 'hant',
-  pixelRatio = 1
+  pixelRatio = 1,
+  /** a book of fixed pages: they turn, and nothing of the type applies */
+  fixedLayout = false
 ): EngineSettings {
   const style = textStyle(settings)
-  const vertical = kind === 'epub' && !!chinese?.vertical
+  const vertical = kind === 'epub' && !fixedLayout && !!chinese?.vertical
   // one conversion at a time: a book is Simplified or Traditional
   const traditional = kind === 'epub' && !!chinese?.traditional
   const simplified = kind === 'epub' && !traditional && !!chinese?.simplified
   // Horizontal scrolling is offered for PDFs only; vertical text always turns pages.
-  const scrollMode: ScrollMode = vertical ? 'paged' : settings.scrollMode === 'horizontal' && kind !== 'pdf' ? 'vertical' : settings.scrollMode
+  const scrollMode: ScrollMode =
+    vertical || fixedLayout ? 'paged' : settings.scrollMode === 'horizontal' && kind !== 'pdf' ? 'vertical' : settings.scrollMode
   const size: ScreenSize = { fontSize: settings.fontSize, pixelRatio }
   const fit = screenFit(style.fontFamily, script, size)
   return {
     fontSize: fit.px === screenPx(size) ? settings.fontSize : (100 * fit.px) / (16 * TEXT_SCALE * pixelRatio),
     fontFamily: style.fontFamily,
     bold: style.bold,
-    lineSpacing: kind === 'epub' && chinese?.vertical ? Math.max(style.lineSpacing || 0, VERTICAL_LINE_SPACING) : style.lineSpacing,
+    lineSpacing: vertical ? Math.max(style.lineSpacing || 0, VERTICAL_LINE_SPACING) : style.lineSpacing,
     characterSpacing: style.characterSpacing,
     wordSpacing: style.wordSpacing,
     justify: style.justify,
@@ -518,6 +521,9 @@ export function readingMarginPx(stageWidth: number, baseMargin: number, fontSize
   return Math.max(baseMargin, Math.ceil((stageWidth - maxMeasurePx(fontSize)) / 2))
 }
 
+/** The margin at the sides of a fixed page: the page fills the window, clear of its edges. */
+export const FIXED_PAGE_MARGIN = 16
+
 /** Marks an EPUB document that is a single picture with little or no text. */
 export const IMAGE_PAGE_CLASS = 'folio-image-page'
 
@@ -620,6 +626,21 @@ export function buildEpubCss(
     )
   }
   return rules.join('\n')
+}
+
+/**
+ * CSS for a page of a fixed-layout book. The page is the publisher's, drawn as made: only
+ * its ground is given, the white of the paper it was drawn for, which a page that sets no
+ * background would otherwise lack on a dark or a tinted paper. The ground is the page's
+ * alone: <html> gets a background of its own (a clear one), or <body>'s would be drawn
+ * over the whole of the page's room, as CSS has it for a root without one.
+ */
+export function buildFixedCss(theme: ThemeColors): string {
+  return [
+    `:where(html) { background-image: linear-gradient(transparent, transparent); color-scheme: light; }`,
+    `:where(body) { background-color: #fff; }`,
+    `::selection { background: ${theme.dark ? 'rgba(120,160,255,0.45)' : 'rgba(0,110,255,0.22)'}; }`
+  ].join('\n')
 }
 
 const SMALL_WORDS = new Set(['a', 'an', 'and', 'at', 'by', 'for', 'from', 'in', 'of', 'on', 'or', 'the', 'to', 'with', '&'])

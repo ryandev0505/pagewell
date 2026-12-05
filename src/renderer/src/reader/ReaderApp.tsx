@@ -33,8 +33,8 @@ import {
 import { SearchPanel } from './SearchPanel'
 import { BookNotePopover } from './BookNotePopover'
 import { NoteEditor, SelectionMenu } from './SelectionMenu'
-import { readsVertically } from './published-vertical'
-import { engineSettings, marginPx, readerThemeColors, readingMarginPx, singleLine, stepFontSize, textStyle, verticalPageBox } from './themes'
+import { publishedLayout, REFLOWABLE } from './published-layout'
+import { engineSettings, FIXED_PAGE_MARGIN, marginPx, readerThemeColors, readingMarginPx, singleLine, stepFontSize, textStyle, verticalPageBox } from './themes'
 import { TocPanel } from './TocPanel'
 import { contextMenuItems, stopSpeaking } from './reader-actions'
 import { JumpHistory } from './JumpHistory'
@@ -256,8 +256,8 @@ function handleKey(e: KeyboardEvent): void {
   }
   if (!engine || useReader.getState().status !== 'ready') return
 
-  // vertical text reads right to left: the left arrow goes on
-  const rtl = engine instanceof EpubEngine && !!useReader.getState().data.chinese?.vertical
+  // vertical text, and a book whose pages turn right to left: the left arrow goes on
+  const rtl = engine instanceof EpubEngine && (engine.vertical || useReader.getState().rtlBook)
   switch (key) {
     case 'ArrowRight':
     case 'PageDown':
@@ -492,10 +492,14 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
   const theme = useMemo(() => readerThemeColors(settings, systemDark), [settings, systemDark])
   const script = usePageScript()
   const ratio = usePixelRatio()
+  const fixedLayout = useReader((s) => s.fixedLayout)
+  const rtlBook = useReader((s) => s.rtlBook)
   const engSettings = useMemo(
-    () => engineSettings(settings, kindForSettings, chinese, script, ratio),
-    [settings, kindForSettings, chinese, script, ratio]
+    () => engineSettings(settings, kindForSettings, chinese, script, ratio, fixedLayout),
+    [settings, kindForSettings, chinese, script, ratio, fixedLayout]
   )
+  // vertical lines, and a book whose pages turn right to left: the left side goes on
+  const leftGoesOn = engSettings.vertical || rtlBook
   const shownTitle = useReader((s) => s.shownTitle)
   const baseMargin = marginPx(textStyle(settings).margins)
   const status = useReader((s) => s.status)
@@ -516,8 +520,9 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
     kind === 'epub' && engSettings.vertical && stageWidth && stageHeight
       ? verticalPageBox(stageWidth, stageHeight, engSettings.fontSize, engSettings.lineSpacing)
       : null
-  const margin =
-    kind === 'epub' && !engSettings.scrolled && !engSettings.vertical && stageWidth
+  const margin = fixedLayout
+    ? FIXED_PAGE_MARGIN
+    : kind === 'epub' && !engSettings.scrolled && !engSettings.vertical && stageWidth
       ? readingMarginPx(stageWidth, baseMargin, engSettings.fontSize, engSettings.multipleColumns)
       : baseMargin
   // Keep the paged viewport a multiple of 4 px wide and an even number of px
@@ -562,13 +567,13 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
       let data = await window.folio.getBookData(bookId)
       const file = await window.folio.readBookFile(bookId)
       // a book its publisher set in vertical lines opens in them, until the reader says otherwise
-      const verticalBook = record.format === 'epub' && (await readsVertically(file).catch(() => false))
-      if (verticalBook && data.chinese?.vertical === undefined) data = { ...data, chinese: { ...data.chinese, vertical: true } }
-      useReader.setState({ data, verticalBook })
+      const layout = record.format === 'epub' ? await publishedLayout(file).catch(() => REFLOWABLE) : REFLOWABLE
+      if (layout.vertical && data.chinese?.vertical === undefined) data = { ...data, chinese: { ...data.chinese, vertical: true } }
+      useReader.setState({ data, verticalBook: layout.vertical, fixedLayout: layout.fixed, rtlBook: layout.rightToLeft })
       if (disposed || !viewportRef.current) return
       const app = useAppStore.getState()
       const kind = record.format === 'pdf' ? 'pdf' : 'epub'
-      const readerSettings = engineSettings(app.settings.reader, kind, data.chinese, pageScript(), pixelRatio())
+      const readerSettings = engineSettings(app.settings.reader, kind, data.chinese, pageScript(), pixelRatio(), layout.fixed)
       const th = readerThemeColors(app.settings.reader, app.systemDark)
       const events = makeEvents(bookId)
       const container = viewportRef.current
@@ -608,7 +613,8 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
           // locations taken on an older version of the chapter markup are generated again
           cachedLocations: data.locationsVersion === LOCATIONS_VERSION ? data.locations : undefined,
           cjk,
-          verticalBook
+          verticalBook: layout.vertical,
+          fixedLayout: layout.fixed
         })
       }
       setEngine(created)
@@ -804,14 +810,13 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
           {conversionPrompt && <ConversionPrompt to={conversionPrompt} />}
           {!engSettings.scrolled && status === 'ready' && (
             <>
-              {/* vertical text reads right to left: the left arrow goes on */}
               <button
                 className="page-arrow left"
-                aria-label={t(engSettings.vertical ? 'nextPage' : 'previousPage')}
-                disabled={engSettings.vertical ? atEnd : atStart}
+                aria-label={t(leftGoesOn ? 'nextPage' : 'previousPage')}
+                disabled={leftGoesOn ? atEnd : atStart}
                 onClick={() => {
                   clearJump()
-                  if (engSettings.vertical) engine?.next()
+                  if (leftGoesOn) engine?.next()
                   else engine?.prev()
                 }}
               >
@@ -819,11 +824,11 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
               </button>
               <button
                 className="page-arrow right"
-                aria-label={t(engSettings.vertical ? 'previousPage' : 'nextPage')}
-                disabled={engSettings.vertical ? atStart : atEnd}
+                aria-label={t(leftGoesOn ? 'previousPage' : 'nextPage')}
+                disabled={leftGoesOn ? atStart : atEnd}
                 onClick={() => {
                   clearJump()
-                  if (engSettings.vertical) engine?.prev()
+                  if (leftGoesOn) engine?.prev()
                   else engine?.next()
                 }}
               >

@@ -52,6 +52,10 @@ interface ReaderState {
   chineseBook: boolean
   /** the publisher set the book in vertical lines (Reading settings offers horizontal ones) */
   verticalBook: boolean
+  /** every page of the book is drawn at a fixed size (a comic, a picture book): no type to set */
+  fixedLayout: boolean
+  /** the book's pages turn right to left without vertical lines (Arabic, Hebrew, a manga) */
+  rtlBook: boolean
   /** the book's text reads as Simplified (Reading settings offers Traditional); before the
    * text is read, what the book's metadata says (zh-CN) */
   simplifiedBook: boolean
@@ -100,6 +104,8 @@ export const useReader = create<ReaderState>(() => ({
   tocTab: 'toc',
   chineseBook: false,
   verticalBook: false,
+  fixedLayout: false,
+  rtlBook: false,
   simplifiedBook: false,
   traditionalBook: false,
   conversionPrompt: null,

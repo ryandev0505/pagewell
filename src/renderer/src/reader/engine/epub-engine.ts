@@ -20,10 +20,12 @@ import {
 import { applyEpubPatches, READER_STYLE_ID as STYLE_ID } from './epub-patches'
 import { snapSelectionToWords } from './text-ranges'
 import { Hyphenator, hyphenateDocument, loadHyphenator, stripSoftHyphens } from './hyphenation'
+import { FixedPageManager } from './fixed-pages'
 import { InkPictures } from './ink-pictures'
 import { linkKind, noteContent, noteElement, NoteNode } from './notes'
 import {
   buildEpubCss,
+  buildFixedCss,
   EngineSettings,
   fontCss,
   HIGHLIGHT_COLORS,
@@ -93,6 +95,8 @@ export interface EpubEngineOptions {
   cjk?: boolean
   /** the publisher set the book in vertical lines, its pages turning right to left */
   verticalBook?: boolean
+  /** every page of the book is drawn at a fixed size (rendition:layout pre-paginated) */
+  fixedLayout?: boolean
 }
 
 function stripHash(href: string): string {
@@ -178,6 +182,8 @@ export class EpubEngine implements ReaderEngine {
     // (It reads section.output, not its argument: an earlier hook of epub.js has already
     // replaced the resource URLs there.)
     ;(this.book.spine as any).hooks.serialize.register((_output: string, section: { output: string }) => {
+      // a fixed page is drawn as its publisher made it
+      if (this.opts.fixedLayout) return
       if (this.settings.vertical) section.output = verticalMarkup(section.output)
       // a book made in vertical lines, read in horizontal ones
       else if (this.opts.verticalBook) section.output = horizontalMarkup(section.output)
@@ -391,7 +397,7 @@ export class EpubEngine implements ReaderEngine {
       width: '100%',
       height: '100%',
       flow: scrolled ? 'scrolled' : 'paginated',
-      manager: scrolled ? 'continuous' : 'default',
+      manager: this.opts.fixedLayout ? FixedPageManager : scrolled ? 'continuous' : 'default',
       spread,
       minSpreadWidth,
       allowScriptedContent: false
@@ -457,6 +463,12 @@ export class EpubEngine implements ReaderEngine {
     this.extendScroll()
   }
 
+  /** The reader's style for a chapter: the type and colours of a book that reflows, the ground of a fixed page. */
+  private readerCss(scrolled = this.settings.scrolled): string {
+    if (this.opts.fixedLayout) return buildFixedCss(this.theme)
+    return buildEpubCss(this.settings, this.theme, scrolled, this.chineseParagraphs(), this.chinese)
+  }
+
   private prepareContents(contents: Contents): void {
     const doc = contents.document
     let style = doc.getElementById(STYLE_ID) as HTMLStyleElement | null
@@ -465,7 +477,13 @@ export class EpubEngine implements ReaderEngine {
       style.id = STYLE_ID
       doc.head.appendChild(style)
     }
-    style.textContent = buildEpubCss(this.settings, this.theme, this.settings.scrolled, this.chineseParagraphs(), this.chinese)
+    style.textContent = this.readerCss()
+    this.listenTo(contents)
+    // a fixed page is drawn as its publisher made it: none of the text is reset
+    if (this.opts.fixedLayout) {
+      this.reattachMarks(contents)
+      return
+    }
     doc.documentElement.classList.toggle(IMAGE_PAGE_CLASS, isImagePage(doc))
     if (this.chineseParagraphs()) markUnindented(doc)
     if (this.converter) {
@@ -482,7 +500,11 @@ export class EpubEngine implements ReaderEngine {
     if (this.settings.hyphenate && this.hyphenator) hyphenateDocument(doc, this.hyphenator)
     if (!this.theme.dark) this.inkPictures.apply(doc)
     this.reattachMarks(contents)
+  }
 
+  /** What the reader hears of a chapter: the wheel, the context menu, selections and links. */
+  private listenTo(contents: Contents): void {
+    const doc = contents.document
     doc.addEventListener(
       'wheel',
       (e) => {
@@ -604,13 +626,13 @@ export class EpubEngine implements ReaderEngine {
   }
 
   updateInjectedStyles(): void {
-    const css = buildEpubCss(this.settings, this.theme, this.settings.scrolled, this.chineseParagraphs(), this.chinese)
+    const css = this.readerCss()
     const list = (this.rendition?.getContents() as unknown as Contents[]) ?? []
     for (const contents of list) {
       const style = contents.document?.getElementById(STYLE_ID)
       if (style && style.textContent !== css) style.textContent = css
       // a light paper shows one-ink pictures as ink: make them for a page that was dark
-      if (contents.document && !this.theme.dark) this.inkPictures.apply(contents.document)
+      if (contents.document && !this.theme.dark && !this.opts.fixedLayout) this.inkPictures.apply(contents.document)
     }
   }
 
@@ -652,6 +674,7 @@ export class EpubEngine implements ReaderEngine {
    * as far into the section's pages as it is into the section's text.
    */
   private pageAt(spineIndex: number, cfi?: string): number | undefined {
+    if (this.opts.fixedLayout) return spineIndex >= 0 ? spineIndex + 1 : undefined
     if (!this.estimator || spineIndex < 0) return undefined
     const first = this.estimator.pagesBefore(spineIndex) + 1
     if (!cfi || !this.locationsReady) return first
@@ -710,7 +733,17 @@ export class EpubEngine implements ReaderEngine {
       atEnd: !!loc.atEnd
     }
 
-    if (!this.settings.scrolled) {
+    if (this.opts.fixedLayout) {
+      // each file of the book is a page: one in view, or two side by side
+      const first = Math.min(loc.start.index, loc.end.index)
+      const last = Math.max(loc.start.index, loc.end.index)
+      relocation.pageLeft = first + 1
+      if (last !== first) relocation.pageRight = last + 1
+      relocation.totalPages = spineLength
+      const next = this.flatToc.find((entry) => entry.spineIndex > last)
+      relocation.pagesLeftInChapter = (next ? next.spineIndex : spineLength) - 1 - last
+      this.updateTocPages()
+    } else if (!this.settings.scrolled) {
       const sd = loc.start.displayed
       const ed = loc.end.displayed
       if (loc.end.index === loc.start.index && ed?.total) {
@@ -764,6 +797,10 @@ export class EpubEngine implements ReaderEngine {
   }
 
   private updateTocPages(): void {
+    if (this.opts.fixedLayout) {
+      for (const entry of this.flatToc) if (entry.spineIndex >= 0) entry.item.page = entry.spineIndex + 1
+      return
+    }
     if (!this.estimator) return
     for (const entry of this.flatToc) {
       const page = this.pageAt(entry.spineIndex, entry.cfi)
@@ -823,10 +860,22 @@ export class EpubEngine implements ReaderEngine {
 
   /** Total pages in the current layout, if known. */
   get totalPages(): number {
+    if (this.opts.fixedLayout) return (this.book.spine as any).spineItems?.length ?? 0
     return this.estimator?.total() ?? 0
   }
 
+  /** Whether the pages shown are set in vertical lines (they turn right to left). */
+  get vertical(): boolean {
+    return this.settings.vertical
+  }
+
   async goToPage(page: number): Promise<void> {
+    if (this.opts.fixedLayout) {
+      const pages = (this.book.spine as any).spineItems as Section[]
+      const item = pages[Math.max(0, Math.min(pages.length - 1, Math.round(page) - 1))]
+      if (item) await this.rendition?.display(item.href)
+      return
+    }
     const est = this.estimator
     const rendition = this.rendition
     if (!est || !rendition) return
@@ -1316,7 +1365,7 @@ export class EpubEngine implements ReaderEngine {
    * estimator then reports exact numbers. Restarted when the layout changes.
    */
   private schedulePagination(key: string): void {
-    if (this.paginator?.key === key || this.destroyed) return
+    if (this.paginator?.key === key || this.destroyed || this.opts.fixedLayout) return
     this.paginator?.cancel()
     this.paginator = null
     if (this.paginationTimer) clearTimeout(this.paginationTimer)
@@ -1350,7 +1399,7 @@ export class EpubEngine implements ReaderEngine {
     // so the visible rendition is unaffected once the hidden one is destroyed.
     ;(this.book as any).rendition = visible
     spineHooks.hooks = hooksBefore
-    const css = buildEpubCss(this.settings, this.theme, false, this.chineseParagraphs(), this.chinese)
+    const css = this.readerCss(false)
     const hyphenator = this.settings.hyphenate ? this.hyphenator : null
     hidden.hooks.content.register((contents: Contents) => {
       const style = contents.document.createElement('style')

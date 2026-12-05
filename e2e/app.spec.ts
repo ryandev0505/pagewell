@@ -1693,6 +1693,96 @@ test.describe.serial('Pagewell books as publishers make them', () => {
   })
 })
 
+test.describe.serial('Pagewell books of fixed pages', () => {
+  // A comic or a picture book (rendition:layout pre-paginated) was given the reader's type
+  // and page rules, which broke its pages, and one that turns right to left (a manga) could
+  // not be turned at all
+  test('pages are shown as made: two meeting at the fold, turned right to left, or one in the middle', async () => {
+    const { app, library } = await launchApp()
+    try {
+      await importFixtures(library, ['fixed.epub'])
+      const reader = await openReader(app, library, '固定版面')
+      await waitReady(reader)
+      /** The pages in view, left to right: which page each is and its box in the window. */
+      const pages = (): Promise<{ id: string; left: number; right: number; top: number; bottom: number }[]> =>
+        reader.evaluate(() =>
+          [...document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')]
+            .map((frame) => {
+              const sheet = frame.contentDocument?.querySelector('.sheet')
+              const f = frame.getBoundingClientRect()
+              const s = sheet?.getBoundingClientRect()
+              return s ? { id: sheet!.id, left: f.left + s.left, right: f.left + s.right, top: f.top + s.top, bottom: f.top + s.bottom } : null
+            })
+            .filter((p) => p !== null)
+            .sort((a, b) => a.left - b.left)
+        )
+      const ids = async (): Promise<string> => (await pages()).map((p) => p.id).join(' ')
+      const stage = await reader.locator('.reader-viewport').boundingBox()
+      const middle = stage!.x + stage!.width / 2
+      const shape = (p: { left: number; right: number; top: number; bottom: number }): number => (p.right - p.left) / (p.bottom - p.top)
+
+      // the cover says no side: alone, facing the page that follows, which in a book turning
+      // right to left puts it on the left; drawn whole, in its own proportions
+      await expect.poll(ids).toBe('p1')
+      const [cover] = await pages()
+      expect(shape(cover)).toBeCloseTo(600 / 800, 2)
+      expect(cover.right).toBeCloseTo(middle, 0)
+      expect(cover.top).toBeGreaterThanOrEqual(stage!.y - 1)
+      expect(cover.bottom).toBeLessThanOrEqual(stage!.y + stage!.height + 1)
+      // ...in the middle of the window's height
+      expect(cover.top - stage!.y).toBeCloseTo(stage!.y + stage!.height - cover.bottom, 0)
+      let state = await readerState(reader)
+      expect([state.relocation.pageLeft, state.relocation.pageRight, state.relocation.totalPages]).toEqual([1, undefined, 5])
+
+      // the left arrow goes on: page 3 on the left, page 2 on the right, meeting at the fold
+      await reader.keyboard.press('ArrowLeft')
+      await expect.poll(ids).toBe('p3 p2')
+      const [third, second] = await pages()
+      expect(third.right).toBeCloseTo(middle, 0)
+      expect(second.left).toBeCloseTo(middle, 0)
+      expect(shape(second)).toBeCloseTo(600 / 800, 2)
+      expect(third.top).toBeCloseTo(second.top, 0)
+      state = await readerState(reader)
+      expect([state.relocation.pageLeft, state.relocation.pageRight, state.relocation.totalPages]).toEqual([2, 3, 5])
+      expect(state.relocation.chapterLabel).toBe('第一話')
+      await reader.keyboard.press('ArrowLeft')
+      await expect.poll(ids).toBe('p5 p4')
+      // the last spread: the left arrow has nowhere to go, the right arrow goes back
+      await reader.keyboard.press('ArrowLeft')
+      await reader.waitForTimeout(400)
+      expect(await ids()).toBe('p5 p4')
+      await reader.keyboard.press('ArrowRight')
+      await expect.poll(ids).toBe('p3 p2')
+      // the arrows at the page's sides turn the same way
+      await expect(reader.locator('.page-arrow.left')).toHaveAttribute('aria-label', '下一頁')
+      // the contents open a chapter's spread
+      await reader.click('button[aria-label="目錄"]')
+      await reader.click('.toc-row:has-text("第二話")')
+      await expect.poll(ids).toBe('p5 p4')
+
+      // Reading settings: no type to set; pages can be shown one at a time, in the middle
+      await reader.click('button[aria-label="閱讀設定"]')
+      const pane = reader.locator('.reading-pane')
+      await expect(pane.locator('.rp-fixed')).toBeVisible()
+      await expect(pane.locator('.type-list')).toHaveCount(0)
+      await expect(pane.locator('.rp-size')).toHaveCount(0)
+      await pane.locator('.rp-toggle:has-text("兩頁並排") button').click()
+      await reader.keyboard.press('Escape')
+      await expect.poll(async () => (await pages()).length).toBe(1)
+      const [single] = await pages()
+      expect((single.left + single.right) / 2).toBeCloseTo(middle, 0)
+      expect(shape(single)).toBeCloseTo(600 / 800, 2)
+      const at = await ids()
+      await reader.keyboard.press('ArrowRight')
+      await expect.poll(ids).not.toBe(at)
+      expect(Number((await ids()).slice(1))).toBe(Number(at.slice(1)) - 1)
+      await reader.close()
+    } finally {
+      await app.close()
+    }
+  })
+})
+
 test.describe.serial('Pagewell sync folder', () => {
   test('a library kept in a cloud folder picks up changes made by another PC', async () => {
     const userData = mkdtempSync(join(tmpdir(), 'pagewell-e2e-sync-'))

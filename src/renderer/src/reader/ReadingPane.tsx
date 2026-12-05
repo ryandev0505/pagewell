@@ -185,12 +185,15 @@ export function ReadingPane(): React.JSX.Element {
   const book = useReader((s) => s.book)
   const chineseBook = useReader((s) => s.chineseBook)
   const verticalBook = useReader((s) => s.verticalBook)
+  const fixedLayout = useReader((s) => s.fixedLayout)
   const simplifiedBook = useReader((s) => s.simplifiedBook)
   const shownTitle = useReader((s) => s.shownTitle)
   const chinese = useReader((s) => s.data.chinese)
   const [moreOpen, setMoreOpen] = useState(false)
   const paneRef = useRef<HTMLElement>(null)
   const isPdf = kind === 'pdf'
+  // a PDF and a book of fixed pages are drawn as made: there is no type to set
+  const reflows = !isPdf && !fixedLayout
   const dark = isDarkPage(reader, systemDark)
   const style = textStyle(reader)
   const styleName = t(TYPE_STYLE_LABELS[reader.typeStyle])
@@ -241,6 +244,9 @@ export function ReadingPane(): React.JSX.Element {
       </header>
 
       <div className="rp-body">
+        {fixedLayout && <p className="rp-hint rp-fixed">{t('fixedLayoutHint')}</p>}
+
+        {!fixedLayout && (
         <section className="rp-section">
           {isPdf ? (
             <>
@@ -301,6 +307,7 @@ export function ReadingPane(): React.JSX.Element {
             </>
           )}
         </section>
+        )}
 
         <section className="rp-section">
           <div className="rp-line">
@@ -315,7 +322,7 @@ export function ReadingPane(): React.JSX.Element {
           />
         </section>
 
-        {!isPdf && (
+        {reflows && (
           <section className="rp-section">
             <div className="rp-line">
               <h3>{t('typeStyle')}</h3>
@@ -358,7 +365,7 @@ export function ReadingPane(): React.JSX.Element {
           </section>
         )}
 
-        {!isPdf && chineseBook && (
+        {reflows && chineseBook && (
           <section className="rp-section rp-chinese">
             <div className="rp-line">
               <h3>{t('chineseText')}</h3>
@@ -394,10 +401,12 @@ export function ReadingPane(): React.JSX.Element {
             <h3>{t('layout')}</h3>
           </div>
           {/* a vertical book in another language (Japanese) has no Chinese options: its lines are set here */}
-          {!isPdf && verticalBook && !chineseBook && (
+          {reflows && verticalBook && !chineseBook && (
             <Toggle label={t('verticalText')} on={!!chinese?.vertical} onChange={(v) => updateChineseDisplay({ vertical: v })} />
           )}
-          {!isPdf && chinese?.vertical ? (
+          {fixedLayout ? (
+            <Toggle label={t('twoPages')} on={style.multipleColumns} onChange={(v) => set({ multipleColumns: v })} />
+          ) : !isPdf && chinese?.vertical ? (
             <p className="rp-hint">{t('verticalPagesHint')}</p>
           ) : (
             <Segmented
@@ -407,7 +416,7 @@ export function ReadingPane(): React.JSX.Element {
               onChange={(key) => void updateReaderSettings({ scrollMode: key })}
             />
           )}
-          {!isPdf && (
+          {reflows && (
             <>
               <Slider
                 label={t('lineSpacing')}
@@ -433,7 +442,7 @@ export function ReadingPane(): React.JSX.Element {
           )}
         </section>
 
-        {!isPdf && (
+        {reflows && (
           <section className="rp-section rp-more">
             <button className="rp-expander" aria-expanded={moreOpen} onClick={() => setMoreOpen((o) => !o)}>
               <span>{t('moreTextSettings')}</span>
@@ -481,7 +490,7 @@ export function ReadingPane(): React.JSX.Element {
           </section>
         )}
 
-        {!isPdf && (
+        {reflows && (
           <div className="rp-foot">
             <button className="btn rp-reset" disabled={!isCustomized(reader, reader.typeStyle)} onClick={() => void resetTypeStyle(reader.typeStyle)}>
               {t('resetTypeStyle', { name: styleName })}
