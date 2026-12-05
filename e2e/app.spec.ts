@@ -1306,6 +1306,57 @@ test.describe.serial('Pagewell pictures', () => {
       await app.close()
     }
   })
+
+  // Project Gutenberg's illustrations are drawn in black ink on white paper, which made a
+  // white box on a tinted page
+  test('a picture in one ink takes the paper of a light page; a colour picture and a dark page keep theirs', async () => {
+    const { app, library } = await launchApp()
+    try {
+      await importFixtures(library, ['pictures.epub'])
+      await library.evaluate(() => window.folio.updateSettings({ reader: { paper: 'rice', background: 'light' } as any }))
+      const reader = await openReader(app, library, 'Alice with Pictures')
+      await waitReady(reader)
+      // what the page shows a little inside a picture's corner, where its own paper is, or at
+      // its centre, which in the drawing is ink
+      const cornerOf = async (id: string, centre = false): Promise<number[]> => {
+        const at = await reader.evaluate(
+          ([pictureId, middle]) => {
+            const frame = document.querySelector('.reader-viewport iframe') as HTMLIFrameElement
+            const picture = frame.contentDocument!.getElementById(pictureId as string)!
+            const f = frame.getBoundingClientRect()
+            const r = picture.getBoundingClientRect()
+            return {
+              x: Math.floor(f.left + r.left + (middle ? r.width / 2 : 6)),
+              y: Math.floor(f.top + r.top + (middle ? r.height / 2 : 6)),
+              shown: r.width > 100 && f.left + r.right <= innerWidth
+            }
+          },
+          [id, centre]
+        )
+        expect(at.shown, `${id} is on the page`).toBe(true)
+        const png = await reader.screenshot({ clip: { x: at.x, y: at.y, width: 2, height: 2 } })
+        return app.evaluate(({ nativeImage }, data) => {
+          const bgra = nativeImage.createFromBuffer(Buffer.from(data, 'base64')).toBitmap()
+          return [bgra[2], bgra[1], bgra[0]]
+        }, png.toString('base64'))
+      }
+      // rice paper is #f6f3ea, with fibres: the drawing's white is gone, the colour picture's stays
+      await expect.poll(async () => (await cornerOf('drawing'))[2], { timeout: 15_000 }).toBeLessThan(242)
+      expect(await cornerOf('colour')).toEqual([255, 255, 255])
+      // and the drawing's black is the text's ink on this paper, #2c2a26, not a harsher black
+      const ink = await cornerOf('drawing', true)
+      expect(Math.max(...ink.map((c, i) => Math.abs(c - [0x2c, 0x2a, 0x26][i])))).toBeLessThan(16)
+      // a dark paper keeps the picture (dimmed a little, as every picture there)
+      await library.evaluate(() => window.folio.updateSettings({ reader: { background: 'dark' } as any }))
+      await expect.poll(async () => (await cornerOf('drawing'))[0], { timeout: 15_000 }).toBeGreaterThan(190)
+      // and a light one takes its paper again
+      await library.evaluate(() => window.folio.updateSettings({ reader: { background: 'light' } as any }))
+      await expect.poll(async () => (await cornerOf('drawing'))[2], { timeout: 15_000 }).toBeLessThan(242)
+      await reader.close()
+    } finally {
+      await app.close()
+    }
+  })
 })
 
 test.describe.serial('Pagewell sync folder', () => {

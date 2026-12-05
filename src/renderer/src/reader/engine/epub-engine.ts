@@ -19,6 +19,7 @@ import {
 import { applyEpubPatches, READER_STYLE_ID as STYLE_ID } from './epub-patches'
 import { snapSelectionToWords } from './text-ranges'
 import { Hyphenator, hyphenateDocument, loadHyphenator, stripSoftHyphens } from './hyphenation'
+import { InkPictures } from './ink-pictures'
 import {
   buildEpubCss,
   EngineSettings,
@@ -114,6 +115,8 @@ export class EpubEngine implements ReaderEngine {
   private hyphenatorLoaded = false
   /** Simplified to Traditional (or Traditional to Simplified) for this book's pages, when the reader asked for it */
   private converter: Convert | null = null
+  /** one-ink pictures as their ink alone, shown on light papers */
+  private inkPictures = new InkPictures()
   private navItems: NavItem[] = []
   private annotations: Annotation[] = []
   private drawn = new Map<string, Annotation>()
@@ -467,6 +470,7 @@ export class EpubEngine implements ReaderEngine {
     }
     if (this.cjk) tidyDocumentSpaces(doc)
     if (this.settings.hyphenate && this.hyphenator) hyphenateDocument(doc, this.hyphenator)
+    if (!this.theme.dark) this.inkPictures.apply(doc)
     this.reattachMarks(contents)
 
     doc.addEventListener(
@@ -535,6 +539,8 @@ export class EpubEngine implements ReaderEngine {
     for (const contents of list) {
       const style = contents.document?.getElementById(STYLE_ID)
       if (style && style.textContent !== css) style.textContent = css
+      // a light paper shows one-ink pictures as ink: make them for a page that was dark
+      if (contents.document && !this.theme.dark) this.inkPictures.apply(contents.document)
     }
   }
 
@@ -1318,6 +1324,7 @@ export class EpubEngine implements ReaderEngine {
 
   destroy(): void {
     this.destroyed = true
+    this.inkPictures.dispose()
     this.paginator?.cancel()
     if (this.paginationTimer) clearTimeout(this.paginationTimer)
     this.resizeObserver?.disconnect()

@@ -3,6 +3,7 @@ import type { ChineseDisplay, HighlightColor, Language, PaperId, ReaderSettings,
 import { isDarkPage, PageColors, PAPER_COLORS, PAPERS, TYPE_STYLE_TYPOGRAPHY, TYPE_STYLES } from '@shared/reader-themes'
 import type { I18nKey } from '../lib/i18n'
 import { chineseParagraphCss } from './chinese-paragraphs'
+import { INK_ATTR, INK_VAR } from './engine/ink-pictures'
 
 /**
  * A page is a paper (its colours, light or dark) and a type style (a font with its
@@ -464,6 +465,16 @@ export function buildEpubCss(
     )
   }
   if (theme.dark) rules.push(`img { filter: brightness(0.85) contrast(1.05); }`)
+  // On a light paper a picture printed in one ink is printed on the page, not a white box: its
+  // ink mask (ink-pictures.ts) lets the text's colour through, so the picture's paper is the
+  // page's and its black the text's ink. The picture itself moves out of its box (img clips
+  // it), keeping its size. A dark paper keeps every picture as it is.
+  else {
+    rules.push(
+      `img[${INK_ATTR}] { object-position: -100000px 0 !important; background-color: ${theme.text} !important; ` +
+        `mask: var(${INK_VAR}) 0 0 / 100% 100% no-repeat; }`
+    )
+  }
   // A large first letter (Project Gutenberg: <span class="letra"> floated at 250%, letter or
   // picture) is as tall as a line of its size, a line taller than the letter, and the text
   // beside it ran one line too far: end its box at its baseline.
