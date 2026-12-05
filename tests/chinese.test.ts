@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { stripSoftHyphens } from '../src/renderer/src/reader/engine/hyphenation'
 import {
   cornerQuotes,
   curlyQuotes,
@@ -91,6 +92,26 @@ describe('Simplified books shown in Traditional', () => {
     expect(tidy).toHaveLength(wrapped.length)
     // spaces next to Latin text, and ideographic spaces (indents), stay
     expect(tidyCjkSpaces('第 1 回　花果山 Mountain')).toBe('第 1 回　花果山 Mountain')
+  })
+
+  it('keeps a line from starting with a closing mark, or ending with an opening one, where a gap was', () => {
+    const JOINER = String.fromCharCode(0x2060)
+    const SPACE = String.fromCharCode(0x200b)
+    // a zero-width space lets the line break: a line began with this comma
+    expect(tidyCjkSpaces('我們這海藏中\n，那一塊')).toBe(`我們這海藏中${JOINER}，那一塊`)
+    expect(tidyCjkSpaces('悟空道\n」又')).toBe(`悟空道${JOINER}」又`)
+    expect(tidyCjkSpaces('叫道：「\n小的們')).toBe(`叫道：「${JOINER}小的們`)
+    expect(tidyCjkSpaces('他說“\n好')).toBe(`他說“${JOINER}好`)
+    // whatever is on the other side: a ? stands for a character the transcriber lacked
+    expect(tidyCjkSpaces('奈我這口刀著實櫥?\n，不遂我意')).toBe(`奈我這口刀著實櫥?${JOINER}，不遂我意`)
+    expect(tidyCjkSpaces('寫著「\nOK」二字')).toBe(`寫著「${JOINER}OK」二字`)
+    // a gap in Latin text stays, curly quotes and all
+    expect(tidyCjkSpaces('he said “ok” and left')).toBe('he said “ok” and left')
+    // after a comma, or before an opening mark, the line may break
+    expect(tidyCjkSpaces('海藏中，\n那一塊')).toBe(`海藏中，${SPACE}那一塊`)
+    expect(tidyCjkSpaces('叫道：\n「小的們')).toBe(`叫道：${SPACE}「小的們`)
+    // text as the reader means it (copied, read aloud) has neither
+    expect(stripSoftHyphens(tidyCjkSpaces('海藏中\n，那一塊 天河'))).toBe('海藏中，那一塊天河')
   })
 
   it('closes the gaps beside the curly quotes of a mainland edition too', () => {

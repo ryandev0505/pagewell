@@ -142,24 +142,42 @@ export function offeredConversion(
 }
 
 const ZERO_WIDTH_SPACE = '\u200b'
+const WORD_JOINER = '\u2060'
 
 /** Han characters and the CJK punctuation around them. */
 const CJK_CHAR = String.raw`[\u3001-\u303f\u3400-\u9fff\uf900-\ufaff\uff01-\uff60]`
+/** Chinese punctuation a line may not start with (closing), and punctuation it may not end with (opening). */
+const CLOSING = '、。，．：；？！）〕］｝〉》」』】〙〗〟｠'
+const OPENING = '（〔［｛〈《「『【〘〖〝｟'
+const NO_LINE_START = new RegExp(`[${CLOSING}…‥”’]`)
+const NO_LINE_END = new RegExp(`[${OPENING}“‘]`)
 
 /**
  * Spaces and line breaks left between Chinese characters (from scans, and from plain
  * text wrapped at a fixed width, which a browser shows as a space: 明明 朗朗) as
  * zero-width spaces: the gap goes, the length stays, so highlights keep their place.
+ * A zero-width space lets a line break there, so a gap before a closing mark or after an
+ * opening one is a word joiner instead (a line began with the comma of 海藏中⏎，那一塊).
  * Ideographic spaces (indents, verse) are not touched.
  */
 export function tidyCjkSpaces(text: string): string {
-  return text.replace(CJK_GAP, (spaces) => ZERO_WIDTH_SPACE.repeat(spaces.length))
+  return text
+    .replace(CJK_GAP, (spaces: string, at: number, all: string) => {
+      const glued = NO_LINE_START.test(all.charAt(at + spaces.length)) || NO_LINE_END.test(all.charAt(at - 1))
+      return (glued ? WORD_JOINER : ZERO_WIDTH_SPACE).repeat(spaces.length)
+    })
+    .replace(MARK_GAP, (spaces: string) => WORD_JOINER.repeat(spaces.length))
 }
 
 /** Curly quotes, which a mainland edition sets between Chinese characters (“…”, ‘…’). */
 const CURLY = '[‘’“”]*'
 /** Whitespace with Chinese on both sides, curly quotes in between allowed (？”⏎祖, ：⏎“静). */
 const CJK_GAP = new RegExp(`(?<=${CJK_CHAR}${CURLY})[ \t\r\n]+(?=${CURLY}${CJK_CHAR})`, 'g')
+/**
+ * Whitespace before a closing mark or after an opening one, whatever is on its other side
+ * (櫥?⏎，不遂: the ? stands for a character the transcriber lacked).
+ */
+const MARK_GAP = new RegExp(String.raw`(?<=\S)[ \t\r\n]+(?=[${CLOSING}])|(?<=[${OPENING}])[ \t\r\n]+(?=\S)`, 'g')
 
 /** Tidies the stray spaces between Chinese characters in a content document. */
 export function tidyDocumentSpaces(doc: Document): void {

@@ -61,10 +61,11 @@ export function hyphenateDocument(doc: Document, hyphenate: Hyphenator): void {
 
 /**
  * Text as the reader means it: without the soft hyphens hyphenation adds, or the
- * zero-width spaces that stand in for stray spaces between Chinese characters.
+ * zero-width spaces and word joiners that stand in for stray spaces between Chinese
+ * characters.
  */
 export function stripSoftHyphens(text: string): string {
-  return text.replace(/[\u00ad\u200b]/g, '')
+  return text.replace(/[\u00ad\u200b\u2060]/g, '')
 }
 
 /** Offset in `data` counted without soft hyphens. */
