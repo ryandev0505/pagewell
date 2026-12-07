@@ -63,7 +63,7 @@ Add books with **Add books**, `Ctrl+O`, or by dragging files into the window, an
 - **Books made in vertical lines** (vertical EPUBs from Taiwan and Japan) open in them, set the way Pagewell sets vertical text; turn Vertical text off in Reading settings to read one in horizontal lines.
 - **Books of fixed pages** (comics, picture books): each page is shown as made, scaled to the window, two side by side meeting at the fold when the window is wide, or one at a time. In a book that turns right to left (a manga), the left arrow goes on.
 - Read aloud with Windows voices, auto-hyphenation, and your place remembered.
-- TXT files: the encoding (UTF-8, UTF-16, Big5, GBK…) is detected and the text is split into chapters.
+- TXT files: the encoding (UTF-8, UTF-16, Big5, GBK…) is detected, text wrapped at a fixed width (most Big5 files, Project Gutenberg's .txt) gets its paragraphs back, and the text is split into chapters.
 
 **Audiobooks**
 - MP3, M4A, M4B, AAC, WAV, OGG and FLAC, with the title, author and cover read from MP3 tags.
@@ -74,6 +74,7 @@ Add books with **Add books**, `Ctrl+O`, or by dragging files into the window, an
 | ![Notes](docs/screenshots/notes.png) | ![PDF](docs/screenshots/pdf.png) | ![Audiobook player](docs/screenshots/audio-player.png) |
 | ![Dark library](docs/screenshots/library-dark.png) | ![Rice paper](docs/screenshots/paper-rice.png) | ![A Chinese book on rice paper](docs/screenshots/chinese.png) |
 | ![Free books](docs/screenshots/free-books.png) | ![Search](docs/screenshots/search.png) | ![Vertical text](docs/screenshots/vertical.png) |
+| ![A comic, two pages side by side](docs/screenshots/comic-en.png) | ![A note, open at its mark](docs/screenshots/book-note-en.png) | ![Contents](docs/screenshots/table-of-contents.png) |
 | ![Library](docs/screenshots/library-en.png) | ![Reading settings](docs/screenshots/reading-settings.png) | ![A quote card in vertical Chinese](docs/screenshots/quote-card.png) |
 | ![A year of reading as a Chinese colophon](docs/screenshots/review-summary.png) | ![The books finished, as a contents page](docs/screenshots/review-books.png) | ![The days read, circled](docs/screenshots/review-calendar.png) |
 

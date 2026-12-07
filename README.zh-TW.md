@@ -80,7 +80,7 @@
 - 筆記窗格：「畫線與筆記」依章節分組，「書籤」列出所有書籤，點擊跳轉；單欄時每行約 70 字元
 - 搜尋字詞、片語或**頁碼**；跳頁後頁尾左邊出現「返回第 N 頁」，返回後出現「回到第 N 頁」
 - 朗讀（Windows 語音）、自動斷字；自動記住位置與設定
-- TXT：自動判斷編碼（UTF-8 / UTF-16 / Big5 / GBK…）並依「第X章 / 第X回 / Chapter X」切章
+- TXT：自動判斷編碼（UTF-8 / UTF-16 / Big5 / GBK…）並依「第X章 / 第X回 / Chapter X」切章；每行固定字數就換行的檔案（Big5 的舊檔、Project Gutenberg 的 .txt）會還原成完整的段落
 
 ### 有聲書
 - 匯入 MP3、M4A、M4B、AAC、WAV、OGG、FLAC；讀取 MP3 的書名、作者與封面
@@ -94,6 +94,7 @@
 | ![免費書庫](docs/screenshots/free-books.png) | ![搜尋](docs/screenshots/search.png) | ![書摘卡片](docs/screenshots/quote-card.png) |
 | ![閱讀回顧：版權頁](docs/screenshots/review-summary.png) | ![閱讀回顧：讀畢書目](docs/screenshots/review-books.png) | ![閱讀回顧：朱筆圈點的日曆](docs/screenshots/review-calendar.png) |
 | ![英文書摘卡片](docs/screenshots/quote-card-en.png) | ![英文閱讀回顧](docs/screenshots/review-summary-en.png) | ![英文讀書日曆](docs/screenshots/review-calendar-en.png) |
+| ![漫畫：兩頁並排](docs/screenshots/comic.png) | ![註釋在原頁浮出來](docs/screenshots/book-note.png) | ![目錄](docs/screenshots/table-of-contents.png) |
 
 ## 鍵盤快捷鍵
 

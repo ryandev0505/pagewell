@@ -81,7 +81,7 @@
 - 笔记窗格：“划线与笔记”按章节分组，“书签”列出所有书签，点击即可跳转
 - 搜索字词、短语或**页码**；跳转后页脚左边出现“返回第 N 页”，返回后出现“回到第 N 页”；用简体输入也能搜到繁体书里的字（反过来也一样）
 - 朗读（Windows 语音；简体书使用中文（中国大陆）普通话语音）、自动断字；自动记住阅读位置和设置
-- TXT：自动识别编码（UTF-8 / UTF-16 / GBK / Big5…）并按“第X章 / 第X回 / Chapter X”分章
+- TXT：自动识别编码（UTF-8 / UTF-16 / GBK / Big5…）并按“第X章 / 第X回 / Chapter X”分章；每行固定字数就换行的文件（GBK、Big5 的旧文件，Project Gutenberg 的 .txt）会还原成完整的段落
 
 ### 有声书
 - 导入 MP3、M4A、M4B、AAC、WAV、OGG、FLAC；读取 MP3 的书名、作者和封面
@@ -91,6 +91,7 @@
 | --- | --- | --- |
 | ![书库](docs/screenshots/library-zh-CN.png) | ![简体书：宣纸与宋体](docs/screenshots/chinese-zh-CN.png) | ![阅读设置](docs/screenshots/reading-settings-zh-CN.png) |
 | ![书摘卡片](docs/screenshots/quote-card-zh-CN.png) | ![阅读回顾：读毕书目](docs/screenshots/review-books-zh-CN.png) | ![阅读回顾：朱笔圈点的日历](docs/screenshots/review-calendar-zh-CN.png) |
+| ![漫画：两页并排](docs/screenshots/comic-zh-CN.png) | ![注释在原页浮出来](docs/screenshots/book-note-zh-CN.png) | ![竖排](docs/screenshots/vertical-zh-CN.png) |
 
 ## 键盘快捷键
 
