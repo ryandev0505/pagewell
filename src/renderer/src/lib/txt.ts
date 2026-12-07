@@ -204,17 +204,24 @@ function firstUnit(text: string): string {
   return text.slice(0, end)
 }
 
-/** Two lines of one paragraph as one: English words keep a space between them, Chinese characters none. */
-function joinLines(a: string, b: string): string {
+/** What goes between two lines of one paragraph: a space between English words, nothing between Chinese characters. */
+function between(a: string, b: string): string {
   // (a character beyond the BMP ends in a low surrogate: read it from its first half)
   const tail = a.charCodeAt(a.length - 1)
   const last = tail >= 0xdc00 && tail <= 0xdfff ? a.codePointAt(a.length - 2)! : tail
   const first = b.codePointAt(0)!
-  if (isWide(last) || isWide(first)) return a + b
+  if (isWide(last) || isWide(first)) return ''
   // a word broken at its hyphen: well-| known
-  if (/[A-Za-z]-$/.test(a) && /^[a-z]/.test(b)) return a + b
-  return `${a} ${b}`
+  if (/[A-Za-z]-$/.test(a) && /^[a-z]/.test(b)) return ''
+  return ' '
 }
+
+/**
+ * The longest a paragraph put back together may grow, in characters. A file whose every
+ * line is full, with no blank line, indent or heading anywhere, reads as one paragraph:
+ * it is ended here, so that no paragraph, and no part of the book, grows with the file.
+ */
+const MAX_UNWRAPPED = 8000
 
 /**
  * The lines of plain text with every paragraph on one line, when the text was wrapped at a
@@ -222,7 +229,8 @@ function joinLines(a: string, b: string): string {
  * next when the next one's first word or character would not have fitted on it. A blank
  * line, a chapter heading, and a line indented further than the one before start anew; so
  * does any indented line, unless most of the text is indented (a block set in as a whole).
- * A rule of dashes or asterisks stays a line of its own.
+ * A rule of dashes or asterisks stays a line of its own. No paragraph grows past
+ * MAX_UNWRAPPED characters.
  */
 export function unwrapLines(lines: string[]): string[] {
   const whole = wrapWidth(lines)
@@ -233,6 +241,10 @@ export function unwrapLines(lines: string[]): string[] {
   const written = lines.filter((line) => line.trim())
   const indentStarts = written.filter((line) => indentOf(line) > 0).length < written.length / 2
   const out: string[] = []
+  // the lines of the paragraph being put together, joined once it ends (appending to one
+  // growing string, and reading its end each time, took time with the square of its length)
+  let parts: string[] = []
+  let length = 0
   let open = false
   let width = whole
   for (let i = 0; i < lines.length; i++) {
@@ -245,8 +257,14 @@ export function unwrapLines(lines: string[]): string[] {
       while (end < lines.length && !isChapterHeading(lines[end].trim())) end++
       width = wrapWidth(lines.slice(i, end)) || whole
     }
-    if (open) out[out.length - 1] = joinLines(out[out.length - 1], text)
-    else out.push(line)
+    if (open) {
+      parts.push(between(lines[i - 1].trimEnd(), text), text)
+    } else {
+      if (parts.length) out.push(parts.join(''))
+      parts = [line]
+      length = 0
+    }
+    length += text.length
     const next = lines[i + 1]?.trimEnd() ?? ''
     const nextText = next.trim()
     open =
@@ -258,8 +276,10 @@ export function unwrapLines(lines: string[]): string[] {
       WORD.test(nextText) &&
       indentOf(next) <= indentOf(line) &&
       !(indentStarts && indentOf(next) > 0) &&
+      length < MAX_UNWRAPPED &&
       columns(line, cjk) + (isWide(nextText.codePointAt(0)!) ? 0 : 1) + columns(firstUnit(nextText), cjk) > width - slack
   }
+  if (parts.length) out.push(parts.join(''))
   return out
 }
 
@@ -341,16 +361,41 @@ export function txtMetadata(text: string, fileName: string): { title?: string; a
   return { ...(title ? { title } : {}), ...(author ? { author } : {}) }
 }
 
+/** The longest a paragraph may be, in characters: a file without line breaks is one line. */
+const MAX_PARAGRAPH = 20_000
+
+/** A line longer than a paragraph may be, as several: cut after a sentence where one ends near the limit. */
+function cutLong(line: string): string[] {
+  if (line.length <= MAX_PARAGRAPH) return [line]
+  const out: string[] = []
+  let from = 0
+  while (line.length - from > MAX_PARAGRAPH) {
+    const limit = from + MAX_PARAGRAPH
+    let to = limit
+    for (let i = limit; i > limit - 400; i--) {
+      if ('。！？.!?'.includes(line[i - 1])) {
+        to = i
+        break
+      }
+    }
+    out.push(line.slice(from, to))
+    from = to
+  }
+  out.push(line.slice(from))
+  return out
+}
+
 /**
  * Split plain text into chapters using common Chinese/English heading patterns,
  * falling back to fixed-size parts when the text has no recognisable headings. Text
- * wrapped at a fixed width gets its paragraphs back first.
+ * wrapped at a fixed width gets its paragraphs back first; no paragraph is longer than
+ * MAX_PARAGRAPH, whatever the file.
  */
 export function splitChapters(
   text: string,
   options: { bookTitle: string; partLabel: (n: number) => string; maxPartChars?: number }
 ): TxtChapter[] {
-  const lines = unwrapLines(text.replace(/\r\n?/g, '\n').split('\n'))
+  const lines = unwrapLines(text.replace(/\r\n?/g, '\n').split('\n')).flatMap(cutLong)
   const headingCount = lines.reduce((n, l) => n + (isChapterHeading(l) ? 1 : 0), 0)
   const chapters: TxtChapter[] = []
 

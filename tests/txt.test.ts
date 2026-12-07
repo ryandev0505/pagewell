@@ -89,6 +89,18 @@ describe('chapter detection', () => {
     expect(chapters[1].paragraphs).toEqual(['內容一', '內容二'])
   })
 
+  it('cuts a line as long as a book into paragraphs, at the ends of sentences', () => {
+    // a file with no line breaks at all: one line of 120,000 characters
+    const sentence = '他說這是我們的時候了，大家都在等著看他要做什麼。'
+    const text = sentence.repeat(5000)
+    const chapters = splitChapters(text, { bookTitle: '書', partLabel })
+    const paragraphs = chapters.flatMap((c) => c.paragraphs)
+    expect(paragraphs.join('')).toBe(text)
+    expect(Math.max(...paragraphs.map((p) => p.length))).toBeLessThanOrEqual(20_000)
+    expect(paragraphs.every((p) => p.endsWith('。'))).toBe(true)
+    expect(chapters.length).toBeGreaterThan(3)
+  })
+
   it('falls back to fixed-size parts without headings', () => {
     const text = Array.from({ length: 50 }, (_, i) => `這是第 ${i} 段，` + '字'.repeat(300)).join('\n')
     const chapters = splitChapters(text, { bookTitle: '書', partLabel, maxPartChars: 3000 })
@@ -240,6 +252,20 @@ describe('text wrapped at a fixed width', () => {
     // the first chapter typed 33 characters to the line, the second 35
     const text = ['第一回', rule, ...cut(LAOZI[1][1] + LAOZI[2][1] + LAOZI[9][1], 33), '', '第二回', rule, ...cut(LAOZI.map(([, t]) => t).join(''), 35)]
     expect(unwrapLines(text)).toEqual(['第一回', rule, LAOZI[1][1] + LAOZI[2][1] + LAOZI[9][1], '', '第二回', rule, LAOZI.map(([, t]) => t).join('')])
+  })
+
+  it('ends a paragraph that never ends: no line, and no part of the book, grows with the file', () => {
+    // every line full, no blank line, no indent, no heading: by the lines alone, one paragraph
+    const endless = Array.from({ length: 60_000 }, () => '道可道非常道名可名非常名無名天地之始有名萬物之母故常無欲以觀其妙常有欲')
+    const started = Date.now()
+    const lines = unwrapLines(endless)
+    expect(Date.now() - started).toBeLessThan(3000)
+    expect(lines.join('')).toBe(endless.join(''))
+    expect(Math.max(...lines.map((l) => l.length))).toBeLessThanOrEqual(8000 + 34)
+    // ...so the parts a book without headings is cut into stay parts
+    const parts = splitChapters(endless.join('\n'), { bookTitle: '書', partLabel })
+    expect(parts.length).toBeGreaterThan(100)
+    expect(Math.max(...parts.map((c) => c.paragraphs.join('').length))).toBeLessThan(20_000)
   })
 
   it('leaves text alone whose lines are paragraphs', () => {
