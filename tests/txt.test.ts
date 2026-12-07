@@ -145,6 +145,8 @@ describe('txtToEpub', () => {
     expect(ch1.match(/<hr\/>/g)).toHaveLength(2)
     expect(ch1).not.toContain('---')
     expect(ch1).toContain('<p>此開卷第一回也。</p>')
+    // ...and a heading too long for its line is broken at one of them, not inside a phrase
+    expect(await zip.file('OEBPS/style.css')!.async('string')).toMatch(/h2\{[^}]*word-break:keep-all;[^}]*text-wrap:balance;/)
     // the contents keep the heading as the file has it
     expect(await zip.file('OEBPS/nav.xhtml')!.async('string')).toContain('>第一回 甄士隱夢幻識通靈 賈雨村風塵怀閨秀</a>')
     // a part's label is no heading of the book's: its spaces are not between Chinese characters
