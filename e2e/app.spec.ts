@@ -1963,6 +1963,8 @@ test.describe.serial('Pagewell books of fixed pages', () => {
       expect(second.left).toBeCloseTo(middle, 0)
       expect(shape(second)).toBeCloseTo(600 / 800, 2)
       expect(third.top).toBeCloseTo(second.top, 0)
+      // (the page numbers follow the pages a moment later)
+      await expect.poll(async () => (await readerState(reader)).relocation.pageLeft).toBe(2)
       state = await readerState(reader)
       expect([state.relocation.pageLeft, state.relocation.pageRight, state.relocation.totalPages]).toEqual([2, 3, 5])
       expect(state.relocation.chapterLabel).toBe('第一話')
