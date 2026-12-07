@@ -574,8 +574,11 @@ export function buildEpubCss(
     `::selection { background: ${theme.dark ? 'rgba(120,160,255,0.45)' : 'rgba(0,110,255,0.22)'}; }`,
     `img, svg, video { max-width: 100%; }`,
     // A listing keeps its lines, and a line longer than the column is carried over: it ran
-    // into the next column, or off the page, where it could not be read.
-    `pre { white-space: pre-wrap !important; overflow-wrap: anywhere !important; }`,
+    // into the next column, or off the page, where it could not be read. Its lines are
+    // set from the start, never spread to the measure of a book that justifies its text;
+    // and the space a line is broken at, which hangs past the end of the line, stays out
+    // of sight (<code> inside, with a ground of its own, drew it beside the listing).
+    `pre { white-space: pre-wrap !important; overflow-wrap: anywhere !important; text-align: start !important; overflow: clip !important; }`,
     // Project Gutenberg's notice keeps to pages of its own, and the text starts on a new
     // one. (Its stylesheet says as much for <section class="pgheader">; its files now have
     // <header id="pg-header">.) The notice's last line, "*** START OF THE PROJECT GUTENBERG

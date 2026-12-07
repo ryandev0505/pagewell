@@ -3,7 +3,7 @@
 // Forum's EPUB 3 guide follows). The writing mode is a class on <html> (vrtl, hltr); the
 // cover and a full-page plate are pages of their own, each one <svg> as large as its page
 // (width="100%" height="100%") around the picture; and a page of notes has a listing in
-// <pre> with a line far longer than a page is wide.
+// <pre> with a line far longer than a page is wide, in a book whose text is justified.
 // The text is the opening of 《西遊記》 (from the xiyouji.epub fixture, public domain); the
 // pictures are drawn here.
 // Run with: node scripts/make-plates-epub.mjs
@@ -108,9 +108,10 @@ const picture = (cls, bodyAttrs, file) =>
 const css = `@charset "UTF-8";
 html.vrtl { -webkit-writing-mode: vertical-rl; -epub-writing-mode: vertical-rl; writing-mode: vertical-rl; }
 html.hltr { -webkit-writing-mode: horizontal-tb; -epub-writing-mode: horizontal-tb; writing-mode: horizontal-tb; }
-body { margin: 0; }
+body { margin: 0; text-align: justify; }
 h2 { font-weight: normal; font-size: 1.25em; margin: 0 1em 0 2em; }
 p { margin: 0; text-indent: 1em; line-height: 1.75; text-align: justify; }
+code { background-color: #f0f0f0; }
 pre { background-color: #f0f0f0; margin: 1.7rem 2rem; }
 `
 
@@ -136,7 +137,7 @@ const text2 = page(
   `<body>
 <h2 id="notes">製作說明</h2>
 <p>封面與插圖各自成頁，在套件文件裡這樣宣告：</p>
-<pre id="listing">${escape(listing)}</pre>
+<pre id="listing"><code>${escape(listing)}</code></pre>
 ${prose.slice(8).map((t) => `<p>${t}</p>`).join('\n')}
 </body>`
 )
