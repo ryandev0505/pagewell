@@ -401,14 +401,23 @@ export function escapeXml(s: string): string {
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f￾￿]/g, '')
 }
 
+/** A line of dashes, asterisks or the like, which plain text draws a rule with (-----, * * *). */
+const RULE = /^(?:[-=_*—─~]\s*){5,}$/
+/** Spaces between two Chinese characters. */
+const HAN_GAP = /(?<=[㐀-鿿豈-﫿])[ \t]+(?=[㐀-鿿豈-﫿])/g
+
 function chapterXhtml(chapter: TxtChapter, lang: string): string {
-  const body = chapter.paragraphs.map((p) => `<p>${escapeXml(p)}</p>`).join('\n')
+  const body = chapter.paragraphs.map((p) => (RULE.test(p) ? '<hr/>' : `<p>${escapeXml(p)}</p>`)).join('\n')
+  // 第一回 甄士隱夢幻識通靈 賈雨村風塵怀閨秀: the reader closes up spaces left between Chinese
+  // characters (they come from wrapped lines), which ran a heading's parts together. An
+  // ideographic space stays.
+  const heading = chapter.title.replace(HAN_GAP, '　')
   return `<?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE html>
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="${lang}" xml:lang="${lang}">
 <head><meta charset="utf-8"/><title>${escapeXml(chapter.title)}</title><link rel="stylesheet" type="text/css" href="../style.css"/></head>
 <body>
-<h2>${escapeXml(chapter.title)}</h2>
+<h2>${escapeXml(heading)}</h2>
 ${body}
 </body>
 </html>`
@@ -449,7 +458,8 @@ export async function txtToEpub(
     ? // a printed Chinese book: indented two characters, no space between paragraphs
       'body{margin:0;padding:0;}h2{font-size:1.35em;text-align:center;margin:1.2em 0 1.6em;font-weight:bold;}p{text-indent:2em;margin:0;line-height:1.75;}'
     : 'body{margin:0;padding:0;}h2{font-size:1.4em;text-align:center;margin:1.2em 0 1.6em;}p{text-indent:1.5em;margin:0;line-height:1.6;}'
-  zip.file('OEBPS/style.css', css)
+  // a rule: a short hairline in the text's colour, in the middle of the column
+  zip.file('OEBPS/style.css', css + 'hr{border:0;border-top:1px solid;opacity:.4;width:30%;margin:1.2em auto;}')
 
   const ids = chapters.map((_, i) => `ch${String(i + 1).padStart(4, '0')}`)
   chapters.forEach((ch, i) => zip.file(`OEBPS/text/${ids[i]}.xhtml`, chapterXhtml(ch, lang)))

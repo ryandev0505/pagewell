@@ -113,6 +113,24 @@ describe('txtToEpub', () => {
     expect(ch2).toContain('&lt;b&gt;&amp;&lt;/b&gt;')
   })
 
+  it('keeps the gaps of a Chinese chapter heading, and sets a line of dashes as a rule', async () => {
+    const text = '第一回 甄士隱夢幻識通靈 賈雨村風塵怀閨秀\n' + '-'.repeat(60) + '\n此開卷第一回也。\n* * * * *\n第二回 賈夫人仙逝揚州城\n詩云\n'
+    const { epub } = await txtToEpub(new TextEncoder().encode(text), '紅樓夢', partLabel)
+    const zip = await JSZip.loadAsync(epub)
+    const ch1 = await zip.file('OEBPS/text/ch0001.xhtml')!.async('string')
+    // spaces between Chinese characters are closed up on the page: ideographic ones stay
+    expect(ch1).toContain('<h2>第一回　甄士隱夢幻識通靈　賈雨村風塵怀閨秀</h2>')
+    expect(ch1).toContain('<title>第一回 甄士隱夢幻識通靈 賈雨村風塵怀閨秀</title>')
+    expect(ch1.match(/<hr\/>/g)).toHaveLength(2)
+    expect(ch1).not.toContain('---')
+    expect(ch1).toContain('<p>此開卷第一回也。</p>')
+    // the contents keep the heading as the file has it
+    expect(await zip.file('OEBPS/nav.xhtml')!.async('string')).toContain('>第一回 甄士隱夢幻識通靈 賈雨村風塵怀閨秀</a>')
+    // a part's label is no heading of the book's: its spaces are not between Chinese characters
+    const parts = await txtToEpub(new TextEncoder().encode('他說這是我們的時候了。\n'), '書', partLabel)
+    expect(await (await JSZip.loadAsync(parts.epub)).file('OEBPS/text/ch0001.xhtml')!.async('string')).toContain('<h2>第 1 部分</h2>')
+  })
+
   it('escapes XML special and control characters', () => {
     expect(escapeXml('a<b>&"c"\u0001')).toBe('a&lt;b&gt;&amp;&quot;c&quot;')
   })
