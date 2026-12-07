@@ -1713,6 +1713,38 @@ test.describe.serial('Pagewell books as publishers make them', () => {
       await app.close()
     }
   })
+
+  test('plain text wrapped at a fixed width, in Big5: each paragraph comes back whole', async () => {
+    const { app, library } = await launchApp()
+    try {
+      await importFixtures(library, ['laozi-big5.txt'])
+      // 書名： and 作者： at the top of the file
+      const book = await library.evaluate(async () => (await window.folio.getLibrary()).books[0])
+      expect([book.title, book.author]).toEqual(['老子道德經', '老子'])
+      const reader = await openReader(app, library, '老子')
+      await waitReady(reader)
+      const labels = ((await readerState(reader)).toc as { label: string }[]).map((t) => t.label)
+      expect(labels).toContain('第十章')
+      await reader.click('button[aria-label="目錄"]')
+      await reader.click('.toc-row:has-text("第一章")')
+      await expect.poll(async () => (await readerState(reader)).relocation.chapterLabel ?? '').toBe('第一章')
+      // The file ends every line after 34 characters: one after 同謂之, the next starting 玄。
+      // Each line was a paragraph of its own, indented, the sentence cut in two.
+      const paragraphs = (): Promise<string[]> =>
+        reader.evaluate(() => {
+          const doc = (document.querySelector('.reader-viewport iframe') as HTMLIFrameElement | null)?.contentDocument
+          return [...(doc?.querySelectorAll('p') ?? [])].map((p) => (p.textContent ?? '').trim())
+        })
+      await expect
+        .poll(paragraphs)
+        .toEqual([
+          '道可道，非常道。名可名，非常名。無，名天地之始；有，名萬物之母。故常無，欲以觀其妙；常有，欲以觀其徼。此兩者，同出而異名，同謂之玄。玄之又玄，眾妙之門。'
+        ])
+      await reader.close()
+    } finally {
+      await app.close()
+    }
+  })
 })
 
 test.describe.serial('Pagewell books of fixed pages', () => {

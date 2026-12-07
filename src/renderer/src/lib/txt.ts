@@ -104,6 +104,166 @@ export function decodeText(bytes: Uint8Array): DecodedText {
 }
 
 // ---------------------------------------------------------------------------
+// Lines wrapped at a fixed width
+
+/** Whether a character takes two columns in a fixed-width face (Chinese, kana, hangul, full-width forms). */
+function isWide(code: number): boolean {
+  return (
+    (code >= 0x1100 && code <= 0x115f) ||
+    (code >= 0x2e80 && code <= 0xa4cf) ||
+    (code >= 0xac00 && code <= 0xd7a3) ||
+    (code >= 0xf900 && code <= 0xfaff) ||
+    (code >= 0xfe30 && code <= 0xfe6f) ||
+    (code >= 0xff00 && code <= 0xff60) ||
+    (code >= 0xffe0 && code <= 0xffe6) ||
+    code >= 0x20000
+  )
+}
+
+/**
+ * The columns a line takes in a fixed-width face. In Chinese text the dashes, ellipses and
+ * quotation marks of General Punctuation (— … “ ”) are two columns as well, as Big5 and GBK
+ * have them.
+ */
+function columns(line: string, cjk: boolean): number {
+  let n = 0
+  for (const ch of line) {
+    const code = ch.codePointAt(0)!
+    n += isWide(code) || (cjk && code >= 0x2000 && code < 0x2e80) ? 2 : 1
+  }
+  return n
+}
+
+/** Fewer lines than this say nothing about a width. */
+const MIN_WRAPPED_LINES = 20
+
+/**
+ * The width plain text was wrapped to, in columns; 0 when its lines are paragraphs.
+ *
+ * Text typed or converted for a fixed-width screen (most Big5 files, Project Gutenberg's
+ * .txt) ends every line at one width, 34 characters or 70 columns say, and a paragraph runs
+ * over several lines. Such text is known by its lines. Hardly any is wider than a screen:
+ * where every line is a paragraph, many are. Chinese lines are cut at the same character
+ * count, so one width is far more common than any other (the width; an English notice in
+ * the file may be wrapped a little wider), and they are cut anywhere: verse and lists have
+ * lines of one length too, but theirs end with a punctuation mark. English lines end where
+ * the next word did not fit, so most are nearly as wide as the widest.
+ */
+export function wrapWidth(lines: string[]): number {
+  const cjk = isCjkText(lines.slice(0, 400).join('\n'))
+  const written = lines.map((line) => line.trimEnd()).filter(Boolean)
+  if (written.length < MIN_WRAPPED_LINES) return 0
+  const widths = written.map((line) => columns(line, cjk))
+  const sorted = [...widths].sort((a, b) => a - b)
+  const widest = sorted[Math.floor((sorted.length - 1) * 0.98)]
+  if (widest > MAX_WRAP_WIDTH) return 0
+  if (!cjk) {
+    if (widest < 60) return 0
+    const full = widths.filter((w) => w >= widest * 0.8).length
+    return full >= widths.length / 2 ? widest : 0
+  }
+  const count = new Map<number, number>()
+  for (const w of widths) count.set(w, (count.get(w) ?? 0) + 1)
+  let width = 0
+  let most = 0
+  // (a line ends a character early where punctuation may not start the next)
+  for (let w = 40; w <= MAX_WRAP_WIDTH; w++) {
+    const n = (count.get(w) ?? 0) + (count.get(w - 1) ?? 0) + (count.get(w - 2) ?? 0)
+    if (n > most) {
+      most = n
+      width = w
+    }
+  }
+  if (most < widths.length / 10) return 0
+  const full = written.filter((_, i) => widths[i] >= width - 2)
+  const stopped = full.filter((line) => LINE_END_MARK.test(line)).length
+  return stopped > full.length * 0.6 ? 0 : width
+}
+
+/** The widest a fixed-width screen is: 80 columns, and some to spare. */
+const MAX_WRAP_WIDTH = 100
+/** A punctuation mark at the end of a line: where a line of verse, an entry of a list, or a paragraph ends. */
+const LINE_END_MARK = /[，。、；：？！．,.;:?!」』”’）)〉》…—]$/
+
+function indentOf(line: string): number {
+  return columns(/^[ \t　]*/.exec(line)![0], true)
+}
+
+/** A letter or a digit: what a line of text has and a rule (-----, * * *) has not. */
+const WORD = /[\p{L}\p{N}]/u
+
+/** What a line starts with that could not be broken: a Chinese character, or a word. */
+function firstUnit(text: string): string {
+  const first = String.fromCodePoint(text.codePointAt(0)!)
+  if (isWide(first.codePointAt(0)!)) return first
+  let end = 0
+  for (const ch of text) {
+    if (/\s/.test(ch) || isWide(ch.codePointAt(0)!)) break
+    end += ch.length
+  }
+  return text.slice(0, end)
+}
+
+/** Two lines of one paragraph as one: English words keep a space between them, Chinese characters none. */
+function joinLines(a: string, b: string): string {
+  // (a character beyond the BMP ends in a low surrogate: read it from its first half)
+  const tail = a.charCodeAt(a.length - 1)
+  const last = tail >= 0xdc00 && tail <= 0xdfff ? a.codePointAt(a.length - 2)! : tail
+  const first = b.codePointAt(0)!
+  if (isWide(last) || isWide(first)) return a + b
+  // a word broken at its hyphen: well-| known
+  if (/[A-Za-z]-$/.test(a) && /^[a-z]/.test(b)) return a + b
+  return `${a} ${b}`
+}
+
+/**
+ * The lines of plain text with every paragraph on one line, when the text was wrapped at a
+ * fixed width (see wrapWidth); the lines as they are otherwise. A line is continued by the
+ * next when the next one's first word or character would not have fitted on it. A blank
+ * line, a chapter heading, and a line indented further than the one before start anew; so
+ * does any indented line, unless most of the text is indented (a block set in as a whole).
+ * A rule of dashes or asterisks stays a line of its own.
+ */
+export function unwrapLines(lines: string[]): string[] {
+  const whole = wrapWidth(lines)
+  if (!whole) return lines
+  const cjk = isCjkText(lines.slice(0, 400).join('\n'))
+  // (Chinese lines typed by hand end a character or two early here and there)
+  const slack = cjk ? 4 : 0
+  const written = lines.filter((line) => line.trim())
+  const indentStarts = written.filter((line) => indentOf(line) > 0).length < written.length / 2
+  const out: string[] = []
+  let open = false
+  let width = whole
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trimEnd()
+    const text = line.trim()
+    // A chapter may have a width of its own: a long book was typed by several hands
+    // (Project Gutenberg's 紅樓夢: 33 characters to the line in the first chapter, 35 after).
+    if (i === 0 || isChapterHeading(text)) {
+      let end = i + 1
+      while (end < lines.length && !isChapterHeading(lines[end].trim())) end++
+      width = wrapWidth(lines.slice(i, end)) || whole
+    }
+    if (open) out[out.length - 1] = joinLines(out[out.length - 1], text)
+    else out.push(line)
+    const next = lines[i + 1]?.trimEnd() ?? ''
+    const nextText = next.trim()
+    open =
+      !!text &&
+      !!nextText &&
+      !isChapterHeading(text) &&
+      !isChapterHeading(nextText) &&
+      WORD.test(text) &&
+      WORD.test(nextText) &&
+      indentOf(next) <= indentOf(line) &&
+      !(indentStarts && indentOf(next) > 0) &&
+      columns(line, cjk) + (isWide(nextText.codePointAt(0)!) ? 0 : 1) + columns(firstUnit(nextText), cjk) > width - slack
+  }
+  return out
+}
+
+// ---------------------------------------------------------------------------
 // Chapter detection
 
 export interface TxtChapter {
@@ -183,13 +343,14 @@ export function txtMetadata(text: string, fileName: string): { title?: string; a
 
 /**
  * Split plain text into chapters using common Chinese/English heading patterns,
- * falling back to fixed-size parts when the text has no recognisable headings.
+ * falling back to fixed-size parts when the text has no recognisable headings. Text
+ * wrapped at a fixed width gets its paragraphs back first.
  */
 export function splitChapters(
   text: string,
   options: { bookTitle: string; partLabel: (n: number) => string; maxPartChars?: number }
 ): TxtChapter[] {
-  const lines = text.replace(/\r\n?/g, '\n').split('\n')
+  const lines = unwrapLines(text.replace(/\r\n?/g, '\n').split('\n'))
   const headingCount = lines.reduce((n, l) => n + (isChapterHeading(l) ? 1 : 0), 0)
   const chapters: TxtChapter[] = []
 

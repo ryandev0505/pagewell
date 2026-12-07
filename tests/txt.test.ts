@@ -1,6 +1,16 @@
 import JSZip from 'jszip'
 import { describe, expect, it } from 'vitest'
-import { completeUtf8, decodeText, escapeXml, isChapterHeading, splitChapters, txtMetadata, txtToEpub } from '../src/renderer/src/lib/txt'
+import {
+  completeUtf8,
+  decodeText,
+  escapeXml,
+  isChapterHeading,
+  splitChapters,
+  txtMetadata,
+  txtToEpub,
+  unwrapLines,
+  wrapWidth
+} from '../src/renderer/src/lib/txt'
 
 const partLabel = (n: number): string => `第 ${n} 部分`
 
@@ -144,5 +154,84 @@ describe('the start of a UTF-8 file', () => {
     expect(text).toBe('Title: 紅樓夢\nAuthor: Xueqin Cao\n紅樓')
     expect(completeUtf8(cut).length).toBe(bytes.length - 3)
     expect(completeUtf8(bytes).length).toBe(bytes.length)
+  })
+})
+
+describe('text wrapped at a fixed width', () => {
+  // 《老子》, as Project Gutenberg's Big5 file has it: every line ends after 34 characters
+  const LAOZI: [string, string][] = [
+    ['第一章', '道可道，非常道。名可名，非常名。無，名天地之始；有，名萬物之母。故常無，欲以觀其妙；常有，欲以觀其徼。此兩者，同出而異名，同謂之玄。玄之又玄，眾妙之門。'],
+    ['第二章', '天下皆知美之為美，斯惡矣；皆知善之為善，斯不善矣。故有無相生，難易相成，長短相形，高下相傾，音聲相和，前後相隨。是以聖人處「無為」之事，行「不言」之教。萬物作焉而不辭，生而不有，為而不恃，功成而弗居。夫唯弗居，是以不去。'],
+    ['第三章', '不尚賢，使民不爭；不貴難得之貨，使民不為盜；不見可欲，使民心不亂。是以「聖人」之治，虛其心，實其腹，弱其志，強其骨。常使民無知無欲。使夫智者不敢為也。為「無為」，則無不治。'],
+    ['第四章', '「道」沖，而用之或不盈。淵兮，似萬物之宗；挫其銳，解其紛，和其光，同其塵；湛兮似或存。吾不知誰之子？象帝之先。'],
+    ['第五章', '天地不仁，以萬物為芻狗；聖人不仁，以百姓為芻狗。天地之間，其猶橐籥乎？虛而不屈，動而愈出。多言數窮，不如守中。'],
+    ['第六章', '谷神不死，是謂玄牝。玄牝之門，是謂天地根。綿綿若存，用之不勤。'],
+    ['第七章', '天長地久。天地所以能長且久者，以其不自生，故能長久。是以聖人後其身而身先，外其身而身存。非以其無私邪？故能成其私。'],
+    ['第八章', '上善若水。水善利萬物而不爭。處眾人之所惡，故幾於道。居善地，心善淵，與善仁，言善信，政善治，事善能，動善時。夫唯不爭，故無尤。'],
+    ['第九章', '持而盈之，不如其已；揣而銳之，不可長保。金玉滿堂，莫之能守；富貴而驕，自遺其咎。功遂身退，天之道也。'],
+    ['第十章', '載營魄抱一，能無離乎？專氣致柔，能如嬰兒乎？滌除玄覽，能無疵乎？愛民治國，能無為乎？天門開闔，能為雌乎？明白四達，能無知乎？生之畜之，生而不有，為而不恃，長而不宰，是謂玄德。']
+  ]
+  const cut = (text: string, width: number): string[] => (text.match(new RegExp(`.{1,${width}}`, 'gu')) ?? [])
+  const wrapped = LAOZI.flatMap(([heading, text]) => [heading, '', ...cut(text, 34), ''])
+
+  it('is found by its width, in columns', () => {
+    expect(wrapWidth(wrapped)).toBe(68)
+    // paragraphs each on a line of their own: no width
+    expect(wrapWidth(LAOZI.flatMap(([heading, text]) => [heading, text]))).toBe(0)
+    // verse: lines of one length, but too short to be a width text was wrapped to
+    expect(wrapWidth(Array.from({ length: 40 }, () => '關關雎鳩，在河之洲。'))).toBe(0)
+  })
+
+  it('gives each paragraph back as one line', () => {
+    const lines = unwrapLines(wrapped)
+    expect(lines.filter(Boolean)).toEqual(LAOZI.flat())
+    // the blank lines between paragraphs stay
+    expect(lines.filter((l) => !l)).toHaveLength(LAOZI.length * 2)
+  })
+
+  it('ends a paragraph at an indent, without a blank line', () => {
+    const body = LAOZI.map(([, text]) => cut(`　　${text}`, 34)).flat()
+    expect(unwrapLines(body).map((l) => l.trim())).toEqual(LAOZI.map(([, text]) => text))
+  })
+
+  it('joins English words with a space, and a word broken at a hyphen without one', () => {
+    const paragraph =
+      'Alice was beginning to get very tired of sitting by her sister on the bank, and of having nothing to do: once or twice she had peeped into the book her sister was reading, but it had no pictures or conversations in it, and what is the use of a book, thought Alice, without pictures or conversations? So she was considering in her own mind, as well as she could, for the hot day made her feel very sleepy and stupid, whether the pleasure of making a daisy-chain would be worth the trouble of getting up and picking the daisies.'
+    const fill = (text: string, width: number): string[] => {
+      const out: string[] = []
+      let line = ''
+      for (const word of text.split(' ')) {
+        if (line && line.length + 1 + word.length > width) {
+          out.push(line)
+          line = word
+        } else line = line ? `${line} ${word}` : word
+      }
+      return [...out, line]
+    }
+    const text = ['CHAPTER I.', 'Down the Rabbit-Hole', '', ...fill(paragraph, 70), '', ...fill(paragraph.replace('Alice was', 'She was'), 70), '', ...fill(paragraph, 70)]
+    expect(wrapWidth(text)).toBeGreaterThan(60)
+    const lines = unwrapLines(text).filter(Boolean)
+    expect(lines).toEqual(['CHAPTER I.', 'Down the Rabbit-Hole', paragraph, paragraph.replace('Alice was', 'She was'), paragraph])
+    // "a well-" at the end of a line, "known" at the start of the next
+    const hyphen = ['x'.repeat(63) + ' well-', 'known ' + 'y'.repeat(64), ...Array.from({ length: 30 }, () => 'z'.repeat(70))]
+    expect(unwrapLines(hyphen)[0]).toContain(' well-known ')
+  })
+
+  it('keeps a rule on a line of its own, and takes each chapter at its own width', () => {
+    const rule = '-'.repeat(66)
+    // the first chapter typed 33 characters to the line, the second 35
+    const text = ['第一回', rule, ...cut(LAOZI[1][1] + LAOZI[2][1] + LAOZI[9][1], 33), '', '第二回', rule, ...cut(LAOZI.map(([, t]) => t).join(''), 35)]
+    expect(unwrapLines(text)).toEqual(['第一回', rule, LAOZI[1][1] + LAOZI[2][1] + LAOZI[9][1], '', '第二回', rule, LAOZI.map(([, t]) => t).join('')])
+  })
+
+  it('leaves text alone whose lines are paragraphs', () => {
+    const text = ['第一章 開始', '他說這是我們的時候了。', '她不想再說下去，只是看著遠方的天空，' + '字'.repeat(120), '好。']
+    expect(unwrapLines(text)).toEqual(text)
+  })
+
+  it('makes one paragraph of each in a book', () => {
+    const chapters = splitChapters(wrapped.join('\r\n'), { bookTitle: '老子', partLabel })
+    expect(chapters.map((c) => c.title)).toEqual(LAOZI.map(([heading]) => heading))
+    expect(chapters.map((c) => c.paragraphs)).toEqual(LAOZI.map(([, text]) => [text]))
   })
 })

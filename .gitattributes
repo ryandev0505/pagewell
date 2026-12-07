@@ -1,0 +1,2 @@
+# kept byte for byte: a text file in Big5 with CRLF line ends, as it was typed
+e2e/fixtures/laozi-big5.txt -text
