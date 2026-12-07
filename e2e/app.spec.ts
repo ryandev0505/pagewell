@@ -1809,6 +1809,47 @@ test.describe.serial('Pagewell books as publishers make them', () => {
       await app.close()
     }
   })
+
+  test('a line of a listing longer than the page is carried over, in vertical lines and in horizontal ones', async () => {
+    const { app, library } = await launchApp()
+    try {
+      await importFixtures(library, ['plates.epub'])
+      const reader = await openReader(app, library, '插圖本')
+      await waitReady(reader)
+      // the listing's text, as it is drawn: how many of its lines leave the listing's box
+      const listing = (): Promise<{ outside: number; mode: string } | null> =>
+        reader.evaluate(() => {
+          const doc = (document.querySelector('.reader-viewport iframe') as HTMLIFrameElement | null)?.contentDocument
+          const pre = doc?.getElementById('listing')
+          if (!doc || !pre) return null
+          const box = pre.getBoundingClientRect()
+          const range = doc.createRange()
+          range.selectNodeContents(pre)
+          const outside = [...range.getClientRects()].filter(
+            (r) => r.left < box.left - 1 || r.right > box.right + 1 || r.top < box.top - 1 || r.bottom > box.bottom + 1
+          ).length
+          return { outside, mode: doc.defaultView!.getComputedStyle(doc.documentElement).writingMode }
+        })
+      const toTheListing = async (): Promise<void> => {
+        await reader.click('button[aria-label="目錄"]')
+        await reader.click('.toc-row:has-text("製作說明")')
+        await expect.poll(async () => (await readerState(reader)).relocation.chapterLabel ?? '').toBe('製作說明')
+      }
+      // one line of some 240 characters: it ran down past the foot of the page
+      await toTheListing()
+      await expect.poll(listing, { timeout: 15_000 }).toEqual({ outside: 0, mode: 'vertical-rl' })
+      // in horizontal lines it ran across the next column and off the page
+      await reader.click('button[aria-label="閱讀設定"]')
+      await reader.locator('.reading-pane .rp-toggle:has-text("直排") button').click()
+      await reader.keyboard.press('Escape')
+      await expect(reader.locator('.reader-root.is-vertical')).toHaveCount(0)
+      await toTheListing()
+      await expect.poll(listing, { timeout: 15_000 }).toEqual({ outside: 0, mode: 'horizontal-tb' })
+      await reader.close()
+    } finally {
+      await app.close()
+    }
+  })
 })
 
 test.describe.serial('Pagewell books of fixed pages', () => {
