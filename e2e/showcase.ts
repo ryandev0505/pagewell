@@ -1,7 +1,8 @@
 // The library the README and Microsoft Store screenshots show: classics from Project
 // Gutenberg in English and Chinese (public domain), a LibriVox recording, and a PDF typeset
-// here from a public-domain translation. The books are downloaded once into .cache/showcase
-// (not committed); see e2e/fixtures/README.md for their sources.
+// here from a public-domain translation; and, for two shots of the reader, a comic and a
+// book with notes. The books are downloaded once into .cache/showcase (not committed); see
+// e2e/fixtures/README.md for their sources.
 import type { ElectronApplication, Page } from '@playwright/test'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 import JSZip from 'jszip'
@@ -63,6 +64,123 @@ export async function showcaseFiles(): Promise<Record<keyof typeof GUTENBERG, st
     files[key] = file
   }
   return files
+}
+
+/**
+ * Little Nemo in Slumberland, four Sunday pages of 1905 and 1906 (Winsor McCay, d. 1934:
+ * public domain), from Wikimedia Commons, as a book of fixed pages: the comic of the
+ * screenshots. The pages are chosen: others of those years, and most after, draw peoples
+ * as the caricatures of their time.
+ */
+const NEMO_PAGES = ['1905-10-15', '1905-12-31', '1906-10-21', '1906-12-30']
+const NEMO_WIDTH = 1100
+
+/** A JPEG's size, from its start-of-frame header. */
+function jpegSize(bytes: Buffer): { width: number; height: number } {
+  for (let i = 2; i + 9 < bytes.length; ) {
+    if (bytes[i] !== 0xff) throw new Error('not a JPEG')
+    const marker = bytes[i + 1]
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+      return { height: bytes.readUInt16BE(i + 5), width: bytes.readUInt16BE(i + 7) }
+    }
+    i += 2 + bytes.readUInt16BE(i + 2)
+  }
+  throw new Error('no frame header in the JPEG')
+}
+
+export async function littleNemoEpub(): Promise<string> {
+  mkdirSync(SHOWCASE, { recursive: true })
+  const file = join(SHOWCASE, 'little-nemo.epub')
+  if (existsSync(file)) return file
+  const pages: { name: string; bytes: Buffer; width: number; height: number }[] = []
+  for (const date of NEMO_PAGES) {
+    const jpg = join(SHOWCASE, `little-nemo-${date}.jpg`)
+    await download([`https://commons.wikimedia.org/wiki/Special:FilePath/Little%20Nemo%20${date}.jpg?width=${NEMO_WIDTH}`], jpg)
+    const bytes = readFileSync(jpg)
+    pages.push({ name: `nemo-${date}`, bytes, ...jpegSize(bytes) })
+  }
+  const page = (p: (typeof pages)[number]): string => `<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
+<head><meta charset="utf-8"/><title>Little Nemo in Slumberland</title>
+<meta name="viewport" content="width=${p.width}, height=${p.height}"/>
+<style>html, body { margin: 0; padding: 0; } img { display: block; width: ${p.width}px; height: ${p.height}px; }</style></head>
+<body><img src="${p.name}.jpg" alt="Little Nemo in Slumberland, ${p.name.slice(5)}"/></body>
+</html>
+`
+  const zip = new JSZip()
+  zip.file('mimetype', 'application/epub+zip', { compression: 'STORE' })
+  zip.file(
+    'META-INF/container.xml',
+    `<?xml version="1.0" encoding="utf-8"?>
+<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+<rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles>
+</container>
+`
+  )
+  zip.file(
+    'OEBPS/content.opf',
+    `<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id" xml:lang="en" prefix="rendition: http://www.idpf.org/vocab/rendition/#">
+<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+<dc:identifier id="id">urn:pagewell:showcase:little-nemo-1905</dc:identifier>
+<dc:title>Little Nemo in Slumberland</dc:title>
+<dc:creator>Winsor McCay</dc:creator>
+<dc:language>en</dc:language>
+<meta property="dcterms:modified">2026-12-07T00:00:00Z</meta>
+<meta property="rendition:layout">pre-paginated</meta>
+<meta property="rendition:spread">auto</meta>
+</metadata>
+<manifest>
+<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+${pages.map((p, i) => `<item id="p${i}" href="${p.name}.xhtml" media-type="application/xhtml+xml"/>\n<item id="i${i}" href="${p.name}.jpg" media-type="image/jpeg"${i === 0 ? ' properties="cover-image"' : ''}/>`).join('\n')}
+</manifest>
+<spine>
+${pages.map((_, i) => `<itemref idref="p${i}"/>`).join('\n')}
+</spine>
+</package>
+`
+  )
+  zip.file(
+    'OEBPS/nav.xhtml',
+    `<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="en"><head><meta charset="utf-8"/><title>Contents</title></head>
+<body><nav epub:type="toc"><ol>
+${pages.map((p) => `<li><a href="${p.name}.xhtml">${p.name.slice(5)}</a></li>`).join('\n')}
+</ol></nav></body></html>
+`
+  )
+  for (const p of pages) {
+    zip.file(`OEBPS/${p.name}.xhtml`, page(p))
+    zip.file(`OEBPS/${p.name}.jpg`, p.bytes, { compression: 'STORE' })
+  }
+  writeFileSync(file, await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }))
+  return file
+}
+
+/**
+ * Meditations (Marcus Aurelius, tr. George Long) as Standard Ebooks makes it (its work
+ * dedicated to the public domain): a book with notes, for the screenshot of one. Its
+ * download page answers with a page that refreshes to the file.
+ */
+export async function meditationsEpub(): Promise<string> {
+  mkdirSync(SHOWCASE, { recursive: true })
+  const file = join(SHOWCASE, 'meditations.epub')
+  if (existsSync(file)) return file
+  const site = 'https://standardebooks.org'
+  const start = `${site}/ebooks/marcus-aurelius/meditations/george-long/downloads/marcus-aurelius_meditations_george-long.epub?source=download`
+  const first = await fetch(start, { signal: AbortSignal.timeout(60_000) })
+  let bytes = Buffer.from(await first.arrayBuffer())
+  if (bytes.subarray(0, 2).toString('latin1') !== 'PK') {
+    const next = /http-equiv="refresh"[^>]*url=([^"]+)"/.exec(bytes.toString('utf8'))?.[1]
+    if (!next) throw new Error('no link to the file on the download page')
+    const res = await fetch(new URL(next.replace(/&amp;/g, '&'), site), { signal: AbortSignal.timeout(90_000) })
+    bytes = Buffer.from(await res.arrayBuffer())
+  }
+  if (bytes.subarray(0, 2).toString('latin1') !== 'PK') throw new Error('the download is not an EPUB')
+  writeFileSync(file, bytes)
+  return file
 }
 
 /** The Art of War, chapters I–XIII, as the body of an HTML page. */

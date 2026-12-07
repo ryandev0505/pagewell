@@ -1,5 +1,6 @@
 // Screenshots for the README and the Microsoft Store listing: `npx tsx e2e/docs-shots.ts`
-// (`--zh-CN` takes only the Simplified Chinese ones).
+// (`--zh-CN` takes only the Simplified Chinese ones, `--books` only the comic and the note;
+// `--no-search` leaves the search shot as it is).
 //
 // The windows are drawn off screen (PAGEWELL_HIDDEN=1), so taking the screenshots never
 // gets in the way of someone using the computer, and captured at 1.5× through the
@@ -10,7 +11,7 @@ import type { CDPSession, ElectronApplication, Page } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { importFixtures, launchApp, openReader, ROOT } from './launch'
-import { stageShelves, stageShowcase } from './showcase'
+import { importAll, littleNemoEpub, meditationsEpub, stageShelves, stageShowcase } from './showcase'
 
 const DOCS = join(ROOT, 'docs', 'screenshots')
 const SCALE = 1.5
@@ -166,6 +167,21 @@ async function toChapter(page: Page, label: string): Promise<void> {
 }
 
 /**
+ * To where a chapter's text starts: the page after the one the contents lead to, when that
+ * one is the chapter's picture, on the right of the screen beside the end of the chapter
+ * before. (Pride and Prejudice's first chapter, since Project Gutenberg's notice keeps to
+ * pages of its own: its headpiece fills a right page, and its heading and its first lines
+ * stand at the top of the next.)
+ */
+async function toChapterText(page: Page, label: string, contents = '目錄'): Promise<void> {
+  await page.click(`button[aria-label="${contents}"]`)
+  await page.click(`.toc-row:has-text("${label}")`)
+  await page.waitForTimeout(1500)
+  await page.keyboard.press('ArrowRight')
+  await page.waitForTimeout(900)
+}
+
+/**
  * The screenshots of README.zh-CN.md: the Simplified Chinese interface, and a Simplified
  * book set in the Simplified face of 思源宋體, across the page and in vertical lines.
  */
@@ -240,6 +256,75 @@ async function simplifiedShots(app: ElectronApplication, library: Page): Promise
   await library.evaluate(() => window.folio.updateSettings({ language: 'zh-TW', reader: { paper: 'white', typeStyle: 'book' } as any }))
 }
 
+/** A search that finds the library's own copy, and Free books' covers of the author's other books. */
+async function searchShot(library: Page): Promise<void> {
+  await library.keyboard.press('Control+f')
+  // (all with their own covers: Project Gutenberg draws a placeholder for some books)
+  await library.keyboard.type('Doyle')
+  // the search starts after a pause in typing; then wait for Free books' results (gutendex.com
+  // can take a minute) and their covers
+  const answered = await library
+    .locator('.search-view .store-tile')
+    .first()
+    .waitFor({ timeout: 180_000 })
+    .then(() => true)
+    .catch(() => false)
+  if (!answered) throw new Error('search: Free books did not answer (gutendex.com); take the shots again later, or pass --no-search')
+  await coversIn(library, '.search-view')
+  await library.waitForTimeout(1500)
+  await shot(library, 'search')
+  await library.fill('#library-search', '')
+}
+
+/**
+ * Books of other makes than Project Gutenberg's: a comic, its pages side by side, and a book
+ * with notes, one open at its mark. Taken last, so the library of the other shots has
+ * neither book in it.
+ */
+async function bookShots(app: ElectronApplication, library: Page): Promise<void> {
+  await library.evaluate(() =>
+    window.folio.updateSettings({ language: 'zh-TW', appearance: 'light', reader: { paper: 'white', typeStyle: 'book' } as any })
+  )
+  await importAll(library, [await littleNemoEpub(), await meditationsEpub()])
+
+  // in each language of the interface: one set for each README and Store listing
+  for (const [language, suffix, contents] of [
+    ['zh-TW', '', '目錄'],
+    ['en', '-en', 'Table of contents'],
+    ['zh-CN', '-zh-CN', '目录']
+  ] as const) {
+    await library.evaluate((l) => window.folio.updateSettings({ language: l }), language)
+    const comic = await openReader(app, library, 'Little Nemo')
+    await size(app, comic, 'reader', READER)
+    await waitReady(comic)
+    // the first page stands alone, as a cover does; then two pages meet at the fold
+    await comic.keyboard.press('Home')
+    await comic.waitForTimeout(800)
+    await comic.keyboard.press('ArrowRight')
+    await comic.waitForTimeout(2000)
+    await wake(comic)
+    await shot(comic, `comic${suffix}`)
+    await comic.close()
+
+    const notes = await openReader(app, library, 'Meditations')
+    await size(app, notes, 'reader', READER)
+    await waitReady(notes)
+    await notes.click(`button[aria-label="${contents}"]`)
+    await notes.click('.toc-row:has-text("Book I")')
+    await notes.waitForTimeout(1500)
+    await settleJump(notes)
+    const shown = await (await notes.$('.reader-viewport iframe'))!.contentFrame()
+    await shown!.locator('a[id^="noteref-"]').nth(1).click()
+    await notes.waitForSelector('.book-note')
+    await notes.waitForTimeout(600)
+    await wake(notes)
+    await shot(notes, `book-note${suffix}`)
+    await notes.keyboard.press('Escape')
+    await notes.close()
+  }
+  await library.evaluate(() => window.folio.updateSettings({ language: 'zh-TW' }))
+}
+
 async function main(): Promise<void> {
   mkdirSync(DOCS, { recursive: true })
   const { app, library } = await launchApp(undefined, { PAGEWELL_HIDDEN: '1' })
@@ -252,6 +337,11 @@ async function main(): Promise<void> {
       )
     })
     await size(app, library, 'library', LIBRARY)
+    // --books: only the comic and the book with notes, in an empty library
+    if (process.argv.includes('--books')) {
+      await bookShots(app, library)
+      return
+    }
     await stageShowcase(app, library)
     await library.mouse.move(5, 300)
     if (process.argv.includes('--zh-CN')) {
@@ -276,23 +366,9 @@ async function main(): Promise<void> {
     await coversIn(library, '[data-shelf="gutenberg-popular"]')
     await library.waitForTimeout(1500)
     await shot(library, 'free-books')
-    await library.keyboard.press('Control+f')
-    // a search that finds the library's own copy and Free books' covers of the author's other
-    // books (all with their own covers: Project Gutenberg draws a placeholder for some books)
-    await library.keyboard.type('Doyle')
-    // the search starts after a pause in typing; then wait for Free books' results (gutendex.com
-    // can take a minute) and their covers
-    const answered = await library
-      .locator('.search-view .store-tile')
-      .first()
-      .waitFor({ timeout: 180_000 })
-      .then(() => true)
-      .catch(() => false)
-    if (!answered) throw new Error('search: Free books did not answer (gutendex.com); take the shots again later')
-    await coversIn(library, '.search-view')
-    await library.waitForTimeout(1500)
-    await shot(library, 'search')
-    await library.fill('#library-search', '')
+    // --no-search keeps the search shot there is: its Free books results come from
+    // gutendex.com, which at times doesn't answer a search for hours
+    if (!process.argv.includes('--no-search')) await searchShot(library)
     await library.evaluate(() => window.folio.updateSettings({ appearance: 'dark' }))
     await library.click('nav >> text="首頁"')
     await shot(library, 'library-dark')
@@ -302,7 +378,7 @@ async function main(): Promise<void> {
     const r = await openReader(app, library, 'Pride and Prejudice')
     await size(app, r, 'reader', READER)
     await waitReady(r)
-    await toChapter(r, 'Chapter I.')
+    await toChapterText(r, 'Chapter I.')
     await wake(r)
     await shot(r, 'reader')
     // rice paper and the Classic type, on a page of plain text
@@ -470,10 +546,7 @@ async function main(): Promise<void> {
     const en = await openReader(app, library, 'Pride and Prejudice')
     await size(app, en, 'reader', READER)
     await waitReady(en)
-    await en.click('button[aria-label="Table of contents"]')
-    await en.click('.toc-row:has-text("Chapter I.")')
-    await en.waitForTimeout(1500)
-    await settleJump(en)
+    await toChapterText(en, 'Chapter I.', 'Table of contents')
     await wake(en)
     await shot(en, 'reader-en')
     await en.close()
@@ -490,6 +563,7 @@ async function main(): Promise<void> {
       }
     })
     await simplifiedShots(app, library)
+    await bookShots(app, library)
   } finally {
     await app.close()
   }
