@@ -644,6 +644,22 @@ export function buildEpubCss(
       `html.${IMAGE_PAGE_CLASS} body :not(img, svg, image, picture) { background-color: transparent !important; }`
     )
   }
+  if (!scrolled && settings.vertical) {
+    // In vertical lines too, a page that is one picture shows it whole in the middle of the
+    // page. The cover and the plates of a book made from the template publishers in Japan
+    // and Taiwan share are an <svg> as large as its page (width="100%" height="100%"):
+    // among vertical lines it took the picture's own width at the right of the page when
+    // the book opened there. epub.js pads a vertical page 20px at its sides, and half its
+    // column gap (at most a 24th of the width) at the top and the bottom.
+    const w = 'calc(100vw - 40px)'
+    const h = 'calc(100vh - 100vw / 12)'
+    rules.push(
+      `html.${IMAGE_PAGE_CLASS} body { display: flex !important; align-items: center !important; justify-content: center !important; }`,
+      `html.${IMAGE_PAGE_CLASS} body > * { flex: none !important; margin: 0 !important; }`,
+      `html.${IMAGE_PAGE_CLASS} svg { width: ${w} !important; height: ${h} !important; max-width: none !important; max-height: none !important; }`,
+      `html.${IMAGE_PAGE_CLASS} img { width: auto !important; height: auto !important; max-width: ${w} !important; max-height: ${h} !important; object-fit: contain; }`
+    )
+  }
   if (scrolled) {
     rules.push(
       `body { box-sizing: border-box !important; max-width: 38em !important; margin-left: auto !important; margin-right: auto !important; padding-left: 40px !important; padding-right: 40px !important; }`

@@ -1745,6 +1745,70 @@ test.describe.serial('Pagewell books as publishers make them', () => {
       await app.close()
     }
   })
+
+  test("a vertical book from the publishers' template: its cover and its plate fill the page, in the middle", async () => {
+    const { app, library } = await launchApp()
+    try {
+      await importFixtures(library, ['plates.epub'])
+      const reader = await openReader(app, library, '插圖本')
+      await waitReady(reader)
+      await expect(reader.locator('.reader-root.is-vertical')).toHaveCount(1)
+      // where the picture of the page in view is drawn: how far its middle is from the page's,
+      // and how much of the page's height it takes
+      const picture = (): Promise<{ dx: number; dy: number; height: number } | null> =>
+        reader.evaluate(() => {
+          const doc = (document.querySelector('.reader-viewport iframe') as HTMLIFrameElement | null)?.contentDocument
+          const image = doc?.querySelector('svg image')
+          const view = doc?.defaultView
+          if (!image || !view) return null
+          const box = image.getBoundingClientRect()
+          return {
+            dx: Math.abs(box.left + box.width / 2 - view.innerWidth / 2),
+            dy: Math.abs(box.top + box.height / 2 - view.innerHeight / 2),
+            height: box.height / view.innerHeight
+          }
+        })
+      const inTheMiddle = async (): Promise<void> => {
+        await expect.poll(async () => (await picture())?.dx ?? 999, { timeout: 15_000 }).toBeLessThan(4)
+        const at = (await picture())!
+        expect(at.dy).toBeLessThan(4)
+        expect(at.height).toBeGreaterThan(0.7)
+      }
+      // The book opens at its cover: an <svg> as large as the page. Among vertical lines it
+      // took the picture's own width and stood at the right of the page.
+      expect((await readerState(reader)).relocation.chapterLabel).toBe('封面')
+      await inTheMiddle()
+      // the plate, a page of its own between two chapters
+      await reader.click('button[aria-label="目錄"]')
+      await reader.click('.toc-row:has-text("插圖")')
+      await expect.poll(async () => (await readerState(reader)).relocation.chapterLabel ?? '').toBe('插圖')
+      await inTheMiddle()
+      // ...and in a smaller window, and when the book opens there again
+      await app.evaluate(({ BrowserWindow }) => {
+        const win = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('window=reader'))!
+        win.setBounds({ ...win.getBounds(), width: 820, height: 560 })
+      })
+      await reader.waitForTimeout(1500)
+      await inTheMiddle()
+      await reader.close()
+      const again = await openReader(app, library, '插圖本')
+      await waitReady(again)
+      await expect.poll(async () => (await readerState(again)).relocation.chapterLabel ?? '').toBe('插圖')
+      const reopened = await again.evaluate(() => {
+        const doc = (document.querySelector('.reader-viewport iframe') as HTMLIFrameElement | null)?.contentDocument
+        const image = doc?.querySelector('svg image')
+        const view = doc?.defaultView
+        if (!image || !view) return null
+        const box = image.getBoundingClientRect()
+        return Math.abs(box.left + box.width / 2 - view.innerWidth / 2)
+      })
+      expect(reopened).not.toBeNull()
+      expect(reopened!).toBeLessThan(4)
+      await again.close()
+    } finally {
+      await app.close()
+    }
+  })
 })
 
 test.describe.serial('Pagewell books of fixed pages', () => {
