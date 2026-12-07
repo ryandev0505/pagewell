@@ -1164,6 +1164,7 @@ export class EpubEngine implements ReaderEngine {
     if (size !== this.lastSize) {
       this.lastSize = size
       try {
+        this.forgetStaleStage(el.clientWidth)
         ;(this.rendition as any).resize()
       } catch (err) {
         console.warn('resize failed', err)
@@ -1173,6 +1174,26 @@ export class EpubEngine implements ReaderEngine {
     // knows the current location; a resize right after opening a book (or
     // maximising the window) would otherwise leave the page blank.
     for (const delay of [250, 800]) setTimeout(() => this.ensureDisplayed(), delay)
+  }
+
+  /**
+   * epub.js resizes at the window's own resize event as well, before the page's margins
+   * have followed the window, and lays its views out for that width. When it next works
+   * out its layout it notes the size the room has come to, without touching the views;
+   * resize() then finds the size it has noted and does nothing. A page of vertical lines,
+   * as wide as its view, kept the width of that moment: off centre, its last line cut at
+   * the left, until a page was turned. When the view in place is not as wide as the room,
+   * the noted size is forgotten, so that the resize is carried out. (Only then: a resize
+   * carried out for nothing lays the page out again, and a key pressed meanwhile is lost.)
+   */
+  private forgetStaleStage(room: number): void {
+    if (!this.settings.vertical) return
+    const manager = (this.rendition as any)?.manager as
+      | { _stageSize?: unknown; views?: { first?(): { iframe?: HTMLElement; element?: HTMLElement } | undefined } }
+      | undefined
+    const view = manager?.views?.first?.()
+    const width = (view?.iframe ?? view?.element)?.offsetWidth
+    if (manager && width && Math.abs(width - room) > 1) manager._stageSize = undefined
   }
 
   private ensureDisplayed(): void {

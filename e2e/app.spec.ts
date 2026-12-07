@@ -1714,6 +1714,66 @@ test.describe.serial('Pagewell books as publishers make them', () => {
     }
   })
 
+  test('a page of vertical lines stays whole, in the middle, as the window changes size', async () => {
+    const { app, library } = await launchApp()
+    try {
+      await importFixtures(library, ['vertical.epub'])
+      const reader = await openReader(app, library, '直排本')
+      await waitReady(reader)
+      await expect(reader.locator('.reader-root.is-vertical')).toHaveCount(1)
+      // the space at each side of the page's lines, within the room the page is given
+      const page = (): Promise<{ frame: number; room: number; left: number; right: number } | null> =>
+        reader.evaluate(() => {
+          const frame = document.querySelector('.reader-viewport iframe') as HTMLIFrameElement | null
+          const doc = frame?.contentDocument
+          const view = doc?.defaultView
+          const host = document.querySelector('.epub-container')
+          if (!frame || !doc?.body || !view || !host) return null
+          const range = doc.createRange()
+          range.selectNodeContents(doc.body)
+          const lines = [...range.getClientRects()].filter((r) => r.width > 0 && r.bottom > 0 && r.top < view.innerHeight)
+          if (!lines.length) return null
+          const at = frame.getBoundingClientRect()
+          const room = host.getBoundingClientRect()
+          return {
+            frame: Math.round(at.width),
+            room: Math.round(room.width),
+            left: Math.round(at.left + Math.min(...lines.map((r) => r.left)) - room.left),
+            right: Math.round(room.right - (at.left + Math.max(...lines.map((r) => r.right))))
+          }
+        })
+      const settled = async (): Promise<{ frame: number; room: number; left: number; right: number }> => {
+        let last = ''
+        for (let i = 0; i < 20; i++) {
+          await reader.waitForTimeout(400)
+          const now = JSON.stringify(await page())
+          if (now !== 'null' && now === last) break
+          last = now
+        }
+        return JSON.parse(last)
+      }
+      // The margins at the sides of a vertical page follow the window's width in steps (a
+      // whole number of lines), a moment after the window: epub.js had laid the page out
+      // for the width in between, and kept its frame at that. The page then stood off
+      // centre, its last line cut at the left, until the next page was turned.
+      for (const width of [820, 823, 900, 1000, 1024]) {
+        await app.evaluate(
+          ({ BrowserWindow }, w) => {
+            const win = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().includes('window=reader'))!
+            win.setBounds({ ...win.getBounds(), width: w, height: 560 })
+          },
+          width
+        )
+        const at = await settled()
+        expect(at.left, `left margin at ${width}: ${JSON.stringify(at)}`).toBeGreaterThanOrEqual(0)
+        expect(Math.abs(at.left - at.right), `margins at ${width}: ${JSON.stringify(at)}`).toBeLessThanOrEqual(2)
+      }
+      await reader.close()
+    } finally {
+      await app.close()
+    }
+  })
+
   test('plain text wrapped at a fixed width, in Big5: each paragraph comes back whole', async () => {
     const { app, library } = await launchApp()
     try {
