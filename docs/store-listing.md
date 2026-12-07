@@ -48,12 +48,50 @@ Each listing takes its own screenshots, in this order, from `release/store-scree
 | 2 | `vertical.png` | `reader-en.png` | `vertical-zh-CN.png` |
 | 3 | `chinese.png` | `library-en.png` | `library-zh-CN.png` |
 | 4 | `library.png` | `vertical.png` | `chinese-zh-CN.png` |
-| 5 | `free-books.png` | | |
-| 6 | `notes.png` | | |
+| 5 | `free-books.png` | `comic-en.png` | `comic-zh-CN.png` |
+| 6 | `notes.png` | `book-note-en.png` | `book-note-zh-CN.png` |
+| 7 | `comic.png` | | |
+| 8 | `book-note.png` | | |
 
 ### What's new
 
 The text for **What's new in this version** in each listing.
+
+1.8 (繁體中文):
+
+```text
+• 出版社做的直排書（台灣、日本的直排 EPUB）打開就是直排，封面和整頁插圖在頁面正中；之前第一頁歪掉、之後整本空白。
+• 註釋在原頁浮出來：點註釋號碼就看得到，不必翻到書末；跳到別處之後，頁尾有「返回第 N 頁」。
+• 漫畫、繪本（固定版面的 EPUB）可以讀了：兩頁並排在書口相接，由右往左翻的漫畫，← 是下一頁。
+• 第一次打開：空的資料庫擺出六本公版經典，點一下就能開始讀；免費書庫的書從正文開始。
+• 純文字書（TXT）：每行固定字數就換行的檔案（多數 Big5 的舊檔）還原成完整的段落。
+• 字體風格更好分辨：典雅的中文改成楷書，書卷改成新細明體；書中的黑白插圖印在紙色上，不再是一塊白框。
+• 修正：Standard Ebooks 的書在版權頁之後出現幾十頁空白；「開始朗讀」從上一頁念起；程式碼太長的一行跑出頁面；Project Gutenberg 沒有回應時，封面和下載一直轉圈。
+```
+
+1.8 (English):
+
+```text
+• Books their publishers made in vertical lines (vertical EPUBs from Taiwan and Japan) open in them, with the cover and full-page plates in the middle of the page; before, the first page was askew and the rest blank.
+• Notes open where you are: click a note's mark to read it, without a trip to the back of the book. After a jump, the footer offers "Back to page N".
+• Comics and picture books (fixed-layout EPUBs) can be read: two pages meeting at the fold, and in a manga the left arrow goes on.
+• First run: an empty library offers six public-domain classics, one click from reading; a book from Free books starts at its text.
+• Plain text (TXT): a file whose lines all end at one width (most Big5 files) gets its paragraphs back.
+• Type styles easier to tell apart in Chinese: Elegant in kaishu, Classic in PMingLiU. Black-and-white illustrations are printed on the paper instead of a white box.
+• Fixed: dozens of blank pages after the imprint in books from Standard Ebooks; Start speaking beginning a page early; a long line of code running off the page; covers and downloads spinning when Project Gutenberg doesn't answer.
+```
+
+1.8 (简体中文):
+
+```text
+• 出版社做的竖排书（台湾、日本的竖排 EPUB）打开就是竖排，封面和整页插图在页面正中；之前第一页是歪的、之后整本空白。
+• 注释在原页浮出来：点注释号就能看到，不用翻到书末；跳到别处之后，页脚有“返回第 N 页”。
+• 漫画、绘本（固定版式的 EPUB）可以读了：两页并排在书口相接，从右往左翻的漫画，← 是下一页。
+• 第一次打开：空的书库摆出六本公版经典，点一下就能开始读；免费书城的书从正文开始。
+• 纯文本书（TXT）：每行固定字数就换行的文件（多数 GBK、Big5 的旧文件）还原成完整的段落。
+• 字体风格更好区分：典雅的中文改成楷书，书卷改成宋体；书中的黑白插图印在纸色上，不再是一块白框。
+• 修正：Standard Ebooks 的书在版权页之后出现几十页空白；“开始朗读”从上一页念起；代码太长的一行跑出页面；Project Gutenberg 没有响应时，封面和下载一直转圈。
+```
 
 1.7 (繁體中文):
 
