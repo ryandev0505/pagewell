@@ -101,6 +101,15 @@ describe('chapter detection', () => {
     expect(chapters.length).toBeGreaterThan(3)
   })
 
+  it('opens at the first chapter when all that stands before it is 書名： and 作者：', () => {
+    const chapters = splitChapters('書名：老子道德經\n作者：老子\n\n第一章\n道可道\n第二章\n天下皆知', { bookTitle: '老子道德經', partLabel })
+    expect(chapters.map((c) => c.title)).toEqual(['第一章', '第二章'])
+    // with anything else before the first chapter, the lines stay where they are
+    const kept = splitChapters('書名：老子道德經\n作者：老子\n內容簡介：五千言。\n第一章\n道可道\n第二章\n天下皆知', { bookTitle: '老子道德經', partLabel })
+    expect(kept.map((c) => c.title)).toEqual(['老子道德經', '第一章', '第二章'])
+    expect(kept[0].paragraphs).toEqual(['書名：老子道德經', '作者：老子', '內容簡介：五千言。'])
+  })
+
   it('falls back to fixed-size parts without headings', () => {
     const text = Array.from({ length: 50 }, (_, i) => `這是第 ${i} 段，` + '字'.repeat(300)).join('\n')
     const chapters = splitChapters(text, { bookTitle: '書', partLabel, maxPartChars: 3000 })

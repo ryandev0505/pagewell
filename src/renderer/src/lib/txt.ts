@@ -361,6 +361,9 @@ export function txtMetadata(text: string, fileName: string): { title?: string; a
   return { ...(title ? { title } : {}), ...(author ? { author } : {}) }
 }
 
+/** 書名：… or 作者：…, as txtMetadata reads them. */
+const LABEL_LINE = /^(?:書名|书名|作\s*者)\s*[：:]/
+
 /** The longest a paragraph may be, in characters: a file without line breaks is one line. */
 const MAX_PARAGRAPH = 20_000
 
@@ -411,6 +414,10 @@ export function splitChapters(
       }
     }
     chapters.push(current)
+    // 書名： and 作者： alone before the first chapter are the book's label, which the
+    // library has read (txtMetadata): the book opens at its first chapter, not at a page
+    // that says its title twice
+    if (chapters.length > 1 && chapters[0].paragraphs.every((p) => LABEL_LINE.test(p))) chapters[0].paragraphs = []
     return chapters.filter((c, i) => c.paragraphs.length > 0 || i > 0)
   }
 
