@@ -564,7 +564,15 @@ export function buildEpubCss(
   const font = fontCss(settings.fontFamily, settings.script, chinese, settings.bitmapFree)
   const rules: string[] = [
     `@import url("${bundledFontsCssUrl()}");`,
+    `@namespace epub url("http://www.idpf.org/2007/ops");`,
     `html { font-size: ${textPercent(settings.fontSize)}% !important; color-scheme: ${theme.dark ? 'dark' : 'light'}; }`,
+    // A raised note number or other superscript takes no room of its own above its line: set
+    // with the line's spacing at its smaller size and raised, it stood above the line and
+    // pushed that line 3px further from the one before (Standard Ebooks raise a note's number
+    // with vertical-align, without <sup>). Where it is drawn does not change. (epub:type is an
+    // attribute in the EPUB namespace in a document read as XHTML, and one named "epub:type"
+    // in a document read as HTML, as epub.js reads them.)
+    `sup, sub, a[epub|type~="noteref"], a[epub\\:type~="noteref"], a[role~="doc-noteref"] { line-height: 0 !important; }`,
     `html, body { background: transparent !important; }`,
     // The page is epub.js's to lay out, on <body>. A book that boxes <html> in (a vertical
     // book: margin: auto 1em; max-height: 28em) set its text off every page.

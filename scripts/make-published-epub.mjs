@@ -30,10 +30,11 @@ ${content}
 </html>
 `
 
-// as Standard Ebooks hides the heading of its imprint from the page, keeping it for screen readers
+// as Standard Ebooks hides the heading of its imprint from the page, keeping it for screen readers,
+// and raises a note's number without making room for it (it pushed its line down)
 const css = `section.imprint h2 { left: -999em; position: absolute; }
 section.imprint p { margin: 1em auto 0; text-indent: 0; width: 75%; }
-a.noteref { font-size: smaller; vertical-align: super; line-height: 0; }
+a.noteref { font-size: smaller; vertical-align: super; }
 aside.footnote { font-size: smaller; margin: 1em 0; }
 `
 

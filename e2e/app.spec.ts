@@ -1637,6 +1637,31 @@ test.describe.serial('Pagewell books as publishers make them', () => {
       const note = reader.locator('.book-note')
       const text = note.locator('.book-note-text')
 
+      // a raised note number (as Standard Ebooks raise it: vertical-align, no <sup>) leaves its
+      // line where the others are: its paragraph is as tall as with the number on the baseline
+      const raisedBy = (): Promise<number | null> =>
+        reader.evaluate(() => {
+          for (const frame of document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')) {
+            const mark = frame.contentDocument?.getElementById('noteref-1')
+            const p = mark?.closest('p')
+            if (!mark || !p) continue
+            const height = (): number => [...p.getClientRects()].reduce((sum, r) => sum + r.height, 0)
+            const raised = height()
+            mark.style.verticalAlign = 'baseline'
+            const level = height()
+            mark.style.verticalAlign = ''
+            return Math.round((raised - level) * 10) / 10
+          }
+          return null
+        })
+      // (in the book's own line spacing, and in a type style's)
+      const typeStyle = (await library.evaluate(() => window.folio.getLibrary())).settings.reader.typeStyle
+      for (const style of ['book', 'classic', typeStyle]) {
+        await library.evaluate((s) => window.folio.updateSettings({ reader: { typeStyle: s } } as never), style)
+        await expect.poll(raisedBy, { message: style }).toBe(0)
+      }
+      await expect.poll(chapter).toMatch(/^CHAPTER I\./)
+
       // an endnote, in another file: its text without the link back, at the mark
       await page.locator('#noteref-1').click()
       await expect(text).toHaveText("Alice's sister is thought to be Lorina Liddell, the eldest of the three sisters the story was first told to.")
