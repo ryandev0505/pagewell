@@ -479,7 +479,7 @@ function ConversionPrompt({ to }: { to: 'traditional' | 'simplified' }): React.J
       <span className="zh-prompt-text">{t(traditional ? 'simplifiedPrompt' : 'traditionalBookPrompt')}</span>
       <div className="zh-prompt-actions">
         <button className="zh-prompt-btn accent" onClick={() => updateChineseDisplay(traditional ? { traditional: true } : { simplified: true })}>
-          {t(traditional ? 'showTraditional' : 'showSimplified')}
+          {t(traditional ? 'promptShowTraditional' : 'promptShowSimplified')}
         </button>
         <button className="zh-prompt-btn" onClick={() => updateChineseDisplay(traditional ? { traditional: false } : { simplified: false })}>
           {t(traditional ? 'keepSimplified' : 'keepTraditional')}

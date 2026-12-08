@@ -1463,7 +1463,8 @@
   border: 1px solid transparent;
   border-radius: 4px;
   background: transparent;
-  color: var(--r-secondary);
+  /* the page number's grey: the other choice, not a disabled one */
+  color: color-mix(in srgb, var(--r-text) 62%, transparent);
   font: inherit;
   white-space: nowrap;
 }
@@ -1475,23 +1476,21 @@
   background: var(--tb-pressed);
 }
 .zh-prompt-btn.accent {
-  border-color: color-mix(in srgb, var(--r-text) 30%, transparent);
+  border-color: color-mix(in srgb, var(--r-text) 55%, transparent);
   color: var(--r-text);
 }
-/* a narrow footer keeps the question whole: what is left of the chapter steps aside, and
-   in the narrowest the page number too, until the question is answered */
+/* a narrow footer keeps the question whole: what is left of the chapter steps aside until
+   the question is answered */
 @container (max-width: 720px) {
   .zh-prompt ~ .footer-page .footer-left {
     display: none;
   }
 }
-@container (max-width: 560px) {
-  .zh-prompt ~ .footer-page {
-    display: none;
-  }
-}
-/* a scrolled page runs under its footer: there the question floats over it, and stays */
+/* a scrolled page runs under its footer: there the question floats over it, and stays,
+   as far from the bottom of the window as from its side */
 .reader-footer.scrolled .zh-prompt {
+  position: relative;
+  top: -6px;
   margin-left: -10px;
   padding: 3px 4px 3px 10px;
   border: 1px solid var(--r-separator);
