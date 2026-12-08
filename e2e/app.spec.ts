@@ -26,6 +26,50 @@ async function waitReady(page: Page): Promise<void> {
   })
 }
 
+/** The book's text, line by line, under an element of the reader window (in view, on the page). */
+async function textUnder(page: Page, selector: string): Promise<string[]> {
+  return page.evaluate((sel) => {
+    const el = document.querySelector(sel)
+    if (!el) return ['(no element)']
+    const box = el.getBoundingClientRect()
+    // only what shows: the viewport clips the pages before and after this one
+    const stage = document.querySelector('.reader-viewport')!.getBoundingClientRect()
+    const under: string[] = []
+    for (const frame of document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')) {
+      const doc = frame.contentDocument
+      if (!doc?.body) continue
+      const at = frame.getBoundingClientRect()
+      const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT)
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const range = doc.createRange()
+        range.selectNodeContents(n)
+        for (const q of range.getClientRects()) {
+          const left = at.left + q.left
+          const top = at.top + q.top
+          if (q.width === 0 || left + q.width <= stage.left || left >= stage.right || top + q.height <= stage.top || top >= stage.bottom) continue
+          if (left < box.right && left + q.width > box.left && top < box.bottom && top + q.height > box.top) {
+            under.push((n.textContent ?? '').trim().slice(0, 12))
+          }
+        }
+      }
+    }
+    return [...new Set(under)]
+  }, selector)
+}
+
+/** Whether two elements of a page overlap. */
+async function overlap(page: Page, a: string, b: string): Promise<boolean> {
+  return page.evaluate(
+    ([sa, sb]) => {
+      const ra = document.querySelector(sa)?.getBoundingClientRect()
+      const rb = document.querySelector(sb)?.getBoundingClientRect()
+      if (!ra || !rb) return false
+      return ra.left < rb.right && rb.left < ra.right && ra.top < rb.bottom && rb.top < ra.bottom
+    },
+    [a, b]
+  )
+}
+
 async function bookByTitle(title: string): Promise<any> {
   return ctx.library.evaluate(async (t) => {
     const state = await window.folio.getLibrary()
@@ -947,9 +991,29 @@ test.describe.serial('Pagewell', () => {
         [...document.querySelectorAll('.reader-viewport iframe')].map((f) => (f as HTMLIFrameElement).contentDocument?.body?.textContent ?? '').join('')
       )
 
-    // asked once, on the page
+    // asked once, under the page: no line of the book lies under the question, and it keeps
+    // clear of the page number, in a wide window and in a narrow one
     const prompt = reader.locator('.zh-prompt')
     await expect(prompt).toBeVisible({ timeout: 20_000 })
+    const resize = (width: number, height: number): Promise<void> =>
+      app.evaluate(
+        ({ BrowserWindow }, [w, h]) => {
+          const win = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().includes('window=reader'))!
+          win.setBounds({ ...win.getBounds(), width: w, height: h })
+        },
+        [width, height]
+      )
+    const opened = await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().includes('window=reader'))!.getBounds()
+    )
+    for (const [w, h] of [[1280, 800], [560, 440]]) {
+      await resize(w, h)
+      await reader.waitForTimeout(1500)
+      await expect.poll(() => textUnder(reader, '.zh-prompt'), { timeout: 10_000 }).toEqual([])
+      expect(await overlap(reader, '.zh-prompt', '.footer-count')).toBe(false)
+      for (const button of await prompt.locator('button').all()) await expect(button).toBeInViewport({ ratio: 1 })
+    }
+    await resize(opened.width, opened.height)
     await prompt.locator('button:has-text("以繁體顯示")').click()
     await expect(prompt).toHaveCount(0)
     await expect.poll(async () => (await readerState(reader)).data.chinese).toEqual({ traditional: true, asked: true })

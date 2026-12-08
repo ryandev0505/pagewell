@@ -396,20 +396,22 @@ function SampleEnd(): React.JSX.Element | null {
 /**
  * A running footer: the chapter under the left page, the page number under the
  * right one. Pointing at the page number spells out the page count and how much
- * of the chapter is left.
+ * of the chapter is left. A question about the book's characters takes the
+ * chapter's place until it is answered.
  */
 function Footer(): React.JSX.Element | null {
   const t = useT()
   const r = useReader((s) => s.relocation)
   const scrolled = useAppStore((s) => s.settings.reader.scrollMode !== 'paged')
   const kind = useReader((s) => s.engineKind)
+  const ask = useReader((s) => s.conversionPrompt)
   if (!r) return null
   const pct = Math.round(r.progress * 100)
-  const chapter = singleLine(r.chapterLabel)
+  const chapter = ask ? <ConversionPrompt to={ask} /> : <span className="footer-chapter">{singleLine(r.chapterLabel)}</span>
   if (scrolled) {
     return (
       <footer className="reader-footer scrolled">
-        <span className="footer-chapter">{chapter}</span>
+        {chapter}
         <span className="footer-page">
           {kind === 'pdf' && r.pageLeft ? t('pageOf', { n: r.pageLeft, total: r.totalPages ?? '' }) : r.progressGuessed ? '' : `${pct}%`}
         </span>
@@ -428,7 +430,7 @@ function Footer(): React.JSX.Element | null {
         : [t('pagesLeftInChapter', { n: left }), minutes ? t('aboutMinutes', { n: minutes }) : null].filter(Boolean).join(t('listSeparator'))
   return (
     <footer className="reader-footer">
-      <span className="footer-chapter">{chapter}</span>
+      {chapter}
       <span className="footer-page" data-testid="page-number">
         {chapterLeft && <span className="footer-left">{chapterLeft}</span>}
         <span className="footer-count" title={page && r.totalPages ? t('pageOf', { n: page, total: r.totalPages }) : undefined}>
@@ -465,18 +467,21 @@ async function detectChinese(engine: ReaderEngine, chinese: ChineseDisplay | und
   })
 }
 
-/** "This book is in Simplified Chinese. Show it in Traditional?" (or the other way), over the top of the page. */
+/**
+ * "This book is in Simplified Chinese. Show it in Traditional?" (or the other way), in the
+ * footer below the page: over the top of the page it hid the first line.
+ */
 function ConversionPrompt({ to }: { to: 'traditional' | 'simplified' }): React.JSX.Element {
   const t = useT()
   const traditional = to === 'traditional'
   return (
     <div className="zh-prompt" role="status">
-      <span>{t(traditional ? 'simplifiedPrompt' : 'traditionalBookPrompt')}</span>
+      <span className="zh-prompt-text">{t(traditional ? 'simplifiedPrompt' : 'traditionalBookPrompt')}</span>
       <div className="zh-prompt-actions">
-        <button className="btn accent" onClick={() => updateChineseDisplay(traditional ? { traditional: true } : { simplified: true })}>
+        <button className="zh-prompt-btn accent" onClick={() => updateChineseDisplay(traditional ? { traditional: true } : { simplified: true })}>
           {t(traditional ? 'showTraditional' : 'showSimplified')}
         </button>
-        <button className="btn" onClick={() => updateChineseDisplay(traditional ? { traditional: false } : { simplified: false })}>
+        <button className="zh-prompt-btn" onClick={() => updateChineseDisplay(traditional ? { traditional: false } : { simplified: false })}>
           {t(traditional ? 'keepSimplified' : 'keepTraditional')}
         </button>
       </div>
@@ -507,7 +512,6 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
   const book = useReader((s) => s.book)
   const panel = useReader((s) => s.panel)
   const notesOpen = useReader((s) => s.notesOpen)
-  const conversionPrompt = useReader((s) => s.conversionPrompt)
   const cardDraft = useReader((s) => s.cardDraft)
   const chromeVisible = useReader((s) => s.chromeVisible)
   const relocation = useReader((s) => s.relocation)
@@ -808,7 +812,6 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
         {notesOpen && <NotesSidebar />}
         <div className="reader-stage" ref={stageRef}>
           <div className="reader-viewport" ref={viewportRef} />
-          {conversionPrompt && <ConversionPrompt to={conversionPrompt} />}
           {!engSettings.scrolled && status === 'ready' && (
             <>
               <button
