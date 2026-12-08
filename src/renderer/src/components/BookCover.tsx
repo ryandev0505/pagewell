@@ -1,5 +1,6 @@
 import { useState, type CSSProperties } from 'react'
 import type { BookFormat, BookRecord } from '@shared/types'
+import { useAppStore } from '../lib/app-store'
 import { coverDesign } from '../lib/covers'
 
 export function coverUrl(book: BookRecord): string {
@@ -13,10 +14,13 @@ export function coverUrl(book: BookRecord): string {
  */
 export function GeneratedCover({ title, author, format }: { title: string; author?: string; format: BookFormat }): React.JSX.Element {
   const design = coverDesign(title, author)
+  // a Chinese title in the interface's characters' face: the Simplified one under the
+  // Simplified Chinese interface (whose classics have Simplified titles)
+  const simplified = useAppStore((s) => s.settings.language === 'zh-CN')
   const style = { '--gc-ground': design.ground, '--gc-ink': design.ink, '--gc-title': `${design.titleSize}cqh` } as CSSProperties
   if (design.kind === 'thread') {
     return (
-      <div className={`generated-cover gc-thread${format === 'audio' ? ' gc-square' : ''}`} style={style} lang="zh-Hant">
+      <div className={`generated-cover gc-thread${format === 'audio' ? ' gc-square' : ''}`} style={style} lang={simplified ? 'zh-Hans' : 'zh-Hant'}>
         <div className="gc-binding" aria-hidden="true">
           <i />
           <i />

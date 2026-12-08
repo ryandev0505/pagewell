@@ -2105,8 +2105,38 @@ test.describe.serial('Pagewell before its first book', () => {
       const tiles = library.locator('.welcome-row .store-tile')
       await expect(tiles).toHaveCount(6)
       await expect(tiles.first().locator('.store-tile-title')).toHaveText('西遊記')
-      // a Chinese classic wears the thread-bound cover Pagewell draws
+      // a Chinese classic wears the thread-bound cover Pagewell draws, with its author's name in
+      // type that can be read (at the cover's scale it was 7px), and whole
       await expect(tiles.first().locator('.gc-thread .gc-slip-title')).toHaveText('西遊記')
+      const author = tiles.first().locator('.gc-thread-author')
+      await expect(author).toHaveText('吳承恩')
+      const authorType = await author.evaluate((el) => ({
+        size: parseFloat(getComputedStyle(el).fontSize),
+        cut: el.scrollHeight > el.clientHeight + 1
+      }))
+      expect(authorType.size).toBeGreaterThanOrEqual(11)
+      expect(authorType.cut).toBe(false)
+      // ...set in 思源宋體 alone, under the Simplified interface too: a character missing from
+      // the Traditional face came from a system face with bitmaps (罗贯中: two bitmap, one outline)
+      const cdp = await library.context().newCDPSession(library)
+      await cdp.send('DOM.enable')
+      await cdp.send('CSS.enable')
+      const facesOfNames = async (): Promise<string[][]> => {
+        const { root } = await cdp.send('DOM.getDocument', { depth: -1 })
+        const { nodeIds } = await cdp.send('DOM.querySelectorAll', { nodeId: root.nodeId, selector: '.welcome-row .gc-thread-author' })
+        const faces: string[][] = []
+        for (const nodeId of nodeIds) {
+          const { fonts } = await cdp.send('CSS.getPlatformFontsForNode', { nodeId })
+          faces.push(fonts.map((f: { familyName: string }) => f.familyName))
+        }
+        return faces
+      }
+      for (const [language, face] of [['zh-TW', 'Noto Serif TC'], ['zh-CN', 'Noto Serif SC']]) {
+        await library.evaluate((l) => window.folio.updateSettings({ language: l } as never), language)
+        await expect(tiles.first().locator('.gc-thread')).toHaveAttribute('lang', language === 'zh-CN' ? 'zh-Hans' : 'zh-Hant')
+        await expect.poll(facesOfNames, { message: language }).toEqual(Array(6).fill([expect.stringContaining(face)]))
+      }
+      await library.evaluate(() => window.folio.updateSettings({ language: 'zh-TW' }))
       // a book opens its sheet from Free books: get it, or a sample
       await tiles.first().click()
       const sheet = library.locator('.store-sheet')

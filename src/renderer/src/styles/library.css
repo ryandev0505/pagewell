@@ -335,10 +335,17 @@
 
 /* a thread-bound book: binding on the right, a paper title slip at the top left */
 .gc-thread {
+  /* 思源宋體 for the title and the author, in both its faces: a character the one lacks
+     comes from the other, not from a system face with bitmaps at small sizes (罗贯中 was
+     two bitmap characters and one outline) */
+  --gc-han: 'Folio Noto Serif TC', 'Folio Noto Serif SC', 'PMingLiU', serif;
   background:
     linear-gradient(to right, rgba(255, 255, 255, 0.06), rgba(0, 0, 0, 0.12)),
     repeating-linear-gradient(100deg, rgba(255, 255, 255, 0.025) 0 1px, transparent 1px 4px),
     var(--gc-ground);
+}
+.gc-thread:lang(zh-Hans) {
+  --gc-han: 'Folio Noto Serif SC', 'Folio Noto Serif TC', SimSun, serif;
 }
 .gc-binding {
   position: absolute;
@@ -397,7 +404,7 @@
 }
 .gc-slip-title {
   display: block;
-  font-family: 'Folio Noto Serif TC', 'PMingLiU', serif;
+  font-family: var(--gc-han);
   font-weight: 700;
   font-size: var(--gc-title);
   line-height: 1.25;
@@ -412,8 +419,10 @@
   left: 10cqw;
   max-height: 22cqh;
   writing-mode: vertical-rl;
-  font-family: 'Folio Noto Serif TC', 'PMingLiU', serif;
-  font-size: 3.4cqh;
+  font-family: var(--gc-han);
+  /* at the cover's scale the name was 7px on a cover in the library, too small to read;
+     never larger than the title */
+  font-size: min(max(3.4cqh, 11px), var(--gc-title));
   letter-spacing: 0.1em;
   color: rgba(255, 255, 255, 0.78);
   overflow: hidden;
@@ -480,10 +489,10 @@
   margin-top: 5cqh;
   font-family: 'Folio Charis', Georgia, serif;
   font-style: italic;
-  font-size: 4cqh;
+  font-size: min(max(4cqh, 11px), var(--gc-title));
   opacity: 0.85;
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
@@ -491,6 +500,14 @@
   padding-top: 12cqh;
 }
 
+/* too short for a name at a size that reads (a free audiobook's square): the title alone,
+   the name under the cover */
+@container (max-height: 165px) {
+  .gc-thread-author,
+  .gc-author {
+    visibility: hidden;
+  }
+}
 /* too small for words (list rows, the reading goal): only the binding and an empty slip */
 @container (max-height: 90px) {
   .gc-slip-title,
