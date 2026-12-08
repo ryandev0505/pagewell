@@ -27,11 +27,13 @@ export function GeneratedCover({ title, author, format }: { title: string; autho
           <i />
           <i />
         </div>
-        <div className={`gc-slip${design.lines > 1 ? ' two' : ''}`}>
-          <span className="gc-slip-title">{title}</span>
+        <div className="gc-label">
+          <div className={`gc-slip${design.lines > 1 ? ' two' : ''}`}>
+            <span className="gc-slip-title">{title}</span>
+          </div>
+          {/* a romanised name doesn't run down the cover */}
+          {author && /[㐀-鿿]/.test(author) && <span className="gc-thread-author">{author}</span>}
         </div>
-        {/* a romanised name doesn't run down the cover */}
-        {author && /[㐀-鿿]/.test(author) && <span className="gc-thread-author">{author}</span>}
         <span className="gc-seal" aria-hidden="true">
           頁
         </span>

@@ -387,10 +387,18 @@
 .gc-binding i:nth-child(4) {
   top: 88%;
 }
-.gc-slip {
+/* the title slip, and under it the author's name, centred on the slip */
+.gc-label {
   position: absolute;
   top: 7cqh;
+  bottom: 5cqh;
   left: 10cqw;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.gc-slip {
+  flex: none;
   height: 58cqh;
   padding: 2.4cqh 1.6cqh;
   writing-mode: vertical-rl;
@@ -414,15 +422,16 @@
   line-height: 1.35;
 }
 .gc-thread-author {
-  position: absolute;
-  bottom: 7cqh;
-  left: 10cqw;
-  max-height: 22cqh;
+  flex: 0 1 auto;
+  min-height: 0;
+  /* clear of the seal at the foot of the slip */
+  margin-top: 4cqh;
   writing-mode: vertical-rl;
   font-family: var(--gc-han);
-  /* at the cover's scale the name was 7px on a cover in the library, too small to read;
-     never larger than the title */
-  font-size: min(max(3.4cqh, 11px), var(--gc-title));
+  /* half the title's size, as it grows with the cover; at the smallest a size that reads
+     (at 3.4cqh it was 7px on a cover in the library), and never larger than the title */
+  font-size: min(max(4.3cqh, 11px), var(--gc-title));
+  font-weight: 500;
   letter-spacing: 0.1em;
   color: rgba(255, 255, 255, 0.78);
   overflow: hidden;
@@ -490,6 +499,7 @@
   font-family: 'Folio Charis', Georgia, serif;
   font-style: italic;
   font-size: min(max(4cqh, 11px), var(--gc-title));
+  line-height: 1.25;
   opacity: 0.85;
   display: -webkit-box;
   -webkit-line-clamp: 3;
@@ -502,7 +512,7 @@
 
 /* too short for a name at a size that reads (a free audiobook's square): the title alone,
    the name under the cover */
-@container (max-height: 165px) {
+@container (max-height: 172px) {
   .gc-thread-author,
   .gc-author {
     visibility: hidden;
