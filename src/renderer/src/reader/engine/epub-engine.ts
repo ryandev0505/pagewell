@@ -112,6 +112,25 @@ function basename(href: string): string {
   return clean.slice(clean.lastIndexOf('/') + 1)
 }
 
+/**
+ * epub.js's display(), except that it fails when a chapter cannot be loaded (a file the
+ * book lists but does not hold): epub.js then only emits an error, and the promise it
+ * returned never settles.
+ */
+function display(rendition: AnyRendition, target?: string): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    const fail = (err: unknown): void => {
+      rendition.off('displayerror', fail)
+      reject(err)
+    }
+    rendition.on('displayerror', fail)
+    rendition.display(target).then((value: unknown) => {
+      rendition.off('displayerror', fail)
+      resolve(value)
+    }, fail)
+  })
+}
+
 export class EpubEngine implements ReaderEngine {
   readonly kind = 'epub' as const
   private readonly opts: EpubEngineOptions
@@ -163,6 +182,10 @@ export class EpubEngine implements ReaderEngine {
 
   async open(): Promise<void> {
     this.book = ePub(this.opts.data)
+    // A file epub.js cannot open (no zip, no package) it tells of only by an event: the
+    // book is never ready.
+    const failed = new Promise<never>((_, reject) => (this.book as unknown as { on(e: string, f: (err: Error) => void): void }).on('openFailed', reject))
+    await Promise.race([this.book.opened, failed])
     await this.book.ready
     const md = await this.book.loaded.metadata
     this.metadata = { title: md.title, author: md.creator, language: md.language }
@@ -454,10 +477,10 @@ export class EpubEngine implements ReaderEngine {
     rendition.on('mousemove', (e: MouseEvent) => this.opts.events.onActivity(e))
 
     try {
-      await rendition.display(target || undefined)
+      await display(rendition, target || undefined)
     } catch (err) {
       console.warn('display(target) failed, falling back to start', err)
-      await rendition.display()
+      await display(rendition)
     }
     this.drawAllAnnotations()
 

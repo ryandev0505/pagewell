@@ -4,6 +4,7 @@ import { createServer } from 'http'
 import type { AddressInfo } from 'net'
 import { tmpdir } from 'os'
 import { join } from 'path'
+import JSZip from 'jszip'
 import { FIXTURES, importFixtures, launchApp, Launched, openReader, ROOT } from './launch'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -2240,6 +2241,56 @@ test.describe.serial('Pagewell before its first book', () => {
     } finally {
       await app.close()
     }
+  })
+})
+
+test.describe.serial('Pagewell books it cannot open', () => {
+  let dir = ''
+  let opened: Launched
+
+  /** An EPUB of one chapter, with the files given (the chapter's own among them, or not). */
+  async function writeEpub(name: string, files: Record<string, string>): Promise<void> {
+    const zip = new JSZip()
+    zip.file('mimetype', 'application/epub+zip', { compression: 'STORE' })
+    zip.file(
+      'META-INF/container.xml',
+      '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>'
+    )
+    zip.file(
+      'OEBPS/content.opf',
+      `<?xml version="1.0" encoding="UTF-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="uid">${name}</dc:identifier><dc:title>${name}</dc:title><dc:language>en</dc:language></metadata><manifest><item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="ch1"/></spine></package>`
+    )
+    for (const [path, text] of Object.entries(files)) zip.file(path, text)
+    writeFileSync(join(dir, `${name}.epub`), await zip.generateAsync({ type: 'nodebuffer' }))
+  }
+
+  /** What the reader says of a book it cannot open. */
+  async function failure(title: string): Promise<string> {
+    const reader = await openReader(opened.app, opened.library, title)
+    await expect(reader.locator('.reader-overlay.error')).toBeVisible({ timeout: 20_000 })
+    const text = (await reader.locator('.reader-overlay.error').textContent()) ?? ''
+    await reader.close()
+    return text
+  }
+
+  test.beforeAll(async () => {
+    dir = mkdtempSync(join(tmpdir(), 'pagewell-e2e-damaged-'))
+    opened = await launchApp()
+  })
+
+  test.afterAll(async () => {
+    await opened?.app.close()
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  test('a damaged file says it cannot be opened', async () => {
+    // bytes that are no zip, and a chapter the book lists but does not hold: each stayed at
+    // "Opening…" for good
+    writeFileSync(join(dir, 'Not a zip.epub'), Buffer.from(Array.from({ length: 4000 }, (_, i) => (i * 7919 + 13) % 251)))
+    await writeEpub('Missing chapter', {})
+    await opened.library.evaluate((paths) => window.folio.importFiles(paths), [join(dir, 'Not a zip.epub'), join(dir, 'Missing chapter.epub')])
+    expect(await failure('Not a zip')).toContain('無法打開這本書')
+    expect(await failure('Missing chapter')).toContain('無法打開這本書')
   })
 })
 
