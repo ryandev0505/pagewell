@@ -792,7 +792,27 @@ test.describe.serial('Pagewell', () => {
     await waitReady(reader)
     const toc = (await readerState(reader)).toc as { label: string }[]
     expect(toc.length).toBeGreaterThan(100)
-    expect(toc.some((t) => t.label.startsWith('第一回'))).toBe(true)
+    // Project Gutenberg's notice is no chapter of the book's; its licence comes last
+    expect(toc[0].label).toMatch(/^第一回/)
+    expect(toc[toc.length - 1].label).toBe('The Project Gutenberg License')
+    // the book opens at its text the first time, the notice a page back
+    const shown = (): Promise<string> => reader.evaluate(() => (window as any).__folioReader.getEngine().visibleText() as string)
+    await expect.poll(shown).toContain('此開卷第一回也')
+    expect(await shown()).not.toContain('Project Gutenberg')
+    await reader.keyboard.press('ArrowLeft')
+    await expect.poll(shown).toContain('The Project Gutenberg eBook of 紅樓夢')
+    expect(await shown()).toContain('*** START OF THE PROJECT GUTENBERG EBOOK 紅樓夢 ***')
+    // the last chapter ends with the book, not with the licence
+    await reader.click('button[aria-label="目錄"]')
+    await reader.click('.toc-row:has-text("第一二零回")')
+    await expect.poll(async () => (await readerState(reader)).relocation.chapterLabel ?? '').toMatch(/^第一二零回/)
+    const lastChapter = await reader.evaluate(() => {
+      const docs = [...document.querySelectorAll('.reader-viewport iframe')].map((f) => (f as HTMLIFrameElement).contentDocument)
+      const doc = docs.find((d) => d?.querySelector('h2')?.textContent?.startsWith('第一二零回'))
+      return doc?.body.textContent ?? ''
+    })
+    expect(lastChapter).toContain('休笑世人痴')
+    expect(lastChapter).not.toContain('Project Gutenberg')
     await reader.close()
   })
 

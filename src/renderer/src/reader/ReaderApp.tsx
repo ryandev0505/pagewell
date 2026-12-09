@@ -600,6 +600,9 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
       } else {
         let epubData = file
         let cjk: boolean | undefined
+        // where a book converted from plain text opens the first time: past Project
+        // Gutenberg's notice, at its text
+        let textStart: string | undefined
         if (record.format === 'txt') {
           const lang = app.settings.language
           const converted = await txtToEpub(new Uint8Array(file), record.title, (n) =>
@@ -607,6 +610,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
           )
           epubData = converted.epub
           cjk = converted.book.cjk
+          textStart = converted.start
         }
         created = new EpubEngine({
           data: epubData,
@@ -614,7 +618,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
           events,
           settings: readerSettings,
           theme: th,
-          initialLocation: data.location,
+          initialLocation: data.location ?? textStart,
           // locations taken on an older version of the chapter markup are generated again
           cachedLocations: data.locationsVersion === LOCATIONS_VERSION ? data.locations : undefined,
           cjk,

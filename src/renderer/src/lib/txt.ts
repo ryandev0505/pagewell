@@ -289,6 +289,8 @@ export function unwrapLines(lines: string[]): string[] {
 export interface TxtChapter {
   title: string
   paragraphs: string[]
+  /** Project Gutenberg's notice before the text, or its licence after it */
+  role?: 'notice' | 'licence'
 }
 
 const NUM = '0-9０-９〇零一二三四五六七八九十百千萬万两兩廿卅'
@@ -388,17 +390,88 @@ function cutLong(line: string): string[] {
   return out
 }
 
+// ---------------------------------------------------------------------------
+// Project Gutenberg's notice and licence
+
+/** The last line of Project Gutenberg's notice: *** START OF THE PROJECT GUTENBERG EBOOK 紅樓夢 *** */
+const PG_START = /^\*{3}\s*START OF (?:THE|THIS) PROJECT GUTENBERG E-?(?:BOOK|TEXT)\b.*\*{3}$/i
+/** ...in the oldest files, the last line of the small print they start with */
+const PG_SMALL_PRINT_END = /^\*END\*?\s*THE SMALL PRINT!/i
+/** The first line of the licence after the text: *** END OF THE PROJECT GUTENBERG EBOOK 紅樓夢 *** */
+const PG_END = /^\*{3}\s*END OF (?:THE|THIS) PROJECT GUTENBERG E-?(?:BOOK|TEXT)\b.*\*{3}$/i
+/** A line older files put just before it, or have instead: End of the Project Gutenberg EBook of guan zi */
+const PG_END_LINE = /^End of (?:the )?Project Gutenberg\b/i
+/** What the contents call the licence, whichever of its forms the file has */
+export const PG_LICENCE_TITLE = 'The Project Gutenberg License'
+
+/**
+ * Where the text of a Project Gutenberg file starts and ends, as indices into its lines:
+ * after the line that ends the notice, and at the line that starts the licence (or the
+ * one that says the book has ended, just before it). Undefined for a file with neither.
+ */
+function gutenbergBounds(lines: string[]): { start: number; end: number } | undefined {
+  const marked = lines.map((line) => line.trim())
+  const last = (pattern: RegExp): number => {
+    for (let i = marked.length - 1; i >= 0; i--) if (pattern.test(marked[i])) return i
+    return -1
+  }
+  let end = last(PG_END)
+  if (end >= 0) {
+    // End of the Project Gutenberg EBook of …, blank lines, then *** END OF …
+    let before = end - 1
+    while (before >= 0 && !marked[before]) before--
+    if (before >= 0 && PG_END_LINE.test(marked[before])) end = before
+  } else {
+    end = last(PG_END_LINE)
+  }
+  if (end < 0) end = lines.length
+  let start = marked.slice(0, end).findIndex((line) => PG_START.test(line))
+  // (the small print's last line ends a notice only at the top of a file: newer files have
+  // it at the end, after the text)
+  if (start < 0) start = marked.slice(0, Math.min(end, lines.length / 2)).findIndex((line) => PG_SMALL_PRINT_END.test(line))
+  if (start < 0 && end === lines.length) return undefined
+  return { start: start + 1, end }
+}
+
+/** The lines that have something on them, trimmed. */
+function paragraphsOf(lines: string[]): string[] {
+  return lines.map((line) => line.trim()).filter(Boolean)
+}
+
 /**
  * Split plain text into chapters using common Chinese/English heading patterns,
  * falling back to fixed-size parts when the text has no recognisable headings. Text
  * wrapped at a fixed width gets its paragraphs back first; no paragraph is longer than
  * MAX_PARAGRAPH, whatever the file.
+ *
+ * A file from Project Gutenberg starts with a notice in English and ends with its
+ * licence. Each is a chapter of its own, as in Project Gutenberg's EPUBs: the notice is
+ * headed by its first line, which names the book, and the text's first chapter does not
+ * start with it; the last one does not run on into the licence.
  */
 export function splitChapters(
   text: string,
   options: { bookTitle: string; partLabel: (n: number) => string; maxPartChars?: number }
 ): TxtChapter[] {
   const lines = unwrapLines(text.replace(/\r\n?/g, '\n').split('\n')).flatMap(cutLong)
+  const bounds = gutenbergBounds(lines)
+  const body = bounds && textChapters(lines.slice(bounds.start, bounds.end), options)
+  if (!bounds || !body?.some((c) => c.paragraphs.length)) return textChapters(lines, options)
+  const notice = paragraphsOf(lines.slice(0, bounds.start))
+  const licence = paragraphsOf(lines.slice(bounds.end))
+  // The Project Gutenberg eBook of 紅樓夢
+  const named = notice.length > 1 && /project gutenberg/i.test(notice[0]) && notice[0].length <= 120
+  return [
+    ...(notice.length
+      ? [{ title: named ? notice[0] : options.bookTitle, paragraphs: named ? notice.slice(1) : notice, role: 'notice' as const }]
+      : []),
+    ...body,
+    ...(licence.length ? [{ title: PG_LICENCE_TITLE, paragraphs: licence, role: 'licence' as const }] : [])
+  ]
+}
+
+/** The chapters of the text itself: by its headings, or in parts of about one length. */
+function textChapters(lines: string[], options: { bookTitle: string; partLabel: (n: number) => string; maxPartChars?: number }): TxtChapter[] {
   const headingCount = lines.reduce((n, l) => n + (isChapterHeading(l) ? 1 : 0), 0)
   const chapters: TxtChapter[] = []
 
@@ -489,12 +562,16 @@ export function parseTxt(bytes: Uint8Array, bookTitle: string, partLabel: (n: nu
   return { chapters, encoding, cjk, lang: cjk ? 'zh-Hant' : 'en' }
 }
 
-/** Convert a plain-text file to an in-memory EPUB 3 so it can use the EPUB reader. */
+/**
+ * Convert a plain-text file to an in-memory EPUB 3 so it can use the EPUB reader. Where a
+ * book opens the first time, when not at its beginning: past Project Gutenberg's notice,
+ * which the contents leave out, as Project Gutenberg's EPUBs do.
+ */
 export async function txtToEpub(
   bytes: Uint8Array,
   bookTitle: string,
   partLabel: (n: number) => string
-): Promise<{ epub: ArrayBuffer; book: TxtBook }> {
+): Promise<{ epub: ArrayBuffer; book: TxtBook; start?: string }> {
   const book = parseTxt(bytes, bookTitle, partLabel)
   const { chapters, cjk, lang } = book
   const zip = new JSZip()
@@ -518,9 +595,8 @@ export async function txtToEpub(
   const ids = chapters.map((_, i) => `ch${String(i + 1).padStart(4, '0')}`)
   chapters.forEach((ch, i) => zip.file(`OEBPS/text/${ids[i]}.xhtml`, chapterXhtml(ch, lang)))
 
-  const navItems = chapters
-    .map((ch, i) => `<li><a href="text/${ids[i]}.xhtml">${escapeXml(ch.title)}</a></li>`)
-    .join('\n')
+  const listed = chapters.map((ch, i) => ({ ch, id: ids[i] })).filter(({ ch }) => ch.role !== 'notice')
+  const navItems = listed.map(({ ch, id }) => `<li><a href="text/${id}.xhtml">${escapeXml(ch.title)}</a></li>`).join('\n')
   zip.file(
     'OEBPS/nav.xhtml',
     `<?xml version="1.0" encoding="utf-8"?>
@@ -531,10 +607,10 @@ export async function txtToEpub(
 ${navItems}
 </ol></nav></body></html>`
   )
-  const navPoints = chapters
+  const navPoints = listed
     .map(
-      (ch, i) =>
-        `<navPoint id="np${i + 1}" playOrder="${i + 1}"><navLabel><text>${escapeXml(ch.title)}</text></navLabel><content src="text/${ids[i]}.xhtml"/></navPoint>`
+      ({ ch, id }, i) =>
+        `<navPoint id="np${i + 1}" playOrder="${i + 1}"><navLabel><text>${escapeXml(ch.title)}</text></navLabel><content src="text/${id}.xhtml"/></navPoint>`
     )
     .join('\n')
   zip.file(
@@ -572,5 +648,6 @@ ${spine}
 </package>`
   )
   const epub = await zip.generateAsync({ type: 'arraybuffer', mimeType: 'application/epub+zip' })
-  return { epub, book }
+  const start = chapters[0]?.role === 'notice' && ids.length > 1 ? `text/${ids[1]}.xhtml` : undefined
+  return { epub, book, ...(start ? { start } : {}) }
 }

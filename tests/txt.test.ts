@@ -159,6 +159,137 @@ describe('txtToEpub', () => {
   })
 })
 
+describe("Project Gutenberg's notice and licence in a TXT book", () => {
+  // as Project Gutenberg's files are made now (e2e/fixtures/hongloumeng.txt)
+  const NOTICE = [
+    'The Project Gutenberg eBook of 紅樓夢',
+    '    ',
+    // (one line: so short a file is not taken for one wrapped at a fixed width)
+    'This eBook is for the use of anyone anywhere in the United States and most other parts of the world at no cost and with almost no restrictions whatsoever.',
+    '',
+    'Title: 紅樓夢',
+    '',
+    'Author: Xueqin Cao',
+    '',
+    'Language: Chinese',
+    '',
+    '',
+    '*** START OF THE PROJECT GUTENBERG EBOOK 紅樓夢 ***',
+    '',
+    '',
+    ''
+  ]
+  const LICENCE = [
+    '',
+    '',
+    '*** END OF THE PROJECT GUTENBERG EBOOK 紅樓夢 ***',
+    '',
+    'Updated editions will replace the previous one—the old editions will',
+    'be renamed.',
+    '',
+    'START: FULL LICENSE',
+    '',
+    'THE FULL PROJECT GUTENBERG LICENSE',
+    ''
+  ]
+  const TEXT = ['第一回　甄士隱夢幻識通靈', '此開卷第一回也。', '第二回　賈夫人仙逝揚州城', '詩云：由來同一夢，休笑世人痴！']
+  const file = [...NOTICE, ...TEXT, ...LICENCE].join('\r\n')
+
+  it('keeps the notice to a chapter of its own, headed by its first line, and the licence to one at the end', () => {
+    const chapters = splitChapters(file, { bookTitle: '紅樓夢', partLabel })
+    expect(chapters.map((c) => [c.title, c.role])).toEqual([
+      ['The Project Gutenberg eBook of 紅樓夢', 'notice'],
+      ['第一回 甄士隱夢幻識通靈', undefined],
+      ['第二回 賈夫人仙逝揚州城', undefined],
+      ['The Project Gutenberg License', 'licence']
+    ])
+    // the notice ends with its last line, as Project Gutenberg's EPUBs have it
+    expect(chapters[0].paragraphs).toEqual([
+      'This eBook is for the use of anyone anywhere in the United States and most other parts of the world at no cost and with almost no restrictions whatsoever.',
+      'Title: 紅樓夢',
+      'Author: Xueqin Cao',
+      'Language: Chinese',
+      '*** START OF THE PROJECT GUTENBERG EBOOK 紅樓夢 ***'
+    ])
+    // the last chapter ends where the book does
+    expect(chapters[2].paragraphs).toEqual(['詩云：由來同一夢，休笑世人痴！'])
+    expect(chapters[3].paragraphs[0]).toBe('*** END OF THE PROJECT GUTENBERG EBOOK 紅樓夢 ***')
+    expect(chapters[3].paragraphs).toContain('THE FULL PROJECT GUTENBERG LICENSE')
+  })
+
+  it("finds an older file's lines, and parts begin with the text", () => {
+    // as the Big5 files of 2003 have them: the end of the book said twice, the small print
+    // after it, and no chapter headings (管子)
+    const old = [
+      'The Project Gutenberg EBook of guan zi, by zhong guan',
+      '',
+      'Title: guan zi',
+      '',
+      '*** START OF THE PROJECT GUTENBERG EBOOK GUAN ZI ***',
+      '',
+      'Produced by Yingta Pan',
+      '',
+      '牧民',
+      '凡有地牧民者，務在四時，守在倉廩。',
+      '',
+      'End of the Project Gutenberg EBook of guan zi, by zhong guan',
+      '',
+      '*** END OF THE PROJECT GUTENBERG EBOOK GUAN ZI ***',
+      '',
+      '***START**THE SMALL PRINT!**FOR PUBLIC DOMAIN EBOOKS**START***',
+      'Why is this "Small Print!" statement here?',
+      '*END THE SMALL PRINT! FOR PUBLIC DOMAIN EBOOKS*Ver.02/11/02*END*'
+    ].join('\n')
+    const chapters = splitChapters(old, { bookTitle: 'guan zi', partLabel })
+    expect(chapters.map((c) => c.role)).toEqual(['notice', undefined, 'licence'])
+    expect(chapters[1]).toEqual({ title: '第 1 部分', paragraphs: ['Produced by Yingta Pan', '牧民', '凡有地牧民者，務在四時，守在倉廩。'] })
+    expect(chapters[2].paragraphs[0]).toBe('End of the Project Gutenberg EBook of guan zi, by zhong guan')
+
+    // the oldest files have the small print at the top, and the text after it
+    const oldest = [
+      '**The Project Gutenberg Etext of Some Book**',
+      '*END*THE SMALL PRINT! FOR PUBLIC DOMAIN ETEXTS*Ver.04.29.93*END*',
+      '',
+      '第一章',
+      '他說這是我們的時候了。',
+      '第二章',
+      '她不想再說下去。',
+      '',
+      'End of Project Gutenberg Etext of Some Book'
+    ].join('\n')
+    expect(splitChapters(oldest, { bookTitle: '書', partLabel }).map((c) => [c.title, c.role])).toEqual([
+      ['**The Project Gutenberg Etext of Some Book**', 'notice'],
+      ['第一章', undefined],
+      ['第二章', undefined],
+      ['The Project Gutenberg License', 'licence']
+    ])
+  })
+
+  it('leaves a book alone that only speaks of Project Gutenberg', () => {
+    // the small print's last line, with no start of the text before it, ends no notice
+    const text = ['第一章', '他說這是我們的時候了。', '第二章', '她不想再說下去。', '*END*THE SMALL PRINT! FOR PUBLIC DOMAIN ETEXTS*END*'].join('\n')
+    expect(splitChapters(text, { bookTitle: '書', partLabel }).map((c) => c.role)).toEqual([undefined, undefined])
+  })
+
+  it('leaves the notice out of the contents, and opens the book past it', async () => {
+    const { epub, start } = await txtToEpub(new TextEncoder().encode(file), '紅樓夢', partLabel)
+    const zip = await JSZip.loadAsync(epub)
+    const opf = await zip.file('OEBPS/content.opf')!.async('string')
+    expect(opf.match(/<itemref /g)).toHaveLength(4)
+    const nav = await zip.file('OEBPS/nav.xhtml')!.async('string')
+    expect(nav.match(/<li>/g)).toHaveLength(3)
+    expect(nav).not.toContain('The Project Gutenberg eBook')
+    expect(nav).toContain('>The Project Gutenberg License</a>')
+    const ncx = await zip.file('OEBPS/toc.ncx')!.async('string')
+    expect(ncx.match(/<navPoint /g)).toHaveLength(3)
+    expect(ncx).toContain('<navPoint id="np1" playOrder="1"><navLabel><text>第一回 甄士隱夢幻識通靈</text>')
+    expect(start).toBe('text/ch0002.xhtml')
+    expect(await zip.file('OEBPS/text/ch0001.xhtml')!.async('string')).toContain('<h2>The Project Gutenberg eBook of 紅樓夢</h2>')
+    // a book without the notice opens at its beginning
+    expect((await txtToEpub(new TextEncoder().encode(SAMPLE_HANT), '書', partLabel)).start).toBeUndefined()
+  })
+})
+
 describe("a TXT book's title and author", () => {
   it("come from Project Gutenberg's header", () => {
     const text = 'The Project Gutenberg eBook of 紅樓夢\r\n\r\nTitle: 紅樓夢\r\n\r\nAuthor: Xueqin Cao\r\n\r\n*** START ***'
