@@ -36,7 +36,15 @@ export interface PdfEngineOptions {
   initialLocation?: string
   initialScale?: string
   onScaleChange?(scale: string): void
+  /**
+   * The password of a PDF locked by one, asked of the reader (again, when the one given
+   * was wrong); null when the reader would rather not open it.
+   */
+  askPassword?(wrong: boolean): Promise<string | null>
 }
+
+/** The engine's error when a PDF locked by a password was not opened: none was given. */
+export const PDF_PASSWORD_REFUSED = 'pdf-password-refused'
 
 interface OutlineNode {
   title: string
@@ -105,8 +113,25 @@ export class PdfEngine implements ReaderEngine {
     } as any)
     this.linkService.setViewer(this.viewer)
 
-    this.task = openPdfDocument(this.opts.data)
-    const pdf = await this.task.promise
+    const task = openPdfDocument(this.opts.data)
+    this.task = task
+    // A PDF locked by a password asks for it; without one it does not open.
+    let refused = false
+    task.onPassword = (update: (password: string) => void, reason: number) => {
+      const ask = this.opts.askPassword
+      const answer = ask ? ask(reason === pdfjsLib.PasswordResponses.INCORRECT_PASSWORD) : Promise.resolve(null)
+      void answer.then((password) => {
+        if (password !== null && !this.destroyed) return update(password)
+        refused = true
+        void task.destroy()
+      })
+    }
+    let pdf: PDFDocumentProxy
+    try {
+      pdf = await task.promise
+    } catch (err) {
+      throw refused ? new Error(PDF_PASSWORD_REFUSED) : err
+    }
     if (this.destroyed) return
     this.pdf = pdf
 

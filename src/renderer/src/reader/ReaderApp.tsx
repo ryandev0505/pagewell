@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { BookRecord, ChineseDisplay } from '@shared/types'
-import { DialogHost, showToast } from '../components/Dialogs'
+import { DialogHost, promptDialog, showToast } from '../components/Dialogs'
 import { IconChevronLeft, IconChevronRight } from '../components/Icons'
 import { MenuHost, openMenu } from '../components/Menu'
 import { updateReaderSettings, useAppStore, useT } from '../lib/app-store'
@@ -12,7 +12,7 @@ import { CardComposer } from './CardComposer'
 import { ReadingPane } from './ReadingPane'
 import { EpubEngine, LOCATIONS_VERSION } from './engine/epub-engine'
 import { LOCKED_BOOK } from './engine/drm'
-import { PdfEngine } from './engine/pdf-engine'
+import { PDF_PASSWORD_REFUSED, PdfEngine } from './engine/pdf-engine'
 import type { EngineEvents, ReaderEngine, Relocation } from './engine/types'
 import { NotesSidebar } from './NotesSidebar'
 import { pixelRatio, usePixelRatio } from './pixel-ratio'
@@ -597,7 +597,14 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
             const engine = getEngine()
             if (engine instanceof PdfEngine) useReader.setState({ pdfZoom: engine.scalePercent })
             void window.folio.saveBookData(bookId, { pdfScale: scale })
-          }
+          },
+          askPassword: (wrong) =>
+            promptDialog({
+              title: t(wrong ? 'pdfPasswordWrong' : 'pdfPasswordTitle'),
+              body: t(wrong ? 'pdfPasswordWrongBody' : 'pdfPasswordBody'),
+              inputType: 'password',
+              okLabel: t('open')
+            })
         })
       } else {
         let epubData = file
@@ -857,9 +864,9 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
           )}
           {status === 'error' && (
             <div className="reader-overlay error">
-              {/* a book locked by DRM is no damaged file: say why it cannot be read */}
-              <strong>{t(error === LOCKED_BOOK ? 'openLocked' : 'openFailed')}</strong>
-              <span>{t(error === LOCKED_BOOK ? 'openLockedBody' : 'openFailedBody')}</span>
+              {/* a book locked by DRM, or a PDF by a password, is no damaged file: say why it is not open */}
+              <strong>{t(error === LOCKED_BOOK ? 'openLocked' : error === PDF_PASSWORD_REFUSED ? 'pdfPasswordTitle' : 'openFailed')}</strong>
+              <span>{t(error === LOCKED_BOOK ? 'openLockedBody' : error === PDF_PASSWORD_REFUSED ? 'pdfPasswordRefused' : 'openFailedBody')}</span>
               <button className="btn" onClick={() => void window.folio.showLibrary()}>
                 {t('backToLibrary')}
               </button>

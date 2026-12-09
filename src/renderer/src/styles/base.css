@@ -753,6 +753,19 @@ input[type='range'].slider:hover::-webkit-slider-thumb {
     transform: scale(1.05);
   }
 }
+/* A reader window loads pdf.js's viewer stylesheet, which has a .dialog of its own (a
+   padding, a white face and border, its font, and a shadow of its own in --dialog-shadow):
+   there the content dialog keeps to the app's. */
+.dialog-backdrop > .dialog {
+  --dialog-shadow: inherit;
+  padding: 0;
+  border: 1px solid var(--flyout-stroke);
+  border-radius: 8px;
+  background: var(--layer-solid);
+  color: inherit;
+  font: inherit;
+  box-shadow: var(--dialog-shadow);
+}
 .dialog-body {
   padding: 24px;
 }

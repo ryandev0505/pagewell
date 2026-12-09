@@ -15,7 +15,7 @@ interface PromptOptions {
   defaultValue?: string
   okLabel?: string
   placeholder?: string
-  inputType?: "text" | "date" | "number"
+  inputType?: 'text' | 'date' | 'number' | 'password'
 }
 
 type DialogRequest =
@@ -58,7 +58,8 @@ function DialogView({ dialog }: { dialog: DialogRequest }): React.JSX.Element {
   const finish = (ok: boolean): void => {
     useDialogStore.setState({ dialog: null })
     if (dialog.kind === 'confirm') dialog.resolve(ok)
-    else dialog.resolve(ok ? value.trim() || null : null)
+    // (a password is as typed: spaces at its ends are part of it)
+    else dialog.resolve(ok ? (dialog.inputType === 'password' ? value : value.trim()) || null : null)
   }
 
   useEffect(() => {

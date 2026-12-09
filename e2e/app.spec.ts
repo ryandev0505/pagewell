@@ -2307,6 +2307,36 @@ test.describe.serial('Pagewell books it cannot open', () => {
     expect(said).toContain('這本書有版權保護（DRM）')
     expect(said).toContain('販售它的書店')
   })
+
+  test('a PDF locked by a password asks for it, and opens with it', async () => {
+    // it was said to be damaged, and could not be read at all
+    await opened.library.evaluate((paths) => window.folio.importFiles(paths), [join(FIXTURES, 'locked.pdf')])
+    const reader = await openReader(opened.app, opened.library, 'locked')
+    const dialog = reader.locator('.dialog')
+    await expect(dialog).toContainText('這個 PDF 有密碼保護')
+    await expect(dialog.locator('input')).toHaveAttribute('type', 'password')
+    await dialog.locator('input').fill('wrong')
+    await dialog.locator('button[type="submit"]').click()
+    await expect(dialog).toContainText('密碼不對')
+    await expect(dialog.locator('input')).toHaveValue('')
+    await dialog.locator('input').fill('pagewell')
+    await dialog.locator('button[type="submit"]').click()
+    await waitReady(reader)
+    expect((await readerState(reader)).relocation.totalPages).toBe(2)
+    await reader.close()
+    // opened, its title is read (the library could not read it without the password)
+    await expect
+      .poll(() => opened.library.evaluate(async () => (await window.folio.getLibrary()).books.some((b) => b.title === 'Pagewell Locked PDF')))
+      .toBe(true)
+
+    // without the password it says why it is not open, not that the file is damaged
+    const again = await openReader(opened.app, opened.library, 'Pagewell Locked PDF')
+    await again.locator('.dialog button[type="button"]').click()
+    await expect(again.locator('.reader-overlay.error')).toBeVisible()
+    await expect(again.locator('.reader-overlay.error')).toContainText('這個 PDF 有密碼保護')
+    await expect(again.locator('.reader-overlay.error')).toContainText('沒有密碼就打不開')
+    await again.close()
+  })
 })
 
 test.describe.serial('Pagewell sync folder', () => {
