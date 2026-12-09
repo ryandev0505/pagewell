@@ -19,6 +19,7 @@ import {
   verticalMarkup
 } from '../chinese'
 import { applyEpubPatches, READER_STYLE_ID as STYLE_ID } from './epub-patches'
+import { isLockedEpub, LOCKED_BOOK } from './drm'
 import { snapSelectionToWords } from './text-ranges'
 import { Hyphenator, hyphenateDocument, loadHyphenator, stripSoftHyphens } from './hyphenation'
 import { FixedPageManager } from './fixed-pages'
@@ -64,6 +65,12 @@ const XML_NS = 'http://www.w3.org/XML/1998/namespace'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type AnyRendition = Rendition & { manager?: any; _layout?: any; location?: any }
+
+/** The JSZip archive epub.js opens a book's file into, as far as it is read here. */
+interface JSZipLike {
+  files: Record<string, unknown>
+  file(name: string): { async(type: 'string'): Promise<string> } | null
+}
 
 interface EpubLocation {
   start: { cfi: string; href: string; index: number; displayed: { page: number; total: number } }
@@ -186,6 +193,8 @@ export class EpubEngine implements ReaderEngine {
     // book is never ready.
     const failed = new Promise<never>((_, reject) => (this.book as unknown as { on(e: string, f: (err: Error) => void): void }).on('openFailed', reject))
     await Promise.race([this.book.opened, failed])
+    // A book locked by DRM opens, but its chapters are encrypted.
+    if (await this.isLocked()) throw new Error(LOCKED_BOOK)
     await this.book.ready
     const md = await this.book.loaded.metadata
     this.metadata = { title: md.title, author: md.creator, language: md.language }
@@ -252,6 +261,14 @@ export class EpubEngine implements ReaderEngine {
     this.opts.container.addEventListener('wheel', () => this.extendScroll(), { passive: true })
     this.resizeObserver = new ResizeObserver(() => this.scheduleResize())
     this.resizeObserver.observe(this.opts.container)
+  }
+
+  /** Whether the book is locked by DRM (drm.ts), from the files of its zip. */
+  private async isLocked(): Promise<boolean> {
+    const zip = (this.book as unknown as { archive?: { zip?: JSZipLike } }).archive?.zip
+    if (!zip) return false
+    const encryption = zip.file('META-INF/encryption.xml')
+    return isLockedEpub(Object.keys(zip.files), encryption ? await encryption.async('string') : null)
   }
 
   /**

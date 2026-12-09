@@ -2292,6 +2292,21 @@ test.describe.serial('Pagewell books it cannot open', () => {
     expect(await failure('Not a zip')).toContain('無法打開這本書')
     expect(await failure('Missing chapter')).toContain('無法打開這本書')
   })
+
+  test('a book locked by DRM says why it cannot be opened', async () => {
+    // its chapter encrypted, as a book bought from a store is sold (Adobe's DRM): the page
+    // was the browser's report of the encrypted bytes
+    await writeEpub('Locked by DRM', {
+      'META-INF/encryption.xml':
+        '<?xml version="1.0"?><encryption xmlns="urn:oasis:names:tc:opendocument:xmlns:container" xmlns:enc="http://www.w3.org/2001/04/xmlenc#"><enc:EncryptedData><enc:EncryptionMethod Algorithm="http://www.w3.org/2001/04/xmlenc#aes128-cbc"/><enc:CipherData><enc:CipherReference URI="OEBPS/ch1.xhtml"/></enc:CipherData></enc:EncryptedData></encryption>',
+      'META-INF/rights.xml': '<rights/>',
+      'OEBPS/ch1.xhtml': String.fromCharCode(0x13, 0xa7, 0x81, 0xfe, 0x2026)
+    })
+    await opened.library.evaluate((paths) => window.folio.importFiles(paths), [join(dir, 'Locked by DRM.epub')])
+    const said = await failure('Locked by DRM')
+    expect(said).toContain('這本書有版權保護（DRM）')
+    expect(said).toContain('販售它的書店')
+  })
 })
 
 test.describe.serial('Pagewell sync folder', () => {

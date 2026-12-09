@@ -220,6 +220,8 @@ export const zhCN: Record<I18nKey, string> = {
   opening: '正在打开…',
   openFailed: '无法打开这本书',
   openFailedBody: '文件可能已损坏，或格式不受支持。',
+  openLocked: '这本书有版权保护（DRM）',
+  openLockedBody: '它的正文经过加密，只能用销售它的书店的 App 或阅读器打开。',
   backToLibrary: '返回书库',
   zoomIn: '放大',
   zoomOut: '缩小',

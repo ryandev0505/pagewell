@@ -11,6 +11,7 @@ import '../styles/reader.css'
 import { CardComposer } from './CardComposer'
 import { ReadingPane } from './ReadingPane'
 import { EpubEngine, LOCATIONS_VERSION } from './engine/epub-engine'
+import { LOCKED_BOOK } from './engine/drm'
 import { PdfEngine } from './engine/pdf-engine'
 import type { EngineEvents, ReaderEngine, Relocation } from './engine/types'
 import { NotesSidebar } from './NotesSidebar'
@@ -509,6 +510,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
   const shownTitle = useReader((s) => s.shownTitle)
   const baseMargin = marginPx(textStyle(settings).margins)
   const status = useReader((s) => s.status)
+  const error = useReader((s) => s.error)
   const book = useReader((s) => s.book)
   const panel = useReader((s) => s.panel)
   const notesOpen = useReader((s) => s.notesOpen)
@@ -855,8 +857,9 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
           )}
           {status === 'error' && (
             <div className="reader-overlay error">
-              <strong>{t('openFailed')}</strong>
-              <span>{t('openFailedBody')}</span>
+              {/* a book locked by DRM is no damaged file: say why it cannot be read */}
+              <strong>{t(error === LOCKED_BOOK ? 'openLocked' : 'openFailed')}</strong>
+              <span>{t(error === LOCKED_BOOK ? 'openLockedBody' : 'openFailedBody')}</span>
               <button className="btn" onClick={() => void window.folio.showLibrary()}>
                 {t('backToLibrary')}
               </button>
