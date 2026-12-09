@@ -697,8 +697,14 @@ export class EpubEngine implements ReaderEngine {
 
   // --------------------------------------------------------------- location
 
+  /**
+   * Where the page in view is; before the first page has been placed, where it is being
+   * placed. (epub.js tells where a page is a frame after it has shown it: settings that
+   * change meanwhile, as when the text is found to be in Simplified characters, set the page
+   * again, and without that place set it at the start of the book, not where it was opened.)
+   */
   private currentCfi(): string | undefined {
-    return this.location?.start.cfi ?? (this.rendition as any)?.location?.start?.cfi
+    return this.location?.start.cfi ?? (this.rendition as any)?.location?.start?.cfi ?? this.lastCfi ?? undefined
   }
 
   /** Whether a contents entry starts at or before a position (a section, and a CFI in it). */

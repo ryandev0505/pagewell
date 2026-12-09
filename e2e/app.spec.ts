@@ -796,6 +796,27 @@ test.describe.serial('Pagewell', () => {
     await reader.close()
   })
 
+  test('a book opened again is where it was left, when its text turns out to be Simplified', async () => {
+    // The text is found to be in Simplified characters a moment after the book opens, which
+    // sets the page again in their faces. Before epub.js had told where the page was, that
+    // set it at the start of the book, and the place read to was lost.
+    const reader = await openReader(ctx.app, ctx.library, '紅樓夢')
+    await waitReady(reader)
+    await reader.click('button[aria-label="目錄"]')
+    await reader.click('.toc-row:has-text("第五十回")')
+    await expect.poll(async () => (await readerState(reader)).relocation.chapterLabel ?? '').toMatch(/^第五十回/)
+    const saved = (await readerState(reader)).relocation.location
+    await reader.close()
+    const book = await bookByTitle('紅樓夢')
+    await expect.poll(async () => (await ctx.library.evaluate((id) => window.folio.getBookData(id), book.id)).location).toBe(saved)
+    const again = await openReader(ctx.app, ctx.library, '紅樓夢')
+    await waitReady(again)
+    await expect.poll(() => again.evaluate(() => (window as any).__folioReader.useReader.getState().simplifiedBook)).toBe(true)
+    await again.waitForTimeout(1000)
+    expect((await readerState(again)).relocation.location).toBe(saved)
+    await again.close()
+  })
+
   test('Chinese from Project Gutenberg: paragraphs set as a book, chapters found in the text', async () => {
     const reader = await openReader(ctx.app, ctx.library, '西遊記')
     await waitReady(reader)
