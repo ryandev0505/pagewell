@@ -2126,10 +2126,11 @@ test.describe.serial('Pagewell books of fixed pages', () => {
       const [single] = await pages()
       expect((single.left + single.right) / 2).toBeCloseTo(middle, 0)
       expect(shape(single)).toBeCloseTo(600 / 800, 2)
+      // the right arrow goes back a page (wait for that page: between the two, for a moment
+      // no page may be in view)
       const at = await ids()
       await reader.keyboard.press('ArrowRight')
-      await expect.poll(ids).not.toBe(at)
-      expect(Number((await ids()).slice(1))).toBe(Number(at.slice(1)) - 1)
+      await expect.poll(ids).toBe(`p${Number(at.slice(1)) - 1}`)
       await reader.close()
     } finally {
       await app.close()
