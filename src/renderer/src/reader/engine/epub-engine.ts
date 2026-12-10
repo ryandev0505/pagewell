@@ -58,10 +58,11 @@ const CHARS_PER_LOCATION = 1024
  * The version of the chapter markup that saved locations were taken on. Raise it when a
  * spine hook changes the structure of chapters (1.7: Chinese paragraphs split), or plain
  * text is made into other chapters (1.8: wrapped lines joined into paragraphs, Project
- * Gutenberg's notice and licence chapters of their own), so the locations are generated
+ * Gutenberg's notice and licence chapters of their own), or chapters are parsed in another
+ * way (1.8.1: the empty elements of XHTML in a .html file), so the locations are generated
  * again.
  */
-export const LOCATIONS_VERSION = 3
+export const LOCATIONS_VERSION = 4
 const XML_NS = 'http://www.w3.org/XML/1998/namespace'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */

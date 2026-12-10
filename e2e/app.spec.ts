@@ -2349,6 +2349,86 @@ test.describe.serial('Pagewell books it cannot open', () => {
   })
 })
 
+test.describe.serial('Pagewell home-made books', () => {
+  let dir = ''
+  let opened: Launched
+
+  const chapter = (n: number, body = '', head = `<title>${n}</title>`): string =>
+    `<?xml version="1.0" encoding="utf-8"?><!DOCTYPE html><html xmlns="http://www.w3.org/1999/xhtml"><head>${head}</head><body><p>始${n}。春風又綠江南岸。</p>${body}<p>明月何時照我還。終${n}。</p></body></html>`
+  const NAV = `<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>目錄</title></head><body><nav epub:type="toc"><ol><li><a href="ch1.xhtml">第一章</a></li><li><a href="ch2.xhtml">第二章</a></li><li><a href="ch3.xhtml">第三章</a></li></ol></nav></body></html>`
+
+  /** A sound book of three chapters, with the files given in place of its own (null: left out). */
+  async function writeBook(name: string, files: Record<string, string | null> = {}, opts: { title?: string; hrefs?: string[]; spine?: string; folder?: string } = {}): Promise<string> {
+    const hrefs = opts.hrefs ?? ['ch1.xhtml', 'ch2.xhtml', 'ch3.xhtml']
+    const all: Record<string, string | null> = {
+      'META-INF/container.xml':
+        '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>',
+      'OEBPS/content.opf': `<?xml version="1.0" encoding="UTF-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="uid">${name}</dc:identifier><dc:title>${opts.title ?? name}</dc:title><dc:language>zh-TW</dc:language></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>${hrefs.map((h, i) => `<item id="c${i + 1}" href="${h}" media-type="application/xhtml+xml"/>`).join('')}</manifest><spine>${opts.spine ?? '<itemref idref="c1"/><itemref idref="c2"/><itemref idref="c3"/>'}</spine></package>`,
+      'OEBPS/nav.xhtml': NAV,
+      'OEBPS/ch1.xhtml': chapter(1),
+      'OEBPS/ch2.xhtml': chapter(2),
+      'OEBPS/ch3.xhtml': chapter(3),
+      ...files
+    }
+    const zip = new JSZip()
+    for (const [path, text] of Object.entries(all)) if (text !== null) zip.file(`${opts.folder ?? ''}${path}`, text)
+    const file = join(dir, `${name}.epub`)
+    writeFileSync(file, await zip.generateAsync({ type: 'nodebuffer' }))
+    return file
+  }
+
+  async function importBooks(paths: string[]): Promise<void> {
+    await opened.library.evaluate((p) => window.folio.importFiles(p), paths)
+  }
+
+  /** What a reader who turns every page of a book comes to see. */
+  async function readThrough(title: string): Promise<string> {
+    const reader = await openReader(opened.app, opened.library, title)
+    await waitReady(reader)
+    const shown = (): Promise<string> => reader.evaluate(() => (window as any).__folioReader.getEngine().visibleText() as string)
+    let text = await shown()
+    for (let i = 0; i < 20 && !text.includes('終3'); i++) {
+      await reader.keyboard.press('ArrowRight')
+      await reader.waitForTimeout(250)
+      text += ` ${await shown()}`
+    }
+    await reader.close()
+    return text
+  }
+  /** Where each of the three chapters starts and ends. */
+  const whole = (text: string): string => ['始1', '終1', '始2', '終2', '始3', '終3'].filter((m) => text.includes(m)).join(' ')
+  const WHOLE = '始1 終1 始2 終2 始3 終3'
+
+  test.beforeAll(async () => {
+    dir = mkdtempSync(join(tmpdir(), 'pagewell-e2e-homemade-'))
+    opened = await launchApp()
+  })
+
+  test.afterAll(async () => {
+    await opened?.app.close()
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  test('a chapter with faults in its markup is shown whole', async () => {
+    const faults: Record<string, string> = {
+      // an entity XML does not know, an & of its own, a <br> left open, a control character
+      'Nbsp 書': '<p>前&nbsp;後</p>',
+      'Ampersand 書': '<p>AT&T</p>',
+      'Open tag 書': '<p>一行<br>兩行</p>',
+      'Control 書': `<p>有${String.fromCharCode(11)}字元</p>`
+    }
+    const paths = await Promise.all(Object.entries(faults).map(([name, body]) => writeBook(name, { 'OEBPS/ch2.xhtml': chapter(2, body, '<title/>') })))
+    // XHTML in a file named .html: an empty <title/> took the whole chapter for the title
+    paths.push(await writeBook('Html 書', { 'OEBPS/ch2.html': chapter(2, '<a id="x"/><p>中</p>', '<title/>') }, { hrefs: ['ch1.xhtml', 'ch2.html', 'ch3.xhtml'] }))
+    await importBooks(paths)
+    for (const name of [...Object.keys(faults), 'Html 書']) {
+      const text = await readThrough(name)
+      expect([name, whole(text)]).toEqual([name, WHOLE])
+      expect(text).not.toContain('error on line')
+    }
+  })
+})
+
 test.describe.serial('Pagewell sync folder', () => {
   test('a library kept in a cloud folder picks up changes made by another PC', async () => {
     const userData = mkdtempSync(join(tmpdir(), 'pagewell-e2e-sync-'))

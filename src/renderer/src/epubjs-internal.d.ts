@@ -1,4 +1,9 @@
-// Internal epub.js modules used for runtime patches (see reader/engine/epub-patches.ts).
+// Internal epub.js modules used for runtime patches (see reader/engine/epub-patches.ts and
+// lib/epub-files.ts).
+declare module 'epubjs/src/archive' {
+  const Archive: { prototype: Record<string, unknown> }
+  export default Archive
+}
 declare module 'epubjs/src/mapping' {
   const Mapping: { prototype: Record<string, unknown> }
   export default Mapping
