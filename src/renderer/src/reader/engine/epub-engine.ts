@@ -1,4 +1,4 @@
-import ePub, { Book, EpubCFI, Rendition } from 'epubjs'
+import { Book, EpubCFI, Rendition } from 'epubjs'
 import type Contents from 'epubjs/types/contents'
 import type Section from 'epubjs/types/section'
 import type { NavItem } from 'epubjs/types/navigation'
@@ -6,6 +6,7 @@ import type { Annotation, Bookmark } from '@shared/types'
 import { estimateCharsPerPage, locationCountsBySection, PageEstimator } from '../pages'
 import { scriptLang } from '@shared/language'
 import { isGeneratedGutenbergCover } from '../../lib/covers'
+import { openEpub } from '../../lib/epub-files'
 import {
   Convert,
   convertDocument,
@@ -188,14 +189,11 @@ export class EpubEngine implements ReaderEngine {
   // ------------------------------------------------------------------ setup
 
   async open(): Promise<void> {
-    this.book = ePub(this.opts.data)
-    // A file epub.js cannot open (no zip, no package) it tells of only by an event: the
-    // book is never ready.
-    const failed = new Promise<never>((_, reject) => (this.book as unknown as { on(e: string, f: (err: Error) => void): void }).on('openFailed', reject))
-    await Promise.race([this.book.opened, failed])
+    const { book, ready } = openEpub(this.opts.data)
+    this.book = book
+    await ready
     // A book locked by DRM opens, but its chapters are encrypted.
     if (await this.isLocked()) throw new Error(LOCKED_BOOK)
-    await this.book.ready
     const md = await this.book.loaded.metadata
     this.metadata = { title: md.title, author: md.creator, language: md.language }
     if (this.settings.hyphenate) await this.ensureHyphenator()

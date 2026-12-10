@@ -1,10 +1,10 @@
-import ePub from 'epubjs'
 import type { BookRecord } from '@shared/types'
 import { openPdfDocument } from '../lib/pdfjs'
 import { isCjkText, decodeText, txtMetadata } from '../lib/txt'
 import { chineseAuthorName, classicByGutenberg, gutenbergNumber } from '../lib/classics'
 import { readId3 } from '../lib/id3'
 import { isGeneratedGutenbergCover } from '../lib/covers'
+import { openEpub } from '../lib/epub-files'
 
 /** The longest an import waits for epub.js to finish opening a book before closing it. */
 const OPEN_WAIT_MS = 5000
@@ -56,9 +56,9 @@ interface ExtractedMetadata {
 }
 
 async function extractEpub(data: ArrayBuffer): Promise<ExtractedMetadata> {
-  const book = ePub(data)
+  const { book, ready } = openEpub(data)
   try {
-    await book.ready
+    await ready
     const md = await book.loaded.metadata
     const patch: Partial<BookRecord> = {}
     const title = cleanText(md.title)
@@ -210,6 +210,8 @@ export async function extractMetadata(book: BookRecord): Promise<void> {
     else result = extractTxt(data, book.title)
   } catch (err) {
     console.error('Metadata extraction failed for', book.title, err)
+    // a PDF locked by a password: opening it, with the password, fills in its title and author
+    if ((err as Error | undefined)?.name === 'PasswordException') return
   }
   if (result.cover) await window.folio.saveCover(book.id, result.cover)
   // a book from Free books may have been saved with the catalogue's placeholder cover

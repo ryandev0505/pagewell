@@ -2338,6 +2338,15 @@ test.describe.serial('Pagewell books it cannot open', () => {
     await expect(again.locator('.reader-overlay.error')).toContainText('沒有密碼就打不開')
     await again.close()
   })
+
+  test('a book that cannot be opened does not hold up the ones added after it', async () => {
+    // (the next book waited a minute for its title and cover)
+    writeFileSync(join(dir, 'Broken.epub'), 'no zip at all')
+    await opened.library.evaluate((paths) => window.folio.importFiles(paths), [join(dir, 'Broken.epub'), join(FIXTURES, 'alice.epub')])
+    await expect
+      .poll(() => opened.library.evaluate(async () => (await window.folio.getLibrary()).books.find((b) => b.originalPath?.endsWith('alice.epub'))?.author), { timeout: 15_000 })
+      .toBe('Lewis Carroll')
+  })
 })
 
 test.describe.serial('Pagewell sync folder', () => {
