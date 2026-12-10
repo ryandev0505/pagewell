@@ -57,6 +57,54 @@ Each listing takes its own screenshots, in this order, from `release/store-scree
 
 The text for **What's new in this version** in each listing.
 
+1.8.1 (繁體中文):
+
+```text
+1.8.1
+• 內文有小錯的電子書（自己做的、網路上抓的 EPUB 常有）整章都讀得到；之前讀到出錯的地方就斷掉，後面的字不見了。
+• 少了目錄、少了一章、檔名大小寫不一致，或連同資料夾一起壓縮的 EPUB，現在打得開；書名裡有「&」的也是。
+• 加入一本打不開的書，不再讓後面的書晚一分鐘才有書名和封面。
+
+1.8
+• 重新打開書，回到上次讀到的地方；之前內文是簡體的書（包括所有 TXT）每次都回到開頭。
+• 出版社做的直排書打開就是直排；註釋在原頁浮出來；漫畫、繪本可以讀了，由右往左翻。
+• 純文字書（TXT）還原成完整的段落；有密碼的 PDF 會詢問密碼；有版權保護（DRM）的書會說明為什麼打不開。
+• 空的資料庫擺出六本公版經典，點一下就能開始讀；免費書庫的書從正文開始。
+• 典雅的中文改成楷書，書卷改成新細明體；書中的黑白插圖印在紙色上。
+```
+
+1.8.1 (English):
+
+```text
+1.8.1
+• A book with slips in its markup, as home-made EPUBs often have, is shown whole; a chapter used to stop at the first one, the rest of it missing.
+• EPUBs without their contents file, with a chapter missing, with files named in another case, or zipped along with their folder now open; so do those with an & in the title.
+• A book that can't be opened no longer keeps the ones added after it waiting a minute for their titles and covers.
+
+1.8
+• A book opens again where you left it; a book in Simplified characters (every TXT file among them) opened at its beginning each time.
+• Books made in vertical lines open in them, notes open on the page you're on, and comics and picture books can be read, right to left in a manga.
+• Plain text (TXT) gets its paragraphs back; a PDF locked by a password asks for it; a book locked by DRM says why it can't be opened.
+• An empty library offers six public-domain classics, one click from reading; a book from Free books starts at its text.
+• Chinese type: Elegant in kaishu, Classic in PMingLiU. Black-and-white illustrations are printed on the paper.
+```
+
+1.8.1 (简体中文):
+
+```text
+1.8.1
+• 正文有小错的电子书（自己做的、网上下载的 EPUB 常有）整章都能读到；之前读到出错的地方就断掉，后面的字不见了。
+• 少了目录、少了一章、文件名大小写不一致，或连同文件夹一起压缩的 EPUB，现在能打开；书名里有“&”的也是。
+• 添加一本打不开的书，不再让后面的书晚一分钟才有书名和封面。
+
+1.8
+• 重新打开书，回到上次读到的地方；之前正文是简体的书（包括所有 TXT）每次都回到开头。
+• 出版社做的竖排书打开就是竖排；注释在原页浮出来；漫画、绘本可以读了，从右往左翻。
+• 纯文本书（TXT）还原成完整的段落；有密码的 PDF 会询问密码；有版权保护（DRM）的书会说明为什么打不开。
+• 空的书库摆出六本公版经典，点一下就能开始读；免费书城的书从正文开始。
+• 典雅的中文改成楷书，书卷改成宋体；书中的黑白插图印在纸色上。
+```
+
 1.8 (繁體中文):
 
 ```text
