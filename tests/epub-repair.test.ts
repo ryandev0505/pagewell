@@ -1,5 +1,6 @@
+import JSZip from 'jszip'
 import { describe, expect, it } from 'vitest'
-import { closeEmptyElements, escapeAmpersands } from '../src/renderer/src/lib/epub-repair'
+import { closeEmptyElements, escapeAmpersands, forgivingZip } from '../src/renderer/src/lib/epub-repair'
 
 describe('closeEmptyElements', () => {
   it('gives an empty element of XHTML the end tag HTML wants', () => {
@@ -30,5 +31,23 @@ describe('escapeAmpersands', () => {
   it('leaves the entities XML knows', () => {
     const text = '&amp; &lt; &gt; &quot; &apos; &#160; &#xA0;'
     expect(escapeAmpersands(text)).toBe(text)
+  })
+})
+
+describe('forgivingZip', () => {
+  const read = async (zip: JSZip, path: string): Promise<string | undefined> => zip.file(path)?.async('string')
+
+  it('finds a file whose name is written in another case, the exact name first', async () => {
+    const zip = forgivingZip(new JSZip().file('META-INF/container.xml', 'c').file('OEBPS/ch1.xhtml', 'lower').file('OEBPS/CH1.xhtml', 'upper'))
+    expect(await read(zip, 'OEBPS/ch1.xhtml')).toBe('lower')
+    expect(await read(zip, 'OEBPS/CH1.xhtml')).toBe('upper')
+    expect(await read(zip, 'oebps/Ch1.XHTML')).toBeDefined()
+    expect(zip.file('OEBPS/ch2.xhtml')).toBeNull()
+  })
+
+  it('reads a book zipped along with the folder it was in', async () => {
+    const zip = forgivingZip(new JSZip().file('mybook/META-INF/container.xml', 'c').file('mybook/OEBPS/ch1.xhtml', 'text'))
+    expect(await read(zip, 'META-INF/container.xml')).toBe('c')
+    expect(await read(zip, 'OEBPS/Ch1.xhtml')).toBe('text')
   })
 })

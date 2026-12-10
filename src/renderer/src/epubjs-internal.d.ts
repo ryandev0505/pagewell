@@ -4,6 +4,10 @@ declare module 'epubjs/src/archive' {
   const Archive: { prototype: Record<string, unknown> }
   export default Archive
 }
+declare module 'epubjs/src/book' {
+  const Book: { prototype: Record<string, unknown> }
+  export default Book
+}
 declare module 'epubjs/src/mapping' {
   const Mapping: { prototype: Record<string, unknown> }
   export default Mapping

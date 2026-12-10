@@ -2,7 +2,9 @@
 // Home-made ones have some: these patches read what is there (see epub-repair.ts).
 import ePub, { Book } from 'epubjs'
 import Archive from 'epubjs/src/archive'
-import { closeEmptyElements, escapeAmpersands } from './epub-repair'
+import EpubBook from 'epubjs/src/book'
+import type JSZip from 'jszip'
+import { closeEmptyElements, escapeAmpersands, forgivingZip } from './epub-repair'
 
 /**
  * Opens an EPUB. `ready` fails when epub.js cannot open the file (no zip, no package
@@ -16,6 +18,8 @@ export function openEpub(data: ArrayBuffer): { book: Book; ready: Promise<unknow
 }
 
 interface ArchiveProto {
+  zip: JSZip
+  open(input: unknown, isBase64?: boolean): Promise<JSZip>
   handleResponse(response: unknown, type: string): unknown
 }
 
@@ -26,7 +30,12 @@ const isFaulty = (doc: unknown): boolean => doc instanceof Document && doc.getEl
 
 function patchArchive(): void {
   const proto = (Archive as unknown as { prototype: ArchiveProto }).prototype
-  const { handleResponse } = proto
+  const { open, handleResponse } = proto
+  proto.open = async function (this: ArchiveProto, input, isBase64) {
+    const opened = await open.call(this, input, isBase64)
+    this.zip = forgivingZip(this.zip)
+    return opened
+  }
   proto.handleResponse = function (this: ArchiveProto, response, extension) {
     // (a path's extension, as its file has it: CH1.XHTML)
     const type = extension?.toLowerCase()
@@ -44,10 +53,61 @@ function patchArchive(): void {
   }
 }
 
+interface Packaging {
+  toc?: unknown
+  navPath?: string
+  ncxPath?: string
+  spine: { idref?: string; href?: string }[]
+  manifest: Record<string, { href?: string } | undefined>
+}
+
+/** A book whose contents file is missing has the older kind of contents (the NCX), or none; it never opened. */
+function patchContents(): void {
+  const proto = (EpubBook as unknown as { prototype: { loadNavigation(packaging: Partial<Packaging>): Promise<unknown> } }).prototype
+  const load = proto.loadNavigation
+  proto.loadNavigation = function (packaging) {
+    return load
+      .call(this, packaging)
+      .catch(() => load.call(this, { ncxPath: packaging.ncxPath }))
+      .catch(() => load.call(this, {}))
+  }
+}
+
+interface BookProto {
+  archive?: { zip: JSZip }
+  resolve(path: string): string
+  unpack(packaging: Packaging): unknown
+}
+
+/** Whether a book's file holds what its package document lists under a path. */
+function holds(book: BookProto, href: string | undefined): boolean {
+  if (!href || !book.archive) return !!href
+  try {
+    return book.archive.zip.file(decodeURIComponent(book.resolve(href).slice(1))) !== null
+  } catch {
+    return true // no path that can be looked up here: epub.js has its own way
+  }
+}
+
+/**
+ * A reading order without what the book does not hold: a chapter whose file is missing was
+ * a blank page, and pages could not be turned past an entry that names no file at all.
+ */
+function patchReadingOrder(): void {
+  const proto = (EpubBook as unknown as { prototype: BookProto }).prototype
+  const unpack = proto.unpack
+  proto.unpack = function (this: BookProto, packaging) {
+    packaging.spine = packaging.spine.filter((item) => holds(this, packaging.manifest[item.idref ?? '']?.href ?? item.href))
+    return unpack.call(this, packaging)
+  }
+}
+
 let applied = false
 
 function applyFilePatches(): void {
   if (applied) return
   applied = true
   patchArchive()
+  patchContents()
+  patchReadingOrder()
 }

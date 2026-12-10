@@ -2427,6 +2427,42 @@ test.describe.serial('Pagewell home-made books', () => {
       expect(text).not.toContain('error on line')
     }
   })
+
+  test('a book with a part missing or misnamed opens, and is read to its end', async () => {
+    const books: [string, Promise<string>][] = [
+      ['No contents 書', writeBook('No contents 書', { 'OEBPS/nav.xhtml': null })],
+      // an & in the title makes the package document no XML
+      ['春 & 秋', writeBook('Title 書', {}, { title: '春 & 秋' })],
+      ['Other case 書', writeBook('Other case 書', {}, { hrefs: ['Ch1.xhtml', 'CH2.xhtml', 'ch3.XHTML'] })],
+      ['In a folder 書', writeBook('In a folder 書', {}, { folder: 'mybook/' })],
+      ['Spine 書', writeBook('Spine 書', {}, { spine: '<itemref idref="c1"/><itemref idref="nothing"/><itemref idref="c2"/><itemref idref="c3"/>' })]
+    ]
+    await importBooks(await Promise.all(books.map(([, path]) => path)))
+    await expect.poll(() => opened.library.evaluate(async () => (await window.folio.getLibrary()).books.some((b) => b.title === '春 & 秋')), { timeout: 15_000 }).toBe(true)
+    for (const [title] of books) expect([title, whole(await readThrough(title))]).toEqual([title, WHOLE])
+  })
+
+  test('a chapter the book lists but does not hold is passed over, both ways', async () => {
+    await importBooks([await writeBook('Two of three 書', { 'OEBPS/ch2.xhtml': null })])
+    const reader = await openReader(opened.app, opened.library, 'Two of three 書')
+    await waitReady(reader)
+    const shown = (): Promise<string> => reader.evaluate(() => (window as any).__folioReader.getEngine().visibleText() as string)
+    await expect.poll(shown).toContain('終1')
+    await reader.keyboard.press('ArrowRight')
+    await expect.poll(shown).toContain('始3')
+    // (a blank page stood where the chapter was to be)
+    await reader.keyboard.press('ArrowLeft')
+    await expect.poll(shown).toContain('終1')
+    // a click on it in the contents leaves the page as it is
+    await reader.click('button[aria-label="目錄"]')
+    await reader.click('.toc-row >> nth=1')
+    await reader.waitForTimeout(800)
+    expect(await shown()).toContain('終1')
+    await reader.keyboard.press('Escape')
+    await reader.keyboard.press('ArrowRight')
+    await expect.poll(shown).toContain('始3')
+    await reader.close()
+  })
 })
 
 test.describe.serial('Pagewell sync folder', () => {

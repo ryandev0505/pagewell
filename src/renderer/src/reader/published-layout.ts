@@ -1,4 +1,5 @@
 import JSZip from 'jszip'
+import { forgivingZip } from '../lib/epub-repair'
 
 /** How a book's publisher laid it out, as its package document says. */
 export interface PublishedLayout {
@@ -24,7 +25,7 @@ export function opfLayout(opf: string): PublishedLayout {
 
 /** The layout of an EPUB file (see opfLayout); a file without a package document reflows. */
 export async function publishedLayout(epub: ArrayBuffer): Promise<PublishedLayout> {
-  const zip = await JSZip.loadAsync(epub)
+  const zip = forgivingZip(await JSZip.loadAsync(epub))
   const container = await zip.file('META-INF/container.xml')?.async('string')
   const path = /\bfull-path\s*=\s*["']([^"']+)["']/.exec(container ?? '')?.[1]
   const opf = path ? await zip.file(path)?.async('string') : undefined
