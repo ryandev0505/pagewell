@@ -1,5 +1,6 @@
 // Screenshots for the README and the Microsoft Store listing: `npx tsx e2e/docs-shots.ts`
-// (`--zh-CN` takes only the Simplified Chinese ones, `--books` only the comic and the note;
+// (`--zh-CN` takes only the Simplified Chinese ones, `--chinese` those and the Traditional
+// ones of the same book, `--books` only the comic and the note;
 // `--no-search` leaves the search shot as it is).
 //
 // The windows are drawn off screen (PAGEWELL_HIDDEN=1), so taking the screenshots never
@@ -158,6 +159,38 @@ async function coversIn(page: Page, scope: string): Promise<void> {
   if (broken) console.warn(`${scope}: ${broken} covers did not load`)
 }
 
+/**
+ * On to a spread without a question mark in ASCII: Project Gutenberg's 西遊記 has one for
+ * each character its transcriber's computer lacked, which reads as a fault of Pagewell's.
+ */
+async function wholeText(page: Page): Promise<void> {
+  for (let i = 0; i < 10; i++) {
+    const gaps = await page.evaluate(() => {
+      const view = document.querySelector('.reader-viewport')!.getBoundingClientRect()
+      let count = 0
+      for (const frame of document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')) {
+        const left = frame.getBoundingClientRect().left
+        const doc = frame.contentDocument!
+        const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT)
+        const range = doc.createRange()
+        for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+          for (let at = node.data.indexOf('?'); at >= 0; at = node.data.indexOf('?', at + 1)) {
+            range.setStart(node, at)
+            range.setEnd(node, at + 1)
+            const box = range.getBoundingClientRect()
+            if (left + box.left >= view.left && left + box.right <= view.right) count++
+          }
+        }
+      }
+      return count
+    })
+    if (!gaps) return
+    await page.keyboard.press('ArrowRight')
+    await page.waitForTimeout(900)
+  }
+  throw new Error('wholeText: a character missing on every spread')
+}
+
 /** Opens the reader on a contents entry. */
 async function toChapter(page: Page, label: string): Promise<void> {
   await page.click('button[aria-label="目錄"]')
@@ -228,10 +261,11 @@ async function simplifiedShots(app: ElectronApplication, library: Page): Promise
   await size(app, zh, 'reader', READER)
   await waitReady(zh)
   await zh.click('button[aria-label="目录"]')
-  await zh.click('.toc-row >> nth=1')
+  await zh.click('.toc-row >> nth=3')
   await zh.waitForTimeout(1500)
   await zh.keyboard.press('ArrowRight')
   await zh.waitForTimeout(800)
+  await wholeText(zh)
   await wake(zh)
   await shot(zh, 'chinese-zh-CN')
   await zh.click('button[aria-label="阅读设置"]')
@@ -254,6 +288,52 @@ async function simplifiedShots(app: ElectronApplication, library: Page): Promise
   await zh.locator('.rp-chinese .rp-toggle:has-text("竖排") button').click()
   await zh.close()
   await library.evaluate(() => window.folio.updateSettings({ language: 'zh-TW', reader: { paper: 'white', typeStyle: 'book' } as any }))
+}
+
+/** A Chinese classic in Traditional characters, across the page and in vertical lines. */
+async function chineseShots(app: ElectronApplication, library: Page): Promise<void> {
+  // a Chinese classic on rice paper, in the Chinese serif type style, and in vertical lines
+  // (西遊記: Project Gutenberg's 紅樓夢 mixes in Simplified characters and ends sentences with '.')
+  await library.evaluate(() => window.folio.updateSettings({ reader: { paper: 'rice', typeStyle: 'ming' } as any }))
+  const zh = await openReader(app, library, '西遊記')
+  await size(app, zh, 'reader', READER)
+  await waitReady(zh)
+  // 第四回: this edition repeats a passage in 第一回, and breaks its lines badly in 第二回
+  await zh.click('button[aria-label="目錄"]')
+  await zh.click('.toc-row >> nth=3')
+  await zh.waitForTimeout(1500)
+  await zh.keyboard.press('ArrowRight')
+  await zh.waitForTimeout(800)
+  await wholeText(zh)
+  await wake(zh)
+  await shot(zh, 'chinese')
+  await zh.click('button[aria-label="閱讀設定"]')
+  await zh.waitForTimeout(500)
+  await rest(zh)
+  await shot(zh, 'reading-settings')
+  await zh.keyboard.press('Escape')
+  await zh.click('button[aria-label="目錄"]')
+  await zh.waitForTimeout(500)
+  await rest(zh)
+  await shot(zh, 'table-of-contents')
+  await zh.keyboard.press('Escape')
+  await zh.click('button[aria-label="閱讀設定"]')
+  await zh.locator('.rp-chinese .rp-toggle:has-text("直排") button').click()
+  await zh.keyboard.press('Escape')
+  await waitVertical(zh)
+  await zh.click('button[aria-label="目錄"]')
+  await zh.click('.toc-row >> nth=1')
+  await zh.waitForTimeout(2000)
+  // into the chapter's text: in vertical lines the next page is to the left
+  await zh.keyboard.press('ArrowLeft')
+  await zh.waitForTimeout(1200)
+  await wake(zh)
+  await rest(zh)
+  await shot(zh, 'vertical')
+  await zh.click('button[aria-label="閱讀設定"]')
+  await zh.locator('.rp-chinese .rp-toggle:has-text("直排") button').click()
+  await zh.close()
+  await library.evaluate(() => window.folio.updateSettings({ reader: { paper: 'white', typeStyle: 'book' } as any }))
 }
 
 /** A search that finds the library's own copy, and Free books' covers of the author's other books. */
@@ -345,6 +425,12 @@ async function main(): Promise<void> {
     await stageShowcase(app, library)
     await library.mouse.move(5, 300)
     if (process.argv.includes('--zh-CN')) {
+      await simplifiedShots(app, library)
+      return
+    }
+    // --chinese: the Chinese classic, in Traditional and in Simplified characters
+    if (process.argv.includes('--chinese')) {
+      await chineseShots(app, library)
       await simplifiedShots(app, library)
       return
     }
@@ -468,47 +554,7 @@ async function main(): Promise<void> {
     await r.keyboard.press('Escape')
     await r.close()
 
-    // a Chinese classic on rice paper, in the Chinese serif type style, and in vertical lines
-    // (西遊記: Project Gutenberg's 紅樓夢 mixes in Simplified characters and ends sentences with '.')
-    await library.evaluate(() => window.folio.updateSettings({ reader: { paper: 'rice', typeStyle: 'ming' } as any }))
-    const zh = await openReader(app, library, '西遊記')
-    await size(app, zh, 'reader', READER)
-    await waitReady(zh)
-    // 第二回: this edition repeats a passage in 第一回
-    await zh.click('button[aria-label="目錄"]')
-    await zh.click('.toc-row >> nth=1')
-    await zh.waitForTimeout(1500)
-    await zh.keyboard.press('ArrowRight')
-    await zh.waitForTimeout(800)
-    await wake(zh)
-    await shot(zh, 'chinese')
-    await zh.click('button[aria-label="閱讀設定"]')
-    await zh.waitForTimeout(500)
-    await rest(zh)
-    await shot(zh, 'reading-settings')
-    await zh.keyboard.press('Escape')
-    await zh.click('button[aria-label="目錄"]')
-    await zh.waitForTimeout(500)
-    await rest(zh)
-    await shot(zh, 'table-of-contents')
-    await zh.keyboard.press('Escape')
-    await zh.click('button[aria-label="閱讀設定"]')
-    await zh.locator('.rp-chinese .rp-toggle:has-text("直排") button').click()
-    await zh.keyboard.press('Escape')
-    await waitVertical(zh)
-    await zh.click('button[aria-label="目錄"]')
-    await zh.click('.toc-row >> nth=1')
-    await zh.waitForTimeout(2000)
-    // into the chapter's text: in vertical lines the next page is to the left
-    await zh.keyboard.press('ArrowLeft')
-    await zh.waitForTimeout(1200)
-    await wake(zh)
-    await rest(zh)
-    await shot(zh, 'vertical')
-    await zh.click('button[aria-label="閱讀設定"]')
-    await zh.locator('.rp-chinese .rp-toggle:has-text("直排") button').click()
-    await zh.close()
-    await library.evaluate(() => window.folio.updateSettings({ reader: { paper: 'white', typeStyle: 'book' } as any }))
+    await chineseShots(app, library)
 
     const pdf = await openReader(app, library, 'The Art of War')
     await size(app, pdf, 'reader', READER)
