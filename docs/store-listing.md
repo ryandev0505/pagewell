@@ -5,7 +5,7 @@ How Pagewell goes into the Microsoft Store, and the text of its Store listing.
 ## Publishing
 
 1. Register as an individual developer at [Partner Center](https://partner.microsoft.com/dashboard/registration). Registration is free and uses a personal Microsoft account.
-2. In Partner Center, create a new app and reserve the name **頁頁 Pagewell**, and **页页 Pagewell** for the Simplified Chinese listing. The English listing uses 頁頁 Pagewell too: plain "Pagewell" is another developer's.
+2. In Partner Center, create a new app and reserve the name **頁頁 Pagewell**, the package's display name, and the names of the listings: **頁頁閱讀器 Pagewell**, **页页阅读器 Pagewell** and **Pagewell Reader**. (Plain "Pagewell" is another developer's.) The listings say what the app is, so that a search for a reader finds it; Store policy 10.1.1 bars descriptive text and strings of keywords in a name, so it goes no further than that.
 3. Under **Product management > Product identity**, copy three values:
    - **Package/Identity/Name**, for example `12345Ryandev0505.Pagewell`
    - **Package/Identity/Publisher**, for example `CN=12345678-ABCD-...`
@@ -40,18 +40,19 @@ The tile images in `build/appx/` come from `build/icon.svg`. To make them again,
 
 ### Screenshots
 
-Each listing takes its own screenshots, in this order, from `release/store-screenshots/<language>/`. The first is the showcase of quote cards (2400×1060, from `npx tsx e2e/card-shots.ts`); the others are README screenshots (`npx tsx e2e/docs-shots.ts`, 1860×1230 at 1.5×) copied there with a number in front.
+Each listing takes its own screenshots, in this order, from `release/store-screenshots/<language>/`. The first says what Pagewell does, over windows of the app (3840×2160, from `npx tsx e2e/store-shots.ts`, which also takes the English listing's library); the showcase is three cards side by side (2400×1060, from `npx tsx e2e/card-shots.ts`); the others are README screenshots (`npx tsx e2e/docs-shots.ts`, 1860×1230 at 1.5×) copied there with a number in front.
 
 | | 繁體中文 (zh-TW) | English (en-US) | 简体中文 (zh-CN) |
 | --- | --- | --- | --- |
-| 1 | `01-showcase.png` | `01-showcase-en.png` | `01-showcase-zh-CN.png` |
-| 2 | `vertical.png` | `reader-en.png` | `vertical-zh-CN.png` |
-| 3 | `chinese.png` | `library-en.png` | `library-zh-CN.png` |
-| 4 | `library.png` | `vertical.png` | `chinese-zh-CN.png` |
-| 5 | `free-books.png` | `comic-en.png` | `comic-zh-CN.png` |
-| 6 | `notes.png` | `book-note-en.png` | `book-note-zh-CN.png` |
-| 7 | `comic.png` | | |
-| 8 | `book-note.png` | | |
+| 1 | `01-first.png` | `01-first.png` | `01-first.png` |
+| 2 | `library.png` | `02-library.png` | `library-zh-CN.png` |
+| 3 | `vertical.png` | `book-note-en.png` | `vertical-zh-CN.png` |
+| 4 | `chinese.png` | `comic-en.png` | `comic-zh-CN.png` |
+| 5 | `comic.png` | `showcase-en.png` | `book-note-zh-CN.png` |
+| 6 | `book-note.png` | `vertical.png` | `showcase-zh-CN.png` |
+| 7 | `notes.png` | | |
+| 8 | `free-books.png` | | |
+| 9 | `showcase.png` | | |
 
 ### What's new
 
@@ -182,51 +183,74 @@ The text for **What's new in this version** in each listing.
 
 ## Store listings
 
-The text of each listing as it is in Partner Center (Submission 2, live since 2026-12-05), field by field. Each block is the field's exact text, to paste as it is: the descriptions use • for their lists, and each line of **Product features** is one feature. **Keywords** are empty in all three listings.
+The text of each listing, field by field. Each block is the field's exact text, to paste as it is: the descriptions use • for their lists, each line of **Product features** is one feature, and each line of **Keywords** one keyword (at most 7, of 40 characters, 21 words in all; shoppers don't see them).
+
+The Store's search finds an app by these words, so the name and the first lines say what Pagewell is and what it opens, in the words people search with.
 
 ## Listing: 繁體中文
 
-**Product name**: 頁頁 Pagewell
+**Product name**: 頁頁閱讀器 Pagewell
 
 **Description**
 
 ```text
-頁頁是 Windows 上的電子書閱讀器，把中文書排得像一本好書。可以讀 EPUB、PDF 和 TXT，也能聽有聲書。
+頁頁是 Windows 的電子書閱讀器，可以讀 EPUB、PDF、TXT，也能聽有聲書。免費，沒有廣告，不用帳號。
 
-中文書讀起來像書：
-• 直排：任何中文書都能改成直書，每行隨視窗高度最多 40 字，由右往左翻頁。
-• 內附思源宋體，簡體字和繁體字各用自己的字形與標點。
-• 簡體書可以用繁體顯示，繁體書也能以簡體顯示；畫線和筆記的位置不受影響。
-• 中文和英文、數字之間自動留一點空隙，掃描書在字與字之間多出的空白會清掉。
+簡體書，讀成繁體直排
+• 直排：中文的 EPUB、TXT 都能改成直書，由右往左翻頁。出版社做的直排書，打開就是直排。
+• 簡體書用繁體看，還可以換成台灣用語（軟件→軟體）；繁體書也能用簡體看。只改顯示，不改檔案。
+• TXT 小說：自動判斷編碼（Big5、GBK、UTF-8）、自動分章，每行硬換行的舊檔還原成完整的段落。
 
-紙張和字體分開選：白紙、宣紙、霧灰、牛皮紙、青瓷、高對比，每種都有淺色與深色；字體有原書、書卷、典雅、清晰、明體、黑體。
+讀起來像書
+• 六種紙：白紙、宣紙、霧灰、牛皮紙、青瓷、高對比，各有淺色與深色。
+• 六種字體風格，內附思源宋體。字級、行距、邊界都能調。
+• 左右翻頁，或往下捲動；視窗夠寬就兩頁並排。
+• 註釋在原頁浮出來，不用翻到書末。漫畫、繪本（固定版面的 EPUB）可以由右往左翻。
 
-分享出去的每一張圖都是一頁書：選一段文字做成書摘卡片，用古書的版框與界行排，你的筆記寫成旁邊的朱批，蓋上頁頁的藏書印。年底把一年的閱讀做成一頁版權頁、一張朱筆圈點的讀書日曆和一頁讀畢書目。
+讀過的，留下來
+• 五色畫線、筆記、書籤，書中搜尋。
+• 書摘卡片：選一段文字，排成一頁古書，蓋上藏書印，存成圖片分享。
+• 閱讀目標、連續天數，和一年的閱讀回顧。
+• 書庫放在 OneDrive、Dropbox 或 Google 雲端硬碟，多台電腦接著讀。
 
-畫線、筆記和書籤；閱讀目標；同步資料夾讓多台電腦共用書庫。
+手邊沒有書？免費書庫有西遊記、三國志演義、紅樓夢、傲慢與偏見等公版電子書（Project Gutenberg），和 LibriVox 的有聲書。
 
-免費書庫：Project Gutenberg 的公版電子書和 LibriVox 的有聲書。
-
-沒有帳號、沒有廣告，也不蒐集任何使用資料。頁頁是自由軟體（GPL-3.0），原始碼在 GitHub。
+書和筆記都留在你的電腦，不蒐集任何使用資料。有版權保護（DRM）的書打不開。頁頁是自由軟體（GPL-3.0），原始碼在 GitHub。
 ```
 
 **Product features**
 
 ```text
-任何中文書都能直排閱讀
-內附思源宋體，簡體與繁體各用自己的字形與標點
+EPUB、PDF、TXT 電子書閱讀器，也能播放有聲書
+中文書改成直排，由右往左翻頁
 簡體書以繁體顯示，繁體書也能以簡體顯示
-紙張與字體分開選：六種紙、六種字體，各有淺色與深色
-書摘卡片：把一段文字排成一頁書，蓋上藏書印分享
-閱讀回顧：一年的閱讀做成版權頁、讀書日曆與讀畢書目
+TXT 小說自動判斷編碼、自動分章
+六種紙、六種字體風格，各有淺色與深色
+五色畫線、筆記、書籤、書中搜尋
+漫畫與繪本（固定版面的 EPUB），由右往左翻
+書摘卡片：把一段文字排成一頁書分享
+閱讀目標與一年的閱讀回顧
 免費公版電子書與有聲書（Project Gutenberg、LibriVox）
-沒有帳號、廣告或資料蒐集，開源免費（GPL-3.0）
+用 OneDrive、Dropbox 或 Google 雲端硬碟同步
+沒有帳號、沒有廣告、不蒐集資料，開源（GPL-3.0）
 ```
 
 **Short description**
 
 ```text
-把中文書排得像一本好書的 Windows 電子書閱讀器：任何書都能直排，簡繁互轉，分享的書摘是一頁蓋著藏書印的書。
+Windows 電子書閱讀器：EPUB、PDF、TXT 和有聲書。簡體書可以讀成繁體直排，TXT 小說自動分章。免費，沒有廣告，不用帳號。
+```
+
+**Keywords**
+
+```text
+電子書閱讀器
+電子書
+EPUB 閱讀器
+TXT 閱讀器
+小說閱讀器
+看書
+有聲書
 ```
 
 **Copyright and trademark info**
@@ -239,43 +263,66 @@ Copyright © 2026 ryandev0505。以 GPL-3.0-or-later 授權。
 
 ## Listing: English
 
-**Product name**: 頁頁 Pagewell
+**Product name**: Pagewell Reader
 
 **Description**
 
 ```text
-Pagewell (頁頁, "page after page") is an e-book reader for Windows that sets a page the way a good book does. It reads EPUB, PDF and TXT, and plays audiobooks.
+Pagewell is an e-book reader for Windows. Open your EPUB, PDF and TXT files, and listen to audiobooks. It's free, with no ads and no account.
 
-Typesetting comes first:
-• Two pages side by side on a wide window, lines kept to about 70 characters, and hyphenation that works.
-• Choose the paper and the type separately: white, rice paper, mist, kraft, celadon and high contrast, each light or dark; the book's own type, classic, elegant, clear, or a Chinese serif or sans.
-• Chinese books read like books: set any of them in vertical lines, read right to left; Simplified and Traditional characters each in their own type (Noto Serif built in); show a book in the other set of characters, with highlights and notes staying on their words.
+Pages that look like a book
+• Two pages side by side on a wide window, or one long scroll.
+• Six papers, each light or dark: white, rice paper, mist, kraft, celadon and high contrast.
+• Six type styles. Change the size, the spacing and the margins; long words are hyphenated.
+• Footnotes open on the page you're on, without a trip to the back of the book.
+• Comics and picture books (fixed-layout EPUB), right to left for manga.
 
-What you share is a page of a book: make a passage into a quote card, set in the frame of an old book's page with your note in the margin in vermilion and the 頁頁 seal at the foot. At the end of the year, make your reading into a colophon, a calendar with a circle round every day you read, and a contents page of the books you finished.
+Keep what you read
+• Highlights in five colors, notes, bookmarks and search.
+• Quote cards: make a passage into a picture of a book's page, to share.
+• Reading goals, streaks and a review of your year.
+• Put your library in a OneDrive, Dropbox or Google Drive folder and read on from any of your PCs.
 
-Highlights, notes and bookmarks; reading goals; a sync folder to share your library between PCs.
+Nothing to read? Free books has the classics of Project Gutenberg, and Free audiobooks the recordings of LibriVox.
 
-Free books: public-domain e-books from Project Gutenberg and audiobooks from LibriVox.
+Reading in Chinese? Set a Chinese EPUB or TXT in vertical lines, right to left, and show Simplified characters as Traditional, or the other way round.
 
-No accounts, no ads, and no data collected. Pagewell is free software (GPL-3.0), with its source on GitHub. In English, Traditional Chinese and Simplified Chinese.
+Your books and notes stay on your PC, and no data is collected. Books locked with DRM can't be opened. Pagewell is free software (GPL-3.0), with its source on GitHub.
 ```
 
 **Product features**
 
 ```text
-Six papers and six type styles, chosen separately, each light or dark
-Vertical text for any Chinese book, read right to left
-Simplified and Traditional Chinese, each in its own type, either shown as the other
+Reads EPUB, PDF and TXT e-books, and plays audiobooks
+Two pages side by side, or continuous scrolling
+Six papers and six type styles, each light or dark
+Highlights in five colors, notes, bookmarks and search
+Footnotes open on the page you're on
+Comics and picture books (fixed-layout EPUB), right to left for manga
 Quote cards: a passage set as a page of a book, to share
-Reading review: your year as a colophon, a calendar of the days you read and your books finished
+Reading goals and a review of your year
 Free public-domain e-books and audiobooks (Project Gutenberg, LibriVox)
-No accounts, ads or data collection; free and open source (GPL-3.0)
+Sync through OneDrive, Dropbox or Google Drive
+Vertical Chinese text, and Simplified and Traditional characters
+No account, no ads, no data collected; open source (GPL-3.0)
 ```
 
 **Short description**
 
 ```text
-An e-book reader for Windows that sets a page the way a good book does: vertical Chinese text, papers and type chosen separately, and quote cards that look like a page of a book.
+An e-book reader for Windows: EPUB, PDF, TXT and audiobooks, set like a real book. Free, with no ads and no account.
+```
+
+**Keywords**
+
+```text
+ebook reader
+epub reader
+ebook
+book reader
+txt reader
+read books
+audiobook player
 ```
 
 **Copyright and trademark info**
@@ -288,47 +335,69 @@ Copyright © 2026 ryandev0505. Licensed under GPL-3.0-or-later.
 
 ## Listing: 简体中文
 
-**Product name**: 页页 Pagewell
+**Product name**: 页页阅读器 Pagewell
 
 **Description**
 
 ```text
-页页是 Windows 上的电子书阅读器，把中文书排得像一本好书。能读 EPUB、PDF 和 TXT，也能听有声书。
+页页是 Windows 的电子书阅读器，可以读 EPUB、PDF、TXT，也能听有声书。免费，没有广告，不用登录。
 
-中文书读起来像书：
-• 竖排：任何中文书都能改成竖排，每行随窗口高度最多 40 字，从右往左翻页。
-• 简体字用简体字形排：内置思源宋体 SC，标点位置按大陆的规范，竖排时句号、逗号在右上角。
-• 繁体书可以用简体显示，还可以打开“大陆用语”（例如把軟體显示为软件）；划线和笔记的位置不受影响。
-• 中文和英文、数字之间自动留一点空隙，扫描书在字与字之间多出的空格会被清掉。
+打开 TXT，像翻开一本书
+• 自动判断编码（GBK、Big5、UTF-8），自动分章，每行硬换行的旧文件还原成完整的段落。
+• 段首缩两格，内置思源宋体，标点位置按大陆的规范。
+• 繁体书用简体看，还可以换成大陆用语（軟體→软件）。只改显示，不改文件。
+• 竖排：中文的 EPUB、TXT 都能改成竖排，从右往左翻页。
 
-纸张和字体风格分开选：白纸、宣纸、雾灰、牛皮纸、青瓷、高对比，每种都有浅色和深色；字体风格有原书、书卷、典雅、清晰、宋体、黑体。
+读起来舒服
+• 六种纸：白纸、宣纸、雾灰、牛皮纸、青瓷、高对比，各有浅色和深色。
+• 六种字体风格，字号、行距、边距都能调。
+• 左右翻页，或往下滚动；窗口够宽就两页并排。
+• 注释在原页浮出来，不用翻到书末。漫画、绘本（固定版式的 EPUB）可以从右往左翻。
 
-分享出去的每一张图都是一页书：选中一段文字做成书摘卡片，用古书的版框和界行排，你的笔记写成旁边的朱批，盖上页页的藏书印。年底把一年的阅读做成一页版权页、一张朱笔圈点的读书日历和一页读毕书目。
+读过的，留下来
+• 五色划线、笔记、书签，书内搜索。
+• 书摘卡片：选一段文字，排成一页古书，盖上藏书印，存成图片分享。
+• 阅读目标、连续天数，和一年的阅读回顾。
+• 书库放在 OneDrive 等云盘的文件夹里，多台电脑接着读。
 
-划线、笔记和书签；阅读目标；同步文件夹让多台电脑共用书库。
+手边没有书？免费书城有西游记、三国演义、红楼梦、傲慢与偏见等公版电子书（Project Gutenberg），和 LibriVox 的有声书。
 
-免费书城：Project Gutenberg 的公版电子书和 LibriVox 的有声书。
-
-没有账号、没有广告，也不收集任何使用数据。页页是自由软件（GPL-3.0），源代码在 GitHub 上。
+书和笔记都留在你的电脑里，不收集任何使用数据。有版权保护（DRM）的书打不开。页页是自由软件（GPL-3.0），源代码在 GitHub 上。
 ```
 
 **Product features**
 
 ```text
-任何中文书都能竖排阅读
-内置思源宋体，简体和繁体各用自己的字形与标点
-繁体书可以用简体显示，可选大陆用语
-纸张和字体风格分开选：六种纸、六种字体风格，各有浅色和深色
-书摘卡片：把一段文字排成一页书，盖上藏书印分享
-阅读回顾：一年的阅读做成版权页、读书日历和读毕书目
+EPUB、PDF、TXT 电子书阅读器，也能播放有声书
+TXT 小说自动判断编码、自动分章
+繁体书用简体显示，简体书也能用繁体显示
+中文书改成竖排，从右往左翻页
+六种纸、六种字体风格，各有浅色和深色
+五色划线、笔记、书签、书内搜索
+漫画与绘本（固定版式的 EPUB），从右往左翻
+书摘卡片：把一段文字排成一页书分享
+阅读目标与一年的阅读回顾
 免费公版电子书和有声书（Project Gutenberg、LibriVox）
-没有账号、广告或数据收集，开源免费（GPL-3.0）
+用云盘文件夹在多台电脑之间同步
+没有账号、没有广告、不收集数据，开源（GPL-3.0）
 ```
 
 **Short description**
 
 ```text
-把中文书排得像一本好书的 Windows 电子书阅读器：任何书都能竖排，简体字用简体字形，分享的书摘是一页盖着藏书印的书。
+Windows 电子书阅读器：EPUB、PDF、TXT 和有声书。TXT 小说自动分章，排得像一本书；支持竖排和繁简转换。免费，没有广告，不用登录。
+```
+
+**Keywords**
+
+```text
+电子书阅读器
+电子书
+EPUB阅读器
+TXT阅读器
+小说阅读器
+看书
+有声书
 ```
 
 **Copyright and trademark info**
