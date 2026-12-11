@@ -5,7 +5,7 @@ How Pagewell goes into the Microsoft Store, and the text of its Store listing.
 ## Publishing
 
 1. Register as an individual developer at [Partner Center](https://partner.microsoft.com/dashboard/registration). Registration is free and uses a personal Microsoft account.
-2. In Partner Center, create a new app and reserve the name **頁頁 Pagewell**, the package's display name, and the names of the listings: **頁頁閱讀器 Pagewell**, **页页阅读器 Pagewell** and **Pagewell Reader**. (Plain "Pagewell" is another developer's.) The listings say what the app is, so that a search for a reader finds it; Store policy 10.1.1 bars descriptive text and strings of keywords in a name, so it goes no further than that.
+2. In Partner Center, create a new app and reserve the name **頁頁 Pagewell**, the package's display name, and the names of the listings: **頁頁閱讀器 Pagewell**, **页页阅读器 Pagewell** and **Pagewell Ebook Reader**. (Plain "Pagewell" and "Pagewell Reader" are other developers'.) The listings say what the app is, so that a search for a reader finds it; Store policy 10.1.1 bars descriptive text and strings of keywords in a name, so it goes no further than that.
 3. Under **Product management > Product identity**, copy three values:
    - **Package/Identity/Name**, for example `12345Ryandev0505.Pagewell`
    - **Package/Identity/Publisher**, for example `CN=12345678-ABCD-...`
@@ -183,7 +183,7 @@ The text for **What's new in this version** in each listing.
 
 ## Store listings
 
-The text of each listing, field by field. Each block is the field's exact text, to paste as it is: the descriptions use • for their lists, each line of **Product features** is one feature, and each line of **Keywords** one keyword (at most 7, of 40 characters, 21 words in all; shoppers don't see them).
+The text of each listing, field by field. Each block is the field's exact text, to paste as it is: the descriptions use • for their lists, each line of **Product features** is one feature, and each line of **Keywords** one keyword (at most 7, of 40 characters, 21 words in all; shoppers don't see them). Partner Center drops the keywords, without a word, unless you click somewhere else on the page after the last one and before **Save**: open the listing again to see that they are there.
 
 The Store's search finds an app by these words, so the name and the first lines say what Pagewell is and what it opens, in the words people search with.
 
@@ -196,7 +196,7 @@ The Store's search finds an app by these words, so the name and the first lines 
 ```text
 頁頁是 Windows 的電子書閱讀器，可以讀 EPUB、PDF、TXT，也能聽有聲書。免費，沒有廣告，不用帳號。
 
-簡體書，讀成繁體直排
+繁體直排，簡體書也可以
 • 直排：中文的 EPUB、TXT 都能改成直書，由右往左翻頁。出版社做的直排書，打開就是直排。
 • 簡體書用繁體看，還可以換成台灣用語（軟件→軟體）；繁體書也能用簡體看。只改顯示，不改檔案。
 • TXT 小說：自動判斷編碼（Big5、GBK、UTF-8）、自動分章，每行硬換行的舊檔還原成完整的段落。
@@ -238,7 +238,7 @@ TXT 小說自動判斷編碼、自動分章
 **Short description**
 
 ```text
-Windows 電子書閱讀器：EPUB、PDF、TXT 和有聲書。簡體書可以讀成繁體直排，TXT 小說自動分章。免費，沒有廣告，不用帳號。
+Windows 電子書閱讀器：EPUB、PDF、TXT 和有聲書。繁體直排，簡體書也可以；TXT 小說自動分章。免費，沒有廣告，不用帳號。
 ```
 
 **Keywords**
@@ -246,11 +246,11 @@ Windows 電子書閱讀器：EPUB、PDF、TXT 和有聲書。簡體書可以讀�
 ```text
 電子書閱讀器
 電子書
-EPUB 閱讀器
-TXT 閱讀器
 小說閱讀器
 看書
-有聲書
+epub 閱讀器
+txt 閱讀器
+有聲書播放器
 ```
 
 **Copyright and trademark info**
@@ -263,7 +263,7 @@ Copyright © 2026 ryandev0505。以 GPL-3.0-or-later 授權。
 
 ## Listing: English
 
-**Product name**: Pagewell Reader
+**Product name**: Pagewell Ebook Reader
 
 **Description**
 
@@ -318,11 +318,11 @@ An e-book reader for Windows: EPUB, PDF, TXT and audiobooks, set like a real boo
 ```text
 ebook reader
 epub reader
-ebook
 book reader
 txt reader
 read books
 audiobook player
+ebook
 ```
 
 **Copyright and trademark info**
@@ -391,13 +391,13 @@ Windows 电子书阅读器：EPUB、PDF、TXT 和有声书。TXT 小说自动分
 **Keywords**
 
 ```text
+看书
+小说阅读器
 电子书阅读器
 电子书
 EPUB阅读器
 TXT阅读器
-小说阅读器
-看书
-有声书
+有声书播放器
 ```
 
 **Copyright and trademark info**
