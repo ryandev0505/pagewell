@@ -34,6 +34,60 @@ describe('Simplified books shown in Traditional', () => {
     expect(back).toContain('東勝神洲')
   })
 
+  it('picks the Traditional character a Simplified one stands for there', async () => {
+    const toTraditional = await loadTraditional(false)
+    // [Simplified, Traditional]: where OpenCC alone picks wrongly (舌頭幹, 千萬裡, 子醜寅),
+    // from classical novels and from modern prose, and where it is right and must stay so
+    const cases: [string, string][] = [
+      ['他口干舌燥，舌头干了', '他口乾舌燥，舌頭乾了'],
+      ['离此有千万里远', '離此有千萬里遠'],
+      ['乃子、丑、寅、卯之十二支也', '乃子、丑、寅、卯之十二支也'],
+      ['正当丑会', '正當丑會'],
+      ['圣经云：「父母在」', '聖經云：「父母在」'],
+      ['赤发鬼刘唐', '赤髮鬼劉唐'],
+      ['净瓶系在腰间', '淨瓶繫在腰間'],
+      ['彩凤双鸣', '彩鳳雙鳴'],
+      ['辟尘珠', '辟塵珠'],
+      ['救得老娘的身子出来', '救得老娘的身子出來'],
+      ['倒背着手走入里面', '倒背著手走入裡面'],
+      ['干我甚事', '干我甚事'],
+      ['约有斗来粗细', '約有斗來粗細'],
+      ['同天王回天启奏', '同天王回天啟奏'],
+      ['回归地府', '回歸地府'],
+      ['大舍慈悲', '大捨慈悲'],
+      ['合家老幼', '合家老幼'],
+      ['完成前要有只看截图的评审', '完成前要有只看截圖的評審'],
+      ['封面在书格里被裁切', '封面在書格裡被裁切'],
+      ['不复制进项目', '不複製進項目'],
+      // right already
+      ['托塔天王', '托塔天王'],
+      ['撞钟击鼓', '撞鐘擊鼓'],
+      ['面条和面对', '麵條和面對'],
+      ['一只鸡', '一隻雞'],
+      ['干净的干部', '乾淨的幹部'],
+      ['千里之外', '千里之外'],
+      ['古人云', '古人云'],
+      ['与我何干', '與我何干'],
+      // modern prose a looser phrase would catch
+      ['不承担任何后果', '不承擔任何後果'],
+      ['王妃后来嫁人了', '王妃後來嫁人了'],
+      ['接近丑陋', '接近醜陋'],
+      ['他从来不曾干过坏事', '他從來不曾幹過壞事'],
+      ['大师云游四方', '大師雲遊四方'],
+      ['用词云图展示', '用詞雲圖展示'],
+      ['每日里程数', '每日里程數'],
+      ['这个体系在不断完善', '這個體系在不斷完善'],
+      ['宿舍着火了', '宿舍著火了'],
+      ['大舍利塔', '大舍利塔'],
+      ['做线性回归分析', '做線性迴歸分析'],
+      ['演奏准备工作', '演奏準備工作'],
+      ['对其征进出口税', '對其徵進出口稅'],
+      ['听从征召', '聽從徵召']
+    ]
+    const wrong = cases.filter(([s, t]) => toTraditional(s) !== t).map(([s, t]) => `${s} → ${toTraditional(s)}, not ${t}`)
+    expect(wrong).toEqual([])
+  })
+
   it('tells a Simplified book from a Traditional one', async () => {
     const toSimplified = await loadSimplified()
     const toTraditional = await loadTraditional(false)

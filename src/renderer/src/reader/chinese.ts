@@ -60,11 +60,56 @@ export function equalLengthTerms(dict: string): [string, string][] {
   return terms
 }
 
+/**
+ * OpenCC's Simplified to Traditional (Taiwan), with phrases of our own put first, both where
+ * it segments the text and where it converts it. OpenCC gives a Simplified character that
+ * stands for several Traditional ones (干: 乾 幹 干) the one its phrases name, or else the most
+ * common one; the phrases name the right one where its own name the wrong one or none
+ * (舌頭乾, 千萬里, 子、丑、寅).
+ */
+export async function traditionalWith(phrases: string): Promise<Convert> {
+  const [{ ConverterBuilder }, preset, { default: stPhrases }] = await Promise.all([
+    import('opencc-js/core'),
+    import('opencc-js/preset/cn2t'),
+    import('opencc-js/dict/STPhrases')
+  ])
+  const s2tw = preset.configs.s2tw
+  // (a list of dictionaries, though opencc-js types it as one)
+  const segmentation = typeof s2tw.segmentation === 'string' ? [s2tw.segmentation] : (s2tw.segmentation as unknown as string[])
+  const [convert, ...chain] = s2tw.conversionChain
+  const ours = [phrases, taiwanForms(stPhrases)].filter(Boolean)
+  const configs = {
+    ...preset.configs,
+    s2tw: { ...s2tw, segmentation: [...ours, ...segmentation], conversionChain: [[...ours, ...convert], ...chain] }
+  }
+  return ConverterBuilder({ ...preset, configs })({ from: 'cn', to: 'tw' })
+}
+
+/**
+ * Characters OpenCC's phrases give where Taiwan writes another (老孃, 揹著: 老娘, 背著, as
+ * the Ministry of Education's dictionary has them), as phrases of our own that give Taiwan's.
+ */
+const TAIWAN_FORMS: [string, string][] = [
+  ['孃', '娘'],
+  ['揹', '背']
+]
+
+/** OpenCC's phrases that give one of TAIWAN_FORMS's characters, giving Taiwan's instead. */
+export function taiwanForms(dict: string): string {
+  const out: string[] = []
+  for (const entry of dict.split('|')) {
+    const [source, target] = entry.split(' ')
+    if (!target || !TAIWAN_FORMS.some(([from]) => target.includes(from))) continue
+    out.push(`${source} ${TAIWAN_FORMS.reduce((t, [from, to]) => t.replaceAll(from, to), target)}`)
+  }
+  return out.join('|')
+}
+
 /** Simplified to Traditional, optionally with Taiwan terms. */
 export function loadTraditional(taiwanTerms: boolean): Promise<Convert> {
-  traditional ??= import('opencc-js/cn2t').then(({ Converter }) => lengthKeeping(Converter({ from: 'cn', to: 'tw' })))
+  traditional ??= import('./cn2t-phrases').then(({ PHRASES }) => traditionalWith(PHRASES)).then(lengthKeeping)
   if (!taiwanTerms) return traditional
-  traditionalTaiwan ??= Promise.all([traditional, import('opencc-js/cn2t'), import('opencc-js/dict/TWPhrases')]).then(
+  traditionalTaiwan ??= Promise.all([traditional, import('opencc-js/core'), import('opencc-js/dict/TWPhrases')]).then(
     ([toTraditional, { CustomConverter }, { default: dict }]) => {
       const terms = CustomConverter(equalLengthTerms(dict))
       return lengthKeeping((text) => terms(toTraditional(text)))
