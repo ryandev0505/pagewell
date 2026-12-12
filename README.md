@@ -5,7 +5,7 @@
 
 **An e-book reader for Windows that sets a page the way a good book does.**
 
-Pagewell, 頁頁 (*yè yè*, "page after page") in Chinese, is a free, open-source reader for **EPUB, PDF and TXT** books and **audiobooks**. Make a passage you love into a page of its own, stamped with the 頁頁 seal. At the end of the year, make your reading into a colophon and a calendar with a circle round every day you read. It takes Chinese seriously, Traditional and Simplified: **vertical text**, a book shown in the other set of characters, and Noto Serif built in, in the faces drawn for each. No account, no ads, no tracking.
+Pagewell, 頁頁 (*yè yè*, "page after page") in Chinese, is a free, open-source reader for **EPUB, MOBI, AZW3, PDF and TXT** books and **audiobooks**. Make a passage you love into a page of its own, stamped with the 頁頁 seal. At the end of the year, make your reading into a colophon and a calendar with a circle round every day you read. It takes Chinese seriously, Traditional and Simplified: **vertical text**, a book shown in the other set of characters, and Noto Serif built in, in the faces drawn for each. No account, no ads, no tracking.
 
 English · [繁體中文](README.zh-TW.md) · [简体中文](README.zh-CN.md)
 
@@ -63,6 +63,7 @@ Add books with **Add books**, `Ctrl+O`, or by dragging files into the window, an
 - **Books made in vertical lines** (vertical EPUBs from Taiwan and Japan) open in them, set the way Pagewell sets vertical text; turn Vertical text off in Reading settings to read one in horizontal lines.
 - **Books of fixed pages** (comics, picture books): each page is shown as made, scaled to the window, two side by side meeting at the fold when the window is wide, or one at a time. In a book that turns right to left (a manga), the left arrow goes on.
 - Read aloud with Windows voices, auto-hyphenation, and your place remembered.
+- Kindle books (MOBI, AZW3, AZW, PRC) open like any EPUB: contents, pictures, links, highlights, vertical text and Simplified/Traditional display. Books locked by DRM, and Amazon's KFX, can't be opened; the reader says why.
 - TXT files: the encoding (UTF-8, UTF-16, Big5, GBK…) is detected, text wrapped at a fixed width (most Big5 files, Project Gutenberg's .txt) gets its paragraphs back, and the text is split into chapters.
 
 **Audiobooks**
@@ -137,7 +138,7 @@ src/renderer/src/
     engine/          reading engines: EPUB (epub.js, patched, with background pagination) and PDF (pdf.js)
   audio/             audiobook player
   components/        shared components (Fluent icons, menus, popovers, dialogs, toggle switch)
-  lib/               i18n, catalogues, TXT to EPUB, ID3 tags, reading goals, pdf.js setup, settings store
+  lib/               i18n, catalogues, TXT and Kindle to EPUB, ID3 tags, reading goals, pdf.js setup, settings store
 tests/               unit tests (vitest)
 e2e/                 end-to-end tests (Playwright for Electron), screenshot scripts and test books
 scripts/             build helpers: fonts, pdf.js assets, icons, the sample PDF, third-party notices

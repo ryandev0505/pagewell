@@ -194,7 +194,7 @@ The Store's search finds an app by these words, so the name and the first lines 
 **Description**
 
 ```text
-頁頁是 Windows 的電子書閱讀器，可以讀 EPUB、PDF、TXT，也能聽有聲書。免費，沒有廣告，不用帳號。
+頁頁是 Windows 的電子書閱讀器，可以讀 EPUB、MOBI、AZW3、PDF、TXT，也能聽有聲書。免費，沒有廣告，不用帳號。
 
 繁體直排，簡體書也可以
 • 直排：中文的 EPUB、TXT 都能改成直書，由右往左翻頁。出版社做的直排書，打開就是直排。
@@ -221,7 +221,7 @@ The Store's search finds an app by these words, so the name and the first lines 
 **Product features**
 
 ```text
-EPUB、PDF、TXT 電子書閱讀器，也能播放有聲書
+EPUB、MOBI、AZW3、PDF、TXT 電子書閱讀器，也能播放有聲書
 中文書改成直排，由右往左翻頁
 簡體書以繁體顯示，繁體書也能以簡體顯示
 TXT 小說自動判斷編碼、自動分章
@@ -238,7 +238,7 @@ TXT 小說自動判斷編碼、自動分章
 **Short description**
 
 ```text
-Windows 電子書閱讀器：EPUB、PDF、TXT 和有聲書。繁體直排，簡體書也可以；TXT 小說自動分章。免費，沒有廣告，不用帳號。
+Windows 電子書閱讀器：EPUB、MOBI、AZW3、PDF、TXT 和有聲書。繁體直排，簡體書也可以；TXT 小說自動分章。免費，沒有廣告，不用帳號。
 ```
 
 **Keywords**
@@ -268,7 +268,7 @@ Copyright © 2026 ryandev0505。以 GPL-3.0-or-later 授權。
 **Description**
 
 ```text
-Pagewell is an e-book reader for Windows. Open your EPUB, PDF and TXT files, and listen to audiobooks. It's free, with no ads and no account.
+Pagewell is an e-book reader for Windows. Open your EPUB, MOBI, AZW3, PDF and TXT files, and listen to audiobooks. It's free, with no ads and no account.
 
 Pages that look like a book
 • Two pages side by side on a wide window, or one long scroll.
@@ -293,7 +293,7 @@ Your books and notes stay on your PC, and no data is collected. Books locked wit
 **Product features**
 
 ```text
-Reads EPUB, PDF and TXT e-books, and plays audiobooks
+Reads EPUB, MOBI, AZW3, PDF and TXT e-books, and plays audiobooks
 Two pages side by side, or continuous scrolling
 Six papers and six type styles, each light or dark
 Highlights in five colors, notes, bookmarks and search
@@ -310,7 +310,7 @@ No account, no ads, no data collected; open source (GPL-3.0)
 **Short description**
 
 ```text
-An e-book reader for Windows: EPUB, PDF, TXT and audiobooks, set like a real book. Free, with no ads and no account.
+An e-book reader for Windows: EPUB, MOBI, AZW3, PDF, TXT and audiobooks, set like a real book. Free, with no ads and no account.
 ```
 
 **Keywords**
@@ -340,7 +340,7 @@ Copyright © 2026 ryandev0505. Licensed under GPL-3.0-or-later.
 **Description**
 
 ```text
-页页是 Windows 的电子书阅读器，可以读 EPUB、PDF、TXT，也能听有声书。免费，没有广告，不用登录。
+页页是 Windows 的电子书阅读器，可以读 EPUB、MOBI、AZW3、PDF、TXT，也能听有声书。免费，没有广告，不用登录。
 
 打开 TXT，像翻开一本书
 • 自动判断编码（GBK、Big5、UTF-8），自动分章，每行硬换行的旧文件还原成完整的段落。
@@ -368,7 +368,7 @@ Copyright © 2026 ryandev0505. Licensed under GPL-3.0-or-later.
 **Product features**
 
 ```text
-EPUB、PDF、TXT 电子书阅读器，也能播放有声书
+EPUB、MOBI、AZW3、PDF、TXT 电子书阅读器，也能播放有声书
 TXT 小说自动判断编码、自动分章
 繁体书用简体显示，简体书也能用繁体显示
 中文书改成竖排，从右往左翻页
@@ -385,7 +385,7 @@ TXT 小说自动判断编码、自动分章
 **Short description**
 
 ```text
-Windows 电子书阅读器：EPUB、PDF、TXT 和有声书。TXT 小说自动分章，排得像一本书；支持竖排和繁简转换。免费，没有广告，不用登录。
+Windows 电子书阅读器：EPUB、MOBI、AZW3、PDF、TXT 和有声书。TXT 小说自动分章，排得像一本书；支持竖排和繁简转换。免费，没有广告，不用登录。
 ```
 
 **Keywords**
