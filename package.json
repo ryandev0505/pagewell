@@ -100,6 +100,20 @@
         "description": "PDF 文件",
         "role": "Viewer",
         "icon": "build/icon.ico"
+      },
+      {
+        "ext": "mobi",
+        "name": "MOBI",
+        "description": "Kindle 電子書（MOBI）",
+        "role": "Viewer",
+        "icon": "build/icon.ico"
+      },
+      {
+        "ext": "azw3",
+        "name": "AZW3",
+        "description": "Kindle 電子書（AZW3）",
+        "role": "Viewer",
+        "icon": "build/icon.ico"
       }
     ],
     "appx": {
@@ -137,6 +151,7 @@
     "electron-builder": "^26.18.0",
     "electron-vite": "^4.0.1",
     "epubjs": "^0.3.93",
+    "foliate-js": "git+https://github.com/johnfactotum/foliate-js.git#78914aef4466eb960965702401634c2cb348e9b1",
     "jszip": "^3.10.2",
     "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",

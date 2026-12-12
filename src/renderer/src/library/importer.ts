@@ -5,6 +5,7 @@ import { chineseAuthorName, classicByGutenberg, gutenbergNumber } from '../lib/c
 import { readId3 } from '../lib/id3'
 import { isGeneratedGutenbergCover } from '../lib/covers'
 import { openEpub } from '../lib/epub-files'
+import { readKindleFile } from '../lib/mobi'
 
 /** The longest an import waits for epub.js to finish opening a book before closing it. */
 const OPEN_WAIT_MS = 5000
@@ -194,6 +195,31 @@ function extractTxt(data: ArrayBuffer, fileTitle: string): ExtractedMetadata {
   return { patch: chineseNames({ language, ...(title ? { title } : {}), ...(author ? { author } : {}) }) }
 }
 
+/** A Kindle book's title, authors and cover, from its headers (a book locked by DRM has them too). */
+async function extractMobi(data: ArrayBuffer): Promise<ExtractedMetadata> {
+  const book = readKindleFile(new Uint8Array(data))
+  if (book.kind !== 'mobi') return { patch: {} }
+  const patch: Partial<BookRecord> = {}
+  const title = cleanText(book.title)
+  if (title) patch.title = title
+  if (book.authors.length) patch.author = cleanText(book.authors.join(', '))
+  if (book.publisher) patch.publisher = cleanText(book.publisher)
+  if (book.language) patch.language = cleanText(book.language)
+  if (book.description) patch.description = cleanText(book.description.replace(/<[^>]+>/g, ' ')).slice(0, 2000)
+  let cover: Uint8Array | undefined
+  if (book.cover) {
+    const url = URL.createObjectURL(new Blob([book.cover.slice()]))
+    try {
+      cover = await imageUrlToJpeg(url)
+    } catch (err) {
+      console.warn('MOBI cover extraction failed', err)
+    } finally {
+      URL.revokeObjectURL(url)
+    }
+  }
+  return { patch: chineseNames(patch), cover }
+}
+
 /** Read title/author/cover from the book file and store them in the library. */
 export async function extractMetadata(book: BookRecord): Promise<void> {
   let result: ExtractedMetadata = { patch: {} }
@@ -207,6 +233,7 @@ export async function extractMetadata(book: BookRecord): Promise<void> {
     const data = await window.folio.readBookFile(book.id)
     if (book.format === 'epub') result = await extractEpub(data)
     else if (book.format === 'pdf') result = await extractPdf(data)
+    else if (book.format === 'mobi') result = await extractMobi(data)
     else result = extractTxt(data, book.title)
   } catch (err) {
     console.error('Metadata extraction failed for', book.title, err)

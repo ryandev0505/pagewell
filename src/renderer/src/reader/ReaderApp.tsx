@@ -6,6 +6,7 @@ import { MenuHost, openMenu } from '../components/Menu'
 import { updateReaderSettings, useAppStore, useT } from '../lib/app-store'
 import { t, translate } from '../lib/i18n'
 import { txtToEpub } from '../lib/txt'
+import { mobiToEpub, OTHER_KINDLE } from '../lib/mobi'
 import { isChineseText, loadDisplayConverter, loadSimplified, loadTraditional, looksSimplified, looksTraditional, offeredConversion } from './chinese'
 import '../styles/reader.css'
 import { CardComposer } from './CardComposer'
@@ -573,8 +574,10 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
       document.title = record.title
       let data = await window.folio.getBookData(bookId)
       const file = await window.folio.readBookFile(bookId)
+      // a Kindle book is read as the EPUB made from it
+      const kindle = record.format === 'mobi' ? await mobiToEpub(file) : undefined
       // a book its publisher set in vertical lines opens in them, until the reader says otherwise
-      const layout = record.format === 'epub' ? await publishedLayout(file).catch(() => REFLOWABLE) : REFLOWABLE
+      const layout = record.format === 'epub' || kindle ? await publishedLayout(kindle ?? file).catch(() => REFLOWABLE) : REFLOWABLE
       if (layout.vertical && data.chinese?.vertical === undefined) data = { ...data, chinese: { ...data.chinese, vertical: true } }
       useReader.setState({ data, verticalBook: layout.vertical, fixedLayout: layout.fixed, rtlBook: layout.rightToLeft })
       if (disposed || !viewportRef.current) return
@@ -607,7 +610,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
             })
         })
       } else {
-        let epubData = file
+        let epubData = kindle ?? file
         let cjk: boolean | undefined
         // where a book converted from plain text opens the first time: past Project
         // Gutenberg's notice, at its text
@@ -864,9 +867,13 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
           )}
           {status === 'error' && (
             <div className="reader-overlay error">
-              {/* a book locked by DRM, or a PDF by a password, is no damaged file: say why it is not open */}
-              <strong>{t(error === LOCKED_BOOK ? 'openLocked' : error === PDF_PASSWORD_REFUSED ? 'pdfPasswordTitle' : 'openFailed')}</strong>
-              <span>{t(error === LOCKED_BOOK ? 'openLockedBody' : error === PDF_PASSWORD_REFUSED ? 'pdfPasswordRefused' : 'openFailedBody')}</span>
+              {/* a book locked by DRM, a PDF by a password, or a Kindle book in KFX is no damaged file: say why it is not open */}
+              <strong>
+                {t(error === LOCKED_BOOK ? 'openLocked' : error === PDF_PASSWORD_REFUSED ? 'pdfPasswordTitle' : error === OTHER_KINDLE ? 'openOtherKindle' : 'openFailed')}
+              </strong>
+              <span>
+                {t(error === LOCKED_BOOK ? 'openLockedBody' : error === PDF_PASSWORD_REFUSED ? 'pdfPasswordRefused' : error === OTHER_KINDLE ? 'openOtherKindleBody' : 'openFailedBody')}
+              </span>
               <button className="btn" onClick={() => void window.folio.showLibrary()}>
                 {t('backToLibrary')}
               </button>

@@ -782,6 +782,7 @@ function registerIpc(): void {
           { name: 'EPUB', extensions: ['epub'] },
           { name: 'PDF', extensions: ['pdf'] },
           { name: 'Text', extensions: ['txt'] },
+          { name: 'Kindle (MOBI, AZW3)', extensions: ['mobi', 'azw3', 'azw', 'prc'] },
           { name: 'Audiobooks', extensions: [...AUDIO_EXTENSIONS] }
         ]
       }

@@ -15,6 +15,14 @@ function dragIds(book: BookRecord): string[] {
   return selection.includes(book.id) ? selection : [book.id]
 }
 
+
+/** A book's format as the list shows it: a Kindle book by its own extension (AZW3, MOBI). */
+function formatLabel(book: BookRecord, audio: string): string {
+  if (book.format === 'audio') return audio
+  if (book.format === 'mobi') return (/\.(\w+)$/.exec(book.fileName)?.[1] ?? 'mobi').toUpperCase()
+  return book.format.toUpperCase()
+}
+
 export function BookStatus({ book }: { book: BookRecord }): React.JSX.Element {
   const t = useT()
   if (book.sample) return <span className="badge sample">{t('sampleBadge')}</span>
@@ -174,7 +182,7 @@ export function BookList({ books, lang }: { books: BookRecord[]; lang: Language 
             <span className="bl-title-text">{book.title}</span>
           </div>
           <div className="bl-author">{book.author || t('unknownAuthor')}</div>
-          <div className="bl-kind">{book.format === 'audio' ? t('formatAudio') : book.format.toUpperCase()}</div>
+          <div className="bl-kind">{formatLabel(book, t('formatAudio'))}</div>
           <div className="bl-progress">
             <BookStatus book={book} />
           </div>

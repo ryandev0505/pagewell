@@ -77,7 +77,7 @@ export function booksForSection(
         list = books.filter((b) => b.finished)
         break
       case 'books':
-        list = books.filter((b) => b.format === 'epub' || b.format === 'txt')
+        list = books.filter((b) => b.format === 'epub' || b.format === 'txt' || b.format === 'mobi')
         break
       case 'pdfs':
         list = books.filter((b) => b.format === 'pdf')

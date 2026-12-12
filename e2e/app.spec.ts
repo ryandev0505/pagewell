@@ -2465,6 +2465,194 @@ test.describe.serial('Pagewell home-made books', () => {
   })
 })
 
+test.describe.serial('Pagewell Kindle books', () => {
+  // AZW3 (KF8), a .mobi carrying both MOBI and KF8 (as Calibre and kindlegen make them), and an
+  // old MOBI, all made by Calibre from alice-one-file.epub; pictures and vertical lines too
+  const KINDLE = ['alice.azw3', 'alice.mobi', 'alice-old.mobi', 'pictures.azw3', 'pictures-old.mobi', 'vertical.azw3']
+  const CHAPTERS = ['CHAPTER I. Down the Rabbit-Hole', 'CHAPTER II. The Pool of Tears', 'CHAPTER III. A Caucus-Race and a Long Tale']
+  let dir = ''
+  let opened: Launched
+
+  /** The reader window of the book imported from a file of this name. */
+  async function openFile(name: string): Promise<Page> {
+    const id = await opened.library.evaluate(
+      async (n) => (await window.folio.getLibrary()).books.find((b) => b.originalPath?.endsWith(n))?.id,
+      name
+    )
+    if (!id) throw new Error(`no book from ${name}`)
+    const [page] = await Promise.all([
+      opened.app.waitForEvent('window', (p) => p.url().includes(id)),
+      opened.library.evaluate((bookId) => window.folio.openBook(bookId), id)
+    ])
+    await page.waitForLoadState('domcontentloaded')
+    return page
+  }
+
+  const bookFrom = async (name: string): Promise<any> =>
+    opened.library.evaluate(async (n) => (await window.folio.getLibrary()).books.find((b) => b.originalPath?.endsWith(n)), name)
+
+  test.beforeAll(async () => {
+    dir = mkdtempSync(join(tmpdir(), 'pagewell-e2e-kindle-'))
+    // a book sold with DRM (its text marked encrypted), and a Kindle book in KFX
+    const locked = readFileSync(join(FIXTURES, 'alice.azw3'))
+    locked.writeUInt16BE(2, locked.readUInt32BE(78) + 12)
+    writeFileSync(join(dir, 'Locked Alice.azw3'), locked)
+    writeFileSync(join(dir, 'Kfx book.azw'), Buffer.concat([Buffer.from('CONT'), Buffer.alloc(200)]))
+    opened = await launchApp()
+    await importFixtures(opened.library, KINDLE)
+    await opened.library.evaluate((p) => window.folio.importFiles(p), [join(dir, 'Locked Alice.azw3'), join(dir, 'Kfx book.azw')])
+    await expect
+      .poll(async () => opened.library.evaluate(async () => (await window.folio.getLibrary()).books.filter((b) => b.metadataReady).length), { timeout: 30_000 })
+      .toBe(KINDLE.length + 2)
+  })
+
+  test.afterAll(async () => {
+    await opened?.app.close()
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  test('MOBI and AZW3: the title, author and cover come from the file, the list names the format', async () => {
+    for (const name of ['alice.azw3', 'alice.mobi', 'alice-old.mobi']) {
+      expect(await bookFrom(name)).toMatchObject({ title: 'Alice in One File', author: 'Lewis Carroll', format: 'mobi' })
+    }
+    expect((await bookFrom('alice.azw3')).hasCover).toBe(true)
+    expect((await bookFrom('alice.mobi')).hasCover).toBe(true)
+    expect((await bookFrom('alice-old.mobi')).hasCover).toBeFalsy()
+    expect(await bookFrom('vertical.azw3')).toMatchObject({ title: '西遊記（直排本）', author: '吳承恩', language: 'zh' })
+    // a book locked by DRM still has its title in the library
+    expect((await bookFrom('Locked Alice.azw3')).title).toBe('Alice in One File')
+    await opened.library.evaluate(() => window.folio.updateSettings({ libraryView: 'list' }))
+    await opened.library.getByRole('button', { name: '全部', exact: true }).click()
+    await expect.poll(() => opened.library.locator('.book-list .bl-kind').allTextContents()).toEqual(expect.arrayContaining(['AZW3', 'MOBI', 'AZW']))
+    await opened.library.evaluate(() => window.folio.updateSettings({ libraryView: 'grid' }))
+  })
+
+  test("opened as an EPUB is: the text, the contents, the book's own links", async () => {
+    for (const name of ['alice.azw3', 'alice.mobi', 'alice-old.mobi']) {
+      const reader = await openFile(name)
+      await waitReady(reader)
+      expect([name, ((await readerState(reader)).toc as { label: string }[]).map((item) => item.label)]).toEqual([name, CHAPTERS])
+      const shown = (): Promise<string> => reader.evaluate(() => (window as any).__folioReader.getEngine().visibleText() as string)
+      await expect.poll(shown).toContain('Alice was beginning to get very tired')
+      // the contents page the book carries at its end: its link goes to chapter II
+      await reader.evaluate(() => (window as any).__folioReader.getEngine().goTo('part0005.xhtml'))
+      const chapter = async (): Promise<string> => (await readerState(reader)).relocation.chapterLabel ?? ''
+      await expect
+        .poll(() =>
+          reader.evaluate(() => {
+            for (const frame of document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')) {
+              const link = [...(frame.contentDocument?.querySelectorAll('a') ?? [])].find((a) => a.textContent?.includes('The Pool of Tears'))
+              if (link) {
+                link.click()
+                return true
+              }
+            }
+            return false
+          })
+        )
+        .toBe(true)
+      await expect.poll(chapter).toMatch(/^CHAPTER II\./)
+      await expect.poll(shown).toContain('Curiouser and curiouser')
+      await reader.close()
+    }
+  })
+
+  test('pictures in a MOBI and an AZW3 are shown', async () => {
+    for (const name of ['pictures.azw3', 'pictures-old.mobi']) {
+      const reader = await openFile(name)
+      await waitReady(reader)
+      const pictures = (): Promise<number[]> =>
+        reader.evaluate(() =>
+          [...document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')].flatMap((frame) =>
+            [...(frame.contentDocument?.querySelectorAll('img') ?? [])].map((img) => img.naturalWidth)
+          )
+        )
+      await expect.poll(async () => [name, (await pictures()).length]).toEqual([name, 2])
+      expect((await pictures()).every((width) => width > 0)).toBe(true)
+      await reader.close()
+    }
+  })
+
+  test('a highlight and the place read are there when the book is opened again', async () => {
+    const reader = await openFile('alice.azw3')
+    await waitReady(reader)
+    await reader.click('button[aria-label="目錄"]')
+    await reader.click('.toc-row:has-text("CHAPTER II")')
+    await expect.poll(async () => (await readerState(reader)).relocation.chapterLabel ?? '').toMatch(/^CHAPTER II\./)
+    const selectFirstParagraph = (): Promise<boolean> =>
+      reader.evaluate(() => {
+        for (const iframe of document.querySelectorAll('.reader-viewport iframe')) {
+          const doc = (iframe as HTMLIFrameElement).contentDocument
+          const win = (iframe as HTMLIFrameElement).contentWindow
+          if (!doc || !win) continue
+          const p = [...doc.querySelectorAll('p')].find((el) => {
+            const r = el.getBoundingClientRect()
+            const fr = iframe.getBoundingClientRect()
+            return (el.textContent ?? '').length > 60 && fr.left + r.left >= 0 && fr.left + r.left < window.innerWidth
+          })
+          const node = p && document.createTreeWalker(p, NodeFilter.SHOW_TEXT).nextNode()
+          if (!node) continue
+          const range = doc.createRange()
+          range.setStart(node, 0)
+          range.setEnd(node, Math.min(30, node.textContent!.length))
+          win.getSelection()!.removeAllRanges()
+          win.getSelection()!.addRange(range)
+          doc.dispatchEvent(new Event('selectionchange'))
+          return true
+        }
+        return false
+      })
+    await expect
+      .poll(
+        async () => {
+          if (!(await selectFirstParagraph())) return false
+          await reader.waitForTimeout(500)
+          return reader.locator('.selection-menu').isVisible()
+        },
+        { timeout: 30_000 }
+      )
+      .toBe(true)
+    await reader.click('.sel-color >> nth=2')
+    await expect.poll(async () => (await readerState(reader)).data.annotations.length).toBe(1)
+    const marked = (await readerState(reader)).data.annotations[0].cfi
+    await reader.waitForTimeout(800)
+    const saved = (await readerState(reader)).relocation.location
+    await reader.close()
+
+    // the same file makes the same book: the place and the highlight point at the same words
+    const again = await openFile('alice.azw3')
+    await waitReady(again)
+    await expect.poll(async () => (await readerState(again)).relocation.location).toBe(saved)
+    expect((await readerState(again)).relocation.chapterLabel).toMatch(/^CHAPTER II\./)
+    expect((await readerState(again)).data.annotations[0].cfi).toBe(marked)
+    await expect(again.locator('svg g.folio-hl, g[ref="folio-hl"]').first()).toBeAttached()
+    await again.close()
+  })
+
+  test('a Chinese AZW3 set in vertical lines opens in them', async () => {
+    const reader = await openFile('vertical.azw3')
+    await waitReady(reader)
+    expect(await reader.evaluate(() => (window as any).__folioReader.useReader.getState().verticalBook)).toBe(true)
+    const shown = (): Promise<string> => reader.evaluate(() => (window as any).__folioReader.getEngine().visibleText() as string)
+    await expect.poll(shown).toContain('蓋聞天地之數')
+    await reader.close()
+  })
+
+  test('a Kindle book locked by DRM, or in KFX, says why it does not open', async () => {
+    const failure = async (name: string): Promise<string> => {
+      const reader = await openFile(name)
+      await expect(reader.locator('.reader-overlay.error')).toBeVisible({ timeout: 20_000 })
+      const text = (await reader.locator('.reader-overlay.error').textContent()) ?? ''
+      await reader.close()
+      return text
+    }
+    expect(await failure('Locked Alice.azw3')).toContain('版權保護')
+    const kfx = await failure('Kfx book.azw')
+    expect(kfx).toContain('頁頁打不開這種 Kindle 格式')
+    expect(kfx).toContain('KFX')
+  })
+})
+
 test.describe.serial('Pagewell sync folder', () => {
   test('a library kept in a cloud folder picks up changes made by another PC', async () => {
     const userData = mkdtempSync(join(tmpdir(), 'pagewell-e2e-sync-'))

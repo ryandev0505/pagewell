@@ -1,13 +1,17 @@
 import type { CardSpec } from './quote-card'
 // Types shared between the main process, preload and renderer.
 
-export type BookFormat = 'epub' | 'pdf' | 'txt' | 'audio'
+export type BookFormat = 'epub' | 'pdf' | 'txt' | 'mobi' | 'audio'
 
-/** File extension → format. Audio files are audiobooks. */
+/** File extension → format. Audio files are audiobooks; Kindle books (AZW3 too) are 'mobi'. */
 export const EXTENSION_FORMATS: Record<string, BookFormat> = {
   epub: 'epub',
   pdf: 'pdf',
   txt: 'txt',
+  mobi: 'mobi',
+  azw3: 'mobi',
+  azw: 'mobi',
+  prc: 'mobi',
   mp3: 'audio',
   m4a: 'audio',
   m4b: 'audio',
