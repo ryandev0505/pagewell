@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react'
 import type { PaperId, TypeStyleId } from '@shared/types'
-import { isDarkPage } from '@shared/reader-themes'
+import { bookTypeStyle, isDarkPage } from '@shared/reader-themes'
 import { CARD_SIZES, CardSize, clampText, MAX_NOTE_LENGTH, MAX_QUOTE_LENGTH, QuoteCardSpec } from '@shared/quote-card'
 import { QuoteCard } from '../card/QuoteCard'
 import { showToast } from '../components/Dialogs'
 import { ratingMoment } from './RatingAsk'
 import { useAppStore, useT } from '../lib/app-store'
 import { PaperSwatches, Segmented, Toggle } from './ReadingPane'
-import { CardDraft, closeCard, usePageScript, useReader } from './reader-store'
+import { CardDraft, closeCard, isChineseStyled, usePageScript, useReader } from './reader-store'
 import { TYPE_STYLE_LABELS } from './themes'
 
 /** Every type style but As published: the publisher's font belongs to the book. */
@@ -31,11 +31,11 @@ export function CardComposer({ draft }: { draft: CardDraft }): React.JSX.Element
   const verticalBook = useReader((s) => !!s.data.chinese?.vertical)
   const script = usePageScript()
   const cjk = HAN.test(draft.quote)
+  // the type style the book is set in
+  const bookStyle = bookTypeStyle(reader, useReader(isChineseStyled))
   const [paper, setPaper] = useState<PaperId>(reader.paper)
   const [dark, setDark] = useState(isDarkPage(reader, systemDark))
-  const [typeStyle, setTypeStyle] = useState<TypeStyleId>(
-    CARD_TYPE_STYLES.includes(reader.typeStyle) ? reader.typeStyle : cjk ? 'ming' : 'classic'
-  )
+  const [typeStyle, setTypeStyle] = useState<TypeStyleId>(CARD_TYPE_STYLES.includes(bookStyle) ? bookStyle : cjk ? 'ming' : 'classic')
   const [vertical, setVertical] = useState(cjk && verticalBook)
   const [size, setSize] = useState<CardSize>('portrait')
   const [showSource, setShowSource] = useState(true)

@@ -65,6 +65,42 @@ export const TYPE_STYLE_TYPOGRAPHY: Record<TypeStyleId, Required<Typography>> = 
   hei: { fontFamily: 'notosans', bold: false, lineSpacing: 1.75, characterSpacing: 0.02, wordSpacing: 0, margins: 2, justify: true, multipleColumns: true }
 }
 
+/**
+ * The type styles offered for a book, by its script. A Chinese book is offered the styles
+ * made for Chinese text: Classic, Elegant and Clear fall back to 新細明體, 標楷體 and
+ * 微軟正黑體 for it, and set it badly. A book in Latin letters is offered the others.
+ */
+export const CHINESE_TYPE_STYLES: TypeStyleId[] = ['book', 'ming', 'hei']
+export const LATIN_TYPE_STYLES: TypeStyleId[] = ['book', 'classic', 'elegant', 'clear']
+
+/**
+ * The type style a book is set in: the reader's choice for books in its script, or the
+ * nearest of the styles offered for it, so that a choice made in an earlier version (one
+ * style for every book) still holds for the books it suits.
+ */
+export function bookTypeStyle(settings: Pick<ReaderSettings, 'typeStyle' | 'chineseTypeStyle'>, chinese: boolean): TypeStyleId {
+  if (chinese) {
+    const style = settings.chineseTypeStyle ?? settings.typeStyle
+    return CHINESE_TYPE_STYLES.includes(style) ? style : style === 'clear' ? 'hei' : 'ming'
+  }
+  const style = settings.typeStyle
+  return LATIN_TYPE_STYLES.includes(style) ? style : style === 'hei' ? 'clear' : 'classic'
+}
+
+/** The reader's settings as they apply to a book: its type style is the one for its script. */
+export function bookSettings(settings: ReaderSettings, chinese: boolean): ReaderSettings {
+  const typeStyle = bookTypeStyle(settings, chinese)
+  return typeStyle === settings.typeStyle ? settings : { ...settings, typeStyle }
+}
+
+/**
+ * The settings that choose a type style for a book in its script. Choosing one for a book in
+ * Latin letters keeps the one Chinese books are set in as it was.
+ */
+export function typeStyleChoice(settings: Pick<ReaderSettings, 'typeStyle' | 'chineseTypeStyle'>, style: TypeStyleId, chinese: boolean): Partial<ReaderSettings> {
+  return chinese ? { chineseTypeStyle: style } : { typeStyle: style, chineseTypeStyle: bookTypeStyle(settings, true) }
+}
+
 /** Whether the page is dark: the Dark background, or Automatic while Pagewell is in dark mode. */
 export function isDarkPage(settings: Pick<ReaderSettings, 'background'>, systemDark: boolean): boolean {
   return settings.background === 'dark' || (settings.background === 'auto' && systemDark)

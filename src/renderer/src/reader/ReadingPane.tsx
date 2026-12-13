@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PageBackground, PaperId, ScrollMode, Typography } from '@shared/types'
-import { isDarkPage } from '@shared/reader-themes'
+import { bookSettings, CHINESE_TYPE_STYLES, isDarkPage, LATIN_TYPE_STYLES, typeStyleChoice } from '@shared/reader-themes'
 import { IconCheck, IconChevronDown, IconX } from '../components/Icons'
 import { ToggleSwitch } from '../components/ToggleSwitch'
 import { resetTypeStyle, updateReaderSettings, updateTypeStyle, useAppStore, useT } from '../lib/app-store'
 import { PdfEngine } from './engine/pdf-engine'
-import { getEngine, setPanel, updateChineseDisplay, usePageScript, useReader } from './reader-store'
+import { getEngine, isChineseStyled, setPanel, updateChineseDisplay, usePageScript, useReader } from './reader-store'
 import {
   FONT_CHOICES,
   FONT_SIZES,
@@ -18,7 +18,6 @@ import {
   screenFit,
   textStyle,
   TYPE_STYLE_LABELS,
-  TYPE_STYLE_ORDER,
   sampleTitle
 } from './themes'
 import { usePixelRatio } from './pixel-ratio'
@@ -197,9 +196,12 @@ export function ReadingPane(): React.JSX.Element {
   // a PDF and a book of fixed pages are drawn as made: there is no type to set
   const reflows = !isPdf && !fixedLayout
   const dark = isDarkPage(reader, systemDark)
-  const style = textStyle(reader)
-  const styleName = t(TYPE_STYLE_LABELS[reader.typeStyle])
-  const set = (patch: Partial<Typography>): void => void updateTypeStyle(reader.typeStyle, patch)
+  // a book is offered the type styles of its script, and set in the reader's choice for it
+  const chineseStyled = useReader(isChineseStyled)
+  const typeStyle = bookSettings(reader, chineseStyled).typeStyle
+  const style = textStyle(reader, typeStyle)
+  const styleName = t(TYPE_STYLE_LABELS[typeStyle])
+  const set = (patch: Partial<Typography>): void => void updateTypeStyle(typeStyle, patch)
 
   // Esc or a click on the page closes the pane
   useEffect(() => {
@@ -330,11 +332,11 @@ export function ReadingPane(): React.JSX.Element {
               <h3>{t('typeStyle')}</h3>
             </div>
             <div className="type-list" role="radiogroup" aria-label={t('typeStyle')}>
-              {TYPE_STYLE_ORDER.map((s) => {
+              {(chineseStyled ? CHINESE_TYPE_STYLES : LATIN_TYPE_STYLES).map((s) => {
                 const st = textStyle(reader, s)
                 // off the sizes a Chinese face draws from bitmaps
                 const fit = screenFit(st.fontFamily, script, { px: SAMPLE_PX * ratio })
-                const selected = reader.typeStyle === s
+                const selected = typeStyle === s
                 const name = t(TYPE_STYLE_LABELS[s])
                 return (
                   <button
@@ -344,7 +346,7 @@ export function ReadingPane(): React.JSX.Element {
                     role="radio"
                     aria-checked={selected}
                     aria-label={name}
-                    onClick={() => void updateReaderSettings({ typeStyle: s })}
+                    onClick={() => void updateReaderSettings(typeStyleChoice(reader, s, chineseStyled))}
                   >
                     <span
                       className="type-sample"
@@ -494,7 +496,7 @@ export function ReadingPane(): React.JSX.Element {
 
         {reflows && (
           <div className="rp-foot">
-            <button className="btn rp-reset" disabled={!isCustomized(reader, reader.typeStyle)} onClick={() => void resetTypeStyle(reader.typeStyle)}>
+            <button className="btn rp-reset" disabled={!isCustomized(reader, typeStyle)} onClick={() => void resetTypeStyle(typeStyle)}>
               {t('resetTypeStyle', { name: styleName })}
             </button>
           </div>

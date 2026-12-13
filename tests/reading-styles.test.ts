@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { migrateReaderSettings } from '../src/main/library-store'
-import { PAPER_COLORS, TYPE_STYLE_TYPOGRAPHY } from '../src/shared/reader-themes'
-import { DEFAULT_READER_SETTINGS } from '../src/shared/types'
+import { bookSettings, bookTypeStyle, PAPER_COLORS, TYPE_STYLE_TYPOGRAPHY, typeStyleChoice } from '../src/shared/reader-themes'
+import { DEFAULT_READER_SETTINGS, ReaderSettings } from '../src/shared/types'
 import { HIGHLIGHT_ORDER, markStyle, textStyle } from '../src/renderer/src/reader/themes'
 
 /** WCAG contrast ratio of two #rrggbb colours. */
@@ -110,6 +110,40 @@ describe('current settings', () => {
       fontSize: 100,
       customizations: { hei: { margins: 3 } }
     })
+  })
+})
+
+describe('type styles by script', () => {
+  const reader = (patch: Partial<ReaderSettings>): ReaderSettings => ({ ...DEFAULT_READER_SETTINGS, ...patch })
+
+  it('offer a Chinese book the styles made for Chinese text, and other books the others', () => {
+    // a choice of one style for every book, from before: each book takes the nearest it is offered
+    expect(bookTypeStyle(reader({ typeStyle: 'ming' }), true)).toBe('ming')
+    expect(bookTypeStyle(reader({ typeStyle: 'ming' }), false)).toBe('classic')
+    expect(bookTypeStyle(reader({ typeStyle: 'hei' }), false)).toBe('clear')
+    expect(bookTypeStyle(reader({ typeStyle: 'elegant' }), true)).toBe('ming')
+    expect(bookTypeStyle(reader({ typeStyle: 'clear' }), true)).toBe('hei')
+    expect(bookTypeStyle(reader({ typeStyle: 'book' }), true)).toBe('book')
+    // a choice for Chinese books
+    expect(bookTypeStyle(reader({ typeStyle: 'elegant', chineseTypeStyle: 'hei' }), true)).toBe('hei')
+    expect(bookSettings(reader({ typeStyle: 'elegant', chineseTypeStyle: 'hei' }), false).typeStyle).toBe('elegant')
+  })
+
+  it('keep a reader’s choice for one script when they choose for the other', () => {
+    // choosing for an English book keeps the style Chinese books were set in
+    const before = reader({ typeStyle: 'hei' })
+    const after = reader({ ...before, ...typeStyleChoice(before, 'elegant', false) })
+    expect(bookTypeStyle(after, false)).toBe('elegant')
+    expect(bookTypeStyle(after, true)).toBe('hei')
+    // ...and the other way
+    const chinese = reader({ ...after, ...typeStyleChoice(after, 'ming', true) })
+    expect(bookTypeStyle(chinese, false)).toBe('elegant')
+    expect(bookTypeStyle(chinese, true)).toBe('ming')
+  })
+
+  it('are stored, and a style that is not one is dropped', () => {
+    expect(migrateReaderSettings({ typeStyle: 'classic', chineseTypeStyle: 'hei' } as never)).toMatchObject({ typeStyle: 'classic', chineseTypeStyle: 'hei' })
+    expect(migrateReaderSettings({ typeStyle: 'classic', chineseTypeStyle: 'gothic' } as never).chineseTypeStyle).toBeUndefined()
   })
 })
 

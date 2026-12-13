@@ -138,7 +138,10 @@ export interface Typography {
 
 export interface ReaderSettings {
   paper: PaperId
+  /** the type style of books in Latin letters (and of Chinese ones, until chineseTypeStyle is set) */
   typeStyle: TypeStyleId
+  /** the type style of Chinese books, once the reader has chosen one for them (1.9) */
+  chineseTypeStyle?: TypeStyleId
   background: PageBackground
   /** Percentage, 100 = publisher default */
   fontSize: number

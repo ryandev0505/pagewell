@@ -285,6 +285,8 @@ export function migrateReaderSettings(stored: Partial<ReaderSettings> | undefine
     }
   }
   delete (out as unknown as Record<string, unknown>).theme
+  // the type style of Chinese books, once chosen (1.9)
+  if (!TYPE_STYLES.includes(r.chineseTypeStyle as TypeStyleId)) delete out.chineseTypeStyle
   out.customizations = customizations
   out.background = ['light', 'dark', 'auto'].includes(r.background as PageBackground) ? (r.background as PageBackground) : 'light'
   if (!['paged', 'vertical', 'horizontal'].includes(r.scrollMode as string)) out.scrollMode = 'paged'

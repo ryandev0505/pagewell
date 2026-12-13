@@ -857,7 +857,7 @@ test.describe.serial('Pagewell', () => {
     await reader.close()
   })
 
-  test('Chinese in a Latin type style: the ellipsis sits in the middle of the line', async () => {
+  test('Chinese in a Latin font: the ellipsis sits in the middle of the line', async () => {
     // where the page's font puts …, measured on a canvas in the chapter (em fractions above
     // the baseline: a Latin ellipsis sits on it, ≈ 0.1; a Chinese one in the middle, ≈ 0.4)
     const ellipsis = (page: Page): Promise<{ family: string; up: number }> =>
@@ -872,38 +872,42 @@ test.describe.serial('Pagewell', () => {
         return { family, up: canvas.measureText('…').actualBoundingBoxAscent / 100 }
       })
     const { library } = ctx
-    const before = await library.evaluate(async () => (await window.folio.getLibrary()).settings.reader.typeStyle)
-    const setStyle = (typeStyle: string): Promise<unknown> =>
-      library.evaluate((s) => window.folio.updateSettings({ reader: { typeStyle: s } as any }), typeStyle)
+    const before = await library.evaluate(async () => (await window.folio.getLibrary()).settings.reader)
+    // a Chinese book is offered no Latin type style (1.9), but As published can be set in a Latin font
+    const setFont = (fontFamily: string): Promise<unknown> =>
+      library.evaluate(
+        (f) => window.folio.updateSettings({ reader: { typeStyle: 'book', chineseTypeStyle: 'book', customizations: { book: { fontFamily: f } } } as any }),
+        fontFamily
+      )
     try {
       const reader = await openReader(ctx.app, library, '西遊記')
       await waitReady(reader)
-      // 原書 (the book's own fonts, else Charis), 書卷 (Georgia, 新細明體), 典雅 (Palatino, 標楷體), 清晰 (Inter)
-      for (const [style, latinFont] of [
-        ['book', 'Folio Charis'],
-        ['classic', 'Georgia'],
-        ['elegant', 'Palatino Linotype'],
-        ['clear', 'Folio Inter']
+      // the book's own fonts, else Charis; Georgia (with 新細明體), Palatino (with 標楷體), Inter
+      for (const [font, latinFont] of [
+        ['original', 'Folio Charis'],
+        ['georgia', 'Georgia'],
+        ['palatino', 'Palatino Linotype'],
+        ['inter', 'Folio Inter']
       ]) {
-        await setStyle(style)
+        await setFont(font)
         await expect.poll(async () => (await ellipsis(reader)).family).toContain(latinFont)
-        expect((await ellipsis(reader)).up, style).toBeGreaterThan(0.3)
+        expect((await ellipsis(reader)).up, font).toBeGreaterThan(0.3)
       }
       await reader.close()
       // an English book keeps the Latin ellipsis
-      await setStyle('book')
+      await setFont('original')
       const alice = await openReader(ctx.app, library, 'Alice')
       await waitReady(alice)
       const latin = await ellipsis(alice)
-      expect(latin.family).not.toContain('Ellipsis')
+      expect(latin.family).not.toContain('Punctuation')
       expect(latin.up).toBeLessThan(0.2)
       await alice.close()
     } finally {
-      await setStyle(before)
+      await library.evaluate((r) => window.folio.updateSettings({ reader: r } as any), before)
     }
   })
 
-  test("書卷 sets Chinese in 新細明體, which tells it from 明體's 思源宋體", async () => {
+  test("Georgia sets Chinese in 新細明體, which tells it from 明體's 思源宋體", async () => {
     // 新細明體 comes with Traditional Chinese Windows; without it 書卷 falls back to 思源宋體
     test.skip(!existsSync('C:/Windows/Fonts/mingliu.ttc'), '新細明體 is not installed')
     // the outline of 永 as the page's font draws it, against each font alone
@@ -924,7 +928,7 @@ test.describe.serial('Pagewell', () => {
       }, families)
     const { library } = ctx
     const before = await library.evaluate(async () => (await window.folio.getLibrary()).settings.reader)
-    const setReader = (patch: { typeStyle?: string; fontSize?: number }): Promise<unknown> =>
+    const setReader = (patch: { typeStyle?: string; chineseTypeStyle?: string | null; fontSize?: number; customizations?: unknown }): Promise<unknown> =>
       library.evaluate((p) => window.folio.updateSettings({ reader: p as any }), patch)
     try {
       const reader = await openReader(ctx.app, library, '西遊記')
@@ -933,7 +937,8 @@ test.describe.serial('Pagewell', () => {
       // (between two layouts there is no page to measure)
       const isMingLiU = async (): Promise<boolean> => { const [page, ming] = await glyph(reader, fonts); return !!page && page === ming }
       const isNoto = async (): Promise<boolean> => { const [page, , serif] = await glyph(reader, fonts); return !!page && page === serif }
-      await setReader({ typeStyle: 'classic', fontSize: 100 })
+      // (書卷 is offered to books in Latin letters since 1.9: a Chinese book takes Georgia as a font of its own)
+      await setReader({ typeStyle: 'book', chineseTypeStyle: 'book', customizations: { book: { fontFamily: 'georgia' } }, fontSize: 100 })
       await expect.poll(async () => (await glyph(reader, fonts))[0] ?? '', { timeout: 15_000 }).not.toBe('')
       await expect.poll(isMingLiU).toBe(true)
       const [, mingliu, noto] = await glyph(reader, fonts)
@@ -998,11 +1003,11 @@ test.describe.serial('Pagewell', () => {
       expect(await smoothness()).toBeGreaterThan(0.25)
       await cdp.send('Emulation.clearDeviceMetricsOverride')
       // 明體 keeps 思源宋體
-      await setReader({ typeStyle: 'ming' })
+      await setReader({ chineseTypeStyle: 'ming' })
       await expect.poll(isNoto).toBe(true)
       await reader.close()
     } finally {
-      await setReader({ typeStyle: before.typeStyle, fontSize: before.fontSize })
+      await setReader({ typeStyle: before.typeStyle, chineseTypeStyle: before.chineseTypeStyle ?? null, fontSize: before.fontSize, customizations: before.customizations })
     }
   })
 
@@ -1294,8 +1299,8 @@ test.describe.serial('Pagewell', () => {
     expect(await library.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--font-ui'))).toContain('Microsoft YaHei UI')
     await library.click('nav >> text="全部"')
     await expect(library.locator('.nav-item:has-text("首页")')).toBeVisible()
-    const typeStyle = (await library.evaluate(() => window.folio.getLibrary())).settings.reader.typeStyle
-    await library.evaluate(() => window.folio.updateSettings({ reader: { typeStyle: 'ming' } } as never))
+    const { typeStyle, chineseTypeStyle } = (await library.evaluate(() => window.folio.getLibrary())).settings.reader
+    await library.evaluate(() => window.folio.updateSettings({ reader: { typeStyle: 'ming', chineseTypeStyle: 'ming' } } as never))
 
     // a Traditional book is offered in Simplified, once
     const reader = await openReader(app, library, '西遊記')
@@ -1351,7 +1356,10 @@ test.describe.serial('Pagewell', () => {
     await expect(dialog.locator('.card.rc')).toHaveAttribute('lang', 'zh-Hans')
     await library.keyboard.press('Escape')
 
-    await library.evaluate((style) => window.folio.updateSettings({ language: 'zh-TW', reader: { typeStyle: style } } as never), typeStyle)
+    await library.evaluate(
+      ([style, chinese]) => window.folio.updateSettings({ language: 'zh-TW', reader: { typeStyle: style, chineseTypeStyle: chinese ?? null } } as never),
+      [typeStyle, chineseTypeStyle] as const
+    )
     await expect(library.locator('.app-titlebar-brand')).toHaveText('頁頁')
   })
 })

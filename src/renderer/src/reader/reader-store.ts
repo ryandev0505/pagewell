@@ -203,6 +203,14 @@ export function usePageScript(): ChineseScript {
   return shownScript({ chinese, simplified }, display, language)
 }
 
+/**
+ * Whether the book is set in the type styles made for Chinese text: its text reads as
+ * Chinese, or before it is read, its metadata says so (so its first page is set in them).
+ */
+export function isChineseStyled(s: Pick<ReaderState, 'chineseBook' | 'book'>): boolean {
+  return s.chineseBook || /^zh\b/i.test(s.book?.language ?? '')
+}
+
 /** Changes how this book's Chinese text is shown, and remembers the reader answered. */
 export function updateChineseDisplay(patch: Partial<ChineseDisplay>): void {
   const chinese: ChineseDisplay = { ...useReader.getState().data.chinese, ...patch, asked: true }

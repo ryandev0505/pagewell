@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { BookRecord, ChineseDisplay } from '@shared/types'
+import { bookSettings } from '@shared/reader-themes'
 import { DialogHost, promptDialog, showToast } from '../components/Dialogs'
 import { IconChevronLeft, IconChevronRight } from '../components/Icons'
 import { MenuHost, openMenu } from '../components/Menu'
@@ -20,6 +21,7 @@ import { pixelRatio, usePixelRatio } from './pixel-ratio'
 import {
   clearJump,
   getEngine,
+  isChineseStyled,
   pageScript,
   recordJump,
   saveLocation,
@@ -499,7 +501,10 @@ function ConversionPrompt({ to }: { to: 'traditional' | 'simplified' }): React.J
 
 export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Element {
   const t = useT()
-  const settings = useAppStore((s) => s.settings.reader)
+  const storedSettings = useAppStore((s) => s.settings.reader)
+  // the type style for the book's script (Chinese books have their own)
+  const chineseStyled = useReader(isChineseStyled)
+  const settings = useMemo(() => bookSettings(storedSettings, chineseStyled), [storedSettings, chineseStyled])
   const systemDark = useAppStore((s) => s.systemDark)
   const kindForSettings = useReader((s) => s.engineKind)
   const chinese = useReader((s) => s.data.chinese)
@@ -589,7 +594,8 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
       if (disposed || !viewportRef.current) return
       const app = useAppStore.getState()
       const kind = record.format === 'pdf' ? 'pdf' : 'epub'
-      const readerSettings = engineSettings(app.settings.reader, kind, data.chinese, pageScript(), pixelRatio(), layout.fixed)
+      const shown = bookSettings(app.settings.reader, isChineseStyled(useReader.getState()))
+      const readerSettings = engineSettings(shown, kind, data.chinese, pageScript(), pixelRatio(), layout.fixed)
       const th = readerThemeColors(app.settings.reader, app.systemDark)
       const events = makeEvents(bookId)
       const container = viewportRef.current
