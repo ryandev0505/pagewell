@@ -3,6 +3,7 @@ import { DEFAULT_READER_SETTINGS } from '../src/shared/types'
 import {
   estimateCharsPerPage,
   locationCountsBySection,
+  namedPages,
   PAGE_COUNT_LAYOUTS,
   PageEstimator,
   paginationKey,
@@ -76,6 +77,48 @@ describe('PageEstimator', () => {
     expect(est.total()).toBe(11)
     est.setLayout(500, 'b')
     expect(est.total()).toBe(8)
+  })
+
+  it('knows a page number is counted only when every section before it is', () => {
+    const est = new PageEstimator([2, 2, 2, 2], 1000)
+    est.setLayout(1000, 'a')
+    // the first section's pages need nothing before them
+    expect(est.countedBefore(0)).toBe(true)
+    expect(est.countedBefore(1)).toBe(false)
+    // read on from the start: each section measured as it is shown
+    est.measure(0, 3)
+    est.measure(1, 2)
+    expect(est.countedBefore(2)).toBe(true)
+    // a jump past a section: the pages after it are estimates
+    est.measure(3, 4)
+    expect(est.countedBefore(3)).toBe(false)
+    est.measure(2, 5)
+    expect(est.countedBefore(3)).toBe(true)
+    // a new size of type: nothing before the page is counted in it yet
+    est.setLayout(800, 'b')
+    expect(est.countedBefore(2)).toBe(false)
+  })
+})
+
+describe('the pages the footer names', () => {
+  const counted = { pageLeft: 12, pageRight: 13, totalPages: 826, pagesCounted: true }
+
+  it('names the page and the book’s pages once they are counted', () => {
+    expect(namedPages(counted)).toEqual({ page: 13, total: 826 })
+    expect(namedPages({ pageLeft: 12, totalPages: 826, pagesCounted: true })).toEqual({ page: 12, total: 826 })
+  })
+
+  it('names a counted page alone while the rest of the book is counted, never the estimated total', () => {
+    expect(namedPages({ ...counted, totalPages: 495, pagesCounted: false })).toEqual({ page: 13, total: undefined })
+  })
+
+  it('names no page that is an estimate: after a jump or a new layout, until the count reaches it', () => {
+    // (Pride and Prejudice at a larger type: page 283, which the count made 366)
+    expect(namedPages({ pageLeft: 283, totalPages: 826, pagesCounted: false, pageGuessed: true })).toEqual({})
+  })
+
+  it('names no page in a book too long to count', () => {
+    expect(namedPages({ ...counted, tooLongToCount: true })).toEqual({})
   })
 })
 

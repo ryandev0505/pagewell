@@ -1,4 +1,5 @@
 import type { PageCounts } from '@shared/types'
+import type { Relocation } from './engine/types'
 import type { EngineSettings } from './themes'
 
 /**
@@ -188,6 +189,16 @@ export class PageEstimator {
     return this.measured.has(section)
   }
 
+  /**
+   * Whether every section before this one has its real page count: the page numbers in it
+   * are counted, not estimated. (Reading on from the start, each section is measured as it
+   * is shown; a jump, or a new layout, passes sections by until the count reaches them.)
+   */
+  countedBefore(section: number): boolean {
+    for (let i = 0; i < Math.min(section, this.counts.length); i++) if (!this.measured.has(i)) return false
+    return true
+  }
+
   /** Forgets the pages measured: they are to be counted again. */
   forget(): void {
     this.measured.clear()
@@ -232,6 +243,22 @@ export class PageEstimator {
     const sums = this.prefixSums()
     return sums[sums.length - 1]
   }
+}
+
+/**
+ * The pages the reader is told of: the page in view, once it is counted, and the book's
+ * pages, once they all are. An estimate isn't named as a page: it can be far off (Pride
+ * and Prejudice was estimated at 495 pages for 826, its pages of pictures left out) and
+ * would change under the reader's eyes. Until then the footer shows how far the book is
+ * read, as it always does for a book too long to count.
+ */
+export function namedPages(r: Pick<Relocation, 'pageLeft' | 'pageRight' | 'totalPages' | 'pagesCounted' | 'pageGuessed' | 'tooLongToCount'>): {
+  /** the page in view (the right one of a spread) */
+  page?: number
+  total?: number
+} {
+  if (r.tooLongToCount || r.pageGuessed || !r.pageLeft) return {}
+  return { page: r.pageRight ?? r.pageLeft, total: r.pagesCounted === false ? undefined : r.totalPages }
 }
 
 /**

@@ -7,6 +7,7 @@ import { shownScript } from './chinese'
 import type { BookNote, ReaderEngine, Relocation, SearchResult, SelectionInfo, TocItem } from './engine/types'
 import type { EpubEngine } from './engine/epub-engine'
 import type { PdfEngine } from './engine/pdf-engine'
+import { namedPages } from './pages'
 
 export type ReaderPanel = 'toc' | 'appearance' | 'search' | null
 export type NotesTab = 'notes' | 'bookmarks'
@@ -145,8 +146,9 @@ export function isPdf(e: ReaderEngine | null | undefined): e is PdfEngine {
 
 function currentTarget(): JumpTarget | undefined {
   const r = useReader.getState().relocation
-  // (a book too long to count its pages has no page to name: Back, not Back to page 3,512)
-  return r ? { location: r.location, page: r.tooLongToCount ? undefined : r.pageLeft } : undefined
+  // (a page not counted has no number to name: Back, not Back to page 3,512 of a book too long
+  // to count, or to an estimate that the count then moves)
+  return r ? { location: r.location, page: namedPages(r).page === undefined ? undefined : r.pageLeft } : undefined
 }
 
 /** Call before any multi-page jump (TOC, search, notes, bookmarks, go to page). */

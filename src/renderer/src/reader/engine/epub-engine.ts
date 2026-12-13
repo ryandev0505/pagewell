@@ -1072,6 +1072,7 @@ export class EpubEngine implements ReaderEngine {
         // counted: every section measured, or the count for this layout done (a section that
         // won't render is passed over, and isn't waited for)
         relocation.pagesCounted = this.estimator.complete || (this.paginator?.key === key && this.paginator.done)
+        if (!relocation.pagesCounted && !this.estimator.countedBefore(loc.start.index)) relocation.pageGuessed = true
         if (this.uncounted()) relocation.tooLongToCount = true
         this.updateTocPages()
         // a chapter that ends inside this section: count up to the page the next one starts on

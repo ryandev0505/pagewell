@@ -637,6 +637,32 @@ test.describe.serial('Pagewell', () => {
     await reader.close()
   })
 
+  // A new size of type is counted again in the background. The footer showed the page
+  // estimated meanwhile, and the count then moved it (Pride and Prejudice: 283, then 366)
+  test('EPUB: a page not counted yet is not named: how far the book is read, until it is', async () => {
+    const reader = await openReader(ctx.app, ctx.library, 'Alice')
+    await waitReady(reader)
+    const count = reader.locator('.footer-count')
+    await expect
+      .poll(() => reader.evaluate(() => !!(window as any).__folioReader.getEngine()?.estimator?.complete), { timeout: 90_000 })
+      .toBe(true)
+    await reader.click('button[aria-label="目錄"]')
+    await reader.click('.toc-row:has-text("CHAPTER V.")')
+    await expect.poll(async () => (await readerState(reader)).relocation.chapterLabel ?? '').toMatch(/^CHAPTER V\./)
+    await expect(count).toHaveText(/^\d+ \/ \d+$/)
+    try {
+      await ctx.library.evaluate(() => window.folio.updateSettings({ reader: { fontSize: 130 } } as never))
+      // the chapters before this one aren't counted in the new size yet: no page number
+      await expect(count).toHaveText(/^\d+%$/)
+      await expect(count).toHaveAttribute('title', '正在計算這本書的頁數…')
+      // ...and once they are, the page and the book's pages
+      await expect(count).toHaveText(/^\d+ \/ \d+$/, { timeout: 90_000 })
+    } finally {
+      await ctx.library.evaluate(() => window.folio.updateSettings({ reader: { fontSize: 100 } } as never))
+    }
+    await reader.close()
+  })
+
   test('EPUB: resizing right after opening keeps the page rendered', async () => {
     const reader = await openReader(ctx.app, ctx.library, '西遊記')
     // Resize the moment the engine reports ready, before epub.js knows its location.

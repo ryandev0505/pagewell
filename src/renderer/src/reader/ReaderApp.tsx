@@ -49,7 +49,7 @@ import { isReadingAloud, readAloud, readAloudTestApi, stopReadAloud } from './re
 import { ReadAloudBar } from './read-aloud/ReadAloudBar'
 import { JumpHistory } from './JumpHistory'
 import { RatingAsk } from './RatingAsk'
-import { LOCATIONS_VERSION, ReadingPace } from './pages'
+import { LOCATIONS_VERSION, namedPages, ReadingPace } from './pages'
 import { Toolbar } from './Toolbar'
 import { BOOK_FILE_MISSING } from '@shared/data-safety'
 import { MissingBookFile } from './MissingBookFile'
@@ -460,10 +460,9 @@ function Footer(): React.JSX.Element | null {
       </footer>
     )
   }
-  // a book too long to count its pages shows how far it is read: its page numbers are estimates
-  const page = r.tooLongToCount ? undefined : (r.pageRight ?? r.pageLeft)
-  // the book's pages, once counted: an estimate can be far off (pages of pictures aren't in it)
-  const total = r.pagesCounted === false ? undefined : r.totalPages
+  // the page once it is counted, and the book's pages once they all are; until then (and
+  // always, in a book too long to count) how far the book is read: estimates aren't named
+  const { page, total } = namedPages(r)
   const left = r.pagesLeftInChapter
   // what is left of the chapter, and about how long it takes at this sitting's pace
   const minutes = left ? pace.minutesFor(left) : undefined
@@ -480,7 +479,7 @@ function Footer(): React.JSX.Element | null {
         {chapterLeft && <span className="footer-left">{chapterLeft}</span>}
         <span
           className="footer-count"
-          title={page && total ? t('pageOf', { n: page, total }) : page && r.pagesCounted === false ? t('countingPages') : undefined}
+          title={page && total ? t('pageOf', { n: page, total }) : r.pagesCounted === false && !r.tooLongToCount ? t('countingPages') : undefined}
         >
           {/* a book just opened: no page numbers yet, and no percentage until its text is measured */}
           {page ? (total ? `${page} / ${total}` : page) : r.progressGuessed ? '' : `${pct}%`}
