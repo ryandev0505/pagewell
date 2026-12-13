@@ -154,6 +154,21 @@ test.describe.serial('Pagewell read aloud', () => {
     await reader.close()
   })
 
+  test('after a click on the bar, Space still pauses', async () => {
+    const reader = await openBook('Wonderland', { msPerChar: 60 })
+    await goToChapter(reader, 'CHAPTER I.')
+    await reader.keyboard.press('Control+Shift+U')
+    await expect.poll(async () => (await aloud(reader)).sentence?.index ?? -1).toBeGreaterThanOrEqual(0)
+    const at = (await aloud(reader)).sentence.index
+    await bar(reader).locator('button[aria-label="下一句"]').click()
+    await expect.poll(async () => (await aloud(reader)).sentence.index).toBe(at + 1)
+    // Space pauses: it does not press "next sentence" again
+    await reader.keyboard.press('Space')
+    await expect.poll(async () => (await aloud(reader)).phase).toBe('paused')
+    expect((await aloud(reader)).sentence.index).toBe(at + 1)
+    await reader.close()
+  })
+
   test('the speed is chosen from the bar, and kept', async () => {
     const reader = await openBook('Wonderland', { msPerChar: 30 })
     await goToChapter(reader, 'CHAPTER I.')

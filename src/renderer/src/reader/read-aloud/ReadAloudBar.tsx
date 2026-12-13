@@ -17,6 +17,15 @@ function clock(ms: number): string {
   return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`
 }
 
+/**
+ * A button of the bar pressed with the mouse leaves the focus where it was, so that Space
+ * goes on pausing and playing instead of pressing that button again. (Tabbed to, a button
+ * takes Space as buttons do.)
+ */
+function keepFocus(e: React.MouseEvent): void {
+  e.preventDefault()
+}
+
 /** "Yating — 中文（台灣）": a voice by its own name and its language. */
 function voiceLabel(voice: VoiceInfo, language: Language): string {
   return `${shortVoiceName(voice)} — ${bookLanguageName(voice.lang, language)}`
@@ -74,7 +83,7 @@ export function ReadAloudBar(): React.JSX.Element | null {
 
   if (phase === 'novoice') {
     return (
-      <div className="read-aloud-bar novoice" role="group" aria-label={t('readAloudControls')} data-testid="read-aloud-bar">
+      <div className="read-aloud-bar novoice" role="group" aria-label={t('readAloudControls')} data-testid="read-aloud-bar" onMouseDown={keepFocus}>
         <IconInfo className="ra-info" aria-hidden="true" />
         <span className="ra-message" role="status">
           {t('noVoiceFor', { lang: bookLanguageName(lang.split('-')[0], language) })}
@@ -130,7 +139,7 @@ export function ReadAloudBar(): React.JSX.Element | null {
     <>
       {/* a scrolled page fades into its paper under the bar */}
       <div className="ra-fade" aria-hidden="true" />
-      <div className="read-aloud-bar" role="group" aria-label={t('readAloudControls')} data-testid="read-aloud-bar">
+      <div className="read-aloud-bar" role="group" aria-label={t('readAloudControls')} data-testid="read-aloud-bar" onMouseDown={keepFocus}>
         <button className="ra-btn" aria-label={t('previousSentence')} title={t('previousSentence')} onClick={() => void readAloud.step(-1)}>
           <IconPrevious />
         </button>
