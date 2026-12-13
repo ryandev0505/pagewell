@@ -198,9 +198,10 @@ function StoreShelf({ def, onOpen }: { def: ShelfDef; onOpen(item: StoreItem): v
 
 /**
  * Takes a free book into the library and opens it at its text (an audiobook in the player):
- * one action from a cover to reading. A book already taken just opens.
+ * one action from a cover to reading. A book already taken just opens. False when it failed
+ * (the reader has been told).
  */
-export async function readFree(item: StoreItem, t: Translate): Promise<void> {
+export async function readFree(item: StoreItem, t: Translate): Promise<boolean> {
   try {
     const res = await window.folio.storeGet({
       kind: item.kind,
@@ -212,14 +213,16 @@ export async function readFree(item: StoreItem, t: Translate): Promise<void> {
       tracks: item.tracks
     })
     openBook(res.book.id)
+    return true
   } catch (err) {
     console.error(err)
     showToast(t('storeError'))
+    return false
   }
 }
 
 /** Downloads under way, by the catalogue's source: 0..1, or -1 while the size is unknown. */
-export function useDownloads(): { downloads: Record<string, number>; read(item: StoreItem): Promise<void> } {
+export function useDownloads(): { downloads: Record<string, number>; read(item: StoreItem): Promise<boolean> } {
   const t = useT()
   const [downloads, setDownloads] = useState<Record<string, number>>({})
   useEffect(
@@ -229,10 +232,10 @@ export function useDownloads(): { downloads: Record<string, number>; read(item: 
       ),
     []
   )
-  const read = async (item: StoreItem): Promise<void> => {
+  const read = async (item: StoreItem): Promise<boolean> => {
     setDownloads((d) => ({ ...d, [item.source]: -1 }))
     try {
-      await readFree(item, t)
+      return await readFree(item, t)
     } finally {
       setDownloads(({ [item.source]: _done, ...rest }) => rest)
     }
@@ -256,8 +259,9 @@ export function StoreDetail({ item, onClose }: { item: StoreItem; onClose(): voi
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
-  // the book opens in its own window; the sheet has done its work
-  const get = (): void => void read(item).then(onClose)
+  // the book opens in its own window and the sheet has done its work; a failed download
+  // leaves it open, to try again
+  const get = (): void => void read(item).then((ok) => ok && onClose())
 
   const progress = busy !== undefined ? (busy >= 0 ? `${Math.round(busy * 100)}%` : t('loadingStore')) : null
   const meta = [bookLanguageName(item.language, language), item.durationText, item.downloads ? t('downloadsN', { n: item.downloads.toLocaleString() }) : '', t('publicDomain')]

@@ -702,6 +702,23 @@ test.describe.serial('Pagewell, keys and clicks that act on what they should', (
     await closeReaders(ctx)
   })
 
+  test('a free book that fails to download leaves its sheet open, to try again', async () => {
+    const { app, library } = ctx
+    await app.evaluate(({ session }) => {
+      for (const ses of [session.defaultSession, session.fromPartition('store-net')]) {
+        ses.protocol.handle('https', () => new Response('offline', { status: 503 }))
+      }
+    })
+    await library.click('nav >> text="免費書庫"')
+    await library.locator('[data-shelf="gutenberg-zh"] .store-tile', { hasText: '論語' }).click()
+    const sheet = library.locator('.store-sheet')
+    await sheet.locator('[data-testid="store-get"]').click()
+    await expect(library.locator('.toast')).toBeVisible({ timeout: 30_000 })
+    await expect(sheet).toBeVisible()
+    await expect(sheet.locator('[data-testid="store-get"]')).toBeEnabled()
+    await library.keyboard.press('Escape')
+  })
+
   test('in a PDF, the keys turn pages after a click on the page', async () => {
     const { app, library } = ctx
     await importFixtures(library, ['alice.epub', 'xiyouji.epub', 'hongloumeng.txt', 'sample.pdf'])
