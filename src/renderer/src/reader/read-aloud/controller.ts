@@ -68,6 +68,8 @@ const MOST_QUEUED = 12
 const BAR_COVER = 76
 /** how long a page turn of reading aloud may take before the rest goes on without it */
 const TURN_LIMIT = 4000
+/** how often the place read aloud is written to the book's data while reading on */
+const SAVE_EVERY = 15_000
 
 /** Where reading starts: the page in view, or a place in the book (a selection's CFI). */
 export type StartPoint = { page: true } | { cfi: string }
@@ -90,6 +92,12 @@ class ReadAloudController {
   private heardSince = false
   /** the voice is not known to tell where it is: the watchdog gives a sentence time by its length */
   private untold = false
+  /** the place read aloud not yet written to the book's data, and when and in which section it last was */
+  private unsaved: string | null = null
+  private savedAt = 0
+  private savedSection = -1
+  /** the page in view when the place was last written on a page turn */
+  private lastPage: string | undefined
   private restarts = 0
   private failures = 0
   /** the page is being turned (or scrolled) by reading aloud, not by the reader */
@@ -278,6 +286,7 @@ class ReadAloudController {
     this.searching = 0
     if (quietly) this.gen++
     else this.silence()
+    this.save()
     this.chapter = null
     this.waiting = null
     this.sleepChapter = null
@@ -293,6 +302,7 @@ class ReadAloudController {
     this.starting++
     this.searching = 0
     this.silence()
+    this.save()
     useReadAloud.setState({ phase: 'paused' })
   }
 
@@ -549,7 +559,7 @@ class ReadAloudController {
     const cfi = this.cfiOf(i)
     epub()?.showSpeechMark(cfi?.range ?? null)
     useReadAloud.setState({ sentence: { section: chapter.section, index: i, text: sentenceText(chapter, i) } })
-    if (cfi) this.remember(cfi.start)
+    if (cfi) this.remember(cfi.start, chapter.section)
     const { sleep, phase } = useReadAloud.getState()
     if (phase !== 'playing') return true
     if ((sleep?.kind === 'minutes' && Date.now() >= sleep.until) || (sleep?.kind === 'chapter' && this.chapterKey(i) !== this.sleepChapter)) {
@@ -590,12 +600,29 @@ class ReadAloudController {
     }
   }
 
-  /** Remembers where reading aloud is, so that the book reopens there and reading goes on from there. */
-  private remember(cfi: string): void {
+  /**
+   * Remembers where reading aloud is, so that the book reopens there and reading goes on from
+   * there. The book's data is written every SAVE_EVERY while reading, and at once in a new
+   * chapter, on a page turn, on pause and stop, and when the window closes.
+   */
+  private remember(cfi: string, section: number): void {
     const { bookId, data } = useReader.getState()
     if (!bookId || data.readAloud === cfi) return
     useReader.setState((s) => ({ data: { ...s.data, readAloud: cfi } }))
-    void window.folio.saveBookData(bookId, { readAloud: cfi })
+    this.unsaved = cfi
+    if (section !== this.savedSection || Date.now() - this.savedAt >= SAVE_EVERY) this.save(section)
+  }
+
+  /** Writes the place read aloud to the book's data, when it has moved since it was last written. */
+  save(section = this.savedSection, sync = false): void {
+    const { bookId } = useReader.getState()
+    if (!bookId || !this.unsaved) return
+    const patch = { readAloud: this.unsaved }
+    this.unsaved = null
+    this.savedAt = Date.now()
+    this.savedSection = section
+    if (sync) window.folio.saveBookDataSync(bookId, patch)
+    else void window.folio.saveBookData(bookId, patch)
   }
 
   /** The chapter's page was laid out again (new type, new size): read its text from the new page. */
@@ -650,6 +677,12 @@ class ReadAloudController {
    * sentence being read is no longer in view, reading goes on from the page they went to.
    */
   relocated(): void {
+    // a page turned (by reading aloud or by the reader): the place read is written down
+    const page = useReader.getState().relocation?.location
+    if (page !== this.lastPage) {
+      this.lastPage = page
+      this.save()
+    }
     if (useReadAloud.getState().phase !== 'playing' || this.moving) return
     // a page turned or scrolled by reading aloud tells where it is a moment later (scrolling, a
     // while later: as the book's pages actually are, vertical lines turning even in scroll view)
@@ -767,6 +800,9 @@ speechChannel?.addEventListener('message', (e: MessageEvent) => {
 })
 
 export const readAloud = new ReadAloudController()
+
+// the window closes: the place read aloud is written before it goes
+window.addEventListener('beforeunload', () => readAloud.save(undefined, true))
 
 // a voice reading in this window stops when another window starts (paused, it waits as it is)
 onOtherWindowSpeaks(() => {

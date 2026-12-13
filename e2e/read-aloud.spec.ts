@@ -501,6 +501,29 @@ test.describe.serial('Pagewell read aloud', () => {
     await again.close()
   })
 
+  test('the place read is written down now and then, not at every sentence', async () => {
+    const reader = await openBook('Wonderland', { msPerChar: 8 })
+    await goToChapter(reader, 'CHAPTER I.')
+    const id: string = await ctx.library.evaluate(async () => (await window.folio.getLibrary()).books.find((b) => b.title.includes('Wonderland'))!.id)
+    const stored = (): Promise<string | null> => ctx.library.evaluate(async (i) => (await window.folio.getBookData(i)).readAloud ?? null, id)
+    const page = (await aloud(reader)).location
+    await reader.keyboard.press('Control+Shift+U')
+    // the first sentence's place is written at once (a new chapter)
+    await expect.poll(stored).not.toBeNull()
+    const first = await stored()
+    await expect.poll(async () => (await aloud(reader)).sentence?.index ?? -1, { timeout: 20_000 }).toBeGreaterThanOrEqual(3)
+    // three sentences on, on the same page: the book's data has not been written again
+    expect((await aloud(reader)).location).toBe(page)
+    expect((await aloud(reader)).place).not.toBe(first)
+    expect(await stored()).toBe(first)
+    // a pause writes it
+    await reader.keyboard.press('Space')
+    await expect.poll(async () => (await aloud(reader)).phase).toBe('paused')
+    const place = (await aloud(reader)).place
+    await expect.poll(stored).toBe(place)
+    await reader.close()
+  })
+
   test('paused, then turned away by hand: the book reopens at the page turned to', async () => {
     const reader = await openBook('Wonderland', { msPerChar: 30 })
     await goToChapter(reader, 'CHAPTER I.')
