@@ -85,11 +85,30 @@ export function markNoteLinks(doc: Document): void {
 }
 
 /**
- * The line a note's mark is on, in its chapter's coordinates: the text set on it with the
- * spacing between it and the lines either side (in vertical lines, from its left to its
- * right), so its note can open clear of it, over whole lines of the others. The mark alone
- * is no guide: raised, it ends above the foot of its line. `vertical`: the mark is in
- * vertical lines.
+ * How many pieces of text either side of a mark are passed over for the letter next to it
+ * (markup with nothing in it, white space): the book sets what is in a block, so this is
+ * bounded whatever the book holds.
+ */
+const LINE_NEIGHBOURS = 64
+
+/** Where the letter nearest one end of a text is (`last`: its end), or -1 for white space only. */
+function letterAt(text: string, last: boolean): number {
+  const visible = /[^\s\u00ad]/
+  if (last) {
+    for (let i = text.length - 1; i >= 0; i--) if (visible.test(text[i])) return i
+  } else {
+    for (let i = 0; i < text.length; i++) if (visible.test(text[i])) return i
+  }
+  return -1
+}
+
+/**
+ * The line a note's mark is on, in its chapter's coordinates: the letters set beside the
+ * mark with the spacing between their line and the lines either side (in vertical lines,
+ * from its left to its right), so its note can open clear of it, over whole lines of the
+ * others. The mark alone is no guide: raised, it ends above the foot of its line. Only the
+ * letter just before the mark and the one just after it are measured, so a block of any
+ * size costs no more. `vertical`: the mark is in vertical lines.
  */
 export function markedLine(anchor: Element): { line: DOMRect; vertical: boolean } {
   const doc = anchor.ownerDocument
@@ -98,22 +117,33 @@ export function markedLine(anchor: Element): { line: DOMRect; vertical: boolean 
   const mark = anchor.getBoundingClientRect()
   const [markStart, markEnd] = vertical ? [mark.left, mark.right] : [mark.top, mark.bottom]
   const middle = (markStart + markEnd) / 2
-  // the text of its block on the same line: what is set across the middle of the mark
-  // (text only: a picture floated beside the paragraph is not on its line)
-  const block = anchor.closest(BLOCK) ?? doc.body
-  const walker = doc.createTreeWalker(block, NodeFilter.SHOW_TEXT)
+  const block = anchor.closest(BLOCK) ?? anchor.parentElement ?? anchor
   const range = doc.createRange()
   let start = Infinity
   let end = -Infinity
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    if (anchor.contains(node)) continue
-    range.selectNodeContents(node)
+  // a letter next to the mark, where it is set across the mark's middle: on its line
+  const measure = (node: Node, at: number): void => {
+    range.setStart(node, at)
+    range.setEnd(node, at + 1)
     for (const r of range.getClientRects()) {
       if (!r.width || !r.height) continue
       const [from, to] = vertical ? [r.left, r.right] : [r.top, r.bottom]
       if (from > middle || to < middle) continue
       start = Math.min(start, from)
       end = Math.max(end, to)
+    }
+  }
+  const walker = doc.createTreeWalker(block, NodeFilter.SHOW_TEXT)
+  for (const before of [true, false]) {
+    walker.currentNode = anchor
+    for (let i = 0; i < LINE_NEIGHBOURS; i++) {
+      const node = before ? walker.previousNode() : walker.nextNode()
+      if (!node) break
+      if (anchor.contains(node)) continue
+      const at = letterAt(node.nodeValue ?? '', before)
+      if (at < 0) continue
+      measure(node, at)
+      break
     }
   }
   // (the mark's own box stands above the text: its figure is drawn within the line's height)

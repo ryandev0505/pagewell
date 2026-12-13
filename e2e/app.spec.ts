@@ -1877,6 +1877,56 @@ test.describe.serial('Pagewell books as publishers make them', () => {
     }
   })
 
+  // The line of a note's mark was found by measuring every piece of text in its block: a
+  // book whose paragraph holds tens of thousands of elements held the page up for as long
+  test('a note opens at once beside its line, however much its paragraph holds', async () => {
+    const { app, library } = await launchApp()
+    try {
+      await importFixtures(library, ['published.epub'])
+      const reader = await openReader(app, library, 'Alice as Published')
+      await waitReady(reader)
+      await reader.evaluate(() => (window as any).__folioReader.getEngine().goTo('chapter-1.xhtml#fnref-1'))
+      await expect.poll(async () => (await readerState(reader)).relocation.chapterLabel ?? '').toMatch(/^CHAPTER I\./)
+      // 50,000 elements of text after the mark, in its paragraph; the text measured is counted
+      const added = await reader.evaluate(() => {
+        for (const frame of document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')) {
+          const mark = frame.contentDocument?.getElementById('fnref-1')
+          if (!mark) continue
+          const doc = mark.ownerDocument
+          const pieces = doc.createDocumentFragment()
+          for (let i = 0; i < 50_000; i++) pieces.append(doc.createElement('span'), doc.createTextNode(i % 2 ? ' ' : 'x'))
+          mark.closest('p')!.append(pieces)
+          const ranges = (frame.contentWindow as any).Range.prototype
+          const measure = ranges.getClientRects
+          ;(window as any).__measured = 0
+          ranges.getClientRects = function (this: Range) {
+            ;(window as any).__measured++
+            return measure.call(this)
+          }
+          return true
+        }
+        return false
+      })
+      expect(added).toBe(true)
+      const started = Date.now()
+      await reader.evaluate(() => {
+        for (const frame of document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')) {
+          const mark = frame.contentDocument?.getElementById('fnref-1')
+          if (mark) return mark.click()
+        }
+      })
+      await expect(reader.locator('.book-note-text')).toContainText('the White Rabbit is late for the Duchess')
+      const took = Date.now() - started
+      // the letters either side of the mark, not the paragraph's 50,000 pieces (50,002, and
+      // 1.3 s from the click, before; 2 and 0.8 s after, on a fast PC)
+      expect(await reader.evaluate(() => (window as any).__measured)).toBeLessThanOrEqual(4)
+      expect(took).toBeLessThan(3000)
+      await reader.close()
+    } finally {
+      await app.close()
+    }
+  })
+
   // A book made in vertical lines (its stylesheet sets the writing mode, its spine turns
   // pages right to left) that boxes <html> in, as IDPF's vertical sample does: the first
   // page was set askew and every page after it was blank
