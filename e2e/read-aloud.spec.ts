@@ -1,0 +1,529 @@
+import { expect, Page, test } from '@playwright/test'
+import { importFixtures, launchApp, Launched, openReader } from './launch'
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
+// Read aloud (聽書) with the fake voice of the reader's test hook: it speaks nothing and
+// tells of words and ends on a timer, as Windows' voices do (a test machine may have none).
+
+let ctx: Launched
+
+async function waitReady(page: Page): Promise<void> {
+  await page.waitForFunction(() => (window as any).__folioReader?.useReader.getState().status === 'ready', null, { timeout: 60_000 })
+  await page.waitForFunction(() => !!(window as any).__folioReader.useReader.getState().relocation, null, { timeout: 30_000 })
+}
+
+/** What reading aloud is doing in a reader window. */
+async function aloud(page: Page): Promise<any> {
+  return page.evaluate(() => {
+    const hook = (window as any).__folioReader
+    const s = hook.readAloud.state()
+    const engine = hook.getEngine()
+    return {
+      phase: s.phase,
+      lang: s.lang,
+      voice: s.voice?.id ?? null,
+      sentence: s.sentence,
+      spoken: hook.readAloud.spoken(),
+      location: hook.useReader.getState().relocation?.location,
+      section: engine?.pagesInView?.()?.start.index,
+      place: hook.useReader.getState().data.readAloud
+    }
+  })
+}
+
+async function useFake(page: Page, options: Record<string, unknown> = {}): Promise<void> {
+  await page.evaluate((o) => (window as any).__folioReader.readAloud.useFakeVoices(o), options)
+}
+
+/** Whether the mark on the sentence being read is drawn on the pages in view, at a size. */
+async function markInView(page: Page): Promise<boolean> {
+  return page.evaluate(() => {
+    const view = document.querySelector('.reader-viewport')!.getBoundingClientRect()
+    return [...document.querySelectorAll('g[ref="folio-speech"] rect')].some((el) => {
+      const r = el.getBoundingClientRect()
+      return r.width > 2 && r.height > 2 && r.left < view.right && r.right > view.left && r.top < view.bottom && r.bottom > view.top
+    })
+  })
+}
+
+/** Text, without its spaces and soft hyphens (the page and the voice part words differently). */
+const squeeze = (s: string): string => s.replace(/[\s­]+/g, '')
+
+/** Opens a book, with reading aloud's place forgotten and the fake voice in place. */
+async function openBook(title: string, fake: Record<string, unknown> = {}): Promise<Page> {
+  await ctx.library.evaluate(async (part) => {
+    const book = (await window.folio.getLibrary()).books.find((b) => b.title.includes(part))
+    if (book) await window.folio.saveBookData(book.id, { readAloud: undefined })
+  }, title)
+  const reader = await openReader(ctx.app, ctx.library, title)
+  await waitReady(reader)
+  await useFake(reader, fake)
+  return reader
+}
+
+/** Turns to the start of a chapter from the contents. */
+async function goToChapter(reader: Page, label: string): Promise<void> {
+  await reader.click('button[aria-label="目錄"]')
+  await reader.click(`.toc-row:has-text("${label}")`)
+  await expect
+    .poll(() => reader.evaluate(() => (window as any).__folioReader.useReader.getState().relocation?.chapterLabel ?? ''))
+    .toContain(label)
+  await reader.waitForTimeout(500)
+}
+
+const bar = (reader: Page) => reader.locator('[data-testid="read-aloud-bar"]')
+
+test.describe.serial('Pagewell read aloud', () => {
+  test.beforeAll(async () => {
+    ctx = await launchApp()
+    await importFixtures(ctx.library, ['alice.epub', 'vertical.epub', 'hongloumeng.txt', 'alice.azw3', 'plates.epub'])
+  })
+
+  test.afterAll(async () => {
+    await ctx?.app.close()
+  })
+
+  test('read aloud starts from the page in view and marks the sentence', async () => {
+    const reader = await openBook('Wonderland', { msPerChar: 40 })
+    await goToChapter(reader, 'CHAPTER I.')
+    const visible: string = await reader.evaluate(() => (window as any).__folioReader.getEngine().visibleText())
+    await reader.click('button[aria-label="朗讀（Ctrl+Shift+U）"]')
+    await expect(bar(reader)).toBeVisible()
+    await expect.poll(async () => (await aloud(reader)).phase).toBe('playing')
+    const state = await aloud(reader)
+    // an English book, read by the English voice
+    expect(state.lang).toBe('en')
+    expect(state.voice).toBe('fake-en-us')
+    // from the first sentence on the page, a paragraph at a time
+    expect(squeeze(visible).slice(0, 200)).toContain(squeeze(state.spoken[0].text).slice(0, 20))
+    await expect.poll(() => markInView(reader)).toBe(true)
+    await expect(reader.locator('button.read-aloud-btn')).toHaveAttribute('aria-pressed', 'true')
+    // the mark is the page's own: not a highlight of the book
+    expect((await reader.evaluate(() => (window as any).__folioReader.useReader.getState().data.annotations.length))).toBe(0)
+    await reader.close()
+  })
+
+  test('the mark goes from sentence to sentence', async () => {
+    const reader = await openBook('Wonderland', { msPerChar: 15 })
+    await goToChapter(reader, 'CHAPTER I.')
+    await reader.keyboard.press('Control+Shift+U')
+    await expect.poll(async () => (await aloud(reader)).sentence?.index ?? -1).toBeGreaterThanOrEqual(0)
+    const first = (await aloud(reader)).sentence
+    const box = await reader.locator('g[ref="folio-speech"]').first().boundingBox()
+    await expect.poll(async () => (await aloud(reader)).sentence.index, { timeout: 30_000 }).toBeGreaterThan(first.index + 1)
+    const later = await reader.locator('g[ref="folio-speech"]').first().boundingBox()
+    expect(later).not.toEqual(box)
+    // one mark at a time
+    expect(await reader.locator('g[ref="folio-speech"]').count()).toBe(1)
+    await reader.close()
+  })
+
+  test('pause and resume', async () => {
+    const reader = await openBook('Wonderland', { msPerChar: 30 })
+    await goToChapter(reader, 'CHAPTER I.')
+    await reader.keyboard.press('Control+Shift+U')
+    await expect.poll(async () => (await aloud(reader)).sentence?.index ?? -1).toBeGreaterThanOrEqual(1)
+    await bar(reader).locator('button[aria-label="暫停"]').click()
+    await expect.poll(async () => (await aloud(reader)).phase).toBe('paused')
+    const paused = await aloud(reader)
+    await reader.waitForTimeout(1500)
+    const still = await aloud(reader)
+    expect(still.sentence.index).toBe(paused.sentence.index)
+    expect(still.spoken.length).toBe(paused.spoken.length)
+    // the mark stays on the sentence it paused at
+    expect(await markInView(reader)).toBe(true)
+    // it goes on from that sentence
+    await bar(reader).locator('button[aria-label="播放"]').click()
+    await expect.poll(async () => (await aloud(reader)).phase).toBe('playing')
+    const resumed = await aloud(reader)
+    expect(squeeze(resumed.spoken[resumed.spoken.length - 1].text)).toContain(squeeze(paused.sentence.text))
+    await expect.poll(async () => (await aloud(reader)).sentence.index, { timeout: 30_000 }).toBeGreaterThan(paused.sentence.index)
+    // Space pauses too, and goes on
+    await reader.keyboard.press('Space')
+    await expect.poll(async () => (await aloud(reader)).phase).toBe('paused')
+    await reader.keyboard.press('Space')
+    await expect.poll(async () => (await aloud(reader)).phase).toBe('playing')
+    // the sentence before, and back again
+    const at = (await aloud(reader)).sentence.index
+    await bar(reader).locator('button[aria-label="上一句"]').click()
+    await expect.poll(async () => (await aloud(reader)).sentence.index).toBe(at - 1)
+    expect((await aloud(reader)).phase).toBe('playing')
+    await bar(reader).locator('button[aria-label="下一句"]').click()
+    await expect.poll(async () => (await aloud(reader)).sentence.index).toBeGreaterThanOrEqual(at)
+    await reader.close()
+  })
+
+  test('the speed is chosen from the bar, and kept', async () => {
+    const reader = await openBook('Wonderland', { msPerChar: 30 })
+    await goToChapter(reader, 'CHAPTER I.')
+    await reader.keyboard.press('Control+Shift+U')
+    await expect.poll(async () => (await aloud(reader)).phase).toBe('playing')
+    await bar(reader).locator('button[aria-label^="語速"]').click()
+    await reader.click('.menu-item:has-text("1.5×")')
+    // the sentence being read is read again, faster
+    await expect.poll(async () => (await aloud(reader)).spoken.at(-1).rate).toBe(1.5)
+    await expect(bar(reader).locator('button[aria-label^="語速"]')).toContainText('1.5×')
+    expect(await reader.evaluate(() => localStorage.getItem('folio:read-aloud-rate'))).toBe('1.5')
+    await bar(reader).locator('button[aria-label^="語速"]').click()
+    await reader.click('.menu-item:has-text("1×") >> nth=0')
+    await expect.poll(async () => (await aloud(reader)).spoken.at(-1).rate).toBe(1)
+    await reader.close()
+  })
+
+  test('a voice that does not tell where it is reads one sentence at a time', async () => {
+    const reader = await openBook('Wonderland', { msPerChar: 8, boundaries: false })
+    await goToChapter(reader, 'CHAPTER I.')
+    await reader.keyboard.press('Control+Shift+U')
+    // each sentence is its own utterance, and the mark follows them
+    const seen = new Set<number>()
+    await expect
+      .poll(
+        async () => {
+          const state = await aloud(reader)
+          const last = state.spoken.at(-1)
+          if (state.sentence && last && squeeze(last.text) === squeeze(state.sentence.text)) seen.add(state.sentence.index)
+          return seen.size
+        },
+        { timeout: 30_000, intervals: [50] }
+      )
+      .toBeGreaterThanOrEqual(3)
+    await expect.poll(() => markInView(reader)).toBe(true)
+    await reader.close()
+  })
+
+  test('the right-click menu reads aloud from the page, and stops', async () => {
+    const reader = await openBook('Wonderland', { msPerChar: 30 })
+    await goToChapter(reader, 'CHAPTER I.')
+    const box = (await reader.locator('.reader-viewport').boundingBox())!
+    await reader.mouse.click(box.x + box.width * 0.25, box.y + box.height * 0.5, { button: 'right' })
+    await reader.click('.menu .menu-item:has-text("從這一頁朗讀")')
+    await expect.poll(async () => (await aloud(reader)).phase).toBe('playing')
+    await reader.mouse.click(box.x + box.width * 0.25, box.y + box.height * 0.5, { button: 'right' })
+    await reader.click('.menu .menu-item:has-text("停止朗讀")')
+    await expect.poll(async () => (await aloud(reader)).phase).toBe('off')
+    await reader.close()
+  })
+
+  test('the page turns by itself as the voice reads on', async () => {
+    const reader = await openBook('Wonderland', { msPerChar: 3 })
+    await goToChapter(reader, 'CHAPTER I.')
+    const start = await aloud(reader)
+    await reader.keyboard.press('Control+Shift+U')
+    await expect.poll(async () => (await aloud(reader)).location, { timeout: 30_000 }).not.toBe(start.location)
+    const turned = await aloud(reader)
+    expect(turned.phase).toBe('playing')
+    expect(turned.section).toBe(start.section)
+    // the sentence being read is on the new page
+    await expect.poll(() => markInView(reader)).toBe(true)
+    // and the place saved is the start of that sentence
+    await expect.poll(async () => (await aloud(reader)).place ?? '').toMatch(/^epubcfi\(/)
+    await reader.close()
+  })
+
+  test('reading goes on into the next chapter', async () => {
+    const reader = await openBook('Wonderland', { msPerChar: 3 })
+    // the last page of chapter I
+    await goToChapter(reader, 'CHAPTER II.')
+    const chapterTwo = (await aloud(reader)).section
+    const before = (await aloud(reader)).location
+    await reader.keyboard.press('ArrowLeft')
+    await expect.poll(async () => (await aloud(reader)).location).not.toBe(before)
+    await reader.waitForTimeout(400)
+    expect((await aloud(reader)).section).toBe(chapterTwo - 1)
+    await reader.keyboard.press('Control+Shift+U')
+    await expect.poll(async () => (await aloud(reader)).sentence?.section ?? -1).toBe(chapterTwo - 1)
+    await expect.poll(async () => (await aloud(reader)).sentence?.section ?? -1, { timeout: 30_000 }).toBe(chapterTwo)
+    // the page went with it, and the voice goes on reading
+    await expect.poll(async () => (await aloud(reader)).section).toBe(chapterTwo)
+    await expect.poll(() => markInView(reader)).toBe(true)
+    expect((await aloud(reader)).phase).toBe('playing')
+    await reader.close()
+  })
+
+  test('pages of pictures are passed by, and reading stops at the end of the book', async () => {
+    // a cover, a chapter, a full-page plate, and a last chapter
+    const reader = await openBook('插圖本', { msPerChar: 2 })
+    const title: string = await reader.evaluate(() => (window as any).__folioReader.useReader.getState().book.title)
+    expect(title).toBeTruthy()
+    expect((await aloud(reader)).section).toBe(0)
+    await reader.keyboard.press('Control+Shift+U')
+    // the cover has nothing to read: the chapter after it is read
+    await expect.poll(async () => (await aloud(reader)).sentence?.section ?? -1).toBe(1)
+    expect(squeeze((await aloud(reader)).spoken[0].text)).toMatch(/^第一回/)
+    const sections = new Set<number>()
+    await expect
+      .poll(
+        async () => {
+          const state = await aloud(reader)
+          if (state.sentence) sections.add(state.sentence.section)
+          return state.phase
+        },
+        { timeout: 40_000, intervals: [100] }
+      )
+      .toBe('off')
+    // the plate was passed by; the book's last chapter was read to its end
+    expect([...sections].sort()).toEqual([1, 3])
+    const spoken = (await aloud(reader)).spoken.map((s: any) => squeeze(s.text)).join('')
+    expect(spoken).toContain('製作說明')
+    await expect(bar(reader)).toHaveCount(0)
+    await reader.close()
+  })
+
+  test('turning the page while it reads: it reads on from the page turned to', async () => {
+    const reader = await openBook('Wonderland', { msPerChar: 30 })
+    await goToChapter(reader, 'CHAPTER I.')
+    await reader.keyboard.press('Control+Shift+U')
+    await expect.poll(async () => (await aloud(reader)).sentence?.index ?? -1).toBeGreaterThanOrEqual(0)
+    const first = (await aloud(reader)).sentence.index
+    const before = (await aloud(reader)).location
+    await reader.click('.page-arrow.right')
+    await expect.poll(async () => (await aloud(reader)).location).not.toBe(before)
+    // the voice leaves the page it was on for the one turned to
+    await expect.poll(async () => (await aloud(reader)).sentence.index).toBeGreaterThan(first + 3)
+    await expect.poll(() => markInView(reader)).toBe(true)
+    expect((await aloud(reader)).phase).toBe('playing')
+    await reader.close()
+  })
+
+  test('the sleep timer pauses at the end of the chapter', async () => {
+    const reader = await openBook('Wonderland', { msPerChar: 3 })
+    await goToChapter(reader, 'CHAPTER II.')
+    const chapterTwo = (await aloud(reader)).section
+    await reader.keyboard.press('ArrowLeft')
+    await expect.poll(async () => (await aloud(reader)).section).toBe(chapterTwo - 1)
+    await reader.keyboard.press('Control+Shift+U')
+    await expect.poll(async () => (await aloud(reader)).phase).toBe('playing')
+    await bar(reader).locator('button[aria-label="睡眠計時器"]').click()
+    await reader.click('.menu-item:has-text("讀完本章")')
+    await expect.poll(async () => (await aloud(reader)).phase, { timeout: 30_000 }).toBe('paused')
+    const paused = await aloud(reader)
+    // paused at the first sentence of the next chapter, which it had not read
+    expect(paused.sentence.section).toBe(chapterTwo)
+    expect(paused.sentence.index).toBe(0)
+    expect(paused.spoken.some((s: any) => squeeze(s.text).startsWith(squeeze(paused.sentence.text)))).toBe(false)
+    await reader.close()
+  })
+
+  test('stop takes the bar and the mark away', async () => {
+    const reader = await openBook('Wonderland', { msPerChar: 30 })
+    await goToChapter(reader, 'CHAPTER I.')
+    await reader.keyboard.press('Control+Shift+U')
+    await expect.poll(() => markInView(reader)).toBe(true)
+    await bar(reader).locator('button[aria-label="停止朗讀"]').click()
+    await expect(bar(reader)).toHaveCount(0)
+    await expect(reader.locator('g[ref="folio-speech"]')).toHaveCount(0)
+    const stopped = await aloud(reader)
+    expect(stopped.phase).toBe('off')
+    await reader.waitForTimeout(1200)
+    expect((await aloud(reader)).spoken.length).toBe(stopped.spoken.length)
+    await expect(reader.locator('button.read-aloud-btn')).toHaveAttribute('aria-pressed', 'false')
+    await reader.close()
+  })
+
+  test('read aloud from a selection', async () => {
+    const reader = await openBook('Wonderland', { msPerChar: 40 })
+    await goToChapter(reader, 'CHAPTER I.')
+    // select the start of the last paragraph that begins on the page
+    const select = (): Promise<string | null> =>
+      reader.evaluate(() => {
+        const view = document.querySelector('.reader-viewport')!.getBoundingClientRect()
+        for (const iframe of document.querySelectorAll('.reader-viewport iframe')) {
+          const doc = (iframe as HTMLIFrameElement).contentDocument
+          const win = (iframe as HTMLIFrameElement).contentWindow
+          if (!doc || !win) continue
+          const fr = iframe.getBoundingClientRect()
+          const paragraphs = [...doc.querySelectorAll('p')].filter((el) => {
+            const r = el.getBoundingClientRect()
+            return (el.textContent ?? '').length > 60 && fr.left + r.left >= view.left && fr.left + r.left < view.right && fr.top + r.top < view.bottom - 40
+          })
+          const p = paragraphs[paragraphs.length - 1]
+          const node = p && document.createTreeWalker(p, NodeFilter.SHOW_TEXT).nextNode()
+          if (!node) continue
+          const range = doc.createRange()
+          range.setStart(node, 0)
+          range.setEnd(node, Math.min(24, node.textContent!.length))
+          win.getSelection()!.removeAllRanges()
+          win.getSelection()!.addRange(range)
+          doc.dispatchEvent(new Event('selectionchange'))
+          return range.toString()
+        }
+        return null
+      })
+    let selected: string | null = null
+    await expect
+      .poll(
+        async () => {
+          selected = await select()
+          if (!selected) return false
+          await reader.waitForTimeout(500)
+          return reader.locator('.selection-menu').isVisible()
+        },
+        { timeout: 30_000 }
+      )
+      .toBe(true)
+    await reader.click('.selection-menu button:has-text("從這裡朗讀")')
+    await expect.poll(async () => (await aloud(reader)).phase).toBe('playing')
+    await expect(reader.locator('.selection-menu')).toHaveCount(0)
+    const state = await aloud(reader)
+    expect(squeeze(state.spoken[0].text).slice(0, squeeze(selected!).length)).toBe(squeeze(selected!))
+    await expect.poll(() => markInView(reader)).toBe(true)
+    await reader.close()
+  })
+
+  test('the book reopens where reading aloud was, and goes on from that sentence', async () => {
+    const reader = await openBook('Wonderland', { msPerChar: 6 })
+    await goToChapter(reader, 'CHAPTER I.')
+    await reader.keyboard.press('Control+Shift+U')
+    // a few sentences in, past a page turn
+    const start = (await aloud(reader)).location
+    await expect.poll(async () => (await aloud(reader)).location, { timeout: 30_000 }).not.toBe(start)
+    await reader.keyboard.press('Space')
+    await expect.poll(async () => (await aloud(reader)).phase).toBe('paused')
+    const stopped = await aloud(reader)
+    await reader.keyboard.press('Control+Shift+U')
+    await expect.poll(async () => (await aloud(reader)).phase).toBe('off')
+    const place = (await aloud(reader)).place
+    expect(place).toMatch(/^epubcfi\(/)
+    await reader.close()
+    // the place reached the book's data before the window closed
+    await expect
+      .poll(() =>
+        ctx.library.evaluate(async () => {
+          const book = (await window.folio.getLibrary()).books.find((b) => b.title.includes('Wonderland'))!
+          return (await window.folio.getBookData(book.id)).readAloud
+        })
+      )
+      .toBe(place)
+    // reopened (without forgetting the place), it reads on from the sentence it stopped at
+    const again = await openReader(ctx.app, ctx.library, 'Wonderland')
+    await waitReady(again)
+    await useFake(again, { msPerChar: 40 })
+    await again.waitForTimeout(600)
+    await again.keyboard.press('Control+Shift+U')
+    await expect.poll(async () => (await aloud(again)).spoken.length).toBeGreaterThan(0)
+    const resumed = await aloud(again)
+    expect(squeeze(resumed.spoken[0].text).startsWith(squeeze(stopped.sentence.text))).toBe(true)
+    await again.close()
+  })
+
+  test('time spent listening counts toward the reading goals', async () => {
+    const seconds = (): Promise<number> =>
+      ctx.library.evaluate(async () => {
+        const state = await window.folio.getLibrary()
+        const book = state.books.find((b) => b.title.includes('Wonderland'))!
+        return Object.values(state.stats.books?.[book.id] ?? {}).reduce((n, s) => n + s, 0)
+      })
+    const reader = await openBook('Wonderland', { msPerChar: 60 })
+    await goToChapter(reader, 'CHAPTER III.')
+    await reader.keyboard.press('Control+Shift+U')
+    await expect.poll(async () => (await aloud(reader)).phase).toBe('playing')
+    // the window is behind another (reading time otherwise counts only in front)
+    await reader.evaluate(() => {
+      document.hasFocus = () => false
+    })
+    const before = await seconds()
+    // it counts while it reads aloud, in ticks of 15 s
+    await expect.poll(seconds, { timeout: 40_000 }).toBeGreaterThanOrEqual(before + 15)
+    // and not once it is paused
+    await reader.keyboard.press('Space')
+    await expect.poll(async () => (await aloud(reader)).phase).toBe('paused')
+    await reader.waitForTimeout(1000)
+    const paused = await seconds()
+    await reader.waitForTimeout(16_000)
+    expect(await seconds()).toBe(paused)
+    await reader.close()
+  })
+
+  test('a vertical Chinese book: read by a Taiwanese voice, its pages turning right to left', async () => {
+    const reader = await openBook('直排本', { msPerChar: 2 })
+    await expect(reader.locator('.reader-root')).toHaveClass(/is-vertical/)
+    const start = await aloud(reader)
+    await reader.click('button[aria-label="朗讀（Ctrl+Shift+U）"]')
+    await expect.poll(async () => (await aloud(reader)).phase).toBe('playing')
+    const state = await aloud(reader)
+    expect(state.lang).toBe('zh-TW')
+    expect(state.voice).toBe('fake-zh-tw')
+    // the text as shown, ruby readings and note numbers left out
+    expect(state.spoken[0].text).toMatch(/[一-鿿]/)
+    await expect.poll(() => markInView(reader)).toBe(true)
+    // the next page comes by itself, and the sentence read is on it
+    await expect.poll(async () => (await aloud(reader)).location, { timeout: 30_000 }).not.toBe(start.location)
+    await expect.poll(() => markInView(reader)).toBe(true)
+    // Ctrl+← goes on to the next sentence in vertical lines (the left goes on)
+    await bar(reader).locator('button[aria-label="暫停"]').click()
+    const at = (await aloud(reader)).sentence.index
+    await reader.keyboard.press('Control+ArrowLeft')
+    await expect.poll(async () => (await aloud(reader)).sentence.index).toBe(at + 1)
+    await reader.close()
+  })
+
+  test('a TXT and a Kindle book are read aloud as EPUBs are', async () => {
+    const txt = await openBook('紅樓夢', { msPerChar: 30 })
+    await txt.keyboard.press('Control+Shift+U')
+    await expect.poll(async () => (await aloud(txt)).phase).toBe('playing')
+    expect((await aloud(txt)).lang).toMatch(/^zh-/)
+    expect((await aloud(txt)).spoken[0].text).toMatch(/[一-鿿]/)
+    await expect.poll(() => markInView(txt)).toBe(true)
+    await txt.close()
+    const kindle = await openBook('Alice in One File', { msPerChar: 30 })
+    await kindle.keyboard.press('Control+Shift+U')
+    await expect.poll(async () => (await aloud(kindle)).phase).toBe('playing')
+    expect((await aloud(kindle)).voice).toBe('fake-en-us')
+    await expect.poll(() => markInView(kindle)).toBe(true)
+    await kindle.close()
+  })
+
+  test('a scrolled page scrolls with the voice', async () => {
+    await ctx.library.evaluate(() => window.folio.updateSettings({ reader: { scrollMode: 'vertical' } as any }))
+    try {
+      const reader = await openBook('Wonderland', { msPerChar: 3 })
+      await expect(reader.locator('.reader-root')).toHaveClass(/is-scrolled/)
+      await goToChapter(reader, 'CHAPTER I.')
+      const scrollTop = (): Promise<number> => reader.evaluate(() => document.querySelector('.reader-viewport .epub-container')!.scrollTop)
+      const top = await scrollTop()
+      await reader.keyboard.press('Control+Shift+U')
+      await expect.poll(scrollTop, { timeout: 30_000 }).toBeGreaterThan(top + 100)
+      await expect.poll(() => markInView(reader)).toBe(true)
+      expect((await aloud(reader)).phase).toBe('playing')
+      await reader.close()
+    } finally {
+      await ctx.library.evaluate(() => window.folio.updateSettings({ reader: { scrollMode: 'paged' } as any }))
+    }
+  })
+
+  test('a voice that stops answering is started again at its sentence', async () => {
+    const reader = await openBook('Wonderland', { msPerChar: 20, stallFirst: true })
+    await goToChapter(reader, 'CHAPTER I.')
+    await reader.keyboard.press('Control+Shift+U')
+    await expect.poll(async () => (await aloud(reader)).spoken.length).toBe(1)
+    const stalled = await aloud(reader)
+    // the watchdog starts the same sentence again, and reading goes on
+    await expect.poll(async () => (await aloud(reader)).spoken.length, { timeout: 20_000 }).toBeGreaterThan(1)
+    const again = await aloud(reader)
+    expect(again.spoken[1].text).toBe(stalled.spoken[0].text)
+    await expect.poll(async () => (await aloud(reader)).sentence.index, { timeout: 20_000 }).toBeGreaterThan(stalled.sentence.index)
+    await reader.close()
+  })
+
+  test('with no voice for the book’s language, the bar says so and opens Windows’ speech settings', async () => {
+    const reader = await openBook('Wonderland', {
+      msPerChar: 30,
+      voices: [{ id: 'fake-zh-tw', name: 'Fake Yating - Chinese (Traditional, Taiwan)', lang: 'zh-TW', isDefault: true }]
+    })
+    await goToChapter(reader, 'CHAPTER I.')
+    await reader.keyboard.press('Control+Shift+U')
+    await expect(bar(reader)).toContainText('這台電腦沒有安裝英文語音。')
+    expect((await aloud(reader)).phase).toBe('novoice')
+    expect((await aloud(reader)).spoken.length).toBe(0)
+    await bar(reader).locator('button:has-text("新增語音…")').click()
+    await expect.poll(() => ctx.app.evaluate(() => (globalThis as { pagewellSpeechSettingsOpened?: boolean }).pagewellSpeechSettingsOpened)).toBe(true)
+    // a voice of another language can still be chosen
+    await bar(reader).locator('button:has-text("改用其他語音")').click()
+    await reader.hover('.menu-item:has-text("其他語言的語音")')
+    await reader.click('.menu-item:has-text("Fake Yating")')
+    await expect.poll(async () => (await aloud(reader)).phase).toBe('playing')
+    expect((await aloud(reader)).voice).toBe('fake-zh-tw')
+    await reader.close()
+  })
+})
