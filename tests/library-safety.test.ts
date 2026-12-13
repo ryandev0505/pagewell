@@ -306,3 +306,15 @@ describe('book files without a record', () => {
     expect(await open().adoptOrphans()).toBe(0)
   })
 })
+
+describe('a book whose file is missing', () => {
+  it('fails to open with a reason of its own, and takes the file the reader finds', async () => {
+    const store = open()
+    const { added } = await store.importFiles([file('m.epub', 'mmm')])
+    rmSync(join(dir, 'books', added[0].fileName))
+    await expect(store.readBookFile(added[0].id)).rejects.toThrow('BOOK_FILE_MISSING')
+    await store.relinkBookFile(added[0].id, file('found.epub', 'found'))
+    expect((await store.readBookFile(added[0].id)).toString()).toBe('found')
+    expect(store.getBook(added[0].id)!.fileSize).toBe(5)
+  })
+})

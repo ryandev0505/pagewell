@@ -278,6 +278,45 @@ test.describe.serial('Pagewell your data is safe and yours', () => {
     rmSync(userData, { recursive: true, force: true })
   })
 
+  test('a book whose file is missing says so, and its file can be found again or the book removed', async () => {
+    const userData = tempDir('pagewell-e2e-missing-')
+    const id = await seedAlice(userData)
+    const record = JSON.parse(readFileSync(libraryFile(userData), 'utf8')).books[0]
+    rmSync(join(userData, 'library', 'books', record.fileName))
+    const { app, library } = await launchApp(userData)
+    try {
+      let reader = await openReader(app, library, 'Alice')
+      const overlay = reader.locator('[data-testid="missing-file"]')
+      await expect(overlay).toBeVisible({ timeout: 30_000 })
+      await expect(overlay).toContainText('找不到這本書的檔案')
+      await expect(overlay).not.toContainText('損毀')
+      await app.evaluate((_electron, path) => {
+        process.env.PAGEWELL_LOCATE_FILE = path
+      }, join(FIXTURES, 'alice.epub'))
+      await overlay.locator('button:has-text("找出檔案…")').click()
+      // the book opens with the file found
+      await reader.waitForFunction(() => (window as any).__folioReader?.useReader.getState().status === 'ready', null, { timeout: 60_000 })
+      expect(existsSync(join(userData, 'library', 'books', record.fileName))).toBe(true)
+      // closed for good before the book is opened again (an open window is reused)
+      const gone = reader.waitForEvent('close')
+      await reader.evaluate(() => window.folio.closeWindow())
+      await gone
+
+      // gone again: this time the reader removes the book
+      rmSync(join(userData, 'library', 'books', record.fileName))
+      reader = await openReader(app, library, 'Alice')
+      await reader.locator('[data-testid="missing-file"] button:has-text("從書櫃移除")').click()
+      const closed = reader.waitForEvent('close')
+      await reader.locator('.dialog button.primary').click()
+      await closed
+      expect(await bookCount(library)).toBe(0)
+    } finally {
+      await app.close()
+    }
+    void id
+    rmSync(userData, { recursive: true, force: true })
+  })
+
   test('a sync folder that cannot be reached shows a banner, not an empty library', async () => {
     const userData = tempDir('pagewell-e2e-syncaway-')
     const away = join(tempDir('pagewell-e2e-cloud-'), 'Pagewell Library')

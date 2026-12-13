@@ -35,6 +35,9 @@ export interface BookDataIssue {
   recoveredAt?: number
 }
 
+/** The error a book whose file has gone missing fails to open with. */
+export const BOOK_FILE_MISSING = 'BOOK_FILE_MISSING'
+
 /** The error code of a failed file operation ('' when there is none). */
 export function errorCode(err: unknown): string {
   const code = (err as { code?: unknown } | null)?.code

@@ -17,6 +17,7 @@ import {
 import { readdir, readFile, rm, stat, writeFile } from 'fs/promises'
 import { basename, extname, join } from 'path'
 import {
+  BOOK_FILE_MISSING,
   BookDataIssue,
   errorCode,
   fileErrorReason,
@@ -1110,7 +1111,27 @@ export class LibraryStore {
   async readBookFile(id: string): Promise<Buffer> {
     const path = this.bookPath(id)
     if (!path) throw new Error(`Unknown book ${id}`)
-    return readFile(path)
+    try {
+      return await readFile(path)
+    } catch (err) {
+      // deleted, or a cloud copy not downloaded yet: the reader offers to find it or remove the book
+      if (errorCode(err) === 'ENOENT') throw new Error(BOOK_FILE_MISSING)
+      throw err
+    }
+  }
+
+  /** A book whose file went missing takes the file the reader found in its place. */
+  async relinkBookFile(id: string, path: string): Promise<BookRecord | undefined> {
+    const book = this.getBook(id)
+    if (!book?.fileName) return undefined
+    const info = await stat(path)
+    if (!info.isFile()) return undefined
+    await copyWhole(path, join(this.booksDir, book.fileName))
+    book.hash = await hashFile(path)
+    book.fileSize = info.size
+    book.originalPath = path
+    this.scheduleSave()
+    return book
   }
 
   // ---- store items -----------------------------------------------------------

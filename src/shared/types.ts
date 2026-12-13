@@ -396,6 +396,8 @@ export interface FolioApi {
   retrySave(): Promise<boolean>
   /** what went wrong reading a book's highlights and notes (null when nothing did) */
   getBookDataIssue(id: string): Promise<BookDataIssue | null>
+  /** pick the missing file of a book; true when the book has its file again */
+  locateBookFile(id: string): Promise<boolean>
 }
 
 export const IPC = {
@@ -452,7 +454,8 @@ export const IPC = {
   libraryHealth: 'data:health',
   libraryHealthChanged: 'event:data-health',
   retrySave: 'data:retry-save',
-  bookDataIssue: 'data:book-issue'
+  bookDataIssue: 'data:book-issue',
+  locateBookFile: 'data:locate-book'
 } as const
 
 export interface SyncInfo {

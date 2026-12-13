@@ -1634,3 +1634,15 @@
   flex: none;
   align-self: center;
 }
+
+/* The book's file is missing: find it, remove the book, or go back. */
+.reader-overlay-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.reader-overlay.missing-file > span {
+  max-width: 34em;
+}

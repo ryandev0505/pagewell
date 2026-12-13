@@ -466,4 +466,9 @@ export const zhCN: Record<I18nKey, string> = {
   bookDataKeptAs: '损坏的文件已另存一份。',
   bookDataNoCopy: '没有找到备份。',
   bookDataNotSaved: '为了不覆盖它，在你重新打开页页之前，这本书的更改不会保存。',
+  bookMissingTitle: '找不到这本书的文件',
+  bookMissingBody: '文件可能被移动或删除，或者还没从网盘下载完。',
+  locateFile: '查找文件…',
+  removeFromLibrary: '从书库移除',
+  locateFailed: '无法使用这个文件',
 }

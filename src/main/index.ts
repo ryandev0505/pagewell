@@ -995,6 +995,9 @@ function adoptOrphanedBooks(): void {
 }
 
 function registerDataIpc(): void {
+  const parentOf = (event: IpcMainInvokeEvent): BrowserWindow | undefined => senderWindow(event) ?? undefined
+  const title = (): string => APP_NAME[store.getSettings().language]
+
   ipcMain.handle(IPC.libraryHealth, () => libraryHealth())
   ipcMain.handle(IPC.retrySave, () => {
     const ok = store.retrySave()
@@ -1002,6 +1005,28 @@ function registerDataIpc(): void {
     return ok
   })
   ipcMain.handle(IPC.bookDataIssue, (_e, id: unknown) => store.bookDataIssue(str(id)))
+
+  ipcMain.handle(IPC.locateBookFile, async (event, id: unknown) => {
+    const book = store.getBook(str(id))
+    if (!book?.fileName) return false
+    const kindle = ['mobi', 'azw3', 'azw', 'prc']
+    const ext = book.fileName.slice(book.fileName.lastIndexOf('.') + 1).toLowerCase()
+    let path = isTest ? process.env.PAGEWELL_LOCATE_FILE : undefined
+    if (!path) {
+      const options: Electron.OpenDialogOptions = {
+        title: title(),
+        properties: ['openFile'],
+        filters: [{ name: book.title, extensions: book.format === 'mobi' ? kindle : [ext] }]
+      }
+      const win = parentOf(event)
+      const res = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
+      if (res.canceled || !res.filePaths[0]) return false
+      path = res.filePaths[0]
+    }
+    const relinked = await store.relinkBookFile(book.id, path)
+    if (relinked) broadcastLibrary()
+    return !!relinked
+  })
 }
 
 // ---------------------------------------------------------------------------

@@ -42,6 +42,8 @@ import { contextMenuItems, stopSpeaking } from './reader-actions'
 import { JumpHistory } from './JumpHistory'
 import { ReadingPace } from './pages'
 import { Toolbar } from './Toolbar'
+import { BOOK_FILE_MISSING } from '@shared/data-safety'
+import { MissingBookFile } from './MissingBookFile'
 import { ReaderNotice } from './ReaderNotice'
 
 const CHROME_IDLE_MS = 2600
@@ -658,7 +660,9 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
     }
     load().catch((err) => {
       console.error('Failed to open book', err)
-      if (!disposed) useReader.setState({ status: 'error', error: String(err?.message ?? err) })
+      const message = String(err?.message ?? err)
+      // the book's file has gone missing: said as much, not "damaged"
+      if (!disposed) useReader.setState({ status: 'error', error: message.includes(BOOK_FILE_MISSING) ? BOOK_FILE_MISSING : message })
     })
     return () => {
       disposed = true
@@ -867,7 +871,8 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
             </div>
           )}
           {status === 'ready' && <ReaderNotice />}
-          {status === 'error' && (
+          {status === 'error' && error === BOOK_FILE_MISSING && <MissingBookFile />}
+          {status === 'error' && error !== BOOK_FILE_MISSING && (
             <div className="reader-overlay error">
               {/* a book locked by DRM, a PDF by a password, or a Kindle book in KFX is no damaged file: say why it is not open */}
               <strong>

@@ -463,6 +463,11 @@ const zh = {
   bookDataKeptAs: '損毀的檔案已另存一份。',
   bookDataNoCopy: '沒有找到備份。',
   bookDataNotSaved: '為了不覆蓋它，在你重新開啟頁頁之前，這本書的變更不會儲存。',
+  bookMissingTitle: '找不到這本書的檔案',
+  bookMissingBody: '檔案可能被移動或刪除，或還沒從雲端下載完成。',
+  locateFile: '找出檔案…',
+  removeFromLibrary: '從書櫃移除',
+  locateFailed: '無法使用這個檔案',
 }
 
 export type I18nKey = keyof typeof zh
@@ -926,6 +931,11 @@ const en: Record<I18nKey, string> = {
   bookDataKeptAs: 'A copy of the damaged file was kept.',
   bookDataNoCopy: 'No backup copy was found.',
   bookDataNotSaved: 'So that nothing is overwritten, changes to this book won’t be saved until you restart Pagewell.',
+  bookMissingTitle: 'This book’s file can’t be found',
+  bookMissingBody: 'It may have been moved or deleted, or it hasn’t finished downloading from the cloud.',
+  locateFile: 'Locate file…',
+  removeFromLibrary: 'Remove from library',
+  locateFailed: 'That file couldn’t be used',
 }
 
 const dictionaries: Record<Language, Record<I18nKey, string>> = { 'zh-TW': zh, 'zh-CN': zhCN, en }
