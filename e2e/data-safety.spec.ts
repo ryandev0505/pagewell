@@ -351,6 +351,38 @@ test.describe.serial('Pagewell your data is safe and yours', () => {
     rmSync(userData, { recursive: true, force: true })
   })
 
+  test('restoring a library in a sync folder warns about Pagewell on other PCs first', async () => {
+    const userData = tempDir('pagewell-e2e-syncrestore-')
+    const cloud = tempDir('pagewell-e2e-syncrestore-cloud-')
+    const shared = join(cloud, 'Pagewell Library')
+    mkdirSync(shared)
+    writeFileSync(join(userData, 'library-location.json'), JSON.stringify({ path: shared }))
+    const { app, library } = await launchApp(userData)
+    try {
+      await importFixtures(library, ['alice.epub'])
+      await app.evaluate((_electron, dir) => {
+        process.env.PAGEWELL_BACKUP_DIR = dir
+      }, cloud)
+      await openSettings(library)
+      await library.locator('.settings-card:has-text("備份書櫃") button').click()
+      await expect(library.locator('.toast')).toContainText('已備份到')
+      const zip = readdirSync(cloud).find((f) => f.endsWith('.zip'))!
+      await app.evaluate((_electron, path) => {
+        process.env.PAGEWELL_RESTORE_FILE = path
+      }, join(cloud, zip))
+      await library.locator('.settings-card:has-text("從備份還原") button').click()
+      const dialog = library.locator('.dialog')
+      await expect(dialog).toContainText('這個書櫃在同步資料夾裡。請先關閉其他電腦上的頁頁')
+      await dialog.locator('button:has-text("取消")').click()
+      await expect(dialog).toHaveCount(0)
+      expect(await bookCount(library)).toBe(1)
+    } finally {
+      await app.close()
+      rmSync(cloud, { recursive: true, force: true })
+    }
+    rmSync(userData, { recursive: true, force: true })
+  })
+
   test('a restore cut short after the library moved aside is finished at the next start', async () => {
     const userData = tempDir('pagewell-e2e-cutshort-')
     await seedAlice(userData)

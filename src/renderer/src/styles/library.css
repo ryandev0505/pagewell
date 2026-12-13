@@ -1611,6 +1611,10 @@
 .library-notices .info-bar-text span {
   overflow-wrap: anywhere;
 }
+/* a dialog's text keeps its paragraphs (the warning before restoring a synced library) */
+.dialog p {
+  white-space: pre-line;
+}
 /* "Restoring your library…", over the window while a restore runs */
 .dialog-body.restoring {
   display: flex;

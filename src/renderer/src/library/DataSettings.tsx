@@ -80,9 +80,12 @@ export function DataSettings(): React.JSX.Element {
       showToast(t('restoreFailed', { reason: t(BACKUP_ERRORS[picked.error ?? 'other']) }), 6000)
       return
     }
+    // a library in a sync folder: Pagewell open on another PC could save the old library back
+    const synced = (await window.folio.getSyncInfo()).enabled
+    const body = t('restoreConfirmBody', { books: booksText(picked.books, t), files: t(picked.includesBooks ? 'restoreWithFiles' : 'restoreWithoutFiles') })
     const ok = await confirmDialog({
       title: t('restoreConfirmTitle', { date: formatDateTime(picked.createdAt, lang) }),
-      body: t('restoreConfirmBody', { books: booksText(picked.books, t), files: t(picked.includesBooks ? 'restoreWithFiles' : 'restoreWithoutFiles') }),
+      body: synced ? `${body}\n\n${t('restoreSyncedWarning')}` : body,
       okLabel: t('restoreOk')
     })
     if (!ok) return
