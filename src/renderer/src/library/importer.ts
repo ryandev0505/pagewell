@@ -1,11 +1,10 @@
 import type { BookRecord } from '@shared/types'
-import { openPdfDocument } from '../lib/pdfjs'
-import { isCjkText, decodeText, txtMetadata } from '../lib/txt'
 import { chineseAuthorName, classicByGutenberg, gutenbergNumber } from '../lib/classics'
 import { readId3 } from '../lib/id3'
 import { isGeneratedGutenbergCover } from '../lib/covers'
-import { openEpub } from '../lib/epub-files'
-import { readKindleFile } from '../lib/mobi'
+
+// epub.js, pdf.js and the TXT and Kindle readers load when a book of theirs is imported,
+// not with the library window: they are most of the window's code (about 2 MB).
 
 /** The longest an import waits for epub.js to finish opening a book before closing it. */
 const OPEN_WAIT_MS = 5000
@@ -57,6 +56,7 @@ interface ExtractedMetadata {
 }
 
 async function extractEpub(data: ArrayBuffer): Promise<ExtractedMetadata> {
+  const { openEpub } = await import('../lib/epub-files')
   const { book, ready } = openEpub(data)
   try {
     await ready
@@ -94,6 +94,7 @@ async function extractEpub(data: ArrayBuffer): Promise<ExtractedMetadata> {
 }
 
 async function extractPdf(data: ArrayBuffer): Promise<ExtractedMetadata> {
+  const { openPdfDocument } = await import('../lib/pdfjs')
   const task = openPdfDocument(data)
   const pdf = await task.promise
   try {
@@ -188,7 +189,8 @@ function chineseNames(patch: Partial<BookRecord>, identifier?: string): Partial<
   return { ...patch, author: chineseAuthorName(patch.author, script) ?? patch.author }
 }
 
-function extractTxt(data: ArrayBuffer, fileTitle: string): ExtractedMetadata {
+async function extractTxt(data: ArrayBuffer, fileTitle: string): Promise<ExtractedMetadata> {
+  const { decodeText, isCjkText, txtMetadata } = await import('../lib/txt')
   const { text } = decodeText(new Uint8Array(data.slice(0, 64 * 1024)))
   const language = isCjkText(text) ? 'zh' : 'en'
   const { title, author } = txtMetadata(text, fileTitle)
@@ -197,6 +199,7 @@ function extractTxt(data: ArrayBuffer, fileTitle: string): ExtractedMetadata {
 
 /** A Kindle book's title, authors and cover, from its headers (a book locked by DRM has them too). */
 async function extractMobi(data: ArrayBuffer): Promise<ExtractedMetadata> {
+  const { readKindleFile } = await import('../lib/mobi')
   const book = readKindleFile(new Uint8Array(data))
   if (book.kind !== 'mobi') return { patch: {} }
   const patch: Partial<BookRecord> = {}
@@ -234,7 +237,7 @@ export async function extractMetadata(book: BookRecord): Promise<void> {
     if (book.format === 'epub') result = await extractEpub(data)
     else if (book.format === 'pdf') result = await extractPdf(data)
     else if (book.format === 'mobi') result = await extractMobi(data)
-    else result = extractTxt(data, book.title)
+    else result = await extractTxt(data, book.title)
   } catch (err) {
     console.error('Metadata extraction failed for', book.title, err)
     // a PDF locked by a password: opening it, with the password, fills in its title and author
