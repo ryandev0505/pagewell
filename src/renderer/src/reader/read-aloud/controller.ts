@@ -626,9 +626,14 @@ class ReadAloudController {
     void this.start({ page: true })
   }
 
-  /** The place to save while reading aloud: the start of the sentence, not of the page. */
+  /**
+   * The place to save while reading aloud: the start of the sentence, not of the page, while
+   * that sentence is on the pages in view. Once the reader has turned away from it (or reading
+   * has gone on into the next chapter), the page in view is the place.
+   */
   place(): string | undefined {
-    if (useReadAloud.getState().phase === 'off' || !this.chapter) return undefined
+    const { phase } = useReadAloud.getState()
+    if ((phase !== 'playing' && phase !== 'paused') || !this.chapter || !this.inView(this.index)) return undefined
     return this.cfis.get(this.index)?.start
   }
 

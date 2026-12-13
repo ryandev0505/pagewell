@@ -407,6 +407,33 @@ test.describe.serial('Pagewell read aloud', () => {
     await again.close()
   })
 
+  test('paused, then turned away by hand: the book reopens at the page turned to', async () => {
+    const reader = await openBook('Wonderland', { msPerChar: 30 })
+    await goToChapter(reader, 'CHAPTER I.')
+    const chapterOne = (await aloud(reader)).section
+    await reader.keyboard.press('Control+Shift+U')
+    await expect.poll(async () => (await aloud(reader)).sentence?.index ?? -1).toBeGreaterThanOrEqual(1)
+    await reader.keyboard.press('Space')
+    await expect.poll(async () => (await aloud(reader)).phase).toBe('paused')
+    // pages turned by hand, on into the next chapter
+    for (let i = 0; i < 16 && (await aloud(reader)).section === chapterOne; i++) {
+      const before = (await aloud(reader)).location
+      await reader.keyboard.press('ArrowRight')
+      await expect.poll(async () => (await aloud(reader)).location).not.toBe(before)
+      await reader.waitForTimeout(300)
+    }
+    const left = await aloud(reader)
+    expect(left.section).toBe(chapterOne + 1)
+    // the page turned to is the place, not the sentence it paused at
+    expect(await reader.evaluate(() => (window as any).__folioReader.useReader.getState().data.location)).toBe(left.location)
+    await reader.close()
+    const again = await openReader(ctx.app, ctx.library, 'Wonderland')
+    await waitReady(again)
+    await again.waitForTimeout(600)
+    expect((await aloud(again)).section).toBe(left.section)
+    await again.close()
+  })
+
   test('time spent listening counts toward the reading goals', async () => {
     const seconds = (): Promise<number> =>
       ctx.library.evaluate(async () => {
