@@ -222,6 +222,18 @@ describe('LibraryStore reading saves', () => {
     expect(saved()).toBe(0.5)
   })
 
+  it('writes any change that waits when a reader closes, not only the progress', async () => {
+    const { store, id } = await oneBook()
+    vi.useFakeTimers()
+    // a reader window closing saves its size (a prompt save, 250 ms), and its place
+    store.updateSettings({ readerBounds: { x: 0, y: 0, width: 900, height: 700 } } as never)
+    store.updateProgress(id, 0.7)
+    store.flushReading()
+    const saved = JSON.parse(readFileSync(join(dir, 'library.json'), 'utf8'))
+    expect(saved.settings.readerBounds.width).toBe(900)
+    expect(saved.books[0].progress).toBe(0.7)
+  })
+
   it("keeps the progress waiting to be written when another PC's library.json is taken", async () => {
     const { store, id, saved } = await oneBook()
     vi.useFakeTimers()

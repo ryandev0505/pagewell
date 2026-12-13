@@ -658,9 +658,9 @@ export class LibraryStore {
     this.readingTimer = setTimeout(() => this.flushLibrary(), READING_SAVE_MS)
   }
 
-  /** Writes library.json now if a change of reading waits for it (a reader window closed). */
+  /** Writes library.json now if a change waits for it (a reader window closed: its place, its size). */
   flushReading(): void {
-    if (this.readingTimer) this.flushLibrary()
+    if (this.readingTimer || this.saveTimer) this.flushLibrary()
   }
 
   flushLibrary(): void {

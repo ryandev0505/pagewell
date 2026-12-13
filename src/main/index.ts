@@ -1389,4 +1389,14 @@ if (gotLock) {
       console.error('Failed to flush library on quit', err)
     }
   })
+
+  // The windows close after before-quit, and save as they close (the place read, their size)
+  // on timers the quit doesn't wait for: write it all once they are closed.
+  app.on('will-quit', () => {
+    try {
+      store?.flushAll()
+    } catch (err) {
+      console.error('Failed to flush library on quit', err)
+    }
+  })
 }

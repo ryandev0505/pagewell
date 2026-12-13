@@ -303,6 +303,28 @@ test.describe.serial('Pagewell reading progress', () => {
     }
   })
 
+  test("quitting (Ctrl+Q) writes what the windows save as they close: the place read and the reader's size", async () => {
+    const userData = mkdtempSync(join(tmpdir(), 'pagewell-e2e-quit-'))
+    const ctx = await launchApp(userData)
+    try {
+      await importFixtures(ctx.library, ['alice.epub'])
+      const reader = await openReader(ctx.app, ctx.library, 'Alice')
+      await waitReady(reader)
+      await turnPages(reader, 2)
+      await setReaderSize(ctx, 900, 700)
+      // the place the window saves as it closes (its last relocation, not sent yet)
+      await reader.evaluate(() => (window as any).__folioReader.useReader.setState((s: any) => ({ data: { ...s.data, progress: 0.777 } })))
+      const closed = ctx.app.waitForEvent('close')
+      await ctx.library.evaluate(() => window.folio.quit())
+      await closed
+    } finally {
+      await ctx.app.close().catch(() => undefined)
+    }
+    const saved = JSON.parse(readFileSync(libraryFile(userData), 'utf8'))
+    expect(saved.books[0].progress).toBe(0.777)
+    expect(saved.settings.readerBounds.width).toBe(900)
+  })
+
   test('after a crash the place in the book is kept, and the library has the progress of 10 s before', async () => {
     const userData = mkdtempSync(join(tmpdir(), 'pagewell-e2e-crash-'))
     let ctx = await launchApp(userData)
