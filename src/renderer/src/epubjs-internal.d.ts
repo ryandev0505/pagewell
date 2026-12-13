@@ -28,6 +28,10 @@ declare module 'epubjs/src/epubcfi' {
   const EpubCFI: { prototype: Record<string, unknown> }
   export default EpubCFI
 }
+declare module 'epubjs/src/locations' {
+  const Locations: { prototype: Record<string, unknown> }
+  export default Locations
+}
 // hyphenation patterns (hyphen package, ISC)
 declare module 'hyphen/*' {
   export function hyphenateSync(text: string, options?: { hyphenChar?: string; minWordLength?: number }): string

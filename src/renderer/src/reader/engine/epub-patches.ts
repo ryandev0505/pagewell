@@ -14,6 +14,7 @@ import Contents from 'epubjs/src/contents'
 import EpubCFI from 'epubjs/src/epubcfi'
 import DefaultViewManager from 'epubjs/src/managers/default'
 import IframeView from 'epubjs/src/managers/views/iframe'
+import Locations from 'epubjs/src/locations'
 import Mapping from 'epubjs/src/mapping'
 import { rawOffset, SHY, visibleOffset } from './hyphenation'
 import { tokenOffsets } from './text-ranges'
@@ -333,11 +334,77 @@ function patchTextWidth(): void {
   }
 }
 
+/**
+ * Locations.generate reads a book a section at a time, and after each it waits 100 ms, then
+ * for the next frame: 85 of the 93 seconds a web novel of 847 chapters (12 MB) took, and
+ * nothing at all while the window is minimised. It now reads on for up to LOCATIONS_SLICE_MS
+ * at a time and then lets the page have its turn (input, a frame). Each section is read,
+ * parsed and let go as before, in the same order, so the locations are the same.
+ */
+export const LOCATIONS_SLICE_MS = 16
+
+interface LocationsSection {
+  linear: boolean
+  cfiBase: string
+  load(request: unknown): Promise<Element>
+  unload(): void
+}
+
+interface LocationsProto {
+  /** unset once the book is destroyed */
+  spine?: { each(fn: (section: LocationsSection) => void): void }
+  request?: unknown
+  break: number
+  total: number
+  currentLocation: string
+  _currentCfi: string
+  _locations?: string[]
+  parse(contents: Element, cfiBase: string): string[]
+  generate(chars?: number): Promise<string[]>
+}
+
+function nextTask(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0))
+}
+
+function patchLocationsGenerate(): void {
+  const proto = (Locations as unknown as { prototype: LocationsProto }).prototype
+  proto.generate = async function (this: LocationsProto, chars) {
+    if (chars) this.break = chars
+    const sections: LocationsSection[] = []
+    this.spine?.each((section) => {
+      if (section.linear) sections.push(section)
+    })
+    let sliceStart = performance.now()
+    for (const section of sections) {
+      if (performance.now() - sliceStart >= LOCATIONS_SLICE_MS) {
+        await nextTask()
+        sliceStart = performance.now()
+      }
+      // the book was closed meanwhile
+      if (!this.request || !this._locations) return []
+      try {
+        const contents = await section.load(this.request)
+        if (!this._locations) return []
+        this._locations = this._locations.concat(this.parse(contents, section.cfiBase))
+        section.unload()
+      } catch {
+        // a section that doesn't load is passed over, as epub.js's queue passes it over
+      }
+    }
+    if (!this._locations) return []
+    this.total = this._locations.length - 1
+    if (this._currentCfi) this.currentLocation = this._currentCfi
+    return this._locations
+  }
+}
+
 let applied = false
 
 export function applyEpubPatches(): void {
   if (applied) return
   applied = true
+  patchLocationsGenerate()
   patchTextWidth()
   patchNextSpread()
   patchVerticalMoveTo()

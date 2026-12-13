@@ -182,3 +182,69 @@ describe('pagedTextWidth', () => {
     expect(pagedTextWidth(-4450, 1078, true)).toBe(5528)
   })
 })
+
+interface FakeLocations {
+  spine?: unknown
+  request?: unknown
+  break: number
+  total?: number
+  _locations?: string[]
+  parse(contents: unknown, cfiBase: string): string[]
+  generate(chars?: number): Promise<string[]>
+}
+
+/**
+ * Locations as epub.js makes them for a book whose sections are given: each is in reading order
+ * or not, loads (calling `loading` first) or is missing, and parses to two locations.
+ */
+async function fakeLocations(
+  specs: { linear?: boolean; missing?: boolean; loading?: () => void }[],
+  unloaded: number[]
+): Promise<FakeLocations> {
+  const { applyEpubPatches } = await import('../src/renderer/src/reader/engine/epub-patches')
+  const { default: Locations } = await import('epubjs/src/locations')
+  applyEpubPatches()
+  const sections = specs.map(({ linear = true, missing = false, loading }, index) => ({
+    linear,
+    cfiBase: `/6/${(index + 1) * 2}`,
+    load: async () => {
+      loading?.()
+      if (missing) throw new Error('not in the book')
+      return { index }
+    },
+    unload: () => unloaded.push(index)
+  }))
+  const locations = Object.create(Locations.prototype) as FakeLocations
+  Object.assign(locations, {
+    spine: { each: (fn: (section: unknown) => void) => sections.forEach(fn) },
+    request: () => undefined,
+    break: 150,
+    _locations: [],
+    _currentCfi: ''
+  })
+  locations.parse = (_contents, cfiBase) => [`epubcfi(${cfiBase}!/4/2)`, `epubcfi(${cfiBase}!/4/8)`]
+  return locations
+}
+
+describe('Locations.generate', () => {
+  it('reads the sections in reading order, lets each go, and passes over one that is missing, as epub.js does', async () => {
+    const unloaded: number[] = []
+    const locations = await fakeLocations([{}, { linear: false }, { missing: true }, {}], unloaded)
+    expect(await locations.generate(1024)).toEqual(['epubcfi(/6/2!/4/2)', 'epubcfi(/6/2!/4/8)', 'epubcfi(/6/8!/4/2)', 'epubcfi(/6/8!/4/8)'])
+    expect(locations.break).toBe(1024)
+    expect(locations.total).toBe(3)
+    expect(unloaded).toEqual([0, 3])
+  })
+
+  it('stops when the book is closed while a section loads', async () => {
+    const unloaded: number[] = []
+    // epub.js's Locations.destroy, while the second section loads
+    const close = (): void => {
+      locations.request = undefined
+      locations._locations = undefined
+    }
+    const locations = await fakeLocations([{}, { loading: close }, {}], unloaded)
+    expect(await locations.generate(1024)).toEqual([])
+    expect(unloaded).toEqual([0])
+  })
+})
