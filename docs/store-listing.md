@@ -78,13 +78,13 @@ The text for **What's new in this version** in each listing.
 
 ```text
 1.8.1
-• A book with slips in its markup, as home-made EPUBs often have, is shown whole; a chapter used to stop at the first one, the rest of it missing.
-• EPUBs without their contents file, with a chapter missing, with files named in another case, or zipped along with their folder now open; so do those with an & in the title.
-• A book that can't be opened no longer keeps the ones added after it waiting a minute for their titles and covers.
+• Books with small errors in their markup (common in home-made EPUBs) now show every chapter in full. Before, a chapter stopped at the first error.
+• EPUBs missing their contents file or a chapter, with file names in the wrong case, or zipped inside a folder now open, as do books with “&” in the title.
+• A book that can’t be opened no longer delays the titles and covers of books added after it.
 
 1.8
-• A book opens again where you left it; a book in Simplified characters (every TXT file among them) opened at its beginning each time.
-• Books made in vertical lines open in them, notes open on the page you're on, and comics and picture books can be read, right to left in a manga.
+• Books reopen where you left off; books in Simplified Chinese, including every TXT file, used to reopen at the beginning.
+• Vertical books open in vertical text, footnotes pop up on the page, and comics and picture books can be read, right to left for manga.
 • Plain text (TXT) gets its paragraphs back; a PDF locked by a password asks for it; a book locked by DRM says why it can't be opened.
 • An empty library offers six public-domain classics, one click from reading; a book from Free books starts at its text.
 • Chinese type: Elegant in kaishu, Classic in PMingLiU. Black-and-white illustrations are printed on the paper.
@@ -123,10 +123,10 @@ The text for **What's new in this version** in each listing.
 1.8 (English):
 
 ```text
-• A book opens again where you left it; a book in Simplified characters (every TXT file among them) opened at its beginning each time.
+• Books reopen where you left off; books in Simplified Chinese, including every TXT file, used to reopen at the beginning.
 • Books their publishers made in vertical lines (vertical EPUBs from Taiwan and Japan) open in them, with the cover and full-page plates in the middle of the page; before, the first page was askew and the rest blank.
 • Notes open where you are: click a note's mark to read it, without a trip to the back of the book. After a jump, the footer offers "Back to page N".
-• Comics and picture books (fixed-layout EPUBs) can be read: two pages meeting at the fold, and in a manga the left arrow goes on.
+• Comics and picture books (fixed-layout EPUBs) can be read: two pages meeting at the fold, and manga read right to left.
 • First run: an empty library offers six public-domain classics, one click from reading; a book from Free books starts at its text.
 • Plain text (TXT): a file whose lines all end at one width (most Big5 files) gets its paragraphs back, and a text file from Project Gutenberg starts at its text.
 • A PDF locked by a password asks for it; a book locked by DRM, or a damaged file, says why it can't be opened instead of spinning.
@@ -196,7 +196,7 @@ The Store's search finds an app by these words, so the name and the first lines 
 ```text
 頁頁是 Windows 的電子書閱讀器，可以讀 EPUB、MOBI、AZW3、PDF、TXT，也能聽有聲書。免費，沒有廣告，不用帳號。
 
-繁體直排，簡體書也可以
+直排與簡繁轉換
 • 直排：中文的 EPUB、TXT 都能改成直書，由右往左翻頁。出版社做的直排書，打開就是直排。
 • 簡體書用繁體看，還可以換成台灣用語（軟件→軟體）；繁體書也能用簡體看。只改顯示，不改檔案。
 • TXT 小說：自動判斷編碼（Big5、GBK、UTF-8）、自動分章，每行硬換行的舊檔還原成完整的段落。
@@ -211,9 +211,9 @@ The Store's search finds an app by these words, so the name and the first lines 
 • 五色畫線、筆記、書籤，書中搜尋。
 • 書摘卡片：選一段文字，排成一頁古書，蓋上藏書印，存成圖片分享。
 • 閱讀目標、連續天數，和一年的閱讀回顧。
-• 書庫放在 OneDrive、Dropbox 或 Google 雲端硬碟，多台電腦接著讀。
+• 書櫃放在 OneDrive、Dropbox 或 Google 雲端硬碟，多台電腦接著讀。
 
-手邊沒有書？免費書庫有西遊記、三國志演義、紅樓夢、傲慢與偏見等公版電子書（Project Gutenberg），和 LibriVox 的有聲書。
+手邊沒有書？免費書庫有西遊記、三國演義、紅樓夢、傲慢與偏見等公版電子書（Project Gutenberg），和 LibriVox 的有聲書。
 
 書和筆記都留在你的電腦，不蒐集任何使用資料。有版權保護（DRM）的書打不開。頁頁是自由軟體（GPL-3.0），原始碼在 GitHub。
 ```
@@ -238,7 +238,7 @@ TXT 小說自動判斷編碼、自動分章
 **Short description**
 
 ```text
-Windows 電子書閱讀器：EPUB、MOBI、AZW3、PDF、TXT 和有聲書。繁體直排，簡體書也可以；TXT 小說自動分章。免費，沒有廣告，不用帳號。
+Windows 電子書閱讀器：EPUB、MOBI、AZW3、PDF、TXT 和有聲書。中文直排、簡繁轉換；TXT 小說自動分章。免費，沒有廣告，不用帳號。
 ```
 
 **Keywords**
@@ -279,11 +279,11 @@ Pages that look like a book
 
 Keep what you read
 • Highlights in five colors, notes, bookmarks and search.
-• Quote cards: make a passage into a picture of a book's page, to share.
+• Quote cards: turn a passage into an image of a printed page, ready to share.
 • Reading goals, streaks and a review of your year.
 • Put your library in a OneDrive, Dropbox or Google Drive folder and read on from any of your PCs.
 
-Nothing to read? Free books has the classics of Project Gutenberg, and Free audiobooks the recordings of LibriVox.
+Nothing to read? Browse free classics from Project Gutenberg and free audiobooks from LibriVox.
 
 Reading in Chinese? Set a Chinese EPUB or TXT in vertical lines, right to left, and show Simplified characters as Traditional, or the other way round.
 
