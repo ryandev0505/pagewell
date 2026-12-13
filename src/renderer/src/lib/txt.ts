@@ -327,11 +327,125 @@ function tidy(value: string | undefined): string | undefined {
   return s || undefined
 }
 
+/** A web address, as the sites that pass web novels around stamp them: www.example.com */
+const SITE = /(?:https?:\/\/|www\.)\S+|\b[a-z0-9-]+\.(?:com|net|org|cc|cn|tw|hk|la|info|me|co|xyz|top|vip)\b\S*/i
+/** ...outside brackets, only where it says it is one: an English name may have a dot in it */
+const SITES = /(?:https?:\/\/|www\.)[^\s\]】）)]+/gi
+/** What a site adds to a book's name to say what it offers: the whole book, checked, in plain text. */
+const EDITION_WORD = /全本|精校版|精校|校對版|校对版|完結|完结|完本|完整版|TXT|txt|下載|下载/g
+const EDITION_TAIL = new RegExp(`(?:[\\s_\\-—–]*(?:${EDITION_WORD.source}))+$`)
+/** Brackets around a part of a name: [www.example.com], (精校版), （作者：某某） */
+const NAME_BRACKETS = /[[【（(〔［]([^\]】）)〕］]*)[\]】）)〕］]/g
+/** 作者：某某, 作者:某某, 作者 某某 */
+const AUTHOR_LABEL = /^作\s*者\s*(?:[：:]|[ \t　]+)\s*(\S.*)$/
+/** A line that only draws a rule: =====, -----, ***** */
+const RULE_LINE = /^[\s=\-_*~—─━═#·.]+$/
+/** In 【】 at the top of a file, a site's notice rather than a title: 【本書由某某網整理】 */
+const NOTICE_WORDS = /本书|本書|整理|下载|下載|访问|訪問|更多|声明|聲明|网|網|书友|書友|收藏|推荐|推薦|免费|免費|版权|版權|上传|上傳|仅供|僅供/
+/** What other labels a line of the opening may carry after its author: 類別：玄幻 */
+const NEXT_LABEL = /[\s　]+(?:类别|類別|分类|分類|类型|類型|字数|字數|状态|狀態|简介|簡介|更新|来源|來源)\s*[：:]/
+
+/** A name with a site's address and its edition tags taken out, and an author given in brackets. */
+function cleanName(name: string): { name: string; author?: string } {
+  let author: string | undefined
+  let s = name.replace(NAME_BRACKETS, (whole, inner: string) => {
+    const labelled = AUTHOR_LABEL.exec(inner.trim())
+    if (labelled) {
+      author ??= labelled[1]
+      return ' '
+    }
+    if (SITE.test(inner) || !inner.replace(EDITION_WORD, '').replace(/[\s_\-—–、,，+&]/g, '')) return ' '
+    return whole
+  })
+  s = s.replace(SITES, ' ')
+  // 斗破苍穹全本, 斗破苍穹 TXT下载; not an English name that ends in "txt"
+  if (HAN_CHAR.test(s)) s = s.replace(EDITION_TAIL, '')
+  return { name: tidy(s) ?? '', author }
+}
+
+/** An author as the opening of a book names one: a name, without the labels that follow it on its line. */
+function authorName(value: string | undefined): string | undefined {
+  const s = tidy(value?.split(NEXT_LABEL)[0].split(/\s{2,}|　/)[0].replace(/\s*著$/, ''))
+  return s && [...s].length <= 20 && !/[。！？!?]/.test(s) ? s : undefined
+}
+
+/**
+ * Whether a line reads as a title: short, not a chapter heading, a label (簡介：) or a
+ * web address, and not a sentence.
+ */
+function titleLike(s: string): boolean {
+  return (
+    [...s].length <= 40 &&
+    /\p{L}/u.test(s) &&
+    !isChapterHeading(s) &&
+    !new RegExp(`第\\s*[${NUM}]+\\s*[章回節节卷集部篇]`).test(s) &&
+    !/^(?:書名|书名|作\s*者|内容简介|內容簡介|简介|簡介|类别|類別|状态|狀態|字数|字數)/.test(s) &&
+    !/[。；;]|[：:！？!?…，,]$|[，,].*[，,]/.test(s) &&
+    !SITE.test(s)
+  )
+}
+
+/**
+ * A line that may be the book's title, with the author when it is on the same line:
+ * 《書名》 or 【書名】 with what follows (作者：某某, 全本), or, on the first line only, a
+ * name alone or 書名 作者：某某.
+ */
+function titleLine(line: string, first: boolean): { title: string; author?: string; titleMarks: boolean } | null {
+  const bracketed = /^(?:《([^《》]+)》|【([^【】]+)】)(.*)$/.exec(line)
+  let title: string
+  let author: string | undefined
+  if (bracketed) {
+    title = bracketed[1] ?? bracketed[2]
+    if (bracketed[2] && (NOTICE_WORDS.test(title) || SITE.test(title))) return null
+    // what follows the title: its author, or a tag (全集 too, here); anything else is a sentence
+    // that starts with a title
+    const rest = cleanName(bracketed[3].replace(EDITION_WORD, ' ').replace(/全集/g, ' '))
+    const labelled = AUTHOR_LABEL.exec(rest.name)
+    author = labelled ? labelled[1] : rest.author
+    if (rest.name && !labelled) return null
+  } else if (first) {
+    const labelled = /^(.+?)[\s　]*作\s*者\s*[：:]\s*(.+)$/.exec(line)
+    title = labelled ? labelled[1] : line
+    author = labelled?.[2]
+  } else {
+    return null
+  }
+  // (a sentence is known by the stop that cleaning takes off its end)
+  const cleaned = cleanName(title).name
+  if (!cleaned || !titleLike(title.trim()) || !titleLike(cleaned)) return null
+  return { title: cleaned, author: authorName(author), titleMarks: !!bracketed?.[1] }
+}
+
+/**
+ * The title and author a web novel states at its top, as it is usually saved: 《書名》,
+ * 【書名】, or the name alone on the first line, with 作者：某某 on its line or the next;
+ * 《書名》 alone on the first line too. Lines of a rule are passed over, and so is a site's
+ * notice before a title in brackets.
+ */
+function openingMetadata(head: string): { title?: string; author?: string } {
+  const lines = head
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l && !RULE_LINE.test(l))
+    .slice(0, 8)
+  for (const [i, line] of lines.entries()) {
+    const found = titleLine(line, i === 0)
+    if (!found) continue
+    const next = AUTHOR_LABEL.exec(lines[i + 1] ?? '')
+    const author = found.author ?? authorName(next?.[1])
+    if (author) return { title: found.title, author }
+    if (i === 0 && found.titleMarks) return { title: found.title }
+  }
+  return {}
+}
+
 /**
  * A plain-text book's title and author: from Project Gutenberg's header (Title:, Author:),
- * from 書名： and 作者： lines at the top, or from the file's name, as Chinese books are
- * named: 《書名》作者, 【書名】作者, 書名 作者：某某, 書名_作者, 書名-作者. Only what is
- * found is returned; a book keeps its file name as its title otherwise.
+ * from 書名： and 作者： lines at the top, from the title and author a web novel states at
+ * its top (openingMetadata), or from the file's name, as Chinese books are named: 《書名》作者,
+ * 【書名】作者, 書名 作者：某某, 書名_作者, 書名-作者, the name cleaned of a site's address
+ * and tags (全本, 精校版). Only what is found is returned; a book keeps its file name as its
+ * title otherwise.
  */
 export function txtMetadata(text: string, fileName: string): { title?: string; author?: string } {
   const head = text.slice(0, 6000).replace(/\r\n?/g, '\n')
@@ -343,15 +457,20 @@ export function txtMetadata(text: string, fileName: string): { title?: string; a
   }
   for (const line of head.split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 12)) {
     title ??= tidy(/^(?:書名|书名)\s*[：:]\s*(.+)$/.exec(line)?.[1])
-    author ??= tidy(/^作\s*者\s*[：:]\s*(.+)$/.exec(line)?.[1])
+    author ??= authorName(/^作\s*者\s*[：:]\s*(.+)$/.exec(line)?.[1])
   }
-  const name = fileName.replace(/\.txt$/i, '').trim()
+  const opening = openingMetadata(head)
+  title ??= opening.title
+  author ??= opening.author
+  const original = fileName.replace(/\.txt$/i, '').trim()
+  const { name, author: bracketedAuthor } = cleanName(original)
+  author ??= authorName(bracketedAuthor)
   const bracketed = /^[《【\[]([^》】\]]+)[》】\]](.*)$/.exec(name)
   const labelled = /^(.+?)\s*作\s*者\s*[：:]?\s*(.+)$/.exec(name)
   const joined = /^(.+?)\s*[_\-—–]\s*([^_\-—–]+)$/.exec(name)
   if (bracketed) {
     title ??= tidy(bracketed[1])
-    author ??= tidy(bracketed[2].replace(/^\s*作\s*者\s*[：:]?/, ''))
+    author ??= tidy(bracketed[2].replace(EDITION_WORD, ' ').replace(/^\s*作\s*者\s*[：:]?/, ''))
   } else if (labelled && HAN_CHAR.test(labelled[1])) {
     title ??= tidy(labelled[1])
     author ??= tidy(labelled[2])
@@ -360,6 +479,8 @@ export function txtMetadata(text: string, fileName: string): { title?: string; a
     title ??= tidy(joined[1])
     author ??= tidy(joined[2])
   }
+  // a name cleaned of a site's address or its tags
+  if (!title && name && name !== original) title = name
   return { ...(title ? { title } : {}), ...(author ? { author } : {}) }
 }
 

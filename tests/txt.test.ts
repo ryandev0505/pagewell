@@ -314,6 +314,63 @@ describe("a TXT book's title and author", () => {
     expect(txtMetadata('Once upon a time', 'pride-and-prejudice')).toEqual({})
     expect(txtMetadata('從前從前', '我的日記')).toEqual({})
   })
+
+  it('come from the title and author a web novel states at its top', () => {
+    const chapter = '\n\n第1章 陨落的天才\n\n“斗之力，三段！”望着测验魔石碑上面闪亮得甚至有些刺眼的五个大字，少年面无表情。\n'
+    // the name alone on the first line, its author on the next
+    expect(txtMetadata('斗破苍穹（测试长篇）\n作者：测试' + chapter, 'web-novel-gbk')).toEqual({ title: '斗破苍穹（测试长篇）', author: '测试' })
+    expect(txtMetadata(String.fromCharCode(0xfeff) + '  斗破苍穹\r\n\r\n作者:天蚕土豆\r\n' + chapter, 'dpcq')).toEqual({ title: '斗破苍穹', author: '天蚕土豆' })
+    expect(txtMetadata('斗破蒼穹\n作者 天蠶土豆\n' + chapter, 'dpcq')).toEqual({ title: '斗破蒼穹', author: '天蠶土豆' })
+    // 《書名》 and 【書名】, with the author under it or beside it
+    expect(txtMetadata('《凡人修仙传》\n作者：忘语\n内容简介：\n一个普通山村小子……' + chapter, 'a')).toEqual({ title: '凡人修仙传', author: '忘语' })
+    expect(txtMetadata('《凡人修仙傳》全本 作者：忘語\n' + chapter, 'a')).toEqual({ title: '凡人修仙傳', author: '忘語' })
+    expect(txtMetadata('【诡秘之主】\n作者：爱潜水的乌贼\n' + chapter, 'a')).toEqual({ title: '诡秘之主', author: '爱潜水的乌贼' })
+    expect(txtMetadata('【詭秘之主】作者：愛潛水的烏賊\n' + chapter, 'a')).toEqual({ title: '詭秘之主', author: '愛潛水的烏賊' })
+    // 書名 作者：某某 on one line; the labels after the author left out
+    expect(txtMetadata('雪中悍刀行 作者：烽火戏诸侯\n' + chapter, 'a')).toEqual({ title: '雪中悍刀行', author: '烽火戏诸侯' })
+    expect(txtMetadata('《将夜》\n作者：猫腻　　类别：玄幻\n' + chapter, 'a')).toEqual({ title: '将夜', author: '猫腻' })
+    // 《書名》 alone on the first line states the title
+    expect(txtMetadata('《紅樓夢》\n\n第一回　甄士隱夢幻識通靈\n', 'a')).toEqual({ title: '紅樓夢' })
+    // a rule and a site's notice before a title in brackets are passed over
+    const notice = '==============================\n本书由书友上传至本站，仅供试读\n更多精彩，请访问 www.example.com\n==============================\n'
+    expect(txtMetadata(notice + '《斗破苍穹》\n作者：天蚕土豆\n' + chapter, 'a')).toEqual({ title: '斗破苍穹', author: '天蚕土豆' })
+  })
+
+  it('are not taken from a chapter heading, a sentence or a notice at the top', () => {
+    // a chapter heading first: the book's name is its file's
+    expect(txtMetadata('第一章 陨落的天才\n作者：天蚕土豆\n', '斗破苍穹')).toEqual({ author: '天蚕土豆' })
+    expect(txtMetadata('第1章 測試章節1\n\n正文……', '測試')).toEqual({})
+    // prose first
+    expect(txtMetadata('那一年，他十五歲，第一次離開家。\n作者：某某\n', 'a')).toEqual({ author: '某某' })
+    expect(txtMetadata('那一年，他十五歲，第一次離開家\n作者：某某\n', 'a')).toEqual({ author: '某某' })
+    expect(txtMetadata('“斗之力，三段！”\n少年面无表情。', 'a')).toEqual({})
+    expect(txtMetadata('《史記》載：項羽本紀。\n他讀了一夜。', 'a')).toEqual({})
+    // a name alone, with no author under it, is only a line
+    expect(txtMetadata('序\n很久很久以前，有一座山。', 'a')).toEqual({})
+    expect(txtMetadata('斗破苍穹\n\n第1章 陨落的天才\n', 'a')).toEqual({})
+    // a site's notice in 【】 is no title; a name alone after it is no title either
+    expect(txtMetadata('【本书由八零电子书网整理】\n斗破苍穹\n作者：天蚕土豆\n', 'a')).toEqual({ author: '天蚕土豆' })
+    expect(txtMetadata('【更多精彩小说请访问www.example.com】\n作者：天蚕土豆\n', 'a')).toEqual({ author: '天蚕土豆' })
+    // a label, not a title
+    expect(txtMetadata('内容简介：\n作者：天蚕土豆\n', 'a')).toEqual({ author: '天蚕土豆' })
+  })
+
+  it("come from a file name cleaned of a site's address and its tags", () => {
+    expect(txtMetadata('', '[www.example.com]斗破苍穹')).toEqual({ title: '斗破苍穹' })
+    expect(txtMetadata('', '【www.qisuu.la】斗破苍穹')).toEqual({ title: '斗破苍穹' })
+    expect(txtMetadata('', '斗破苍穹全本')).toEqual({ title: '斗破苍穹' })
+    expect(txtMetadata('', '斗破苍穹 TXT下载')).toEqual({ title: '斗破苍穹' })
+    expect(txtMetadata('', '斗破苍穹(精校版)')).toEqual({ title: '斗破苍穹' })
+    expect(txtMetadata('', '斗破蒼穹（精校版全本）完結')).toEqual({ title: '斗破蒼穹' })
+    expect(txtMetadata('', '斗破苍穹（作者：天蚕土豆）')).toEqual({ title: '斗破苍穹', author: '天蚕土豆' })
+    expect(txtMetadata('', '《凡人修仙传》全本 作者：忘语')).toEqual({ title: '凡人修仙传', author: '忘语' })
+    expect(txtMetadata('', '斗破苍穹_天蚕土豆_TXT全本')).toEqual({ title: '斗破苍穹', author: '天蚕土豆' })
+    // what is part of a title stays
+    expect(txtMetadata('', '魯迅全集')).toEqual({})
+    expect(txtMetadata('', '完美世界')).toEqual({})
+    expect(txtMetadata('', '三體（上）')).toEqual({})
+    expect(txtMetadata('', 'notes on txt')).toEqual({})
+  })
 })
 
 describe('the start of a UTF-8 file', () => {

@@ -1,6 +1,9 @@
 import { expect, Page, test } from '@playwright/test'
 import { createHash } from 'crypto'
-import { importFixtures, launchApp, Launched, openReader } from './launch'
+import { mkdtempSync, readFileSync, writeFileSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
+import { FIXTURES, importFixtures, launchApp, Launched, openReader } from './launch'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -91,5 +94,40 @@ test.describe.serial('Pagewell long books', () => {
     // only what the page shows
     expect(held.held.filter((index: number) => !held.shown.includes(index))).toEqual([])
     await closeReader(reader)
+  })
+})
+
+/**
+ * A web novel as it is saved: its title and author at the top, then chapter after chapter,
+ * three times the text of 紅樓夢 (about 2.6 million characters).
+ */
+function webNovel(): string {
+  const lines = readFileSync(join(FIXTURES, 'hongloumeng.txt'), 'utf8').split(/\r?\n/)
+  const start = lines.findIndex((line) => line.startsWith('*** START OF'))
+  const end = lines.findIndex((line) => line.startsWith('*** END OF'))
+  const text = lines.slice(start + 1, end).join('\n')
+  return ['長夜書（測試長篇）', '作者：測試', '', text, text, text].join('\n')
+}
+
+test.describe.serial('Pagewell a web novel too long to count', () => {
+  let ctx: Launched
+
+  test.beforeAll(async () => {
+    ctx = await launchApp(undefined, { PAGEWELL_HIDDEN: '1' })
+    const file = join(mkdtempSync(join(tmpdir(), 'pagewell-novel-')), 'web-novel.txt')
+    writeFileSync(file, webNovel())
+    await ctx.library.evaluate((p) => window.folio.importFiles([p]), file)
+    await expect
+      .poll(async () => ctx.library.evaluate(async () => (await window.folio.getLibrary()).books[0]?.metadataReady), { timeout: 60_000 })
+      .toBe(true)
+  })
+
+  test.afterAll(async () => {
+    await ctx?.app.close()
+  })
+
+  test('the library names it by the title and author at its top, not by its file', async () => {
+    const book = await ctx.library.evaluate(async () => (await window.folio.getLibrary()).books[0])
+    expect({ title: book.title, author: book.author }).toEqual({ title: '長夜書（測試長篇）', author: '測試' })
   })
 })
