@@ -158,6 +158,9 @@ export default function LibraryApp(): React.JSX.Element {
       // dialogs own the keyboard
       if (document.querySelector('.dialog-backdrop')) return
       const typing = target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT'
+      // Enter and Delete act on the selected books only from the page itself: on a button
+      // or a menu they are that control's (a book's own keys are handled on the book)
+      const onPage = !e.defaultPrevented && (target === document.body || target === document.documentElement)
       const ctrl = e.ctrlKey || e.metaKey
       if (ctrl && e.key.toLowerCase() === 'q') {
         e.preventDefault()
@@ -179,13 +182,13 @@ export default function LibraryApp(): React.JSX.Element {
       } else if (!typing && ctrl && e.key.toLowerCase() === 'a') {
         e.preventDefault()
         useLibrary.getState().setSelection(visible.map((b) => b.id))
-      } else if (!typing && (e.key === 'Delete' || e.key === 'Backspace')) {
+      } else if (onPage && (e.key === 'Delete' || e.key === 'Backspace')) {
         const { selection } = useLibrary.getState()
         if (selection.length) void removeBooksWithConfirm(books.filter((b) => selection.includes(b.id)), t)
-      } else if (!typing && e.key === 'Enter') {
+      } else if (onPage && e.key === 'Enter') {
         const { selection } = useLibrary.getState()
         for (const id of selection.slice(0, 5)) void window.folio.openBook(id)
-      } else if (!typing && e.key === 'Escape') {
+      } else if (!typing && !e.defaultPrevented && e.key === 'Escape') {
         useLibrary.getState().setSelection([])
       }
     }

@@ -125,5 +125,26 @@ test.describe.serial('Pagewell books open with a click or the keys', () => {
     await closeReaders(ctx)
     await library.evaluate(() => window.folio.updateSettings({ libraryView: 'grid' }))
   })
+
+  test("Enter on a button is the button's, never the selected books'", async () => {
+    const { library } = ctx
+    await library.click('nav >> text="全部"')
+    await library.locator('.book-tile').first().click({ modifiers: ['Control'] })
+    await expect(library.locator('.book-tile.selected')).toHaveCount(1)
+    // the view menu opens; no book does
+    const view = library.locator('.command-bar button[aria-haspopup="menu"]').first()
+    await view.focus()
+    await library.keyboard.press('Enter')
+    await expect(library.locator('.menu')).toBeVisible()
+    await library.keyboard.press('Escape')
+    await library.waitForTimeout(600)
+    expect(readers(ctx)).toHaveLength(0)
+    // Delete on a button asks nothing
+    await view.focus()
+    await library.keyboard.press('Delete')
+    await library.waitForTimeout(300)
+    await expect(library.locator('.dialog-backdrop')).toHaveCount(0)
+    await library.keyboard.press('Escape')
+  })
 })
 
