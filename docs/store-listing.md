@@ -185,7 +185,7 @@ The text for **What's new in this version** in each listing.
 
 The text of each listing, field by field. Each block is the field's exact text, to paste as it is: the descriptions use • for their lists, each line of **Product features** is one feature, and each line of **Keywords** one keyword (at most 7, of 40 characters, 21 words in all; shoppers don't see them). Partner Center drops the keywords, without a word, unless you click somewhere else on the page after the last one and before **Save**: open the listing again to see that they are there.
 
-The Store's search finds an app by these words, so the name and the first lines say what Pagewell is and what it opens, in the words people search with.
+The Store's search finds an app by these words, so the name and the first lines say what Pagewell is and what it opens, in the words people search with. Each listing keeps the brand among its keywords (頁頁, 页页, pagewell): since the names became 頁頁閱讀器 Pagewell and the like on 2026-12-11, the Store's search found Pagewell only by its full name, not by 頁頁 alone.
 
 ## Listing: 繁體中文
 
@@ -250,7 +250,7 @@ Windows 電子書閱讀器：EPUB、MOBI、AZW3、PDF、TXT 和有聲書。繁�
 看書
 epub 閱讀器
 txt 閱讀器
-有聲書播放器
+頁頁
 ```
 
 **Copyright and trademark info**
@@ -321,7 +321,7 @@ epub reader
 book reader
 txt reader
 read books
-audiobook player
+pagewell
 ebook
 ```
 
@@ -397,7 +397,7 @@ Windows 电子书阅读器：EPUB、MOBI、AZW3、PDF、TXT 和有声书。TXT �
 电子书
 EPUB阅读器
 TXT阅读器
-有声书播放器
+页页
 ```
 
 **Copyright and trademark info**
