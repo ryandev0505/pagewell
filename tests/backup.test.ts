@@ -57,12 +57,18 @@ describe('zip', () => {
       } finally {
         await reader.close()
       }
-      // the tools Windows has open it as well (its own tar.exe reads zips)
-      const windowsTar = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe')
-      if (process.platform === 'win32' && existsSync(windowsTar)) {
-        const listed = execFileSync(windowsTar, ['-tf', zip], { encoding: 'utf8' })
-        expect(listed).toContain('library.json')
-        expect(listed).toContain('covers/empty.jpg')
+      // Windows' own zip support opens it too, Chinese names included. (.NET reads the names
+      // as Unicode; tar.exe prints them in the console's code page, which fails on an
+      // English system.)
+      if (process.platform === 'win32') {
+        const script =
+          '[Console]::OutputEncoding = [Text.Encoding]::UTF8; Add-Type -AssemblyName System.IO.Compression.FileSystem; ' +
+          '$z = [IO.Compression.ZipFile]::OpenRead($env:PAGEWELL_ZIP); $z.Entries | ForEach-Object { $_.FullName }; $z.Dispose()'
+        const listed = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
+          encoding: 'utf8',
+          env: { ...process.env, PAGEWELL_ZIP: zip }
+        })
+        expect(listed.split(/\r?\n/).filter(Boolean)).toEqual(['library.json', 'books/紅樓夢.txt', 'covers/empty.jpg'])
       }
     })
   }
