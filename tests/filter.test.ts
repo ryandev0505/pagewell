@@ -92,9 +92,23 @@ describe('home shelves & labels', () => {
     expect(homeShelves([...books, opened]).continueReading.map((b) => b.id)).toEqual(['a'])
   })
 
+  it('puts each book on one shelf only', () => {
+    const reading = book({ id: 'r', lastOpenedAt: 60, progress: 0.004, addedAt: 50 })
+    const wantedAndReading = book({ id: 'w', lastOpenedAt: 40, progress: 0.2, wantToRead: true, addedAt: 40 })
+    const shelves = homeShelves([...books, reading, wantedAndReading])
+    const all = [...shelves.continueReading, ...shelves.wantToRead, ...shelves.recentlyAdded, ...shelves.finished].map((b) => b.id)
+    expect(new Set(all).size).toBe(all.length)
+    expect(shelves.continueReading.map((b) => b.id)).toEqual(['r', 'a', 'w'])
+    expect(shelves.recentlyAdded.map((b) => b.id)).toEqual(['d'])
+  })
+
   it('formats progress', () => {
     expect(progressLabel(books[0])).toBe('30%')
     expect(progressLabel(books[1])).toBeNull()
+    // begun is at least 1%, everywhere the progress shows
+    expect(progressLabel(book({ lastOpenedAt: 5, progress: 0.004 }))).toBe('1%')
+    expect(progressLabel(book({ lastOpenedAt: 5, progress: 0 }))).toBe('0%')
+    expect(progressLabel(book({ lastOpenedAt: 5, progress: 1 }))).toBe('100%')
   })
 
   it('says when a book was last read in words for the last week', () => {

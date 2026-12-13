@@ -8,7 +8,7 @@ import type { Translate } from '../lib/app-store'
 import { bookMenuItems, openBook } from './actions'
 import { bookKeyDown, useBookTabStop } from './book-keys'
 import { BookStatus } from './BookViews'
-import { homeShelves, lastReadDay, SectionId } from './filter'
+import { homeShelves, lastReadDay, progressLabel, SectionId } from './filter'
 import { useLibrary } from './library-store'
 import { ReadingGoals } from './ReadingGoals'
 import { BOOK_DRAG_TYPE } from './Sidebar'
@@ -19,7 +19,7 @@ function Progress({ book }: { book: BookRecord }): React.JSX.Element {
       <div className="progress">
         <div style={{ width: `${Math.round(book.progress * 100)}%` }} />
       </div>
-      <span className="progress-text">{Math.max(1, Math.floor(book.progress * 100))}%</span>
+      <span className="progress-text">{progressLabel(book)}</span>
     </div>
   )
 }

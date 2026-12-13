@@ -99,20 +99,25 @@ export interface HomeShelves {
   finished: BookRecord[]
 }
 
+/**
+ * Home's shelves. A book stands on one of them only, the first that takes it: being read,
+ * wanted, finished, else recently added. (Shown twice, it showed two progresses.)
+ */
 export function homeShelves(books: BookRecord[]): HomeShelves {
   // a book opened and closed again at its first page isn't being read yet
-  const continueReading = books
-    .filter((b) => b.lastOpenedAt && !b.finished && b.progress > 0)
-    .sort((a, b) => (b.lastOpenedAt ?? 0) - (a.lastOpenedAt ?? 0))
-    .slice(0, 12)
-  const wantToRead = books
-    .filter((b) => b.wantToRead && !b.finished)
-    .sort((a, b) => b.addedAt - a.addedAt)
-    .slice(0, 20)
-  const recentlyAdded = [...books].sort((a, b) => b.addedAt - a.addedAt).slice(0, 20)
+  const reading = books.filter((b) => b.lastOpenedAt && !b.finished && b.progress > 0)
+  const continueReading = [...reading].sort((a, b) => (b.lastOpenedAt ?? 0) - (a.lastOpenedAt ?? 0)).slice(0, 12)
+  const taken = new Set(reading)
+  const wanted = books.filter((b) => b.wantToRead && !b.finished && !taken.has(b))
+  for (const b of wanted) taken.add(b)
+  const wantToRead = [...wanted].sort((a, b) => b.addedAt - a.addedAt).slice(0, 20)
   const finished = books
     .filter((b) => b.finished)
     .sort((a, b) => (b.finishedAt ?? 0) - (a.finishedAt ?? 0))
+    .slice(0, 20)
+  const recentlyAdded = books
+    .filter((b) => !b.finished && !taken.has(b))
+    .sort((a, b) => b.addedAt - a.addedAt)
     .slice(0, 20)
   return { continueReading, wantToRead, recentlyAdded, finished }
 }
@@ -146,9 +151,12 @@ export function lastReadDay(at: number, now = Date.now()): LastReadDay {
   return { key: 'date', date: at }
 }
 
-/** "12%" style progress label; null when the book was never opened. */
+/**
+ * "12%" style progress label, the one everywhere a book's progress shows; null when the book
+ * was never opened. A book begun is at least 1%: "0%" under a book being read reads as nothing.
+ */
 export function progressLabel(book: BookRecord): string | null {
   if (!book.lastOpenedAt && book.progress === 0) return null
   const pct = Math.floor(book.progress * 100)
-  return `${Math.min(100, Math.max(0, pct))}%`
+  return `${Math.min(100, Math.max(book.progress > 0 ? 1 : 0, pct))}%`
 }
