@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { sortLocale } from '@shared/language'
 import type { LibrarySort, LibraryViewMode } from '@shared/types'
 import appIcon from '../../../../build/icon-small.svg'
@@ -156,8 +156,10 @@ export default function LibraryApp(): React.JSX.Element {
     return t(map[section] ?? 'all')
   }, [section, collections, t])
 
-  // Keyboard shortcuts for the library window.
-  useEffect(() => {
+  // Keyboard shortcuts for the library window. A layout effect: they work from the
+  // first frame the page shows, not after it (a passive effect left a gap after
+  // paint, and a shortcut pressed as the window appeared was lost).
+  useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       const target = e.target as HTMLElement
       // dialogs own the keyboard
