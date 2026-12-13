@@ -832,6 +832,8 @@
   font-size: 11px;
   line-height: 14px;
   text-align: center;
+  /* 高对比度 on one line, not 高对比 / 度 */
+  word-break: keep-all;
 }
 .paper-sheet {
   position: relative;
