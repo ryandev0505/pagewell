@@ -286,6 +286,17 @@
 .card-row > * {
   flex: none;
 }
+/* more to scroll: the row fades out at that edge, so a card cut by the edge reads as more,
+   not as a broken layout (the arrows show only on hover) */
+.card-row-wrap.more-after .card-row {
+  mask-image: linear-gradient(to right, #000 calc(100% - 72px), transparent);
+}
+.card-row-wrap.more-before .card-row {
+  mask-image: linear-gradient(to left, #000 calc(100% - 72px), transparent);
+}
+.card-row-wrap.more-before.more-after .card-row {
+  mask-image: linear-gradient(to right, transparent, #000 72px, #000 calc(100% - 72px), transparent);
+}
 .row-arrow {
   position: absolute;
   top: 50%;

@@ -40,7 +40,7 @@ export function CardRow({ children, label }: { children: ReactNode; /** a row of
   }
 
   return (
-    <div className="card-row-wrap">
+    <div className={`card-row-wrap${atStart ? '' : ' more-before'}${atEnd ? '' : ' more-after'}`}>
       <div className="card-row" ref={ref} {...(label ? { role: 'listbox', 'aria-label': label, 'aria-orientation': 'horizontal' as const } : {})}>
         {children}
       </div>
