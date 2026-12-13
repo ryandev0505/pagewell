@@ -625,9 +625,12 @@ function chineseBookCss(settings: EngineSettings, theme: ThemeColors, asPublishe
   if (!settings.vertical && (asPublished || chineseParagraphs)) {
     // (only a paragraph its publisher sets no margins beside, page-marks.ts: a quotation or a
     // signature keeps its own; not one in a table, a list or a figure, as wide as its box allows)
+    // A box laid out in 64ths of a pixel can come out a hair short of n characters (24 × 19.2px
+    // is 460.797px): half a pixel more, never past the column, keeps the n-th on its line.
     const page = chineseParagraphs ? 'html' : `html[${PLAIN_ATTR}]`
+    const step = `${1 + settings.characterSpacing}em`
     rules.push(
-      `${page} p[${MEASURE_ATTR}]:not(:is(table, li, figure, aside) p) { box-sizing: border-box; width: round(down, 100%, ${1 + settings.characterSpacing}em); margin-inline: auto !important; }`
+      `${page} p[${MEASURE_ATTR}]:not(:is(table, li, figure, aside) p) { box-sizing: border-box; width: min(100%, round(down, 100%, ${step}) + 0.5px); margin-inline: auto !important; }`
     )
   }
   return rules

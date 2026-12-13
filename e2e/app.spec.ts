@@ -3228,6 +3228,50 @@ test.describe.serial('Pagewell free books (network)', () => {
   })
 })
 
+/**
+ * Whether a paragraph's lines are a whole number of characters long at the page's scale: a
+ * line of n full-width characters (n its width in characters) fits on one line of it, and
+ * one of n + 1 doesn't. (A box a hair short of n characters, 20.999 em, wraps the n-th.)
+ */
+const wholeCharacters = (reader: Page, id: string): Promise<{ n: number; fits: boolean; next: boolean; width: string; scale: number } | null> =>
+  reader.evaluate((i) => {
+    for (const frame of document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')) {
+      const doc = frame.contentDocument
+      const p = doc?.getElementById(i)
+      if (!doc || !p) continue
+      const style = frame.contentWindow!.getComputedStyle(p)
+      const step = parseFloat(style.fontSize) + (parseFloat(style.letterSpacing) || 0)
+      const n = Math.floor(parseFloat(style.width) / step + 0.05)
+      const out = { n, fits: false, next: false, width: style.width, scale: Math.round(frame.contentWindow!.devicePixelRatio * 100) / 100 }
+      for (const count of [n, n + 1]) {
+        const probe = p.cloneNode(false) as HTMLElement
+        probe.removeAttribute('id')
+        probe.style.setProperty('text-indent', '0', 'important')
+        probe.textContent = '永'.repeat(count)
+        p.after(probe)
+        const r = doc.createRange()
+        r.selectNodeContents(probe)
+        const lines = new Set([...r.getClientRects()].map((rect) => Math.round(rect.top))).size
+        probe.remove()
+        if (count === n) out.fits = lines === 1
+        else out.next = lines > 1
+      }
+      return out
+    }
+    return null
+  }, id)
+
+/** Sets a page's zoom, as a screen scaled to 125% or 150% sets its pages. */
+const zoom = (page: Page, factor: number): Promise<void> =>
+  ctx.app.evaluate(
+    ({ BrowserWindow }, [url, f]) => {
+      BrowserWindow.getAllWindows()
+        .find((w) => w.webContents.getURL() === url)
+        ?.webContents.setZoomFactor(f as number)
+    },
+    [page.url(), factor] as const
+  )
+
 test.describe.serial('Pagewell typesetting', () => {
   // A Chinese book set as one, an English page that passes a typographer's glance, and a
   // story that ends before Project Gutenberg's licence (1.9). Nothing of it may move a mark.
@@ -3358,9 +3402,7 @@ test.describe.serial('Pagewell typesetting', () => {
             // 及黃昏時 and the comma after the line break are on one line: the prose runs on
             commaOnItsLine: top(before, before.data.length - 1) === top(after, after.data.indexOf('，')),
             headingStartsPage: getComputedStyle(heading).breakBefore,
-            orphans: style.orphans,
-            // (its box: a paragraph that runs over two pages spans both)
-            measure: Math.round((parseFloat(style.width) / parseFloat(style.fontSize)) * 1000) / 1000
+            orphans: style.orphans
           }
         }
         return null
@@ -3369,8 +3411,16 @@ test.describe.serial('Pagewell typesetting', () => {
     const set = await page()
     expect(set).toMatchObject({ lang: 'zh-Hant', align: 'justify', softBreakShown: false, commaOnItsLine: true, headingStartsPage: 'column', orphans: '1' })
     expect(set.leading).toBeGreaterThanOrEqual(1.7)
-    // lines of whole characters
-    expect(set.measure).toBe(Math.round(set.measure))
+    // lines of whole characters, at any scale of the screen
+    const base = (await wholeCharacters(reader, 'id00043'))!.scale
+    for (const factor of [1, 1.25, 1.5]) {
+      await zoom(reader, factor)
+      // (once the chapter is laid out again at that scale)
+      await expect.poll(async () => (await wholeCharacters(reader, 'id00043'))?.scale, { timeout: 20_000 }).toBe(base * factor)
+      await reader.waitForTimeout(1500)
+      await expect.poll(() => wholeCharacters(reader, 'id00043'), { timeout: 20_000, message: `zoom ${factor}` }).toMatchObject({ fits: true, next: true })
+    }
+    await zoom(reader, 1)
     // Big5's small semicolon is set as a book sets it
     expect(await reader.evaluate(() => (window as any).__folioReader.getEngine().visibleText())).not.toMatch(/[﹐-﹞︰]/)
 
@@ -3603,24 +3653,28 @@ test.describe.serial('Pagewell typesetting of a publisher’s Chinese book', () 
             const em = parseFloat(view.getComputedStyle(doc.getElementById('prose')!).fontSize)
             const quote = view.getComputedStyle(doc.getElementById('quote')!)
             const sign = doc.getElementById('sign')!
-            const prose = view.getComputedStyle(doc.getElementById('prose')!)
             return {
               // in ems, and the signature's margin as a share of the column (the quotation's box and margins)
               quote: Math.round((parseFloat(quote.marginLeft) / em) * 10) / 10,
               quoteRight: Math.round((parseFloat(quote.marginRight) / em) * 10) / 10,
-              sign: Math.round((parseFloat(view.getComputedStyle(sign).marginLeft) / (parseFloat(quote.width) + parseFloat(quote.marginLeft) + parseFloat(quote.marginRight))) * 100) / 100,
-              // a paragraph with no margins of its own is a whole number of characters wide
-              prose: Math.round((parseFloat(prose.width) / parseFloat(prose.fontSize)) * 1000) / 1000
+              sign: Math.round((parseFloat(view.getComputedStyle(sign).marginLeft) / (parseFloat(quote.width) + parseFloat(quote.marginLeft) + parseFloat(quote.marginRight))) * 100) / 100
             }
           }
           return null
         })
       await expect.poll(set, { timeout: 20_000, message: style }).not.toBeNull()
       const measured = (await set())!
-      // (明體 and 黑體 set every paragraph of a Chinese book flush, as they did in 1.8.1, and space its letters)
-      if (style !== 'book') return
-      expect(measured).toMatchObject({ quote: 4, quoteRight: 4, sign: 0.6 })
-      expect(measured.prose).toBe(Math.round(measured.prose))
+      // a paragraph with no margins of its own is a whole number of characters wide, at any scale
+      const base = (await wholeCharacters(reader, 'prose'))!.scale
+      for (const factor of [1, 1.25, 1.5]) {
+        await zoom(reader, factor)
+        await expect.poll(async () => (await wholeCharacters(reader, 'prose'))?.scale, { timeout: 20_000 }).toBe(base * factor)
+        await reader.waitForTimeout(1500)
+        await expect.poll(() => wholeCharacters(reader, 'prose'), { timeout: 20_000, message: `${style}, zoom ${factor}` }).toMatchObject({ fits: true, next: true })
+      }
+      await zoom(reader, 1)
+      // (明體 and 黑體 set every paragraph of a Chinese book flush, as they did in 1.8.1)
+      if (style === 'book') expect(measured).toMatchObject({ quote: 4, quoteRight: 4, sign: 0.6 })
     })
   })
 
