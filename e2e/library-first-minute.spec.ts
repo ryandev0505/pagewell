@@ -300,6 +300,56 @@ test.describe.serial('Pagewell, the first minute', () => {
   })
 })
 
+test.describe.serial('Pagewell Home', () => {
+  let ctx: Launched
+
+  test.beforeAll(async () => {
+    ctx = await launchApp(undefined, { PAGEWELL_HIDDEN: '1' })
+    await importFixtures(ctx.library, ['alice.epub', 'xiyouji.epub', 'hongloumeng.txt', 'sample.pdf'])
+    // three books being read, the last read first
+    for (const [title, progress, at] of [
+      ['Alice', 0.42, 3],
+      ['西遊記', 0.07, 2],
+      ['紅樓夢', 0.004, 1]
+    ] as const) {
+      const id = await idOf(ctx, title)
+      await ctx.library.evaluate(({ id, progress, at }) => window.folio.updateBook(id, { progress, lastOpenedAt: Date.now() - at * 60_000 }), {
+        id,
+        progress,
+        at
+      })
+    }
+    await ctx.library.click('nav >> text="首頁"')
+  })
+
+  test.afterAll(async () => {
+    await ctx?.app.close()
+  })
+
+  test('Continue reading: the large cover lines up with the covers beside it, top and foot', async () => {
+    const { library } = ctx
+    const hero = library.locator('.continue-shelf .current-book .book-cover')
+    const next = library.locator('.continue-shelf .shelf-item').first()
+    await expect(hero).toBeVisible()
+    const h = (await hero.boundingBox())!
+    const n = (await next.locator('.book-cover').boundingBox())!
+    expect(Math.abs(h.y - n.y)).toBeLessThanOrEqual(1)
+    // the large cover's foot is the small one's progress line
+    const progress = (await next.locator('.tile-progress').boundingBox())!
+    expect(Math.abs(h.y + h.height - (progress.y + progress.height))).toBeLessThanOrEqual(3)
+    // and its button is at that foot too
+    const button = (await library.locator('.current-book .btn.accent').boundingBox())!
+    expect(Math.abs(button.y + button.height - (h.y + h.height))).toBeLessThanOrEqual(1)
+  })
+
+  test('a book being read shows once, with one progress', async () => {
+    const { library } = ctx
+    const id = await idOf(ctx, '紅樓夢')
+    await expect(library.locator(`.home-view [data-book-id="${id}"]`)).toHaveCount(1)
+    await expect(library.locator(`.home-view [data-book-id="${id}"] .progress-text`)).toHaveText('1%')
+  })
+})
+
 test.describe.serial('Pagewell, a shorter sidebar', () => {
   test("books, audiobooks and PDFs are filters of All; Free audiobooks is a tab of Free books", async () => {
     const ctx = await launchApp(undefined, { PAGEWELL_HIDDEN: '1' })

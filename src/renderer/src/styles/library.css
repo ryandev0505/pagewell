@@ -824,9 +824,11 @@
 .shelf-text .badge {
   margin-top: 8px;
 }
-/* Continue reading: the book read last as a large card, the others being read beside it */
+/* Continue reading: the book read last, large, and the others being read beside it. The
+   covers' tops line up, and the large cover is as tall as a small cover with its title,
+   author and progress, so the row has one top and one foot. */
 .continue-shelf .card-row {
-  align-items: flex-end;
+  align-items: flex-start;
 }
 /* ...each as tall as one with a two-line title, so a long title doesn't lift its cover above
    the others: the title and author under the cover, the progress at the foot */
@@ -840,35 +842,46 @@
   margin-top: auto;
 }
 .current-book {
-  --cover-h: 216px;
+  /* a small cover (190), the gap under it (10), a two-line title (40), the author (16) and
+     the progress (8 + 16) */
+  --cover-h: 280px;
   display: flex;
   gap: 20px;
-  width: 460px;
+  width: 470px;
   max-width: calc(100vw - 420px);
-  min-width: 340px;
-  padding: 16px;
+  min-width: 360px;
+  padding: 8px;
   border-radius: 8px;
-  border: 1px solid var(--card-stroke);
-  background: var(--card);
+  border: 1px solid transparent;
 }
 .current-book:hover {
-  background: var(--card-hover);
+  background: var(--card);
+  border-color: var(--card-stroke);
 }
 .current-book-cover {
   flex: none;
+  height: var(--cover-h);
   display: flex;
-  align-items: flex-end;
+  align-items: flex-start;
+}
+/* an audiobook's square: as wide as a book's cover */
+.current-book-cover .book-cover.is-audio {
+  width: calc(var(--cover-h) * 2 / 3);
+  height: calc(var(--cover-h) * 2 / 3);
 }
 .current-book-info {
   flex: 1;
   min-width: 0;
+  height: var(--cover-h);
   display: flex;
   flex-direction: column;
+  gap: 8px;
+  padding-top: 2px;
 }
 .current-book-title {
   font-family: var(--font-heading);
-  font-size: 21px;
-  line-height: 27px;
+  font-size: 22px;
+  line-height: 28px;
   font-weight: 700;
   display: -webkit-box;
   -webkit-line-clamp: 3;
@@ -876,7 +889,6 @@
   overflow: hidden;
 }
 .current-book-author {
-  margin-top: 4px;
   color: var(--text-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -884,11 +896,10 @@
 }
 .current-book-progress {
   margin-top: auto;
-  padding-top: 16px;
 }
 .current-book-when {
   display: block;
-  margin-top: 6px;
+  margin-top: 8px;
   font-size: 12px;
   line-height: 16px;
   color: var(--text-secondary);
@@ -897,7 +908,6 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  margin-top: 16px;
 }
 .current-book-actions .btn.accent {
   min-width: 120px;
