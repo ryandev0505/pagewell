@@ -239,8 +239,10 @@ export function whenImportsArrive(
 
 /**
  * Loads the faces a chapter's text is set in, upright and italic, regular and bold (a
- * preface can be all in italics), for the characters it begins with; resolves once they
- * are in.
+ * preface can be all in italics), for every character the chapter uses; resolves once they
+ * are in. A Chinese chapter needs 70–100 slices of a CJK face: asked for together they
+ * arrive in one wave before the page is laid out, instead of in waves while it is, each
+ * laying the whole chapter out again (seconds on a long chapter).
  */
 function loadTextFonts(doc: Document | undefined): Promise<unknown> {
   const text = doc?.querySelector('p') ?? doc?.body
@@ -249,7 +251,7 @@ function loadTextFonts(doc: Document | undefined): Promise<unknown> {
   const style = win.getComputedStyle(text)
   // and the ellipsis: a Chinese book in a Latin font takes it from a face of its own, 1 em
   // wide, which must not arrive after the page is placed (themes.ts)
-  const sample = (doc.body.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 1000) + '…'
+  const sample = [...new Set((doc.body.textContent ?? '').replace(/\s+/g, ''))].join('') + '…'
   const faces = ['normal', 'italic'].flatMap((slant) => [style.fontWeight, '700'].map((weight) => `${slant} ${weight}`))
   return Promise.all(faces.map((face) => doc.fonts.load(`${face} ${style.fontSize} ${style.fontFamily}`, sample).catch(() => [])))
 }
