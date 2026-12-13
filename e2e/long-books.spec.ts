@@ -70,4 +70,26 @@ test.describe.serial('Pagewell long books', () => {
     }
     for (const title of Object.keys(before)) expect(await savedLocations(ctx, title), title).toEqual(before[title])
   })
+
+  test('the chapters the page count lays out are let go again: none is held once the count is done', async () => {
+    const id = await ctx.library.evaluate(async () => (await window.folio.getLibrary()).books.find((b) => b.title.includes('紅樓夢'))!.id)
+    await ctx.library.evaluate((bookId) => window.folio.saveBookData(bookId, { pageCounts: [] }), id)
+    const reader = await openReader(ctx.app, ctx.library, '紅樓夢')
+    await waitReady(reader)
+    await expect.poll(() => reader.evaluate(() => !!(window as any).__folioReader.getEngine().paginator?.done), { timeout: 180_000 }).toBe(true)
+    const held = await reader.evaluate(() => {
+      const engine = (window as any).__folioReader.getEngine()
+      const shown = engine.rendition.manager.views.all().map((v: any) => v.section.index)
+      return {
+        sections: engine.book.spine.spineItems.length,
+        // a chapter epub.js holds keeps its document (and its markup, once laid out)
+        held: engine.book.spine.spineItems.filter((s: any) => s.document || s.output).map((s: any) => s.index),
+        shown
+      }
+    })
+    expect(held.sections).toBeGreaterThan(100)
+    // only what the page shows
+    expect(held.held.filter((index: number) => !held.shown.includes(index))).toEqual([])
+    await closeReader(reader)
+  })
 })

@@ -1990,6 +1990,12 @@ export class EpubEngine implements ReaderEngine {
     }
   }
 
+  /** Whether a section is in a view of the page: shown, or being put up (epub.js adds its view first). */
+  private onPage(index: number): boolean {
+    const views = (this.rendition?.manager?.views?.all?.() ?? []) as { section?: Section }[]
+    return views.some((view) => view.section?.index === index)
+  }
+
   private startPagination(key: string): void {
     const estimator = this.estimator
     if (!estimator || this.destroyed || this.settings.scrolled || !this.rendition) return
@@ -2059,6 +2065,10 @@ export class EpubEngine implements ReaderEngine {
         } catch {
           // skip sections that fail to render
         }
+        // the chapter is let go again, as the other chapters read in the background are: epub.js
+        // keeps a chapter it has laid out, with its document, until it is unloaded (counting a
+        // novel of 847 chapters held all 847). One the page shows, or is putting up, is the page's.
+        if (!this.onPage(item.index)) item.unload()
       }
       if (cancelled) return
       job.done = true
