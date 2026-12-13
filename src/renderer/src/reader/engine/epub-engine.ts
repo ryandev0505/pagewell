@@ -32,9 +32,9 @@ import {
   buildFixedCss,
   EngineSettings,
   fontCss,
-  HIGHLIGHT_COLORS,
   IMAGE_PAGE_CLASS,
   isImagePage,
+  markStyle,
   MIN_SPREAD_WIDTH,
   NOTICE_PAD_CLASS,
   singleLine,
@@ -187,6 +187,15 @@ export class EpubEngine implements ReaderEngine {
     this.opts = opts
     this.settings = opts.settings
     this.theme = opts.theme
+    this.blendMarks()
+  }
+
+  /**
+   * The layer epub.js draws a chapter's marks on lies over the page: on a light page it
+   * multiplies with it (reader.css), as each mark's pastel is made to (themes.ts markStyle).
+   */
+  private blendMarks(): void {
+    this.opts.container.style.setProperty('--folio-mark-blend', this.theme.dark ? 'normal' : 'multiply')
   }
 
   // ------------------------------------------------------------------ setup
@@ -1170,6 +1179,7 @@ export class EpubEngine implements ReaderEngine {
     if (JSON.stringify(prev) === JSON.stringify(settings) && prevTheme.id === theme.id) return
     this.settings = settings
     this.theme = theme
+    this.blendMarks()
     if (!this.rendition) return
     const cfi = this.currentCfi()
 
@@ -1281,12 +1291,7 @@ export class EpubEngine implements ReaderEngine {
   }
 
   private annotationStyles(a: Annotation): Record<string, string> {
-    if (a.color === 'underline') {
-      return { stroke: HIGHLIGHT_COLORS.underline, 'stroke-opacity': '0.95', 'stroke-width': '2' }
-    }
-    return this.theme.dark
-      ? { fill: HIGHLIGHT_COLORS[a.color], 'fill-opacity': '0.38', 'mix-blend-mode': 'normal' }
-      : { fill: HIGHLIGHT_COLORS[a.color], 'fill-opacity': '0.42', 'mix-blend-mode': 'multiply' }
+    return markStyle(a.color, this.theme.dark)
   }
 
   private drawOne(a: Annotation): void {

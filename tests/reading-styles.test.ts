@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { migrateReaderSettings } from '../src/main/library-store'
 import { PAPER_COLORS, TYPE_STYLE_TYPOGRAPHY } from '../src/shared/reader-themes'
 import { DEFAULT_READER_SETTINGS } from '../src/shared/types'
-import { textStyle } from '../src/renderer/src/reader/themes'
+import { HIGHLIGHT_ORDER, markStyle, textStyle } from '../src/renderer/src/reader/themes'
 
 /** WCAG contrast ratio of two #rrggbb colours. */
 function contrast(a: string, b: string): number {
@@ -110,5 +110,46 @@ describe('current settings', () => {
       fontSize: 100,
       customizations: { hei: { margins: 3 } }
     })
+  })
+})
+
+/** Multiplies two #rrggbb colours, as mix-blend-mode: multiply does. */
+function multiply(a: string, b: string): string {
+  const ch = (hex: string): number[] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
+  const [x, y] = [ch(a), ch(b)]
+  return '#' + x.map((v, i) => Math.round((v * y[i]) / 255).toString(16).padStart(2, '0')).join('')
+}
+
+/** Lays a colour over another at an opacity. */
+function over(top: string, bottom: string, alpha: number): string {
+  const ch = (hex: string): number[] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
+  const [t, b] = [ch(top), ch(bottom)]
+  return '#' + t.map((v, i) => Math.round(v * alpha + b[i] * (1 - alpha)).toString(16).padStart(2, '0')).join('')
+}
+
+/** The largest difference in one channel between two colours. */
+function apart(a: string, b: string): number {
+  const ch = (hex: string): number[] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
+  const [x, y] = [ch(a), ch(b)]
+  return Math.max(...x.map((v, i) => Math.abs(v - y[i])))
+}
+
+describe('highlights', () => {
+  it('show clearly on every paper, light and dark, and the text stays readable through them', () => {
+    for (const [paper, variants] of Object.entries(PAPER_COLORS)) {
+      for (const color of HIGHLIGHT_ORDER) {
+        const light = markStyle(color, false)
+        expect(light['mix-blend-mode']).toBe('multiply')
+        const lightGround = multiply(variants.light.bg, light.fill)
+        expect(apart(lightGround, variants.light.bg), `${paper} light ${color}`).toBeGreaterThanOrEqual(40)
+        // (WCAG AA for body text, under the ink)
+        expect(contrast(multiply(variants.light.text, light.fill), lightGround), `${paper} light ${color} text`).toBeGreaterThanOrEqual(4.5)
+        const dark = markStyle(color, true)
+        const alpha = Number(dark['fill-opacity'])
+        const darkGround = over(dark.fill, variants.dark.bg, alpha)
+        expect(apart(darkGround, variants.dark.bg), `${paper} dark ${color}`).toBeGreaterThanOrEqual(40)
+        expect(contrast(over(dark.fill, variants.dark.text, alpha), darkGround), `${paper} dark ${color} text`).toBeGreaterThanOrEqual(4.5)
+      }
+    }
   })
 })

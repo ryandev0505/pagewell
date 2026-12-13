@@ -1437,16 +1437,22 @@
 .pdf-tint-dark .folio-hl-layer {
   mix-blend-mode: normal;
 }
-.folio-hl {
+/* (a PDF page's marks; an EPUB chapter's are SVG, drawn by epub.js with the same class) */
+.folio-hl-layer .folio-hl {
   position: absolute;
   background: var(--hl);
   opacity: 0.45;
   border-radius: 2px;
 }
-.pdf-tint-dark .folio-hl {
+.pdf-tint-dark .folio-hl-layer .folio-hl {
   opacity: 0.32;
 }
-.folio-hl.underline {
+/* The layer of an EPUB chapter's marks: on a light page it multiplies with the page, so
+   the text under a highlight keeps its black (epub-engine.ts, themes.ts markStyle) */
+.epub-view > svg {
+  mix-blend-mode: var(--folio-mark-blend, multiply);
+}
+.folio-hl-layer .folio-hl.underline {
   background: transparent;
   border-bottom: 2px solid var(--hl);
   opacity: 0.95;

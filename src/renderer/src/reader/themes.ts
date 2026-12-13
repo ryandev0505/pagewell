@@ -444,6 +444,36 @@ export const HIGHLIGHT_COLORS: Record<HighlightColor, string> = {
   underline: '#d8483b'
 }
 
+/**
+ * Each ink as it lies on a light paper: a pastel of it, multiplied with the page, so it
+ * darkens a tinted paper (rice, kraft) as it does white, and the text under it keeps its
+ * black. (The ink itself at two fifths, as before, was all but lost on white: #fff7da.)
+ */
+export const HIGHLIGHT_FILLS: Record<HighlightColor, string> = {
+  yellow: '#ffe98f',
+  orange: '#ffcf9e',
+  green: '#cdebb0',
+  blue: '#c7ddf7',
+  pink: '#f8c8d8',
+  purple: '#e0cffb',
+  underline: '#d8483b'
+}
+
+/**
+ * On a dark paper, how much of the ink itself lies over the page and its light text: a
+ * quarter shows on every dark paper and leaves the text readable through it (4.5:1 and
+ * more; at two fifths, as before, the text on mist paper under yellow fell to 3.4:1).
+ */
+const DARK_INK_OPACITY = 0.25
+
+/** How a highlight or an underline is drawn over a light or a dark page (SVG attributes). */
+export function markStyle(color: HighlightColor, dark: boolean): Record<string, string> {
+  if (color === 'underline') return { stroke: HIGHLIGHT_COLORS.underline, 'stroke-opacity': '0.95', 'stroke-width': '2' }
+  return dark
+    ? { fill: HIGHLIGHT_COLORS[color], 'fill-opacity': String(DARK_INK_OPACITY), 'mix-blend-mode': 'normal' }
+    : { fill: HIGHLIGHT_FILLS[color], 'fill-opacity': '1', 'mix-blend-mode': 'multiply' }
+}
+
 export const HIGHLIGHT_LABELS: Record<HighlightColor, I18nKey> = {
   yellow: 'colorYellow',
   orange: 'colorOrange',
