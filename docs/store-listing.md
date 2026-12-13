@@ -251,11 +251,11 @@ Still free: no limits on books or highlights, no ads, no account.
 
 The text of each listing, field by field. Each block is the field's exact text, to paste as it is: the descriptions use • for their lists, each line of **Product features** is one feature, and each line of **Keywords** one keyword (at most 7, of 40 characters, 21 words in all; shoppers don't see them). Partner Center drops the keywords, without a word, unless you click somewhere else on the page after the last one and before **Save**: open the listing again to see that they are there.
 
-The Store's search finds an app by these words, so the name and the first lines say what Pagewell is and what it opens, in the words people search with. Each listing keeps the brand among its keywords (頁頁, 页页, pagewell): since the names became 頁頁閱讀器 Pagewell and the like on 2026-12-11, the Store's search found Pagewell only by its full name, not by 頁頁 alone.
+The Store's search finds an app by these words, so the name and the first lines say what Pagewell is and what it opens, in the words people search with. The brand is a word of its own in every name (頁頁 電子書閱讀器, 页页 电子书阅读器, Pagewell Ebook Reader). Partner Center drops, without a word, a keyword that repeats a word of the Chinese names, so 頁頁 and 页页 are not keywords; the English listing keeps pagewell, which it accepts.
 
-## Proposed for the boss's approval
+## Names and keywords for 1.9 (approved)
 
-> **Not approved yet, and not in Partner Center.** The names and keyword fields in the listings below are left as they are. Nothing here is submitted until the owner approves it.
+> **Approved by the owner on 2026-12-13 and entered in Store Submission 6** with the 1.9 package. The listings below carry the names and keywords as entered. 頁頁 and 页页 were refused as keywords once they were words of the names, so mobi 閱讀器 and MOBI阅读器 took their places.
 
 ### Keywords: the brand, in every listing
 
@@ -284,7 +284,7 @@ Today: **頁頁閱讀器 Pagewell** (zh-TW) and **页页阅读器 Pagewell** (zh
 
 ## Listing: 繁體中文
 
-**Product name**: 頁頁閱讀器 Pagewell
+**Product name**: 頁頁 電子書閱讀器
 
 **Description**
 
@@ -351,10 +351,10 @@ Windows 電子書閱讀器：EPUB、MOBI、AZW3、PDF、TXT 和有聲書，也�
 電子書閱讀器
 電子書
 小說閱讀器
-看書
 epub 閱讀器
 txt 閱讀器
-頁頁
+小說
+mobi 閱讀器
 ```
 
 **Copyright and trademark info**
@@ -432,9 +432,9 @@ ebook reader
 epub reader
 book reader
 txt reader
-read books
-pagewell
 ebook
+mobi reader
+pagewell
 ```
 
 **Copyright and trademark info**
@@ -447,7 +447,7 @@ Copyright © 2026 ryandev0505. Licensed under GPL-3.0-or-later.
 
 ## Listing: 简体中文
 
-**Product name**: 页页阅读器 Pagewell
+**Product name**: 页页 电子书阅读器
 
 **Description**
 
@@ -511,13 +511,13 @@ Windows 电子书阅读器：EPUB、MOBI、AZW3、PDF、TXT 和有声书，还�
 **Keywords**
 
 ```text
-看书
 小说阅读器
 电子书阅读器
 电子书
 EPUB阅读器
 TXT阅读器
-页页
+小说
+MOBI阅读器
 ```
 
 **Copyright and trademark info**
