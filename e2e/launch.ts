@@ -29,11 +29,21 @@ export async function launchApp(
   // The tests read the Traditional Chinese interface: a first start would otherwise speak
   // the system's language (English on CI).
   const lang = '--lang=zh-TW'
+  // Off CI, the windows stay off screen (PAGEWELL_HIDDEN=1): a local run must never put
+  // windows on a PC someone is using. CI keeps real windows; PAGEWELL_HIDDEN=0 shows them.
+  const hidden = process.env.PAGEWELL_HIDDEN ?? (process.env.CI ? '0' : '1')
   const app = await electron.launch({
     ...(exe ? { executablePath: exe, args: [lang] } : { args: [ROOT, lang] }),
     cwd: ROOT,
     ...(systemColors ? { colorScheme: null } : {}),
-    env: { ...process.env, PAGEWELL_USER_DATA: dir, PAGEWELL_TEST: '1', ELECTRON_RENDERER_URL: '', ...extraEnv }
+    env: {
+      ...process.env,
+      PAGEWELL_USER_DATA: dir,
+      PAGEWELL_TEST: '1',
+      PAGEWELL_HIDDEN: hidden,
+      ELECTRON_RENDERER_URL: '',
+      ...extraEnv
+    }
   })
   const library = await app.firstWindow()
   await library.waitForLoadState('domcontentloaded')
