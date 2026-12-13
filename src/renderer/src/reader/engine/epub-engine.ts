@@ -27,6 +27,7 @@ import { FixedPageManager } from './fixed-pages'
 import { InkPictures } from './ink-pictures'
 import { linkKind, noteContent, noteElement, NoteNode } from './notes'
 import {
+  bookFontCss,
   buildEpubCss,
   buildFixedCss,
   EngineSettings,
@@ -40,6 +41,7 @@ import {
   ThemeColors
 } from '../themes'
 import { HEADING_ATTR, markUnindented, prepareChineseChapter } from '../chinese-paragraphs'
+import { markPage } from '../page-marks'
 import type {
   BookMetadata,
   BookmarkSnapshot,
@@ -565,6 +567,7 @@ export class EpubEngine implements ReaderEngine {
       return
     }
     doc.documentElement.classList.toggle(IMAGE_PAGE_CLASS, isImagePage(doc))
+    this.markPage(doc)
     if (this.chineseParagraphs()) markUnindented(doc)
     if (this.converter) {
       convertDocument(doc, this.converter)
@@ -581,6 +584,19 @@ export class EpubEngine implements ReaderEngine {
     if (!this.theme.dark) this.inkPictures.apply(doc)
     this.reattachMarks(contents)
     this.whenTypeSet(contents)
+  }
+
+  /** What the reader's CSS can't tell of a chapter by itself, marked once it is laid out (page-marks.ts). */
+  private markPage(doc: Document): void {
+    const chosenFont = fontCss(this.settings.fontFamily, this.settings.script, this.chinese, this.settings.bitmapFree)
+    markPage(doc, {
+      language: this.metadata.language,
+      chinese: this.chinese,
+      script: this.settings.script,
+      bookFont: chosenFont ? '' : bookFontCss(this.settings, this.chinese),
+      lineSpacing: !!this.settings.lineSpacing,
+      vertical: this.settings.vertical
+    })
   }
 
   /** Asks to be told when a chapter is set in its type (epub-patches.ts), for what depends on where its text falls. */
@@ -1741,6 +1757,7 @@ export class EpubEngine implements ReaderEngine {
       const style = contents.document.createElement('style')
       style.textContent = css
       contents.document.head.appendChild(style)
+      this.markPage(contents.document)
       if (hyphenator) hyphenateDocument(contents.document, hyphenator)
       this.whenTypeSet(contents)
     })

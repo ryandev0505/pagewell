@@ -224,4 +224,21 @@ describe('As published', () => {
     )
     expect(buildEpubCss({ ...settings, fontFamily: 'georgia' }, theme, false, false, false)).not.toContain('Punctuation')
   })
+  it('sets a Chinese book as one: pages run to their last line, prose runs on, a chapter starts a page', () => {
+    const css = buildEpubCss(settings, theme, false, false, true)
+    expect(css).toContain('html { orphans: 1; widows: 1; }')
+    expect(css).toContain('br[data-folio-soft] { display: none; }')
+    expect(css).toMatch(/p\[data-folio-heading\] \{ break-before: column; break-after: avoid;/)
+    // a page whose publisher names no font: justified, its lines at least 1.75 apart, in whole characters
+    expect(css).toContain(':where(html[data-folio-plain]) :where(p:not(:lang(en))) { text-align: justify; }')
+    expect(css).toContain('html[data-folio-leading]')
+    expect(css).toContain('html[data-folio-plain] p:not(:is(table, li, figure, aside) p) { box-sizing: border-box; width: round(down, 100%, 1em);')
+    // a Chinese type style sets its own leading; its lines are whole characters too (with its letter spacing)
+    const ming = buildEpubCss(engineSettings({ ...DEFAULT_READER_SETTINGS, typeStyle: 'ming' }, 'epub', undefined, 'hant'), theme, false, true, true)
+    expect(ming).not.toContain('data-folio-leading')
+    expect(ming).toContain('html p:not(:is(table, li, figure, aside) p) { box-sizing: border-box; width: round(down, 100%, 1.02em);')
+    // a book in Latin letters gets none of it
+    expect(buildEpubCss(settings, theme, false, false, false)).not.toContain('data-folio-soft')
+  })
+
 })

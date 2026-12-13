@@ -584,13 +584,17 @@ export async function txtToEpub(
 </container>`
   )
   const css = cjk
-    ? // a printed Chinese book: indented two characters, no space between paragraphs
-      // (a heading longer than its line breaks at a gap between its parts, the lines of
-      // about one length: 第六十回　茉莉粉替去薔薇硝 / 玫瑰露引來茯苓霜, not …玫瑰露引 / 來茯苓霜)
-      'body{margin:0;padding:0;}h2{font-size:1.35em;text-align:center;margin:1.2em 0 1.6em;font-weight:bold;word-break:keep-all;overflow-wrap:anywhere;text-wrap:balance;}p{text-indent:2em;margin:0;line-height:1.75;}'
+    ? // a printed Chinese book: indented two characters, no space between paragraphs, lines
+      // justified (a TXT book had a ragged right edge); a heading longer than its line breaks
+      // at a gap between its parts, the lines of about one length (第六十回　茉莉粉替去薔薇硝 /
+      // 玫瑰露引來茯苓霜, not …玫瑰露引 / 來茯苓霜), and it takes whole lines of the text, a line
+      // of space above and below it, so the pages of a spread end on the same line (the
+      // reader measures the text's leading into --folio-leading)
+      'body{margin:0;padding:0;}h2{font-size:1.35em;text-align:center;line-height:calc(var(--folio-leading,1.75)*1em/1.35);margin:calc(var(--folio-leading,1.75)*1em/1.35) 0;font-weight:bold;word-break:keep-all;overflow-wrap:anywhere;text-wrap:balance;}p{text-indent:2em;margin:0;line-height:1.75;text-align:justify;}'
     : 'body{margin:0;padding:0;}h2{font-size:1.4em;text-align:center;margin:1.2em 0 1.6em;}p{text-indent:1.5em;margin:0;line-height:1.6;}'
-  // a rule: a short hairline in the text's colour, in the middle of the column
-  zip.file('OEBPS/style.css', css + 'hr{border:0;border-top:1px solid;opacity:.4;width:30%;margin:1.2em auto;}')
+  // a rule: a short hairline in the text's colour, in the middle of the column, a line of
+  // the text high with the space around it
+  zip.file('OEBPS/style.css', css + 'hr{border:0;border-top:1px solid;opacity:.4;width:30%;margin:calc(var(--folio-leading,1.6)*0.5em - 0.5px) auto;}')
 
   const ids = chapters.map((_, i) => `ch${String(i + 1).padStart(4, '0')}`)
   chapters.forEach((ch, i) => zip.file(`OEBPS/text/${ids[i]}.xhtml`, chapterXhtml(ch, lang)))

@@ -161,14 +161,34 @@ export function prepareChineseChapter(doc: Document): void {
   convertDocument(doc, (text) => fullWidthPunctuation(text, fullStops))
 }
 
-/** The rules that set Chinese paragraphs as a book does (injected with the reader's CSS). */
+/**
+ * Chapter headings keep to their text, and each chapter (回) starts a page, as in a printed
+ * novel; its title breaks where its two halves meet (議溫明董卓叱丁原，／餽金珠李肅說呂布)
+ * rather than wherever the line is full, in lines of about one length. For every Chinese
+ * book (themes.ts).
+ */
+export function chineseHeadingCss(): string[] {
+  return [`p[${HEADING_ATTR}] { break-before: column; break-after: avoid; word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; }`]
+}
+
+/** A heading's text, a little larger than the paragraphs'. */
+const HEADING_SIZE = 1.15
+
+/**
+ * The rules that set Chinese paragraphs as a book does (injected with the reader's CSS).
+ * A heading and a poem take whole lines of the page, so facing pages end on the same line:
+ * a line above and below each, in the paragraphs' leading (`--folio-leading`, measured on
+ * the page, page-marks.ts), and the heading's own line is one too.
+ */
 export function chineseParagraphCss(): string[] {
+  const lines = (n: number, size = 1): string => `calc(var(--folio-leading, 1.75) * ${n / size}em)`
   return [
     `p { text-indent: 2em !important; margin: 0 !important; }`,
     `p[${LEAD_ATTR}], p.${NO_INDENT_CLASS} { text-indent: 0 !important; }`,
-    // verse, set line by line with <br>: a block indented as a whole, with a little air around it
-    `p[${VERSE_ATTR}] { text-indent: 0 !important; padding-inline-start: 2em !important; margin-block: 0.8em !important; }`,
-    `p[${HEADING_ATTR}] { text-indent: 0 !important; text-align: center !important; font-weight: 700 !important; font-size: 1.15em !important; margin-block: 2em 1.2em !important; }`
+    // verse, set line by line with <br>: a block indented as a whole
+    `p[${VERSE_ATTR}] { text-indent: 0 !important; padding-inline-start: 2em !important; margin-block: ${lines(1)} !important; }`,
+    `p[${HEADING_ATTR}] { text-indent: 0 !important; text-align: center !important; font-weight: 700 !important; font-size: ${HEADING_SIZE}em !important; ` +
+      `line-height: ${lines(1, HEADING_SIZE)} !important; margin-block: ${lines(1, HEADING_SIZE)} !important; }`
   ]
 }
 

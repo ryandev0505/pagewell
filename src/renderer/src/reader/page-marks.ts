@@ -1,0 +1,91 @@
+/**
+ * What the reader's CSS (themes.ts) can't tell of a chapter by itself, marked on it once it
+ * is laid out in the book's own style: the language its pages are in, and for a Chinese
+ * book, whether its publisher names a font and how close it sets its lines. Attributes and a custom property only, so no CFI moves. The pages
+ * in view and the pages counted in the background are marked alike.
+ */
+
+import { type ChineseScript, scriptLang } from '@shared/language'
+import { hasHan } from './chinese'
+import { HEADING_ATTR } from './chinese-paragraphs'
+
+/** a Chinese page whose publisher names no font: under As published it is set as a Chinese book */
+export const PLAIN_ATTR = 'data-folio-plain'
+/** ...whose lines are set closer than Chinese text wants */
+export const LEADING_ATTR = 'data-folio-leading'
+/** the leading of a Chinese page's paragraphs, a multiple of their size: headings and poems take whole lines of it */
+export const LEADING_VAR = '--folio-leading'
+/** The least leading Chinese text is set at: a book that sets it closer gets CHINESE_LEADING. */
+export const MIN_CHINESE_LEADING = 1.7
+export const CHINESE_LEADING = 1.75
+
+const XML_NS = 'http://www.w3.org/XML/1998/namespace'
+
+export interface PageMarkOptions {
+  /** the book's language, as its package names it */
+  language?: string
+  /** the book is Chinese, and its pages show these characters */
+  chinese: boolean
+  script: ChineseScript
+  /** the fonts the reader gives a book that names none (As published); '' when a type style sets the font */
+  bookFont: string
+  /** the reader sets the line spacing */
+  lineSpacing: boolean
+  /** the pages are set in vertical lines */
+  vertical: boolean
+}
+
+/** Marks a chapter laid out in its style (see the module's comment). */
+export function markPage(doc: Document, opts: PageMarkOptions): void {
+  const root = doc.documentElement
+  const view = doc.defaultView
+  if (!root || !view) return
+  const lang = pageLang(opts)
+  if (lang && !root.getAttribute('lang') && !root.getAttributeNS(XML_NS, 'lang')) root.setAttribute('lang', lang)
+  if (!opts.chinese) return
+  const sample = textParagraph(doc)
+  if (!sample) return
+  // the book's own setting, before the marks change it
+  root.removeAttribute(PLAIN_ATTR)
+  root.removeAttribute(LEADING_ATTR)
+  const own = view.getComputedStyle(sample)
+  const plain = !!opts.bookFont && sameFamilies(own.fontFamily, opts.bookFont)
+  if (plain) root.setAttribute(PLAIN_ATTR, '')
+  if (plain && !opts.lineSpacing && leading(own) < MIN_CHINESE_LEADING) root.setAttribute(LEADING_ATTR, '')
+  root.style.setProperty(LEADING_VAR, String(Math.round(leading(view.getComputedStyle(sample)) * 1000) / 1000))
+}
+
+/**
+ * The language a chapter that names none is in: its book's. A Chinese book's "zh" says
+ * nothing of its characters, and a browser takes it for Simplified Chinese (its fallback
+ * fonts, where its punctuation sits): the characters its pages show are named.
+ */
+export function pageLang(opts: Pick<PageMarkOptions, 'language' | 'chinese' | 'script'>): string | undefined {
+  const lang = opts.language?.trim()
+  if (opts.chinese && (!lang || /^zh$/i.test(lang))) return scriptLang(opts.script)
+  return lang || undefined
+}
+
+/** A paragraph of the chapter's Chinese text, not a heading, to measure. */
+function textParagraph(doc: Document): Element | undefined {
+  return Array.from(doc.getElementsByTagNameNS('*', 'p')).find(
+    (p) => !p.hasAttribute(HEADING_ATTR) && hasHan(p.textContent ?? '') && (p.textContent ?? '').trim().length > 12
+  )
+}
+
+/** Line height as a multiple of the text's size ('normal' is about 1.2). */
+function leading(style: CSSStyleDeclaration): number {
+  const ratio = parseFloat(style.lineHeight) / parseFloat(style.fontSize)
+  return Number.isFinite(ratio) && ratio > 0 ? ratio : 1.2
+}
+
+/** Whether two font-family lists name the same fonts ('A', B as the browser gives "A", B). */
+export function sameFamilies(a: string, b: string): boolean {
+  const names = (list: string): string =>
+    list
+      .split(',')
+      .map((name) => name.trim().replace(/^["']|["']$/g, '').toLowerCase())
+      .join(',')
+  return names(a) === names(b)
+}
+

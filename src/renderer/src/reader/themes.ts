@@ -2,7 +2,8 @@ import type { ChineseScript } from '@shared/language'
 import type { ChineseDisplay, HighlightColor, Language, PaperId, ReaderSettings, ScrollMode, Typography, TypeStyleId } from '@shared/types'
 import { isDarkPage, PageColors, PAPER_COLORS, PAPERS, TYPE_STYLE_TYPOGRAPHY, TYPE_STYLES } from '@shared/reader-themes'
 import type { I18nKey } from '../lib/i18n'
-import { chineseParagraphCss, SOFT_BREAK_ATTR } from './chinese-paragraphs'
+import { chineseHeadingCss, chineseParagraphCss, HEADING_ATTR, SOFT_BREAK_ATTR } from './chinese-paragraphs'
+import { CHINESE_LEADING, LEADING_ATTR, PLAIN_ATTR } from './page-marks'
 import { INK_ATTR, INK_VAR } from './engine/ink-pictures'
 
 /**
@@ -550,12 +551,45 @@ export function singleLine(text: string | undefined): string | undefined {
  */
 export const BOOK_FONT = 'charis'
 
+/** The fonts of a book whose publisher names none, under As published (BOOK_FONT). */
+export function bookFontCss(settings: Pick<EngineSettings, 'script'>, chinese: boolean): string {
+  return fontCss(BOOK_FONT, settings.script, chinese)
+}
+
 /**
- * A Chinese book set as one, in any type style: a <br> that only wraps prose is not shown,
- * and the prose runs on (chinese-paragraphs.ts).
+ * A Chinese book set as one, in any type style:
+ * - a page runs to its last line, as a printed book's does (orphans and widows of one: the
+ *   default of two left a line's room at the foot of a third of the pages);
+ * - a <br> that only wraps prose is not shown, and the prose runs on (chinese-paragraphs.ts);
+ * - headings keep to their text, and each chapter starts a page.
+ * Under As published, a book whose publisher names no font (Project Gutenberg's, plain text,
+ * many made at home: `plain`, page-marks.ts) is set as a Chinese book besides: justified, its
+ * lines at least a Chinese book's leading apart, and as long as a whole number of characters,
+ * so that they end together at the right margin. So is any book whose paragraphs are set as
+ * a Chinese book's (`chineseParagraphs`).
  */
-function chineseBookCss(): string[] {
-  return [`br[${SOFT_BREAK_ATTR}] { display: none; }`]
+function chineseBookCss(settings: EngineSettings, theme: ThemeColors, asPublished: boolean, chineseParagraphs: boolean): string[] {
+  const rules = [
+    `html { orphans: 1; widows: 1; }`,
+    `br[${SOFT_BREAK_ATTR}] { display: none; }`,
+    ...chineseHeadingCss()
+  ]
+  if (asPublished) {
+    // (not a paragraph in English, such as Project Gutenberg's notice: a web address there
+    // leaves the words of the line before it far apart)
+    rules.push(`:where(html[${PLAIN_ATTR}]) :where(p:not(:lang(en))) { text-align: justify; }`)
+    if (!settings.lineSpacing) {
+      rules.push(`html[${LEADING_ATTR}] :is(p, li, blockquote, dd, div):not([${HEADING_ATTR}]) { line-height: ${CHINESE_LEADING} !important; }`)
+    }
+  }
+  if (!settings.vertical && (asPublished || chineseParagraphs)) {
+    // (not a paragraph in a table, a list or a figure, which is as wide as its box allows)
+    const page = chineseParagraphs ? 'html' : `html[${PLAIN_ATTR}]`
+    rules.push(
+      `${page} p:not(:is(table, li, figure, aside) p) { box-sizing: border-box; width: round(down, 100%, ${1 + settings.characterSpacing}em); margin-inline: auto !important; }`
+    )
+  }
+  return rules
 }
 
 /**
@@ -629,9 +663,9 @@ export function buildEpubCss(
   const textSelectors = 'body, p, div, span, li, dd, dt, td, th, blockquote, h1, h2, h3, h4, h5, h6, em, i, b, strong, cite'
   if (font) rules.push(`${textSelectors} { font-family: ${font} !important; }`)
   // :where() adds no weight: any font the publisher's CSS names still wins
-  else rules.push(`:where(html) { font-family: ${fontCss(BOOK_FONT, settings.script, chinese)}; }`)
+  else rules.push(`:where(html) { font-family: ${bookFontCss(settings, chinese)}; }`)
   if (chineseParagraphs) rules.push(...chineseParagraphCss())
-  if (chinese) rules.push(...chineseBookCss())
+  if (chinese) rules.push(...chineseBookCss(settings, theme, !font, chineseParagraphs))
   if (settings.bold) rules.push(`body, p, div, span, li, dd, dt, td, th, blockquote { font-weight: 700 !important; }`)
   if (settings.lineSpacing) rules.push(`p, li, blockquote, dd, div { line-height: ${settings.lineSpacing} !important; }`)
   if (settings.characterSpacing) rules.push(`body { letter-spacing: ${settings.characterSpacing}em !important; }`)
