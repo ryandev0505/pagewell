@@ -1,7 +1,7 @@
 // Screenshots for the README and the Microsoft Store listing: `npx tsx e2e/docs-shots.ts`
 // (`--zh-CN` takes only the Simplified Chinese ones, `--chinese` those and the Traditional
-// ones of the same book, `--books` only the comic and the note;
-// `--no-search` leaves the search shot as it is).
+// ones of the same book, `--books` only the comic and the note, `--read-aloud` only the
+// three of reading aloud; `--no-search` leaves the search shot as it is).
 //
 // Each is taken with the settings a new reader has (the white page, As published), except
 // those that show a setting: rice paper, vertical text, the dark library.
@@ -14,7 +14,7 @@
 import type { CDPSession, ElectronApplication, Page } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'fs'
 import { join } from 'path'
-import { importFixtures, launchApp, openReader, ROOT } from './launch'
+import { FIXTURES, launchApp, openReader, ROOT } from './launch'
 import { importAll, littleNemoEpub, meditationsEpub, stageShelves, stageShowcase } from './showcase'
 
 const DOCS = join(ROOT, 'docs', 'screenshots')
@@ -208,6 +208,72 @@ async function turnToWords(page: Page, words: string): Promise<void> {
   throw new Error(`no spread with "${words}"`)
 }
 
+/**
+ * Windows' own voices, as a PC set to each language has them. The shots read with the
+ * silent voice of the reader's test hook under these names: the real ones would speak.
+ */
+const VOICES = {
+  'zh-TW': [
+    { id: 'hanhan', name: 'Microsoft Hanhan - Chinese (Traditional, Taiwan)', lang: 'zh-TW', isDefault: true },
+    { id: 'yating', name: 'Microsoft Yating - Chinese (Traditional, Taiwan)', lang: 'zh-TW' },
+    { id: 'zhiwei', name: 'Microsoft Zhiwei - Chinese (Traditional, Taiwan)', lang: 'zh-TW' }
+  ],
+  en: [
+    { id: 'david', name: 'Microsoft David - English (United States)', lang: 'en-US', isDefault: true },
+    { id: 'zira', name: 'Microsoft Zira - English (United States)', lang: 'en-US' },
+    { id: 'mark', name: 'Microsoft Mark - English (United States)', lang: 'en-US' }
+  ],
+  'zh-CN': [
+    { id: 'huihui', name: 'Microsoft Huihui - Chinese (Simplified, PRC)', lang: 'zh-CN', isDefault: true },
+    { id: 'kangkang', name: 'Microsoft Kangkang - Chinese (Simplified, PRC)', lang: 'zh-CN' },
+    { id: 'yaoyao', name: 'Microsoft Yaoyao - Chinese (Simplified, PRC)', lang: 'zh-CN' }
+  ]
+} as const
+
+/** The read-aloud bar's labels in each language of the interface. */
+const READ_ALOUD_LABELS = {
+  'zh-TW': { next: '下一句', sleep: '睡眠計時器', minutes: '30 分鐘' },
+  en: { next: 'Next sentence', sleep: 'Sleep timer', minutes: '30 minutes' },
+  'zh-CN': { next: '下一句', sleep: '定时关闭', minutes: '30 分钟' }
+} as const
+
+/**
+ * Reads aloud from the page in view (聽書): the sentence being read marked on the page, and
+ * the bar at its foot with a sleep timer set. The voice reads slowly enough that the mark
+ * stays on its sentence for the shot. The mark is moved on, a sentence at a time, to a
+ * sentence of some length a few lines down the page, where the eye finds it among the text.
+ */
+async function readAloudShot(page: Page, name: string, language: keyof typeof VOICES): Promise<void> {
+  const labels = READ_ALOUD_LABELS[language]
+  const state = (): Promise<{ phase: string; sentence: { index: number; text: string } | null }> =>
+    page.evaluate(() => (window as any).__folioReader.readAloud.state())
+  // how far down the page the mark stands, from 0 (the top) to 1
+  const markAt = (): Promise<number> =>
+    page.evaluate(() => {
+      const view = document.querySelector('.reader-viewport')!.getBoundingClientRect()
+      const mark = document.querySelector('g[ref="folio-speech"] rect')
+      return mark ? (mark.getBoundingClientRect().top - view.top) / view.height : -1
+    })
+  await page.evaluate((voices) => (window as any).__folioReader.readAloud.useFakeVoices({ voices, msPerChar: 2000 }), VOICES[language] as any)
+  await page.keyboard.press('Control+Shift+U')
+  for (let i = 0; i < 50 && (await state()).sentence === null; i++) await page.waitForTimeout(200)
+  if ((await state()).phase !== 'playing') throw new Error(`${name}: not reading aloud (${(await state()).phase})`)
+  // (a sentence of some length: a line and more of English, half a line of Chinese)
+  const long = language === 'en' ? 40 : 16
+  for (let i = 0; i < 8 && ([...((await state()).sentence?.text ?? '')].length < long || (await markAt()) < 0.2); i++) {
+    await page.click(`.read-aloud-bar button[aria-label="${labels.next}"]`)
+    await page.waitForTimeout(800)
+  }
+  await page.click(`.read-aloud-bar button[aria-label="${labels.sleep}"]`)
+  await page.click(`[role="menuitem"]:has-text("${labels.minutes}")`)
+  // the toast that confirms the timer goes after 2.2 s
+  await page.waitForTimeout(3000)
+  await wake(page)
+  await shot(page, name)
+  await page.keyboard.press('Control+Shift+U')
+  await page.waitForTimeout(400)
+}
+
 /** Opens the reader on a contents entry. */
 async function toChapter(page: Page, label: string): Promise<void> {
   await page.click('button[aria-label="目錄"]')
@@ -228,13 +294,19 @@ async function toChapterText(page: Page, label: string, words: string, contents 
   await settleJump(page)
 }
 
+/** The Simplified Chinese edition of 西遊記, added once. */
+async function addSimplifiedEdition(library: Page): Promise<void> {
+  const added = await library.evaluate(async () => (await window.folio.getLibrary()).books.some((b) => b.title.includes('西游记')))
+  if (!added) await importAll(library, [join(FIXTURES, 'xiyouji-simplified.epub')])
+}
+
 /**
  * The screenshots of README.zh-CN.md: the Simplified Chinese interface, and a Simplified
- * book as a new reader sees it (in the Simplified face of 思源宋體), across the page and in
- * vertical lines.
+ * book as a new reader sees it (in the Simplified face of 思源宋體), across the page, in
+ * vertical lines and read aloud.
  */
 async function simplifiedShots(app: ElectronApplication, library: Page): Promise<void> {
-  await importFixtures(library, ['xiyouji-simplified.epub'])
+  await addSimplifiedEdition(library)
   await stageShelves(library, false)
   await library.evaluate(async () => {
     const simplified: [string, string, string][] = [
@@ -309,11 +381,25 @@ async function simplifiedShots(app: ElectronApplication, library: Page): Promise
   await shot(zh, 'vertical-zh-CN')
   await zh.click('button[aria-label="阅读设置"]')
   await zh.locator('.rp-chinese .rp-toggle:has-text("竖排") button').click()
+  await zh.keyboard.press('Escape')
+  await waitVertical(zh)
+  await readAloudSimplified(zh)
   await zh.close()
   await library.evaluate(() => window.folio.updateSettings({ language: 'zh-TW' }))
 }
 
-/** A Chinese classic in Traditional characters, across the page and in vertical lines. */
+/** 西游记 read aloud, in the Simplified Chinese interface, a few chapters on. */
+async function readAloudSimplified(zh: Page): Promise<void> {
+  await zh.click('button[aria-label="目录"]')
+  await zh.click('.toc-row >> nth=5')
+  await zh.waitForTimeout(1500)
+  await zh.keyboard.press('ArrowRight')
+  await zh.waitForTimeout(800)
+  await wholeText(zh)
+  await readAloudShot(zh, 'read-aloud-zh-CN', 'zh-CN')
+}
+
+/** A Chinese classic in Traditional characters, across the page, in vertical lines and read aloud. */
 async function chineseShots(app: ElectronApplication, library: Page): Promise<void> {
   // as a new reader sees it, and in vertical lines (西遊記: Project Gutenberg's 紅樓夢 mixes
   // in Simplified characters)
@@ -355,7 +441,52 @@ async function chineseShots(app: ElectronApplication, library: Page): Promise<vo
   await shot(zh, 'vertical')
   await zh.click('button[aria-label="閱讀設定"]')
   await zh.locator('.rp-chinese .rp-toggle:has-text("直排") button').click()
+  await zh.keyboard.press('Escape')
+  await waitVertical(zh)
+  await readAloudTraditional(zh)
   await zh.close()
+}
+
+/** 西遊記 read aloud, a few chapters on. */
+async function readAloudTraditional(zh: Page): Promise<void> {
+  await zh.click('button[aria-label="目錄"]')
+  await zh.click('.toc-row >> nth=5')
+  await zh.waitForTimeout(1500)
+  await zh.keyboard.press('ArrowRight')
+  await zh.waitForTimeout(800)
+  await wholeText(zh)
+  await readAloudShot(zh, 'read-aloud', 'zh-TW')
+}
+
+/** Reading aloud in each language of the interface: 西遊記, Pride and Prejudice and 西游记. */
+async function readAloudShots(app: ElectronApplication, library: Page): Promise<void> {
+  const zh = await openReader(app, library, '西遊記')
+  await size(app, zh, 'reader', READER)
+  await waitReady(zh)
+  await readAloudTraditional(zh)
+  await zh.close()
+
+  await library.evaluate(() => window.folio.updateSettings({ language: 'en' }))
+  await readAloudEnglish(app, library)
+
+  await addSimplifiedEdition(library)
+  await library.evaluate(() => window.folio.updateSettings({ language: 'zh-CN' }))
+  const cn = await openReader(app, library, '西游记')
+  await size(app, cn, 'reader', READER)
+  await waitReady(cn)
+  await readAloudSimplified(cn)
+  await cn.close()
+  await library.evaluate(() => window.folio.updateSettings({ language: 'zh-TW' }))
+}
+
+/** Pride and Prejudice read aloud, in the English interface: a spread of talk in Chapter II. */
+async function readAloudEnglish(app: ElectronApplication, library: Page): Promise<void> {
+  const en = await openReader(app, library, 'Pride and Prejudice')
+  await size(app, en, 'reader', READER)
+  await waitReady(en)
+  await toChapterText(en, 'Chapter II.', 'Kitty has no discretion', 'Table of contents')
+  await readAloudShot(en, 'read-aloud-en', 'en')
+  await en.close()
 }
 
 /** A search that finds the library's own copy, and Free books' covers of the author's other books. */
@@ -454,6 +585,10 @@ async function main(): Promise<void> {
     if (process.argv.includes('--chinese')) {
       await chineseShots(app, library)
       await simplifiedShots(app, library)
+      return
+    }
+    if (process.argv.includes('--read-aloud')) {
+      await readAloudShots(app, library)
       return
     }
 
@@ -617,6 +752,7 @@ async function main(): Promise<void> {
     await wake(en)
     await shot(en, 'reader-en')
     await en.close()
+    await readAloudEnglish(app, library)
 
     // ------------------------------------- Simplified Chinese interface (README.zh-CN.md)
     await library.evaluate(async () => {
