@@ -47,6 +47,19 @@ const UNREAD_ROLES = /\b(footnote|endnote|endnotes|rearnote|rearnotes|doc-footno
 /** Project Gutenberg's last line, which starts its licence: the book's text ends before it */
 const GUTENBERG_END = /^\*{3}\s*end of (the|this) project gutenberg/i
 
+/** elements of a line of text that a float makes into blocks (a drop cap): their text stays the paragraph's */
+const FLOATED_INLINE = new Set(['span', 'b', 'i', 'em', 'strong', 'small', 'a', 'font'])
+
+/**
+ * Whether an element's text is a block of its own (a paragraph, a heading, a list item) or
+ * part of the block round it. A drop cap, a span floated to the left (<span style="float:
+ * left">T</span>he), is shown as a block but read as the first letter of its word.
+ */
+export function startsBlock(tag: string, display: string, float: string): boolean {
+  if (display.startsWith('inline') || display.startsWith('ruby') || display === 'contents') return false
+  return float === 'none' || !FLOATED_INLINE.has(tag)
+}
+
 function roles(el: Element): string {
   const type = el.getAttributeNS(EPUB_NS, 'type') ?? el.getAttribute('epub:type') ?? ''
   return `${type} ${el.getAttribute('role') ?? ''}`.toLowerCase()
@@ -74,8 +87,8 @@ export function readChapter(doc: Document, section: number): ChapterText {
     if (known) return known
     let block: Element = body
     for (let e: Element | null = el; e && e !== body; e = e.parentElement) {
-      const display = style(e).display
-      if (!display.startsWith('inline') && !display.startsWith('ruby') && display !== 'contents') {
+      const s = style(e)
+      if (startsBlock(e.localName, s.display, s.cssFloat || 'none')) {
         block = e
         break
       }
