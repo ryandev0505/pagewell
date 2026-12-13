@@ -18,6 +18,8 @@ export const PLAIN_ATTR = 'data-folio-plain'
 export const LEADING_ATTR = 'data-folio-leading'
 /** a paragraph that opens with a large letter of text (a drop cap), not a picture of one */
 export const INITIAL_ATTR = 'data-folio-initial'
+/** a paragraph of text in Latin letters set justified (by its publisher or by the reader): its word spaces may close up a little */
+export const JUSTIFIED_ATTR = 'data-folio-justified'
 /** a paragraph of a Chinese page as wide as its box, with no margins of its publisher's: its lines can be made whole characters long */
 export const MEASURE_ATTR = 'data-folio-measure'
 /** an element of a horizontal Simplified page with an English apostrophe or single quotation mark in its own text (It’s, ‘good’) */
@@ -35,6 +37,8 @@ export interface PageMarkOptions {
   language?: string
   /** the book is Chinese, and its pages show these characters */
   chinese: boolean
+  /** the book is in Chinese, Japanese or Korean (its words are not set apart by spaces, or not only) */
+  cjk?: boolean
   script: ChineseScript
   /** the fonts the reader gives a book that names none (As published); '' when a type style sets the font */
   bookFont: string
@@ -52,6 +56,7 @@ export function markPage(doc: Document, opts: PageMarkOptions): void {
   const lang = pageLang(opts)
   if (lang && !root.getAttribute('lang') && !root.getAttributeNS(XML_NS, 'lang')) root.setAttribute('lang', lang)
   if (!opts.vertical) markInitials(doc, view)
+  if (!opts.chinese && !opts.cjk && !opts.vertical) markJustified(doc, view)
   if (!opts.chinese) return
   if (!opts.vertical) markMeasures(doc, view)
   if (!opts.vertical && opts.script === 'hans') markLatinQuotes(doc)
@@ -167,6 +172,19 @@ function markMeasures(doc: Document, view: Window): void {
     if (p.hasAttribute(MEASURE_ATTR)) continue
     const style = view.getComputedStyle(p)
     if (parseFloat(style.marginLeft) === 0 && parseFloat(style.marginRight) === 0) p.setAttribute(MEASURE_ATTR, '')
+  }
+}
+
+/**
+ * Marks the paragraphs set justified, by the book's style or the reader's: their word
+ * spaces may close up a little (themes.ts). A browser only ever widens the spaces of a
+ * justified line; a typesetter also lets them narrow, so that a line can take one word
+ * more instead of opening wide gaps. A chapter is marked as it is laid out: a change of
+ * the reader's setting lays it out again.
+ */
+function markJustified(doc: Document, view: Window): void {
+  for (const p of Array.from(doc.getElementsByTagNameNS('*', 'p'))) {
+    p.toggleAttribute(JUSTIFIED_ATTR, view.getComputedStyle(p).textAlign === 'justify')
   }
 }
 

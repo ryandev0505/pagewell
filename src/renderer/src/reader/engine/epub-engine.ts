@@ -740,6 +740,7 @@ export class EpubEngine implements ReaderEngine {
     markPage(doc, {
       language: this.metadata.language,
       chinese: this.chinese,
+      cjk: this.cjk,
       script: this.settings.script,
       bookFont: chosenFont ? '' : bookFontCss(this.settings, this.chinese),
       lineSpacing: !!this.settings.lineSpacing,

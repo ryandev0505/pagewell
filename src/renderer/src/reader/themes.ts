@@ -3,7 +3,7 @@ import type { ChineseDisplay, HighlightColor, Language, PaperId, ReaderSettings,
 import { isDarkPage, PageColors, PAPER_COLORS, PAPERS, TYPE_STYLE_TYPOGRAPHY, TYPE_STYLES } from '@shared/reader-themes'
 import type { I18nKey } from '../lib/i18n'
 import { chineseHeadingCss, chineseParagraphCss, CREDIT_ATTR, HEADING_ATTR, SOFT_BREAK_ATTR } from './chinese-paragraphs'
-import { CHINESE_LEADING, INITIAL_ATTR, LATIN_QUOTES_ATTR, LEADING_ATTR, MEASURE_ATTR, PLAIN_ATTR } from './page-marks'
+import { CHINESE_LEADING, INITIAL_ATTR, JUSTIFIED_ATTR, LATIN_QUOTES_ATTR, LEADING_ATTR, MEASURE_ATTR, PLAIN_ATTR } from './page-marks'
 import { INK_ATTR, INK_VAR } from './engine/ink-pictures'
 
 /**
@@ -550,6 +550,13 @@ export const HIGHLIGHT_LABELS: Record<HighlightColor, I18nKey> = {
  */
 export const TEXT_SCALE = 1.2
 
+/**
+ * The word spacing of a justified paragraph in Latin letters, in ems: its spaces close up
+ * to about 85% of the font's own (Charis's space is 0.29em, Georgia's 0.24em), the least a
+ * typesetter lets them take; justifying the line opens them from there.
+ */
+export const JUSTIFIED_WORD_SPACING = -0.04
+
 /** EPUB pages sit side by side once the viewport is this wide (and columns are allowed). */
 export const MIN_SPREAD_WIDTH = 880
 
@@ -810,6 +817,11 @@ export function buildEpubCss(
   if (settings.lineSpacing) rules.push(`p, li, blockquote, dd, div { line-height: ${settings.lineSpacing} !important; }`)
   if (settings.characterSpacing) rules.push(`body { letter-spacing: ${settings.characterSpacing}em !important; }`)
   if (settings.wordSpacing) rules.push(`body { word-spacing: ${settings.wordSpacing}em !important; }`)
+  // A justified paragraph in Latin letters (page-marks.ts) lets its word spaces close up a
+  // little, as a typesetter's do (to about 85% of the font's space): a browser only widens
+  // them, so a line one short word too long for the measure opened its other spaces to
+  // twice their width. Not where the reader sets the word spacing, nor where the book does.
+  else if (!chinese) rules.push(`:where([${JUSTIFIED_ATTR}]) { word-spacing: ${JUSTIFIED_WORD_SPACING}em; }`)
   if (settings.justify) rules.push(`p { text-align: justify !important; }`)
   if (settings.hyphenate) rules.push(`p, li, blockquote { hyphens: auto !important; -webkit-hyphens: auto !important; }`)
   if (settings.cjkSpacing) rules.push(`html { text-autospace: normal; }`)

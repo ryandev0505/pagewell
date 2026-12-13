@@ -3604,6 +3604,69 @@ test.describe.serial('Pagewell typesetting', () => {
     await reader.close()
   })
 
+  test('an English page: the word spaces of a justified paragraph close up a little, those of a heading stay', async () => {
+    const { app, library } = ctx
+    const reader = await openReader(app, library, 'Alice')
+    await waitReady(reader)
+    await reader.evaluate(() => (window as any).__folioReader.getEngine().goTo('epubcfi(/6/8!/4/2[pgepubid00004]/48,/1:104,/1:119)'))
+    // a space where nothing widens it, at the end of a paragraph's last line, against the font's own
+    const spaces = (): Promise<any> =>
+      reader.evaluate(() => {
+        for (const frame of document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')) {
+          const doc = frame.contentDocument
+          const view = doc?.defaultView
+          if (!doc?.body || !view) continue
+          const heading = doc.querySelector('h2')
+          if (!heading) continue
+          const range = doc.createRange()
+          // a space on a paragraph's last line, which is not justified
+          let space: DOMRect | null = null
+          let p: Element | undefined
+          for (const para of doc.querySelectorAll('p[data-folio-justified]')) {
+            range.selectNodeContents(para)
+            const lines = [...range.getClientRects()]
+            const lastLine = lines[lines.length - 1]
+            if (lines.length < 2 || !lastLine) continue
+            const walker = doc.createTreeWalker(para, NodeFilter.SHOW_TEXT)
+            for (let node = walker.nextNode() as Text | null; node && !space; node = walker.nextNode() as Text | null) {
+              for (let i = 0; i < node.data.length - 1 && !space; i++) {
+                if (node.data[i] !== ' ') continue
+                range.setStart(node, i)
+                range.setEnd(node, i + 1)
+                const box = range.getBoundingClientRect()
+                if (box.width > 0 && Math.abs(box.top - lastLine.top) < 2 && box.left >= lastLine.left && box.right < lastLine.right) space = box
+              }
+            }
+            if (space) {
+              p = para
+              break
+            }
+          }
+          if (!p || !space) continue
+          const size = parseFloat(view.getComputedStyle(p).fontSize)
+          // the same space in the paragraph's font, where the paragraph's spacing does not reach
+          const probe = doc.createElement('span')
+          probe.style.cssText = 'position: absolute; word-spacing: normal; white-space: pre; text-indent: 0; padding: 0; margin: 0'
+          probe.textContent = ' '
+          p.append(probe)
+          const own = probe.getBoundingClientRect().width
+          probe.remove()
+          return {
+            spacing: Math.round((parseFloat(view.getComputedStyle(p).wordSpacing) / size) * 100) / 100,
+            closed: Math.round((space.width / own) * 100) / 100,
+            heading: heading.hasAttribute('data-folio-justified') || view.getComputedStyle(heading).wordSpacing !== '0px'
+          }
+        }
+        return null
+      })
+    await expect.poll(spaces, { timeout: 20_000 }).toMatchObject({ spacing: -0.04, heading: false })
+    // drawn about 85% as wide as the font's own space (Charis: 0.29em less 0.04em)
+    const { closed } = await spaces()
+    expect(closed).toBeGreaterThan(0.8)
+    expect(closed).toBeLessThan(0.92)
+    await reader.close()
+  })
+
   test('the story’s last page is the book’s end: 100%, and Finished, before the licence', async () => {
     const { app, library } = ctx
     const id = await bookId('Alice')

@@ -447,6 +447,15 @@ describe("a chapter's spacing", () => {
     expect(css).toContain('round(down, 100%, 1.05em)')
   })
 
+  it('lets the word spaces of a justified paragraph in Latin letters close up a little, unless the reader sets them', () => {
+    expect(buildEpubCss(settings, theme, false)).toContain(':where([data-folio-justified]) { word-spacing: -0.04em; }')
+    // the reader's own word spacing is the word spacing
+    expect(buildEpubCss({ ...settings, wordSpacing: 0.1 }, theme, false)).not.toContain('data-folio-justified')
+    // a Chinese page is set as it was
+    expect(buildEpubCss(settings, theme, false, false, true)).not.toContain('data-folio-justified')
+    expect(buildEpubCss(settings, theme, false, true, true)).not.toContain('data-folio-justified')
+  })
+
   it("is none when a setting isn't a number: settings can come from another PC, with the library", () => {
     const injected = '1; } body { background: url("https://example.com/x.png") } p {' as unknown as number
     for (const value of [injected, NaN, Infinity, null as unknown as number, '0.3' as unknown as number]) {
