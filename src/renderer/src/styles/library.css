@@ -626,8 +626,21 @@
 .book-tile:hover .tile-more,
 .book-tile.selected .tile-more,
 .shelf-item:hover .tile-more,
-.tile-more:focus-visible {
+.book-tile:focus-visible .tile-more,
+.shelf-item:focus-visible .tile-more,
+.btn.icon.tile-more:focus-visible {
   opacity: 1;
+}
+/* a book reached by keyboard keeps its card's corners in the focus ring */
+.book-tile:focus-visible,
+.shelf-item:focus-visible,
+.current-book:focus-visible {
+  border-radius: 8px;
+}
+/* ...inside the ring, in a shelf that scrolls sideways (which would clip it outside) */
+.shelf-item:focus-visible,
+.current-book:focus-visible {
+  outline-offset: -2px;
 }
 
 /* -------------------------------------------------------------- list view */
@@ -647,6 +660,9 @@
 }
 .bl-row:not(.bl-head):hover {
   background: var(--subtle-hover);
+}
+.bl-row:focus-visible {
+  outline-offset: -2px;
 }
 .bl-row.selected {
   background: var(--subtle-hover);

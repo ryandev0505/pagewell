@@ -5,7 +5,8 @@ import { BookCover } from '../components/BookCover'
 import { IconEllipsis } from '../components/Icons'
 import { openMenu, openMenuBelow } from '../components/Menu'
 import { useT } from '../lib/app-store'
-import { bookMenuItems, openBook, targetBooks } from './actions'
+import { bookMenuItems, targetBooks } from './actions'
+import { bookKeyDown, clickBook, useBookTabStop } from './book-keys'
 import { progressLabel } from './filter'
 import { useLibrary } from './library-store'
 import { BOOK_DRAG_TYPE } from './Sidebar'
@@ -49,22 +50,7 @@ export function BookGrid({ books, reorderable }: GridProps): React.JSX.Element {
   const t = useT()
   const selection = useLibrary((s) => s.selection)
   const [dropBefore, setDropBefore] = useState<string | null>(null)
-
-  const onTileClick = (e: React.MouseEvent, book: BookRecord): void => {
-    const { toggleSelection, setSelection } = useLibrary.getState()
-    if (e.ctrlKey || e.metaKey) {
-      toggleSelection(book.id)
-      return
-    }
-    if (e.shiftKey && selection.length) {
-      const last = books.findIndex((b) => b.id === selection[selection.length - 1])
-      const cur = books.findIndex((b) => b.id === book.id)
-      const [a, b] = last < cur ? [last, cur] : [cur, last]
-      setSelection(books.slice(a, b + 1).map((x) => x.id))
-      return
-    }
-    setSelection([book.id])
-  }
+  const { tabStop, focused } = useBookTabStop(books.map((b) => b.id))
 
   const reorder = (draggedIds: string[], beforeId: string): void => {
     const ids = books.map((b) => b.id).filter((id) => !draggedIds.includes(id))
@@ -74,12 +60,24 @@ export function BookGrid({ books, reorderable }: GridProps): React.JSX.Element {
   }
 
   return (
-    <div className="book-grid" onClick={(e) => e.target === e.currentTarget && useLibrary.getState().setSelection([])}>
+    <div
+      className="book-grid"
+      role="listbox"
+      aria-multiselectable="true"
+      aria-label={t('books')}
+      onClick={(e) => e.target === e.currentTarget && useLibrary.getState().setSelection([])}
+    >
       {books.map((book) => (
         <div
           key={book.id}
           className={`book-tile${selection.includes(book.id) ? ' selected' : ''}${dropBefore === book.id ? ' drop-before' : ''}`}
           data-book-id={book.id}
+          role="option"
+          aria-selected={selection.includes(book.id)}
+          aria-label={book.author ? `${book.title}${t('listSeparator')}${book.author}` : book.title}
+          tabIndex={book.id === tabStop ? 0 : -1}
+          onFocus={(e) => e.target === e.currentTarget && focused(book.id)}
+          onKeyDown={(e) => bookKeyDown(e, book, 'grid', t)}
           title={book.author ? `${book.title}\n${book.author}` : book.title}
           draggable
           onDragStart={(e) => {
@@ -104,8 +102,7 @@ export function BookGrid({ books, reorderable }: GridProps): React.JSX.Element {
             }
           }}
           onDragEnd={() => setDropBefore(null)}
-          onClick={(e) => onTileClick(e, book)}
-          onDoubleClick={() => openBook(book.id)}
+          onClick={(e) => clickBook(e, book, books)}
           onContextMenu={(e) => {
             e.preventDefault()
             openMenu(e.clientX, e.clientY, bookMenuItems(targetBooks(book), t))
@@ -120,7 +117,9 @@ export function BookGrid({ books, reorderable }: GridProps): React.JSX.Element {
             <BookStatus book={book} />
             <button
               className="tile-more btn subtle icon"
-              aria-label={t('more')}
+              aria-label={t('moreFor', { title: book.title })}
+              // Tab reaches the menu button of the book that has the tab stop
+              tabIndex={book.id === tabStop ? 0 : -1}
               onClick={(e) => {
                 e.stopPropagation()
                 openMenuBelow(e.currentTarget, bookMenuItems(targetBooks(book), t))
@@ -146,47 +145,63 @@ function formatDate(ts: number, lang: Language): string {
 export function BookList({ books, lang }: { books: BookRecord[]; lang: Language }): React.JSX.Element {
   const t = useT()
   const selection = useLibrary((s) => s.selection)
+  const { tabStop, focused } = useBookTabStop(books.map((b) => b.id))
   return (
-    <div className="book-list" role="table">
+    <div className="book-list" role="grid" aria-multiselectable="true" aria-label={t('books')}>
       <div className="bl-row bl-head" role="row">
-        <div className="bl-title">{t('colTitle')}</div>
-        <div className="bl-author">{t('colAuthor')}</div>
-        <div className="bl-kind">{t('colKind')}</div>
-        <div className="bl-progress">{t('colProgress')}</div>
-        <div className="bl-added">{t('colAdded')}</div>
+        <div className="bl-title" role="columnheader">
+          {t('colTitle')}
+        </div>
+        <div className="bl-author" role="columnheader">
+          {t('colAuthor')}
+        </div>
+        <div className="bl-kind" role="columnheader">
+          {t('colKind')}
+        </div>
+        <div className="bl-progress" role="columnheader">
+          {t('colProgress')}
+        </div>
+        <div className="bl-added" role="columnheader">
+          {t('colAdded')}
+        </div>
       </div>
       {books.map((book) => (
         <div
           key={book.id}
           role="row"
+          aria-selected={selection.includes(book.id)}
+          tabIndex={book.id === tabStop ? 0 : -1}
           data-book-id={book.id}
           className={`bl-row${selection.includes(book.id) ? ' selected' : ''}`}
           draggable
           onDragStart={(e) => {
             e.dataTransfer.setData(BOOK_DRAG_TYPE, JSON.stringify(dragIds(book)))
           }}
-          onClick={(e) => {
-            const { toggleSelection, setSelection } = useLibrary.getState()
-            if (e.ctrlKey || e.metaKey) toggleSelection(book.id)
-            else setSelection([book.id])
-          }}
-          onDoubleClick={() => openBook(book.id)}
+          onFocus={(e) => e.target === e.currentTarget && focused(book.id)}
+          onKeyDown={(e) => bookKeyDown(e, book, 'list', t)}
+          onClick={(e) => clickBook(e, book, books)}
           onContextMenu={(e) => {
             e.preventDefault()
             if (!useLibrary.getState().selection.includes(book.id)) useLibrary.getState().setSelection([book.id])
             openMenu(e.clientX, e.clientY, bookMenuItems(targetBooks(book), t))
           }}
         >
-          <div className="bl-title">
+          <div className="bl-title" role="gridcell">
             <BookCover book={book} className="bl-thumb" />
             <span className="bl-title-text">{book.title}</span>
           </div>
-          <div className="bl-author">{book.author || t('unknownAuthor')}</div>
-          <div className="bl-kind">{formatLabel(book, t('formatAudio'))}</div>
-          <div className="bl-progress">
+          <div className="bl-author" role="gridcell">
+            {book.author || t('unknownAuthor')}
+          </div>
+          <div className="bl-kind" role="gridcell">
+            {formatLabel(book, t('formatAudio'))}
+          </div>
+          <div className="bl-progress" role="gridcell">
             <BookStatus book={book} />
           </div>
-          <div className="bl-added">{formatDate(book.addedAt, lang)}</div>
+          <div className="bl-added" role="gridcell">
+            {formatDate(book.addedAt, lang)}
+          </div>
         </div>
       ))}
     </div>

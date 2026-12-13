@@ -6,6 +6,7 @@ import { openMenu, openMenuBelow } from '../components/Menu'
 import { useAppStore, useT } from '../lib/app-store'
 import type { Translate } from '../lib/app-store'
 import { bookMenuItems, openBook } from './actions'
+import { bookKeyDown, useBookTabStop } from './book-keys'
 import { BookStatus } from './BookViews'
 import { homeShelves, lastReadDay, SectionId } from './filter'
 import { useLibrary } from './library-store'
@@ -23,12 +24,23 @@ function Progress({ book }: { book: BookRecord }): React.JSX.Element {
   )
 }
 
-/** The props a book card needs to be opened, dragged and given its menu. */
-function cardHandlers(book: BookRecord, t: Translate): React.HTMLAttributes<HTMLDivElement> & { draggable: boolean } {
+/** A shelf's books: one stop for Tab, the arrows along the shelf. */
+type ShelfFocus = ReturnType<typeof useBookTabStop>
+
+/**
+ * The props a book card needs to be opened (a click, Enter or Space: Home is where books are
+ * opened, not sorted), dragged, reached by keyboard and given its menu.
+ */
+function cardHandlers(book: BookRecord, t: Translate, focus: ShelfFocus): React.HTMLAttributes<HTMLDivElement> & { draggable: boolean } {
   return {
     draggable: true,
+    role: 'option',
+    'aria-label': book.author ? `${book.title}${t('listSeparator')}${book.author}` : book.title,
+    tabIndex: focus.tabStop === book.id ? 0 : -1,
+    onFocus: (e) => e.target === e.currentTarget && focus.focused(book.id),
+    onKeyDown: (e) => bookKeyDown(e, book, 'shelf', t),
+    onClick: () => openBook(book.id),
     onDragStart: (e) => e.dataTransfer.setData(BOOK_DRAG_TYPE, JSON.stringify([book.id])),
-    onDoubleClick: () => openBook(book.id),
     onContextMenu: (e) => {
       e.preventDefault()
       openMenu(e.clientX, e.clientY, bookMenuItems([book], t))
@@ -36,12 +48,13 @@ function cardHandlers(book: BookRecord, t: Translate): React.HTMLAttributes<HTML
   }
 }
 
-function MoreButton({ book }: { book: BookRecord }): React.JSX.Element {
+function MoreButton({ book, tabbable }: { book: BookRecord; tabbable: boolean }): React.JSX.Element {
   const t = useT()
   return (
     <button
       className="tile-more btn subtle icon"
-      aria-label={t('more')}
+      aria-label={t('moreFor', { title: book.title })}
+      tabIndex={tabbable ? 0 : -1}
       onClick={(e) => {
         e.stopPropagation()
         openMenuBelow(e.currentTarget, bookMenuItems([book], t))
@@ -52,10 +65,10 @@ function MoreButton({ book }: { book: BookRecord }): React.JSX.Element {
   )
 }
 
-function ShelfItem({ book, inProgress }: { book: BookRecord; inProgress?: boolean }): React.JSX.Element {
+function ShelfItem({ book, inProgress, focus }: { book: BookRecord; inProgress?: boolean; focus: ShelfFocus }): React.JSX.Element {
   const t = useT()
   return (
-    <div className="shelf-item" data-book-id={book.id} {...cardHandlers(book, t)}>
+    <div className="shelf-item" data-book-id={book.id} {...cardHandlers(book, t, focus)}>
       <div className="shelf-cover-box">
         <BookCover book={book} />
       </div>
@@ -65,14 +78,14 @@ function ShelfItem({ book, inProgress }: { book: BookRecord; inProgress?: boolea
           <div className="shelf-author">{book.author || t('unknownAuthor')}</div>
           {inProgress ? <Progress book={book} /> : <BookStatus book={book} />}
         </div>
-        <MoreButton book={book} />
+        <MoreButton book={book} tabbable={focus.tabStop === book.id} />
       </div>
     </div>
   )
 }
 
 /** The book being read: its cover large, how far in, when, and a button to go on. */
-function CurrentBook({ book }: { book: BookRecord }): React.JSX.Element {
+function CurrentBook({ book, focus }: { book: BookRecord; focus: ShelfFocus }): React.JSX.Element {
   const t = useT()
   const language = useAppStore((s) => s.settings.language)
   const when = lastReadDay(book.lastOpenedAt ?? Date.now())
@@ -83,7 +96,7 @@ function CurrentBook({ book }: { book: BookRecord }): React.JSX.Element {
         ? t('daysAgo', { n: when.n })
         : t(when.key)
   return (
-    <div className="current-book" data-book-id={book.id} {...cardHandlers(book, t)}>
+    <div className="current-book" data-book-id={book.id} {...cardHandlers(book, t, focus)}>
       <div className="current-book-cover">
         <BookCover book={book} />
       </div>
@@ -95,10 +108,18 @@ function CurrentBook({ book }: { book: BookRecord }): React.JSX.Element {
           <span className="current-book-when">{t('lastRead', { when: day })}</span>
         </div>
         <div className="current-book-actions">
-          <button className="btn accent" onClick={() => openBook(book.id)}>
+          {/* the card opens the book too: this is the button the eye looks for */}
+          <button
+            className="btn accent"
+            tabIndex={-1}
+            onClick={(e) => {
+              e.stopPropagation()
+              openBook(book.id)
+            }}
+          >
             {t('resumeReading')}
           </button>
-          <MoreButton book={book} />
+          <MoreButton book={book} tabbable={focus.tabStop === book.id} />
         </div>
       </div>
     </div>
@@ -107,6 +128,7 @@ function CurrentBook({ book }: { book: BookRecord }): React.JSX.Element {
 
 function Shelf({ title, books, seeAll }: { title: string; books: BookRecord[]; seeAll?: SectionId }): React.JSX.Element | null {
   const t = useT()
+  const focus = useBookTabStop(books.map((b) => b.id))
   if (!books.length) return null
   return (
     <section className="section home-shelf">
@@ -119,9 +141,9 @@ function Shelf({ title, books, seeAll }: { title: string; books: BookRecord[]; s
           </button>
         )}
       </div>
-      <CardRow>
+      <CardRow label={title}>
         {books.map((book) => (
-          <ShelfItem key={book.id} book={book} />
+          <ShelfItem key={book.id} book={book} focus={focus} />
         ))}
       </CardRow>
     </section>
@@ -131,6 +153,7 @@ function Shelf({ title, books, seeAll }: { title: string; books: BookRecord[]; s
 /** Continue reading: the book read last, large; the others being read beside it. */
 function ContinueShelf({ books }: { books: BookRecord[] }): React.JSX.Element | null {
   const t = useT()
+  const focus = useBookTabStop(books.map((b) => b.id))
   if (!books.length) return null
   const [current, ...others] = books
   return (
@@ -138,10 +161,10 @@ function ContinueShelf({ books }: { books: BookRecord[] }): React.JSX.Element | 
       <div className="section-header">
         <h2>{t('continueReading')}</h2>
       </div>
-      <CardRow>
-        <CurrentBook book={current} />
+      <CardRow label={t('continueReading')}>
+        <CurrentBook book={current} focus={focus} />
         {others.map((book) => (
-          <ShelfItem key={book.id} book={book} inProgress />
+          <ShelfItem key={book.id} book={book} inProgress focus={focus} />
         ))}
       </CardRow>
     </section>

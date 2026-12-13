@@ -1,0 +1,125 @@
+import { useState } from 'react'
+import type { BookRecord } from '@shared/types'
+import { openMenuBelow } from '../components/Menu'
+import type { Translate } from '../lib/app-store'
+import { bookMenuItems, openBook, removeBooksWithConfirm, targetBooks } from './actions'
+import { gridNeighbour } from './grid-nav'
+import { useLibrary } from './library-store'
+
+/**
+ * Books as the library shows them: tiles in a grid, rows in a list, covers along a shelf.
+ * Each set is one stop for Tab, as Windows lists are; the arrow keys move between its books.
+ */
+export type BookLayout = 'grid' | 'list' | 'shelf'
+
+/** The most books Enter opens at once (each opens a window). */
+const OPEN_AT_ONCE = 5
+
+/**
+ * Which book of a set takes Tab: the one last focused while it is still shown, else the
+ * first selected one, else the first.
+ */
+export function useBookTabStop(ids: string[]): { tabStop: string | undefined; focused(id: string): void } {
+  const selection = useLibrary((s) => s.selection)
+  const [current, setCurrent] = useState<string | null>(null)
+  const tabStop = current && ids.includes(current) ? current : (ids.find((id) => selection.includes(id)) ?? ids[0])
+  return { tabStop, focused: setCurrent }
+}
+
+/** The books of the set an element belongs to, in the order they are shown. */
+function siblings(el: HTMLElement): HTMLElement[] {
+  return [...(el.parentElement?.children ?? [])].filter((child): child is HTMLElement => child instanceof HTMLElement && !!child.dataset.bookId)
+}
+
+/**
+ * A click on a book opens it; Ctrl+click adds it to the selection or takes it out, and
+ * Shift+click selects the books from the last one selected to it, as in File Explorer
+ * set to open items with one click.
+ */
+export function clickBook(e: React.MouseEvent, book: BookRecord, shown: BookRecord[]): void {
+  const { selection, toggleSelection, setSelection } = useLibrary.getState()
+  if (e.ctrlKey || e.metaKey) {
+    toggleSelection(book.id)
+    return
+  }
+  if (e.shiftKey) {
+    const anchor = shown.findIndex((b) => b.id === selection[selection.length - 1])
+    const here = shown.findIndex((b) => b.id === book.id)
+    const [a, b] = anchor < 0 ? [here, here] : anchor < here ? [anchor, here] : [here, anchor]
+    setSelection(shown.slice(a, b + 1).map((x) => x.id))
+    return
+  }
+  if (selection.length) setSelection([])
+  openBook(book.id)
+}
+
+/**
+ * The keys on a focused book: the arrows (and Home, End) move between the books of its set,
+ * Enter opens it (or the books selected with it), Space selects it, Ctrl+Space adds it to the
+ * selection or takes it out, Delete removes, and the Menu key or Shift+F10 opens its menu.
+ */
+export function bookKeyDown(e: React.KeyboardEvent<HTMLElement>, book: BookRecord, layout: BookLayout, t: Translate): void {
+  // keys pressed on the book's own buttons are theirs
+  if (e.target !== e.currentTarget || e.altKey) return
+  const el = e.currentTarget
+  const ctrl = e.ctrlKey || e.metaKey
+  const move = (to: number): void => {
+    const all = siblings(el)
+    all[Math.max(0, Math.min(all.length - 1, to))]?.focus()
+  }
+  const index = (): number => siblings(el).indexOf(el)
+  const across = layout !== 'list'
+  switch (e.key) {
+    case 'ArrowRight':
+    case 'ArrowLeft':
+      if (!across) return
+      move(index() + (e.key === 'ArrowRight' ? 1 : -1))
+      break
+    case 'ArrowDown':
+    case 'ArrowUp': {
+      const down = e.key === 'ArrowDown'
+      if (layout === 'shelf') return
+      if (layout === 'list') {
+        move(index() + (down ? 1 : -1))
+        break
+      }
+      const next = gridNeighbour(
+        siblings(el).map((x) => x.getBoundingClientRect()),
+        index(),
+        down
+      )
+      if (next >= 0) move(next)
+      break
+    }
+    case 'Home':
+      move(0)
+      break
+    case 'End':
+      move(Infinity)
+      break
+    case 'Enter': {
+      const books = targetBooks(book)
+      for (const b of books.slice(0, OPEN_AT_ONCE)) openBook(b.id)
+      break
+    }
+    case ' ':
+      if (layout === 'shelf') openBook(book.id)
+      else if (ctrl) useLibrary.getState().toggleSelection(book.id)
+      else useLibrary.getState().setSelection([book.id])
+      break
+    case 'Delete':
+      void removeBooksWithConfirm(targetBooks(book), t)
+      break
+    case 'ContextMenu':
+      openMenuBelow(el, bookMenuItems(targetBooks(book), t))
+      break
+    case 'F10':
+      if (!e.shiftKey) return
+      openMenuBelow(el, bookMenuItems(targetBooks(book), t))
+      break
+    default:
+      return
+  }
+  e.preventDefault()
+  e.stopPropagation()
+}

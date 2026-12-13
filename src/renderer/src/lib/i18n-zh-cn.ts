@@ -515,5 +515,7 @@ export const zhCN: Record<I18nKey, string> = {
   restoreFailed: '无法恢复：{reason}',
   exportAllNotes: '导出所有划线和笔记',
   exportAllNotesDesc: '保存为一个 Markdown 或纯文本文件，每本书一节。',
-  exportAction: '导出…'
+  exportAction: '导出…',
+  // the first minute, the library, keyboard and Windows (1.9)
+  moreFor: '更多：{title}'
 }

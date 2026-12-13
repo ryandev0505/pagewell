@@ -512,7 +512,9 @@ const zh = {
   restoreFailed: '無法還原：{reason}',
   exportAllNotes: '匯出所有畫線與筆記',
   exportAllNotesDesc: '存成一個 Markdown 或純文字檔，每本書一節。',
-  exportAction: '匯出…'
+  exportAction: '匯出…',
+  // the first minute, the library, keyboard and Windows (1.9)
+  moreFor: '更多：{title}'
 }
 
 export type I18nKey = keyof typeof zh
@@ -1025,7 +1027,9 @@ const en: Record<I18nKey, string> = {
   restoreFailed: 'The backup couldn’t be restored: {reason}',
   exportAllNotes: 'Export all highlights and notes',
   exportAllNotesDesc: 'One Markdown or plain text file, with a section for each book.',
-  exportAction: 'Export…'
+  exportAction: 'Export…',
+  // the first minute, the library, keyboard and Windows (1.9)
+  moreFor: 'More options for {title}'
 }
 
 const dictionaries: Record<Language, Record<I18nKey, string>> = { 'zh-TW': zh, 'zh-CN': zhCN, en }

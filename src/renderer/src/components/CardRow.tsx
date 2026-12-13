@@ -7,7 +7,7 @@ import { IconChevronLeft, IconChevronRight } from './Icons'
  * a page at a time and show only where there is more to see. A wheel or touchpad scrolls
  * it as before.
  */
-export function CardRow({ children }: { children: ReactNode }): React.JSX.Element {
+export function CardRow({ children, label }: { children: ReactNode; /** a row of the reader's books: a list box with this name */ label?: string }): React.JSX.Element {
   const t = useT()
   const ref = useRef<HTMLDivElement>(null)
   const [atStart, setAtStart] = useState(true)
@@ -41,7 +41,7 @@ export function CardRow({ children }: { children: ReactNode }): React.JSX.Elemen
 
   return (
     <div className="card-row-wrap">
-      <div className="card-row" ref={ref}>
+      <div className="card-row" ref={ref} {...(label ? { role: 'listbox', 'aria-label': label, 'aria-orientation': 'horizontal' as const } : {})}>
         {children}
       </div>
       {!atStart && (
