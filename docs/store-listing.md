@@ -40,19 +40,55 @@ The tile images in `build/appx/` come from `build/icon.svg`. To make them again,
 
 ### Screenshots
 
-Each listing takes its own screenshots, in this order, from `release/store-screenshots/<language>/`. The first says what Pagewell does, over windows of the app (3840×2160, from `npx tsx e2e/store-shots.ts`, which also takes the English listing's library); the showcase is three cards side by side (2400×1060, from `npx tsx e2e/card-shots.ts`); the others are README screenshots (`npx tsx e2e/docs-shots.ts`, 1860×1230 at 1.5×) copied there with a number in front.
+Each listing takes its own screenshots, in this order, from `release/store-screenshots/<language>/`. The first says what Pagewell does, over windows of the app (3840×2160, from `npx tsx e2e/store-shots.ts`, which also takes the English listing's library); the showcase is three cards side by side (2400×1060, from `npx tsx e2e/card-shots.ts`); the others are README screenshots (`npx tsx e2e/docs-shots.ts`, 1860×1230 or 1860×1200 at 1.5×) copied there with a number in front. Every screenshot is taken with the settings a new reader has, except where it shows a setting (vertical text, Traditional characters).
+
+The first picture of each listing shows a book being read; the second, reading aloud (聽書), new in 1.9. Each listing has six pictures: the carousel's first frames have to say why to switch, and no two show the same thing. The Chinese listings show Chinese books, and the English one an English interface throughout.
 
 | | 繁體中文 (zh-TW) | English (en-US) | 简体中文 (zh-CN) |
 | --- | --- | --- | --- |
 | 1 | `01-first.png` | `01-first.png` | `01-first.png` |
-| 2 | `library.png` | `02-library.png` | `library-zh-CN.png` |
-| 3 | `vertical.png` | `book-note-en.png` | `vertical-zh-CN.png` |
-| 4 | `chinese.png` | `comic-en.png` | `comic-zh-CN.png` |
-| 5 | `comic.png` | `showcase-en.png` | `book-note-zh-CN.png` |
-| 6 | `book-note.png` | `vertical.png` | `showcase-zh-CN.png` |
-| 7 | `notes.png` | | |
-| 8 | `free-books.png` | | |
-| 9 | `showcase.png` | | |
+| 2 | `read-aloud.png` | `read-aloud-en.png` | `read-aloud-zh-CN.png` |
+| 3 | `showcase.png` | `02-library.png` | `showcase-zh-CN.png` |
+| 4 | `reading-settings.png` | `book-note-en.png` | `library-zh-CN.png` |
+| 5 | `library.png` | `comic-en.png` | `vertical-zh-CN.png` |
+| 6 | `free-books.png` | `showcase-en.png` | `reading-settings-zh-CN.png` |
+
+#### Captions
+
+Partner Center takes a caption for each screenshot (up to 200 characters). Each says what the picture shows, in the reader's words.
+
+繁體中文:
+
+| | Caption |
+| --- | --- |
+| 1 | 簡體的 TXT 小說，用繁體直排看，由右往左翻頁 |
+| 2 | 聽書：Windows 的語音一路唸到書末，正在唸的句子會標出來，頁面自己翻 |
+| 3 | 書摘卡片與閱讀回顧：排成一頁古書，蓋上藏書印，分享到 IG |
+| 4 | 閱讀設定：六種紙，適合中文書的字體，直排與簡繁轉換一鍵切換 |
+| 5 | 書櫃：繼續閱讀、想讀與收藏；書和畫線都沒有數量上限 |
+| 6 | 免費書庫：西遊記、紅樓夢、水滸傳、論語等公版經典，免費閱讀 |
+
+English:
+
+| | Caption |
+| --- | --- |
+| 1 | A spread of Pride and Prejudice, set like a printed book |
+| 2 | Read aloud: a Windows voice reads on to the end of the book, marking each sentence and turning the pages |
+| 3 | Your library: continue reading, books to read and your own collections, with no limits on books or highlights |
+| 4 | Footnotes open on the page you're on, without a trip to the back of the book |
+| 5 | Comics and picture books, each page as it was drawn, two side by side |
+| 6 | Quote cards and a review of your year, set as pages of a book, ready to share |
+
+简体中文:
+
+| | Caption |
+| --- | --- |
+| 1 | 打开 TXT 小说，自动分章，排得像一本书 |
+| 2 | 听书：Windows 的语音一路念到书末，正在念的句子会标出来，页面自己翻 |
+| 3 | 书摘卡片和阅读回顾：排成一页古书，盖上藏书印，分享出去 |
+| 4 | 书库：继续阅读、想读和收藏夹；书和划线都没有数量上限 |
+| 5 | 竖排：中文书改成竖排，从右往左翻页 |
+| 6 | 阅读设置：六种纸，适合中文书的字体风格，竖排和繁简转换一键切换 |
 
 ### What's new
 
