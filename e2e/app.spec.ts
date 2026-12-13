@@ -3816,6 +3816,22 @@ test.describe.serial('Pagewell typesetting of a publisher’s Chinese book', () 
     expect(await width(poems, '’')).toBeLessThan(0.5)
     expect(await width(poems, '“')).toBeLessThan(0.6)
     await poems.close()
+    // ...shown in Simplified, whose ‘’ are Chinese quotation marks a character wide: its English
+    // keeps its apostrophes (It’s, not It’ s)
+    const id = (await library.evaluate(() => window.folio.getLibrary())).books.find((b) => b.title === '詩與信')!.id
+    await library.evaluate(() => window.folio.updateSettings({ language: 'zh-CN' } as never))
+    await library.evaluate((book) => window.folio.saveBookData(book, { chinese: { simplified: true, asked: true } } as any), id)
+    try {
+      const shown = await openReader(app, library, '詩與信')
+      await waitReady(shown)
+      await expect.poll(() => shown.evaluate(() => (window as any).__folioReader.getEngine().settings.script)).toBe('hans')
+      await expect.poll(() => width(shown, '’'), { timeout: 20_000 }).not.toBeNull()
+      expect(await width(shown, '’')).toBeLessThan(0.5)
+      await shown.close()
+    } finally {
+      await library.evaluate((book) => window.folio.saveBookData(book, { chinese: { asked: true } } as any), id)
+      await library.evaluate(() => window.folio.updateSettings({ language: 'zh-TW' } as never))
+    }
     // a Simplified book quotes with “”: a character wide, as a Chinese face sets them
     await importFixtures(library, ['poems.epub', 'xiyouji-simplified.epub'])
     const simplified = await openReader(app, library, '西游记')

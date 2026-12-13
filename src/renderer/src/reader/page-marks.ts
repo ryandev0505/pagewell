@@ -2,8 +2,10 @@
  * What the reader's CSS (themes.ts) can't tell of a chapter by itself, marked on it once it
  * is laid out in the book's own style: the language its pages are in, which paragraphs open
  * with a large letter, and for a Chinese book, whether its publisher names a font, how
- * close it sets its lines, and which paragraphs it sets with no margins. Attributes and a custom property only, so no CFI moves. The pages
- * in view and the pages counted in the background are marked alike.
+ * close it sets its lines, which paragraphs it sets with no margins, and on a horizontal
+ * Simplified page, which have English quotation marks. Attributes and a custom property
+ * only, so no CFI moves. The pages in view and the pages counted in the background are
+ * marked alike.
  */
 
 import { type ChineseScript, scriptLang } from '@shared/language'
@@ -18,6 +20,8 @@ export const LEADING_ATTR = 'data-folio-leading'
 export const INITIAL_ATTR = 'data-folio-initial'
 /** a paragraph of a Chinese page as wide as its box, with no margins of its publisher's: its lines can be made whole characters long */
 export const MEASURE_ATTR = 'data-folio-measure'
+/** an element of a horizontal Simplified page with an English apostrophe or single quotation mark in its own text (It’s, ‘good’) */
+export const LATIN_QUOTES_ATTR = 'data-folio-latin-quotes'
 /** the leading of a Chinese page's paragraphs, a multiple of their size: headings and poems take whole lines of it */
 export const LEADING_VAR = '--folio-leading'
 /** The least leading Chinese text is set at: a book that sets it closer gets CHINESE_LEADING. */
@@ -50,6 +54,7 @@ export function markPage(doc: Document, opts: PageMarkOptions): void {
   if (!opts.vertical) markInitials(doc, view)
   if (!opts.chinese) return
   if (!opts.vertical) markMeasures(doc, view)
+  if (!opts.vertical && opts.script === 'hans') markLatinQuotes(doc)
   const sample = textParagraph(doc)
   if (!sample) return
   // the book's own setting, before the marks change it
@@ -73,11 +78,35 @@ export function pageLang(opts: Pick<PageMarkOptions, 'language' | 'chinese' | 's
   return lang || undefined
 }
 
-/** A paragraph of the chapter's Chinese text, not a heading or a credit, to measure. */
+/** A paragraph of the chapter's Chinese text, not a heading or a credit (nor one with English quotation marks, set in other fonts), to measure. */
 function textParagraph(doc: Document): Element | undefined {
   return Array.from(doc.getElementsByTagNameNS('*', 'p')).find(
-    (p) => !p.hasAttribute(HEADING_ATTR) && !p.hasAttribute(CREDIT_ATTR) && hasHan(p.textContent ?? '') && (p.textContent ?? '').trim().length > 12
+    (p) =>
+      !p.hasAttribute(HEADING_ATTR) &&
+      !p.hasAttribute(CREDIT_ATTR) &&
+      !p.hasAttribute(LATIN_QUOTES_ATTR) &&
+      hasHan(p.textContent ?? '') &&
+      (p.textContent ?? '').trim().length > 12
   )
+}
+
+/** ‘ or ’ beside a Latin letter: an English apostrophe or quotation mark (It’s, ‘good’), not a Chinese quotation mark. */
+export function hasLatinQuote(text: string): boolean {
+  return /[A-Za-z][‘’]|[‘’][A-Za-z]/.test(text)
+}
+
+/**
+ * Marks the elements with an English apostrophe or single quotation mark in their own text
+ * (他說：It’s a “good” day): ’ is the Chinese closing quotation mark too, which a horizontal
+ * Simplified page sets a character wide (themes.ts), and an English word would part at it
+ * (It’ s): they keep the marks they had. It looks before a Traditional book's 『』 are shown
+ * as ‘’ (chinese.ts): those are Chinese quotation marks, around an English word too.
+ */
+function markLatinQuotes(doc: Document): void {
+  const walker = doc.createTreeWalker(doc.body ?? doc.documentElement, NodeFilter.SHOW_TEXT)
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (hasLatinQuote(node.nodeValue ?? '')) node.parentElement?.setAttribute(LATIN_QUOTES_ATTR, '')
+  }
 }
 
 /**

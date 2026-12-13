@@ -210,6 +210,27 @@ describe('reading fonts', () => {
     expect(buildEpubCss({ ...page, vertical: true }, theme, false, false, true)).toContain(`:where(html) { font-family: ${fontCss('charis', 'hans', true)}; }`)
   })
 
+  it('keeps the marks it had where English quotation marks are, whose ’ that face would set a character wide', () => {
+    const theme = paperColors('white', false)
+    const page = engineSettings(DEFAULT_READER_SETTINGS, 'epub', undefined, 'hans')
+    // As published, on a page whose publisher names no font (page-marks.ts), and in 明體
+    expect(buildEpubCss(page, theme, false, false, true)).toContain(
+      `:where(html[data-folio-plain] [data-folio-latin-quotes]) { font-family: ${fontCss('charis', 'hans', true)}; }`
+    )
+    expect(buildEpubCss({ ...page, fontFamily: 'notoserif' }, theme, false, false, true)).toContain(
+      "[data-folio-latin-quotes] { font-family: 'Folio Noto Serif SC', SimSun, serif !important; }"
+    )
+    // nothing to keep in vertical lines, Traditional text, an English book or another Chinese face
+    for (const css of [
+      buildEpubCss({ ...page, vertical: true }, theme, false, false, true),
+      buildEpubCss(engineSettings(DEFAULT_READER_SETTINGS, 'epub', undefined, 'hant'), theme, false, false, true),
+      buildEpubCss(page, theme, false, false, false),
+      buildEpubCss({ ...page, fontFamily: 'notosans' }, theme, false, false, true)
+    ]) {
+      expect(css).not.toContain('data-folio-latin-quotes')
+    }
+  })
+
   it('cuts that face from the font the slices come from, with every mark of Simplified text', () => {
     const fonts = join(__dirname, '..', 'build', 'fonts')
     const made = JSON.parse(readFileSync(join(fonts, 'noto-serif-sc.json'), 'utf8'))

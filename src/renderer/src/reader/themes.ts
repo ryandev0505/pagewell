@@ -3,7 +3,7 @@ import type { ChineseDisplay, HighlightColor, Language, PaperId, ReaderSettings,
 import { isDarkPage, PageColors, PAPER_COLORS, PAPERS, TYPE_STYLE_TYPOGRAPHY, TYPE_STYLES } from '@shared/reader-themes'
 import type { I18nKey } from '../lib/i18n'
 import { chineseHeadingCss, chineseParagraphCss, CREDIT_ATTR, HEADING_ATTR, SOFT_BREAK_ATTR } from './chinese-paragraphs'
-import { CHINESE_LEADING, INITIAL_ATTR, LEADING_ATTR, MEASURE_ATTR, PLAIN_ATTR } from './page-marks'
+import { CHINESE_LEADING, INITIAL_ATTR, LATIN_QUOTES_ATTR, LEADING_ATTR, MEASURE_ATTR, PLAIN_ATTR } from './page-marks'
 import { INK_ATTR, INK_VAR } from './engine/ink-pictures'
 
 /**
@@ -791,6 +791,19 @@ export function buildEpubCss(
   if (font) rules.push(`${textSelectors} { font-family: ${font} !important; }`)
   // :where() adds no weight: any font the publisher's CSS names still wins
   else rules.push(`:where(html) { font-family: ${bookFontCss(settings, chinese)}; }`)
+  // An element with an English apostrophe or single quotation mark in its own text (It’s,
+  // page-marks.ts) keeps the fonts it had without the face of every mark (SERIF_PUNCTUATION_SC):
+  // ’ is the same character as the Chinese quotation mark it sets a character wide (It’ s).
+  // (Under As published, on a page whose publisher names no font: the fonts it names stay.)
+  const shown = font || bookFontCss(settings, chinese)
+  const latinQuotes = font ? fontCss(settings.fontFamily, settings.script, chinese, settings.bitmapFree) : fontCss(BOOK_FONT, settings.script, chinese)
+  if (latinQuotes !== shown) {
+    rules.push(
+      font
+        ? `[${LATIN_QUOTES_ATTR}] { font-family: ${latinQuotes} !important; }`
+        : `:where(html[${PLAIN_ATTR}] [${LATIN_QUOTES_ATTR}]) { font-family: ${latinQuotes}; }`
+    )
+  }
   if (chineseParagraphs) rules.push(...chineseParagraphCss())
   if (chinese) rules.push(...chineseBookCss(settings, theme, !font, chineseParagraphs))
   if (settings.bold) rules.push(`body, p, div, span, li, dd, dt, td, th, blockquote { font-weight: 700 !important; }`)
