@@ -224,6 +224,7 @@ describe('As published', () => {
     )
     expect(buildEpubCss({ ...settings, fontFamily: 'georgia' }, theme, false, false, false)).not.toContain('Punctuation')
   })
+
   it('sets a Chinese book as one: pages run to their last line, prose runs on, a chapter starts a page', () => {
     const css = buildEpubCss(settings, theme, false, false, true)
     expect(css).toContain('html { orphans: 1; widows: 1; }')
@@ -241,8 +242,10 @@ describe('As published', () => {
     expect(buildEpubCss(settings, theme, false, false, false)).not.toContain('data-folio-soft')
   })
 
-  it('sets a large first letter two lines high', () => {
+  it('sets a large first letter two lines high, and keeps headings and pictures with what follows them', () => {
     const css = buildEpubCss(settings, theme, false)
     expect(css).toContain('p[data-folio-initial]::first-letter { initial-letter: 2;')
+    expect(css).toContain('h1, h2, h3, h4, h5, h6 { break-after: avoid; }')
+    expect(css).toMatch(/:has\(> figcaption, > \.caption[^{]*\{ break-inside: avoid; \}/)
   })
 })

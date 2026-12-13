@@ -551,6 +551,10 @@ export function singleLine(text: string | undefined): string | undefined {
  */
 export const BOOK_FONT = 'charis'
 
+/** A block that holds a picture and its caption. */
+const CAPTIONED =
+  ':is(figure, div, p, h1, h2, h3, h4):has(> img, > a > img, > span > img):has(> figcaption, > .caption, > p.caption, > div.caption)'
+
 /** The fonts of a book whose publisher names none, under As published (BOOK_FONT). */
 export function bookFontCss(settings: Pick<EngineSettings, 'script'>, chinese: boolean): string {
   return fontCss(BOOK_FONT, settings.script, chinese)
@@ -674,6 +678,9 @@ export function buildEpubCss(
       `p[${INITIAL_ATTR}]::first-letter { initial-letter: 2; margin-inline-end: 0.1em; }`
     )
   }
+  // A heading stays with the text it heads (it ended pages, its text on the next one); a
+  // paragraph ends without a word alone on its last line, where the browser can help it.
+  rules.push(`h1, h2, h3, h4, h5, h6 { break-after: avoid; }`, `:where(p) { text-wrap-style: pretty; }`)
   const textSelectors = 'body, p, div, span, li, dd, dt, td, th, blockquote, h1, h2, h3, h4, h5, h6, em, i, b, strong, cite'
   if (font) rules.push(`${textSelectors} { font-family: ${font} !important; }`)
   // :where() adds no weight: any font the publisher's CSS names still wins
@@ -713,7 +720,13 @@ export function buildEpubCss(
       `html.${NOTICE_PAD_CLASS} #pg-start-separator::after { content: ''; display: block; height: 1px; break-before: column; }`,
       // the picture lies on the page's paper: Project Gutenberg sets its covers on a grey slab
       // (.x-ebookmaker-cover { background-color: grey }) as wide as the two pages
-      `html.${IMAGE_PAGE_CLASS} body :not(img, svg, image, picture) { background-color: transparent !important; }`
+      `html.${IMAGE_PAGE_CLASS} body :not(img, svg, image, picture) { background-color: transparent !important; }`,
+      // A picture keeps its caption on its page (a figure, or a chapter's heading picture:
+      // Pride and Prejudice has <h2><img/><span class="caption">He rode a black horse.</span>
+      // … CHAPTER III.</h2>): the caption stood at the top of the next page. The picture
+      // leaves room for a few lines below it.
+      `${CAPTIONED} { break-inside: avoid; }`,
+      `${CAPTIONED} > :is(img, a > img, span > img) { max-height: calc(${h} - 7em) !important; object-fit: contain; }`
     )
   }
   if (!scrolled && settings.vertical) {
