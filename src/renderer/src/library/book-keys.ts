@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { BookRecord } from '@shared/types'
-import { openMenuBelow } from '../components/Menu'
+import { isMenuOpen, openMenuBelow } from '../components/Menu'
 import type { Translate } from '../lib/app-store'
 import { bookMenuItems, openBook, removeBooksWithConfirm, targetBooks } from './actions'
 import { gridNeighbour } from './grid-nav'
@@ -59,8 +59,8 @@ export function clickBook(e: React.MouseEvent, book: BookRecord, shown: BookReco
  * selection or takes it out, Delete removes, and the Menu key or Shift+F10 opens its menu.
  */
 export function bookKeyDown(e: React.KeyboardEvent<HTMLElement>, book: BookRecord, layout: BookLayout, t: Translate): void {
-  // keys pressed on the book's own buttons are theirs
-  if (e.target !== e.currentTarget || e.altKey) return
+  // keys pressed on the book's own buttons are theirs, and an open menu's are the menu's
+  if (e.target !== e.currentTarget || e.altKey || isMenuOpen()) return
   const el = e.currentTarget
   const ctrl = e.ctrlKey || e.metaKey
   const move = (to: number): void => {

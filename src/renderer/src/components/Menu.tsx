@@ -51,6 +51,11 @@ export function closeMenu(): void {
   useMenuStore.getState().close()
 }
 
+/** Whether a menu is open: its keys (the arrows, Enter) are then the menu's. */
+export function isMenuOpen(): boolean {
+  return useMenuStore.getState().menu !== null
+}
+
 function MenuList({
   items,
   x,
@@ -192,6 +197,15 @@ export function MenuHost(): React.JSX.Element | null {
     const onDown = (e: MouseEvent): void => {
       if ((e.target as HTMLElement).closest?.('.menu')) return
       close()
+      // the click that puts a menu away does only that, as in Windows: it doesn't go on to
+      // open the book under it
+      if (e.button !== 0) return
+      const swallow = (click: MouseEvent): void => {
+        click.stopPropagation()
+        click.preventDefault()
+      }
+      document.addEventListener('click', swallow, { capture: true, once: true })
+      setTimeout(() => document.removeEventListener('click', swallow, true), 600)
     }
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') {

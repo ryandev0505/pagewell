@@ -6,7 +6,7 @@ import { ChipGroup } from '../components/ChipGroup'
 import { DialogHost } from '../components/Dialogs'
 import { BookInfoDialogHost } from './BookInfoDialog'
 import { IconChevronDown, IconDownload, IconGrid, IconList, IconPlus, IconSearch, IconSort, IconX } from '../components/Icons'
-import { MenuHost, MenuItem, openMenuBelow } from '../components/Menu'
+import { isMenuOpen, MenuHost, MenuItem, openMenuBelow } from '../components/Menu'
 import { updateSettings, useAppStore, useLibraryDark, useT } from '../lib/app-store'
 import '../styles/library.css'
 import { addBooksViaDialog, importPaths, newCollection, removeBooksWithConfirm } from './actions'
@@ -165,7 +165,7 @@ export default function LibraryApp(): React.JSX.Element {
       const typing = target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT'
       // Enter and Delete act on the selected books only from the page itself: on a button
       // or a menu they are that control's (a book's own keys are handled on the book)
-      const onPage = !e.defaultPrevented && (target === document.body || target === document.documentElement)
+      const onPage = !e.defaultPrevented && !isMenuOpen() && (target === document.body || target === document.documentElement)
       const ctrl = e.ctrlKey || e.metaKey
       if (ctrl && e.key.toLowerCase() === 'q') {
         e.preventDefault()

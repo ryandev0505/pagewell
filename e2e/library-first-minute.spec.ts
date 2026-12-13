@@ -650,6 +650,39 @@ test.describe.serial('Pagewell, keys and clicks that act on what they should', (
     await closeReaders(ctx)
   })
 
+  test("a book's menu takes the arrow keys and Enter; the click that closes it opens nothing", async () => {
+    const { library } = ctx
+    await library.click('nav >> text="全部"')
+    const tiles = library.locator('.book-tile')
+    await tiles.nth(1).focus()
+    await library.keyboard.press('ContextMenu')
+    const menu = library.locator('.menu')
+    await expect(menu).toBeVisible()
+    // the arrows go through the menu, not the books
+    await library.keyboard.press('ArrowRight')
+    await expect(tiles.nth(1)).toBeFocused()
+    await library.keyboard.press('ArrowDown')
+    await library.keyboard.press('ArrowDown')
+    await expect(menu.locator('.menu-item.active')).toHaveText('標示為已讀完')
+    await library.keyboard.press('Enter')
+    await expect(menu).toHaveCount(0)
+    const id = (await tiles.nth(1).getAttribute('data-book-id'))!
+    await expect.poll(async () => (await library.evaluate(() => window.folio.getLibrary())).books.find((b) => b.id === id)?.finished).toBe(true)
+    expect(readers(ctx)).toHaveLength(0)
+    // a click elsewhere puts a menu away, and does nothing more
+    await tiles.nth(0).click({ button: 'right' })
+    await expect(menu).toBeVisible()
+    await tiles.nth(2).click()
+    await expect(menu).toHaveCount(0)
+    await library.waitForTimeout(800)
+    expect(readers(ctx)).toHaveLength(0)
+    // the next click opens as ever
+    const third = (await tiles.nth(2).getAttribute('data-book-id'))!
+    await tiles.nth(2).click()
+    await readerOf(ctx, third)
+    await closeReaders(ctx)
+  })
+
   test('in a PDF, the keys turn pages after a click on the page', async () => {
     const { app, library } = ctx
     await importFixtures(library, ['alice.epub', 'xiyouji.epub', 'hongloumeng.txt', 'sample.pdf'])
