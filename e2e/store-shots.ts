@@ -230,6 +230,11 @@ async function draw(app: ElectronApplication, html: string, listing: Listing): P
       await dbg.sendCommand('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 2, mobile: false })
       await win.webContents.executeJavaScript('document.fonts.ready.then(() => Promise.all([...document.images].map((i) => i.decode())))')
       await new Promise((r) => setTimeout(r, 800))
+      // the headline and the line under it stay clear of the picture's right edge
+      const right = (await win.webContents.executeJavaScript(
+        "Math.max(...[...document.querySelectorAll('h1, .sub')].map((e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().right }))"
+      )) as number
+      if (right > 1920 - 60) throw new Error(`the headline runs to ${Math.round(right)} px of 1920`)
       const shot = (await dbg.sendCommand('Page.captureScreenshot', { format: 'png' })) as { data: string }
       dbg.detach()
       return shot.data
@@ -267,7 +272,7 @@ async function taiwan(app: ElectronApplication, library: Page): Promise<void> {
       `h1 { font: 700 116px/1.2 'Folio Noto Serif TC'; letter-spacing: .02em; }
        .sub { font: 38px/1.4 'Folio Noto Sans TC', 'Microsoft JhengHei UI'; letter-spacing: .03em; }`,
       '繁體直排，簡體書也可以',
-      ['EPUB、PDF、TXT 電子書閱讀器', '沒有廣告，不用帳號'],
+      ['EPUB、MOBI、AZW3、PDF、TXT 電子書閱讀器', '免費、沒有廣告，書和畫線都沒有數量上限'],
       beforeAfter(text, file, TAIWAN_WINDOW)
     ),
     'zh-TW'
@@ -295,7 +300,7 @@ async function china(app: ElectronApplication, library: Page): Promise<void> {
        h1 span { margin-right: .12em; }
        .sub { font: 38px/1.4 'Microsoft YaHei UI', sans-serif; letter-spacing: .03em; }`,
       '打开 TXT<span>，</span>像翻开一本书',
-      ['EPUB、PDF、TXT 电子书阅读器', '无广告，免登录'],
+      ['EPUB、MOBI、AZW3、PDF、TXT 电子书阅读器', '免费、无广告，书和划线都没有数量上限'],
       beforeAfter(text, file, MAINLAND_WINDOW)
     ),
     'zh-CN'
@@ -356,7 +361,7 @@ async function english(app: ElectronApplication, library: Page): Promise<void> {
       `h1 { font: 700 108px/1.2 'Folio Source Serif', Georgia; letter-spacing: -.01em; }
        .sub { font: 40px/1.4 'Segoe UI', sans-serif; top: 208px; }`,
       'E-books that read like real books',
-      ['EPUB, PDF and TXT reader', 'No ads, no account'],
+      ['EPUB, MOBI, AZW3, PDF and TXT', 'Free: no limits, no ads, no account'],
       appWindow(file, ENGLISH_WINDOW, 1752, 'left:84px;top:318px')
     ),
     'en-US'
