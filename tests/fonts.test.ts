@@ -22,6 +22,16 @@ import {
 } from '../src/renderer/src/reader/themes'
 import { DEFAULT_READER_SETTINGS } from '../src/shared/types'
 
+/** The code points of a CSS unicode-range ("U+00B7, U+2014-2015"). */
+function codePoints(ranges: string): Set<number> {
+  const codes = new Set<number>()
+  for (const part of ranges.split(', ')) {
+    const [lo, hi = lo] = part.slice(2).split('-').map((hex) => parseInt(hex, 16))
+    for (let code = lo; code <= hi; code++) codes.add(code)
+  }
+  return codes
+}
+
 describe('reading fonts', () => {
   it('lists Windows fonts and the open-licensed fonts that come with Pagewell, by their own names', () => {
     expect(FONT_CHOICES.map((f) => fontLabel(f, 'en', 'hant'))).toEqual([
@@ -203,11 +213,7 @@ describe('reading fonts', () => {
   it('cuts that face from the font the slices come from, with every mark of Simplified text', () => {
     const fonts = join(__dirname, '..', 'build', 'fonts')
     const made = JSON.parse(readFileSync(join(fonts, 'noto-serif-sc.json'), 'utf8'))
-    const marks = new Set<number>()
-    for (const part of made.punctuation.unicodeRange.split(', ')) {
-      const [lo, hi = lo] = part.slice(2).split('-').map((hex: string) => parseInt(hex, 16))
-      for (let code = lo; code <= hi; code++) marks.add(code)
-    }
+    const marks = codePoints(made.punctuation.unicodeRange)
     for (const mark of '，。、；：？！“”‘’（）《》〈〉「」『』【】〔〕—…·') expect(marks.has(mark.codePointAt(0)!), mark).toBe(true)
     // nothing a Chinese character or a Latin letter is set in
     expect([...marks].every((code) => code === 0xb7 || code >= 0x2000)).toBe(true)
@@ -217,6 +223,23 @@ describe('reading fonts', () => {
     expect(made.package).toBe(slices.version)
     const script = readFileSync(join(__dirname, '..', 'scripts', 'copy-fonts.mjs'), 'utf8')
     expect(script).toContain("css.push(extraFace('Folio Noto Serif SC Punctuation', extras.punctuation))")
+  })
+
+  it("sets a Simplified page's rarer characters in 思源宋体 too, from the font the slices come from", () => {
+    const fonts = join(__dirname, '..', 'build', 'fonts')
+    const made = JSON.parse(readFileSync(join(fonts, 'noto-serif-sc.json'), 'utf8'))
+    const rare = new Set(made.rare.flatMap((part: { unicodeRange: string }) => [...codePoints(part.unicodeRange)]))
+    const css = readFileSync(join(__dirname, '..', 'node_modules', '@fontsource-variable', 'noto-serif-sc', 'wght.css'), 'utf8')
+    const slices = codePoints(Array.from(css.matchAll(/unicode-range:\s*([^;]+);/g), (m) => m[1].replace(/,\s*/g, ', ').toUpperCase()).join(', '))
+    // 西遊記 第四回's horses, shown in Simplified (騄駬, 駃騠): 駬 and 騠 are in no slice
+    for (const c of '騄駬駃騠') expect(rare.has(c.codePointAt(0)!) || slices.has(c.codePointAt(0)!), c).toBe(true)
+    expect(slices.has('駬'.codePointAt(0)!) || slices.has('騠'.codePointAt(0)!)).toBe(false)
+    // ...and the characters of GBK and Big5 the font has; none a slice has: common text keeps its face
+    expect(rare.size).toBeGreaterThan(8000)
+    expect([...rare].filter((c) => slices.has(c))).toEqual([])
+    for (const part of made.rare) expect(readFileSync(join(fonts, part.file)).length).toBe(part.bytes)
+    const script = readFileSync(join(__dirname, '..', 'scripts', 'copy-fonts.mjs'), 'utf8')
+    expect(script).toContain("for (const part of extras.rare) css.push(extraFace('Folio Noto Serif SC', part))")
   })
 
   it('sets Simplified text in the Simplified faces, and names the face it uses', () => {

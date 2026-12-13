@@ -3654,6 +3654,47 @@ test.describe.serial('Pagewell typesetting', () => {
       await expect.poll(() => width(reader, '‘'), { timeout: 20_000, message: `${style}: ‘` }).toBeGreaterThan(0.9)
     })
   })
+
+  test('a Traditional book shown in Simplified sets its rare characters in 思源宋体 too', async () => {
+    await inSimplified(async (reader, style) => {
+      // 第四回's horses (骅骝骐骥，騄駬纖離；… 駃騠銀騔): 駬 and 騠 are in none of the slices of
+      // 思源宋体 the font package ships, and came from 宋体, thin and plain beside them
+      const cdp = await reader.context().newCDPSession(reader)
+      await cdp.send('DOM.enable')
+      await cdp.send('CSS.enable')
+      const faces = async (): Promise<string[]> => {
+        const placed = await reader.evaluate(() => {
+          for (const frame of document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')) {
+            const doc = frame.contentDocument
+            const p = [...(doc?.querySelectorAll('p') ?? [])].find((el) => el.textContent?.includes('駃騠'))
+            if (!p) continue
+            // the two characters in a span of the paragraph's own type
+            const span = doc!.getElementById('rare-probe') ?? p.appendChild(doc!.createElement('span'))
+            span.id = 'rare-probe'
+            span.textContent = '駬騠'
+            return true
+          }
+          return false
+        })
+        if (!placed) return []
+        const { root } = await cdp.send('DOM.getDocument', { depth: -1, pierce: true })
+        const find = (node: any): number | null => {
+          if (node.attributes?.includes('rare-probe')) return node.nodeId
+          for (const child of [...(node.children ?? []), ...(node.contentDocument ? [node.contentDocument] : [])]) {
+            const found = find(child)
+            if (found) return found
+          }
+          return null
+        }
+        const nodeId = find(root)
+        if (!nodeId) return []
+        const { fonts } = await cdp.send('CSS.getPlatformFontsForNode', { nodeId })
+        return fonts.map((f: { familyName: string }) => f.familyName)
+      }
+      await expect.poll(faces, { timeout: 20_000, message: style }).toEqual([expect.stringContaining('Noto Serif SC')])
+      await cdp.detach()
+    })
+  })
 })
 
 test.describe.serial('Pagewell typesetting of a publisher’s Chinese book', () => {

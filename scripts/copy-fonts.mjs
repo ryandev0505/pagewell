@@ -119,6 +119,9 @@ const extraFace = (family, { file, unicodeRange }) => {
   return `@font-face { font-family: '${family}'; font-style: normal; font-weight: 200 900; font-display: swap; src: url(${file}) format('woff2-variations'); unicode-range: ${unicodeRange}; }`
 }
 css.push(extraFace('Folio Noto Serif SC Punctuation', extras.punctuation))
+// ...and the characters of GBK and Big5 the package's slices of 思源宋体 lack, in the
+// family itself: a Simplified page's rarer characters (騄駬, 駃騠) came from 宋体
+for (const part of extras.rare) css.push(extraFace('Folio Noto Serif SC', part))
 
 writeFileSync(join(dest, 'folio-fonts.css'), css.join('\n') + '\n')
 
