@@ -47,9 +47,22 @@ async function size(app: ElectronApplication, page: Page, kind: Kind, box: { wid
   await page.waitForTimeout(600)
 }
 
+/** Run in a reader window: its book's pages are counted (a PDF's and a comic's are as they are). */
+const counted = (): boolean => {
+  const engine = (window as any).__folioReader.getEngine()
+  return !engine?.estimator || !!engine.opts?.fixedLayout || !!engine.estimator.complete
+}
+
 async function shot(page: Page, name: string): Promise<void> {
   // in the library, the pointer in the title bar, so no item in the navigation pane is hovered
   if (page.url().includes('window=library')) await page.mouse.move(1000, 22)
+  // a book's page numbers are estimates until its pages are counted, which the reader does
+  // only while the page is still: wait for the count, so the footer shows the real ones
+  if (page.url().includes('window=reader') && !(await page.evaluate(counted))) {
+    await page.waitForFunction(counted, null, { polling: 500, timeout: 180_000 })
+    // the toolbar faded meanwhile
+    await wake(page)
+  }
   await page.waitForTimeout(300)
   const session = sessions.get(page)
   if (!session) throw new Error(`${name}: size() the window first`)

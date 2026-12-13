@@ -84,6 +84,19 @@ async function capture(app: ElectronApplication, page: Page, kind: string, box: 
   await cdp.send('Emulation.setDeviceMetricsOverride', { ...box, deviceScaleFactor: SCALE, mobile: false })
   await page.waitForTimeout(1200)
   await ready()
+  // a book's page numbers are estimates until its pages are counted, which the reader does
+  // only while the page is still: wait for the count, so the footer shows the real ones
+  if (kind === 'reader') {
+    await page.waitForFunction(
+      () => {
+        const engine = (window as any).__folioReader.getEngine()
+        return !engine?.estimator || !!engine.opts?.fixedLayout || !!engine.estimator.complete
+      },
+      null,
+      { polling: 500, timeout: 180_000 }
+    )
+    await page.waitForTimeout(300)
+  }
   const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })
   const file = join(WORK, `${kind}-${Date.now()}.png`)
   writeFileSync(file, Buffer.from(data, 'base64'))
