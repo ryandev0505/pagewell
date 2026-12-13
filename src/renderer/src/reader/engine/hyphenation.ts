@@ -24,9 +24,23 @@ const LOADERS: Record<string, () => Promise<PatternModule>> = {
   nl: () => import('hyphen/nl') as Promise<PatternModule>
 }
 
+/** The three-letter names (ISO 639-2) a book's package may give the languages hyphenated. */
+const THREE_LETTER: Record<string, string> = { eng: 'en', deu: 'de', ger: 'de', fra: 'fr', fre: 'fr', spa: 'es', ita: 'it', por: 'pt', nld: 'nl', dut: 'nl' }
+
+/**
+ * The language a book is hyphenated in: its package's, by its two-letter name; English for a
+ * book that names none, or says it is undetermined (a Kindle book that names none is opened
+ * as "und").
+ */
+export function hyphenationLanguage(language: string | undefined): string {
+  const base = (language ?? '').trim().toLowerCase().split(/[-_]/)[0]
+  if (!base || base === 'und') return 'en'
+  return THREE_LETTER[base] ?? base
+}
+
 /** A hyphenator for the book's language, or null (e.g. Chinese, which is not hyphenated). */
 export async function loadHyphenator(language: string | undefined): Promise<Hyphenator | null> {
-  const base = (language || 'en').toLowerCase().split(/[-_]/)[0]
+  const base = hyphenationLanguage(language)
   const load = LOADERS[base]
   if (!load) return null
   const mod = await load()

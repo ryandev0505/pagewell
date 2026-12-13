@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { loadHyphenator, rawOffset, SHY, stripSoftHyphens, tameHyphens, visibleOffset } from '../src/renderer/src/reader/engine/hyphenation'
+import { hyphenationLanguage, loadHyphenator, rawOffset, SHY, stripSoftHyphens, tameHyphens, visibleOffset } from '../src/renderer/src/reader/engine/hyphenation'
 
 describe('auto-hyphenation', () => {
   it('hyphenates English with the TeX patterns', async () => {
@@ -60,6 +60,15 @@ describe('auto-hyphenation', () => {
 
   it('does not hyphenate Chinese', async () => {
     expect(await loadHyphenator('zh-Hant')).toBeNull()
+  })
+
+  it('hyphenates a book by its language however its package names it, and one that names none as English', async () => {
+    for (const tag of ['en', 'en-GB', 'EN_us', 'eng', ' en ', 'und', '', undefined]) expect(hyphenationLanguage(tag), String(tag)).toBe('en')
+    expect(hyphenationLanguage('ger')).toBe('de')
+    expect(hyphenationLanguage('fre')).toBe('fr')
+    expect(hyphenationLanguage('zho')).toBe('zho')
+    const hyphenate = (await loadHyphenator('eng'))!
+    expect(hyphenate('innumerable').split(SHY).join('-')).toBe('in-nu-mer-able')
   })
 
   it('maps CFI offsets across soft hyphens both ways', () => {
