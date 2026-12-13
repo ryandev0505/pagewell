@@ -237,6 +237,38 @@ describe('a save that fails', () => {
     expect(changes).toHaveLength(2)
     expect(JSON.parse(readFileSync(main, 'utf8')).books[0].finished).toBe(true)
   })
+
+  it('stays reported until its own file is saved, whatever else saves meanwhile', async () => {
+    const store = open()
+    const { added } = await store.importFiles([file('f.epub', 'f'), file('g.epub', 'g')])
+    store.flushAll()
+    const [f, g] = added.map((b) => b.id)
+    const main = join(dir, 'library.json')
+    rmSync(main)
+    mkdirSync(main) // library.json can't be written
+    store.updateBook(f, { finished: true })
+    store.flushLibrary()
+    expect(store.getHealth().saveFailure).toBeDefined()
+    // a book's data saves fine: library.json still hasn't been
+    store.saveBookData(f, { location: 'x' })
+    store.flushBookData(f)
+    expect(store.getHealth().saveFailure).toBeDefined()
+
+    // and the other way round: a data file that can't be written, while library.json can
+    rmSync(main, { recursive: true })
+    const data = join(dir, 'data', `${g}.json`)
+    store.getBookData(g) // read while it could be
+    mkdirSync(data)
+    store.saveBookData(g, { location: 'y' })
+    store.flushBookData(g)
+    store.flushLibrary() // library.json works again; g's data still doesn't
+    expect(store.getHealth().saveFailure).toBeDefined()
+    // freed: Try again writes g's data, which hasn't changed since it failed
+    rmSync(data, { recursive: true })
+    expect(store.retrySave()).toBe(true)
+    expect(JSON.parse(readFileSync(data, 'utf8')).location).toBe('y')
+    expect(store.getHealth().saveFailure).toBeUndefined()
+  })
 })
 
 describe('imports', () => {

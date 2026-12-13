@@ -447,9 +447,16 @@ export class LibraryStore {
     return this.bookDataIssues.get(id) ?? null
   }
 
-  private setSaveFailure(failure: SaveFailure | null): void {
-    if ((this.health.saveFailure ?? null) === failure) return
-    if (failure) this.health.saveFailure = failure
+  /** the files whose last save failed, and why: a save that works clears only its own file */
+  private saveFailures = new Map<string, SaveFailure>()
+
+  private setSaveFailure(path: string, failure: SaveFailure | null): void {
+    this.saveFailures.delete(path)
+    // the latest failure is the one shown
+    if (failure) this.saveFailures.set(path, failure)
+    const shown = [...this.saveFailures.values()].pop() ?? null
+    if ((this.health.saveFailure ?? null) === shown) return
+    if (shown) this.health.saveFailure = shown
     else delete this.health.saveFailure
     this.onHealthChange?.()
   }
@@ -647,6 +654,14 @@ export class LibraryStore {
   /** Tries the saves again (after the reader freed space, say); true when everything was saved. */
   retrySave(): boolean {
     this.flushAll()
+    // a book's data that failed to save and hasn't changed since is written again too
+    for (const path of [...this.saveFailures.keys()]) {
+      if (path === this.libraryFile) continue
+      const id = basename(path, '.json')
+      const data = this.bookData.get(id)
+      if (data && this.getBook(id) && !this.bookDataIssues.has(id)) this.writeJson(path, data)
+      else this.setSaveFailure(path, null)
+    }
     return !this.health.saveFailure
   }
 
@@ -660,7 +675,7 @@ export class LibraryStore {
     const json = JSON.stringify(data)
     this.written.set(path, json)
     const failure = writeJsonSafe(path, json)
-    this.setSaveFailure(failure)
+    this.setSaveFailure(path, failure)
     if (!failure && Date.now() - this.snapshotAt > SNAPSHOT_EVERY_MS) this.snapshot()
     return !failure
   }
@@ -1126,6 +1141,7 @@ export class LibraryStore {
       this.dataTimers.delete(book.id)
       this.bookData.delete(book.id)
       this.bookDataIssues.delete(book.id)
+      this.setSaveFailure(join(this.dataDir, `${book.id}.json`), null)
       const files = [this.coverPath(book.id), join(this.dataDir, `${book.id}.json`), join(this.dataDir, `${book.id}.json.bak`)]
       // streaming audiobooks have no file of their own (empty fileName)
       if (book.fileName && !book.fileName.includes('/') && !book.fileName.includes('\\')) {
