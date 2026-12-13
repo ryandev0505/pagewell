@@ -278,3 +278,41 @@ test.describe.serial('Pagewell reading progress', () => {
     }
   })
 })
+
+/** Which reading libraries a window has run, from the sources of its scripts: epub.js, pdf.js. */
+async function librariesRun(page: Page): Promise<{ epubjs: boolean; pdfjs: boolean }> {
+  const cdp = await page.context().newCDPSession(page)
+  const scripts: string[] = []
+  cdp.on('Debugger.scriptParsed', (e) => {
+    if (/\/assets\//.test(e.url)) scripts.push(e.scriptId)
+  })
+  // (enabling the debugger reports every script the page has parsed)
+  await cdp.send('Debugger.enable')
+  await page.waitForTimeout(300)
+  const run = { epubjs: false, pdfjs: false }
+  for (const scriptId of scripts) {
+    const { scriptSource } = await cdp.send('Debugger.getScriptSource', { scriptId })
+    run.epubjs ||= scriptSource.includes('epubcfi(')
+    run.pdfjs ||= scriptSource.includes('GlobalWorkerOptions')
+  }
+  await cdp.detach()
+  return run
+}
+
+test.describe.serial('Pagewell reader windows', () => {
+  test('an EPUB window runs no pdf.js, and a PDF window no epub.js', async () => {
+    const ctx = await launchApp()
+    try {
+      await importFixtures(ctx.library, ['alice.epub', 'sample.pdf'])
+      const epub = await openReader(ctx.app, ctx.library, 'Alice')
+      await waitReady(epub)
+      expect(await librariesRun(epub)).toEqual({ epubjs: true, pdfjs: false })
+      await closeReader(epub)
+      const pdf = await openReader(ctx.app, ctx.library, 'Sample PDF')
+      await waitReady(pdf)
+      expect(await librariesRun(pdf)).toEqual({ epubjs: false, pdfjs: true })
+    } finally {
+      await ctx.app.close()
+    }
+  })
+})
