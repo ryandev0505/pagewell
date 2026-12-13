@@ -3472,6 +3472,25 @@ test.describe.serial('Pagewell typesetting', () => {
     await reader.close()
   })
 
+  test('finding the end of the story lets go of the chapters it reads', async () => {
+    const { app, library } = ctx
+    const reader = await openReader(app, library, 'Alice')
+    await waitReady(reader)
+    // (measuring the book reads and lets go of every chapter: look for the end again after it)
+    await expect.poll(async () => (await readerState(reader)).relocation.progressGuessed, { timeout: 20_000 }).toBe(false)
+    const loaded = await reader.evaluate(async () => {
+      const engine = (window as any).__folioReader.getEngine()
+      const items = engine.book.spine.spineItems as { index: number; contents?: unknown }[]
+      const before = items.filter((s) => s.contents).map((s) => s.index)
+      await engine.locateStoryEnd()
+      return { before, after: items.filter((s) => s.contents).map((s) => s.index), end: engine.storyEnd?.index }
+    })
+    // the licence's chapters, at the end of the book, are read and let go again
+    expect(loaded.end).toBeGreaterThan(2)
+    expect(loaded.after).toEqual(loaded.before)
+    await reader.close()
+  })
+
   test('a Traditional book with Simplified characters mixed in is asked about in so many words', async () => {
     const { app, library } = ctx
     const reader = await openReader(app, library, '紅樓夢')

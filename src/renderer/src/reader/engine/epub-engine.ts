@@ -354,10 +354,15 @@ export class EpubEngine implements ReaderEngine {
    */
   private async locateStoryEnd(): Promise<void> {
     const sections = ((this.book.spine as any).spineItems ?? []) as Section[]
-    const load = async (section: Section): Promise<Document> =>
-      ((await section.load(this.book.load.bind(this.book))) as unknown as Element).ownerDocument
-    for (let i = sections.length - 1; i >= Math.max(1, sections.length - 3) && !this.destroyed; i--) {
-      try {
+    // (the chapters read here are let go again, as startOfText's are: epub.js keeps a chapter
+    // it has loaded, with its document, until it is unloaded)
+    const loaded = new Set<Section>()
+    const load = async (section: Section): Promise<Document> => {
+      loaded.add(section)
+      return ((await section.load(this.book.load.bind(this.book))) as unknown as Element).ownerDocument
+    }
+    try {
+      for (let i = sections.length - 1; i >= Math.max(1, sections.length - 3) && !this.destroyed; i--) {
         const doc = await load(sections[i])
         const marker =
           doc.querySelector('#pg-footer, #pg-end-separator, .pgfooter') ??
@@ -376,9 +381,11 @@ export class EpubEngine implements ReaderEngine {
         this.storyEnd = { index: section.index, cfi: section.cfiFromRange(range) }
         this.emitRelocation()
         return
-      } catch {
-        return
       }
+    } catch {
+      // a chapter that doesn't load: the book ends where epub.js says it does
+    } finally {
+      for (const section of loaded) section.unload()
     }
   }
 
