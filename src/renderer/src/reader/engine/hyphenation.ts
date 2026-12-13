@@ -32,36 +32,57 @@ export async function loadHyphenator(language: string | undefined): Promise<Hyph
   const mod = await load()
   const fn = mod.hyphenateSync ?? mod.default?.hyphenateSync
   if (!fn) return null
-  return (text) => tameHyphens(fn(text, { hyphenChar: SHY, minWordLength: 6 }))
+  const options = { hyphenChar: SHY, minWordLength: 6 }
+  return (text) => {
+    // a run of letters longer than any word (a broken or hostile book's) is left whole, unread:
+    // the patterns take time with the square of a word's length (100,000 letters: seconds)
+    let out = ''
+    let from = 0
+    for (const run of text.matchAll(OVERLONG)) {
+      out += fn(text.slice(from, run.index), options) + run[0]
+      from = run.index + run[0].length
+    }
+    return tameHyphens(from ? out + fn(text.slice(from), options) : fn(text, options))
+  }
 }
 
 /** A word as the hyphenator leaves it: letters, its soft hyphens, and what joins its parts (well-known, www.gutenberg.org). */
 const WORD = /[\p{L}\p{M}\u00ad'’]+(?:[-‐./@_][\p{L}\p{M}\u00ad'’]+)*/gu
 const LETTER = /[\p{L}\p{M}]/u
+/** Longer than any word a page sets (Donaudampfschifffahrtsgesellschaftskapitän has 42 letters). */
+const LONGEST_WORD = 64
+/** A run of letters longer than any word. */
+const OVERLONG = new RegExp(`[\\p{L}\\p{M}]{${LONGEST_WORD + 1},}`, 'gu')
 
 /**
  * The soft hyphens a book's page keeps, of those the patterns put in: a word breaks with at
  * least two letters before the hyphen and three after it (peri-od, a two-letter end, reads
  * as a slip), and not at all where its first letter is a capital (Eliz-abeth: a name), it
- * is joined to another by a hyphen (draw-ing-room), or it is part of an address
- * (www.guten-berg.org).
+ * is joined to another by a hyphen (draw-ing-room), it is part of an address
+ * (www.guten-berg.org), or it is longer than a word is (a broken or hostile book's).
+ * One pass over the text, and two over each word.
  */
 export function tameHyphens(text: string): string {
   return text.replace(WORD, (word) => {
     if (!word.includes(SHY)) return word
-    if (/[-‐./@_]/.test(word) || /^\p{Lu}/u.test(word)) return word.replaceAll(SHY, '')
+    const whole = word.replaceAll(SHY, '')
+    if (whole.length > LONGEST_WORD || /[-‐./@_]/.test(word) || /^\p{Lu}/u.test(word)) return whole
     const chars = [...word]
+    // the letters after each place in the word, counted once from its end
+    const after = new Array<number>(chars.length + 1).fill(0)
+    for (let i = chars.length - 1; i >= 0; i--) after[i] = after[i + 1] + (LETTER.test(chars[i]) ? 1 : 0)
     let before = 0
-    return chars
-      .map((c, i) => {
-        if (c !== SHY) {
-          if (LETTER.test(c)) before++
-          return c
-        }
-        const after = chars.slice(i + 1).filter((x) => LETTER.test(x)).length
-        return before >= 2 && after >= 3 ? c : ''
-      })
-      .join('')
+    let out = ''
+    for (let i = 0; i < chars.length; i++) {
+      const c = chars[i]
+      if (c !== SHY) {
+        if (LETTER.test(c)) before++
+        out += c
+      } else if (before >= 2 && after[i + 1] >= 3) {
+        out += c
+      }
+    }
+    return out
   })
 }
 

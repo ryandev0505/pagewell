@@ -24,6 +24,21 @@ describe('auto-hyphenation', () => {
     expect(stripSoftHyphens(tameHyphens(shy('a com~pro~mised, well-known Eliz~abeth.')))).toBe('a compromised, well-known Elizabeth.')
   })
 
+  it('reads a word of any length in time in proportion to it, and breaks none longer than a word is', async () => {
+    const hyphenate = (await loadHyphenator('en'))!
+    const start = performance.now()
+    // a broken or hostile book: one "word" of 100,000 characters, soft hyphens all through it...
+    const shy = `ab${SHY}`.repeat(33_334)
+    expect(tameHyphens(shy)).toBe('ab'.repeat(33_334))
+    expect(hyphenate(shy)).toBe('ab'.repeat(33_334))
+    // ...or of 100,000 letters, which the patterns take seconds over
+    const letters = 'abcdefghij'.repeat(10_000)
+    expect(hyphenate(letters)).toBe(letters)
+    expect(performance.now() - start).toBeLessThan(1000)
+    // the words around one are broken as before
+    expect(hyphenate(`seriously ${letters} innumerable`).split(SHY).join('-')).toBe(`se-ri-ously ${letters} in-nu-mer-able`)
+  })
+
   it('does not hyphenate Chinese', async () => {
     expect(await loadHyphenator('zh-Hant')).toBeNull()
   })
