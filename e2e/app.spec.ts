@@ -2291,7 +2291,7 @@ test.describe.serial('Pagewell books it cannot open', () => {
     await opened.library.evaluate((paths) => window.folio.importFiles(paths), [join(dir, 'Locked by DRM.epub')])
     const said = await failure('Locked by DRM')
     expect(said).toContain('這本書有版權保護（DRM）')
-    expect(said).toContain('販售它的書店')
+    expect(said).toContain('購買這本書的書店')
   })
 
   test('a PDF locked by a password asks for it, and opens with it', async () => {
