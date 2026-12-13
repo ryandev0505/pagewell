@@ -56,7 +56,37 @@ Each listing takes its own screenshots, in this order, from `release/store-scree
 
 ### What's new
 
-The text for **What's new in this version** in each listing.
+The text for **What's new in this version** in each listing. It opens with one sentence of what readers get, and keeps to three points.
+
+1.9 (繁體中文):
+
+```text
+頁頁會唸書給你聽了：按「朗讀」，Windows 的語音從這一頁一路唸到書末，正在唸的句子會標出來，頁面自己翻。
+• 聽書：語速、語音都能換，睡眠計時 15、30、60 分鐘或讀完本章就停；EPUB、TXT、MOBI、AZW3 都能聽。
+• 中文書一開啟就排得像印刷書；Kindle 的 MOBI、AZW3 也能讀；簡體書用繁體看時，「千萬裡」「老孃」這類錯字修好了。
+• 書和畫線更安全：設定的「你的資料」可以備份、還原書櫃，匯出畫線與筆記；頁頁每天自動留最近七天的副本。
+一樣免費：書和畫線都沒有數量上限，沒有廣告，不用帳號。
+```
+
+1.9 (English):
+
+```text
+Pagewell now reads your books aloud: press Read aloud, and a Windows voice reads from your page to the end of the book, marking each sentence and turning the pages for you.
+• Read aloud: pick the speed and the voice, and set a sleep timer for 15, 30 or 60 minutes or the end of the chapter. It reads EPUB, TXT, MOBI and AZW3.
+• Chinese books are set like a printed book from the start, and Kindle MOBI and AZW3 files open.
+• Your books and highlights are safer: back up and restore your library, and export your highlights and notes, under Settings › Your data. Pagewell also keeps a daily copy for the last seven days.
+Still free: no limits on books or highlights, no ads, no account.
+```
+
+1.9 (简体中文):
+
+```text
+页页会念书给你听了：点“朗读”，Windows 的语音从这一页一路念到书末，正在念的句子会标出来，页面自己翻。
+• 听书：语速、语音都能换，定时关闭可选 15、30、60 分钟或读完本章；EPUB、TXT、MOBI、AZW3 都能听。
+• 中文书打开就排得像印刷书；Kindle 的 MOBI、AZW3 也能读。
+• 书和划线更安全：设置里的“你的数据”可以备份、恢复书库，导出划线和笔记；页页每天自动保留最近七天的副本。
+依然免费：书和划线都没有数量上限，没有广告，不用登录。
+```
 
 1.8.1 (繁體中文):
 
