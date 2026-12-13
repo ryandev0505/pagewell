@@ -281,6 +281,34 @@ test.describe.serial('Pagewell read aloud', () => {
     await reader.close()
   })
 
+  test('a minimized window reads on into the next chapter', async () => {
+    // a real window, minimized: CI only (a PC in use runs the tests hidden, where Chromium
+    // never slows a window down). Minimized, the page gets about one animation frame a
+    // second (measured on CI, 2026-12-13), which epub.js waits on to turn a page.
+    test.skip(process.env.PAGEWELL_HIDDEN === '1', 'minimizes a real window: runs on CI')
+    const reader = await openBook('Wonderland', { msPerChar: 3 })
+    await goToChapter(reader, 'CHAPTER II.')
+    const chapterTwo = (await aloud(reader)).section
+    const before = (await aloud(reader)).location
+    await reader.keyboard.press('ArrowLeft')
+    await expect.poll(async () => (await aloud(reader)).location).not.toBe(before)
+    await reader.waitForTimeout(400)
+    await reader.keyboard.press('Control+Shift+U')
+    await expect.poll(async () => (await aloud(reader)).phase).toBe('playing')
+    const minimized = (): Promise<boolean> =>
+      ctx.app.evaluate(({ BrowserWindow }) => {
+        const win = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('window=reader'))
+        win?.minimize()
+        return win?.isMinimized() ?? false
+      })
+    await expect.poll(minimized).toBe(true)
+    // with the window minimized, the voice and its page go on into chapter II
+    await expect.poll(async () => (await aloud(reader)).sentence?.section ?? -1, { timeout: 30_000 }).toBe(chapterTwo)
+    await expect.poll(async () => (await aloud(reader)).section, { timeout: 15_000 }).toBe(chapterTwo)
+    expect((await aloud(reader)).phase).toBe('playing')
+    await reader.close()
+  })
+
   test('while the next chapter is looked for, the voice is not started again', async () => {
     const reader = await openBook('Wonderland', { msPerChar: 3 })
     await goToChapter(reader, 'CHAPTER II.')
