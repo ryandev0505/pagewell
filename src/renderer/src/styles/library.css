@@ -1353,7 +1353,10 @@
 .page-empty p {
   max-width: 26em;
   margin: 6px 0 16px;
-  text-wrap: pretty;
+  text-wrap: balance;
+}
+.page-empty .term {
+  white-space: nowrap;
 }
 .page-empty .btn {
   max-width: 320px;

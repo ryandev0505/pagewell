@@ -5,6 +5,19 @@ import { openBook } from './actions'
 import type { SectionId } from './filter'
 import { useLibrary } from './library-store'
 
+/** A line of help, with the names it quotes (「想讀」, “想读”) never broken across lines. */
+function unbroken(text: string): React.ReactNode[] {
+  return text.split(/(「[^」]*」|“[^”]*”)/).map((part, i) =>
+    i % 2 ? (
+      <span key={i} className="term">
+        {part}
+      </span>
+    ) : (
+      part
+    )
+  )
+}
+
 /**
  * A page of the library with no books on it: what comes here, how to put a book here, and
  * one button for the next step.
@@ -42,7 +55,7 @@ export function EmptyPage({ section, books }: { section: SectionId; books: BookR
     <div className="empty-state page-empty fill">
       {icon}
       <h2>{title}</h2>
-      <p>{help}</p>
+      <p>{unbroken(help)}</p>
       <button className="btn" onClick={action.run}>
         <span className="page-empty-action">{action.label}</span>
       </button>
