@@ -73,8 +73,8 @@ test.describe.serial('Pagewell books open with a click or the keys', () => {
     const { library } = ctx
     await library.click('nav >> text="全部"')
     await library.locator('.page-title').click()
-    // from the command bar, Tab goes to the books: one stop for the whole grid
-    await library.locator('.command-bar button').last().focus()
+    // after the filters, Tab goes to the books: one stop for the whole grid
+    await library.locator('.chip-group .chip[aria-checked="true"]').focus()
     await library.keyboard.press('Tab')
     const first = library.locator('.book-tile').first()
     await expect(first).toBeFocused()
@@ -115,7 +115,7 @@ test.describe.serial('Pagewell books open with a click or the keys', () => {
     await library.evaluate(() => window.folio.updateSettings({ libraryView: 'list' }))
     const rows = library.locator('.bl-row[data-book-id]')
     await expect(rows).toHaveCount(3)
-    await library.locator('.command-bar button').last().focus()
+    await library.locator('.chip-group .chip[aria-checked="true"]').focus()
     // (with no book selected, the first takes the tab stop)
     await library.keyboard.press('Escape')
     await library.keyboard.press('Tab')
@@ -497,4 +497,3 @@ test.describe.serial('Pagewell without samples', () => {
     }
   })
 })
-
