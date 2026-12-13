@@ -3651,4 +3651,22 @@ test.describe.serial('Pagewell typesetting of a publisher’s Chinese book', () 
     await expect.poll(anna, { timeout: 20_000 }).toBe('安娜．卡列尼娜')
     await reader.close()
   })
+
+  test('keeps the punctuation of its code as typed', async () => {
+    const { app, library } = ctx
+    await library.evaluate((id) => window.folio.saveBookData(id, { location: undefined } as any), (await library.evaluate(() => window.folio.getLibrary())).books.find((b) => b.title === '詩與信')!.id)
+    const reader = await openReader(app, library, '詩與信')
+    await waitReady(reader)
+    const text = (id: string): Promise<string | null> =>
+      reader.evaluate((i) => {
+        for (const frame of document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')) {
+          const el = frame.contentDocument?.getElementById(i)
+          if (el) return el.textContent
+        }
+        return null
+      }, id)
+    // (a comma between Chinese characters in its prose would be set full width)
+    await expect.poll(() => text('code'), { timeout: 20_000 }).toBe('print("你好,世界");')
+    await reader.close()
+  })
 })

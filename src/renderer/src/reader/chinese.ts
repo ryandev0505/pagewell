@@ -390,12 +390,18 @@ export function looksTraditional(sample: string, toSimplified: Convert): boolean
   return changesUnder(sample, toSimplified)
 }
 
-/** Converts the text of a content document in place, one text node at a time. */
-export function convertDocument(doc: Document, convert: Convert): void {
+/** Code, a program's output, keys and variables: text set as typed, whose punctuation is part of it. */
+export const CODE = 'pre, code, kbd, samp, tt, var'
+
+/**
+ * Converts the text of a content document in place, one text node at a time, but for the
+ * text in `skip` (CODE as well, for its punctuation: print("你好,世界") keeps its comma).
+ */
+export function convertDocument(doc: Document, convert: Convert, skip = 'script, style'): void {
   const root = doc.body ?? doc.documentElement
   if (!root) return
   const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-    acceptNode: (node) => (node.parentElement?.closest('script, style') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)
+    acceptNode: (node) => (node.parentElement?.closest(skip) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)
   })
   for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
     if (!HAN.test(node.data)) continue

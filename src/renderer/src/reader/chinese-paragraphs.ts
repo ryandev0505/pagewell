@@ -13,14 +13,14 @@
  *   that fills that width is marked, and the page hides it, so the prose runs on as a
  *   paragraph (only in such books: any other's <br>s are its publisher's);
  * - the punctuation of Big5-era text is set in the forms a book is printed in, one
- *   character for one (chinese.ts);
+ *   character for one (chinese.ts), but for the punctuation of code;
  * - lines of Latin letters before the text (Produced by …, Language: Chinese) are marked,
  *   and set as a small colophon on the notice's last page.
  * Apart from the first, only attributes change, and characters one for one: no CFI moves.
  */
 
 import { isChapterHeading } from '../lib/txt'
-import { convertDocument, fullWidthPunctuation, hasHan } from './chinese'
+import { CODE, convertDocument, fullWidthPunctuation, hasHan } from './chinese'
 
 /** a paragraph that already starts with an indent of ideographic spaces */
 export const LEAD_ATTR = 'data-folio-lead'
@@ -225,7 +225,7 @@ export function prepareChineseChapter(doc: Document, hardWrapped: boolean, fullS
   markParagraphs(doc)
   markLineBreaks(doc, hardWrapped)
   markCredits(doc)
-  convertDocument(doc, (text) => fullWidthPunctuation(text, fullStops))
+  convertDocument(doc, (text) => fullWidthPunctuation(text, fullStops), `script, style, ${CODE}`)
 }
 
 /**
