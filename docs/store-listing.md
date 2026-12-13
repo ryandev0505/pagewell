@@ -40,55 +40,55 @@ The tile images in `build/appx/` come from `build/icon.svg`. To make them again,
 
 ### Screenshots
 
-Each listing takes its own screenshots, in this order, from `release/store-screenshots/<language>/`. The first says what Pagewell does, over windows of the app (3840×2160, from `npx tsx e2e/store-shots.ts`, which also takes the English listing's library); the showcase is three cards side by side (2400×1060, from `npx tsx e2e/card-shots.ts`); the others are README screenshots (`npx tsx e2e/docs-shots.ts`, 1860×1230 or 1860×1200 at 1.5×) copied there with a number in front. Every screenshot is taken with the settings a new reader has, except where it shows a setting (vertical text, Traditional characters).
+Each listing takes six pictures, 3840×2160, in this order, from `release/store-screenshots/<language>/`, all drawn by `e2e/store-shots.ts` (its first lines give the two commands). They share one look, the ink ground and cream type of the app's icon: a headline that says what the reader gets, a line under it, and the app. The first shows what Pagewell does, over windows of the app. Each of the others frames one whole window, or three cards: the windows are the README's screenshots taken again at 2.5× (`docs-shots.ts` with `PAGEWELL_SHOT_SCALE`), the English library one of English books; the cards are card-shots' own. Every screenshot is taken with the settings a new reader has, except where it shows a setting (vertical text, Traditional characters).
 
-The first picture of each listing shows a book being read; the second, reading aloud (聽書), new in 1.9. Each listing has six pictures: the carousel's first frames have to say why to switch, and no two show the same thing. The Chinese listings show Chinese books, and the English one an English interface throughout.
+The first picture of each listing shows a book being read; the second, reading aloud (聽書), new in 1.9. Its window is drawn whole, so the bar at its foot shows, and the sentence being read runs to two lines and more, to be found at a glance in a thumbnail. No two pictures show the same thing. The Chinese listings show Chinese books, and the English one an English interface throughout.
 
 | | 繁體中文 (zh-TW) | English (en-US) | 简体中文 (zh-CN) |
 | --- | --- | --- | --- |
-| 1 | `01-first.png` | `01-first.png` | `01-first.png` |
-| 2 | `read-aloud.png` | `read-aloud-en.png` | `read-aloud-zh-CN.png` |
-| 3 | `showcase.png` | `02-library.png` | `showcase-zh-CN.png` |
-| 4 | `reading-settings.png` | `book-note-en.png` | `library-zh-CN.png` |
-| 5 | `library.png` | `comic-en.png` | `vertical-zh-CN.png` |
-| 6 | `free-books.png` | `showcase-en.png` | `reading-settings-zh-CN.png` |
+| 1 | `01-first.png` 繁體直排，簡體書也可以 | `01-first.png` E-books that read like real books | `01-first.png` 打开 TXT，像翻开一本书 |
+| 2 | `02-read-aloud.png` 眼睛累了，就用聽的 | `02-read-aloud.png` Rest your eyes, keep reading | `02-read-aloud.png` 眼睛累了，就用听的 |
+| 3 | `03-cards.png` 喜歡的句子，做成一張卡 | `03-library.png` Pick up where you left off | `03-cards.png` 喜欢的句子，做成一张卡 |
+| 4 | `04-reading-settings.png` 書的樣子，由你決定 | `04-footnotes.png` Footnotes right where you read | `04-library.png` 读到哪里，一眼就知道 |
+| 5 | `05-library.png` 讀到哪裡，一眼就知道 | `05-comics.png` Comics and picture books too | `05-vertical.png` 中文书，一键竖排 |
+| 6 | `06-free-books.png` 經典名著，免費讀 | `06-cards.png` Share the lines you love | `06-reading-settings.png` 书的样子，你说了算 |
 
 #### Captions
 
-Partner Center takes a caption for each screenshot (up to 200 characters). Each says what the picture shows, in the reader's words.
+Partner Center takes a caption for each screenshot (up to 200 characters). Each starts with the picture's headline and says the rest in the reader's words.
 
 繁體中文:
 
 | | Caption |
 | --- | --- |
-| 1 | 簡體的 TXT 小說，用繁體直排看，由右往左翻頁 |
-| 2 | 聽書：Windows 的語音一路唸到書末，正在唸的句子會標出來，頁面自己翻 |
-| 3 | 書摘卡片與閱讀回顧：排成一頁古書，蓋上藏書印，分享到 IG |
-| 4 | 閱讀設定：六種紙，適合中文書的字體，直排與簡繁轉換一鍵切換 |
-| 5 | 書櫃：繼續閱讀、想讀與收藏；書和畫線都沒有數量上限 |
-| 6 | 免費書庫：西遊記、紅樓夢、水滸傳、論語等公版經典，免費閱讀 |
+| 1 | 繁體直排，簡體書也可以：簡體的 TXT 小說，用繁體直排看，由右往左翻頁 |
+| 2 | 眼睛累了，就用聽的：Windows 的語音一路唸到書末，正在唸的句子會標出來，頁面自己翻；睡眠計時，時間到就停 |
+| 3 | 喜歡的句子，做成一張卡：書摘卡片與閱讀回顧排成一頁古書，蓋上藏書印，分享到 IG |
+| 4 | 書的樣子，由你決定：六種紙、三種字體風格，直排與簡繁轉換一鍵切換 |
+| 5 | 讀到哪裡，一眼就知道：繼續閱讀、想讀與收藏；書和畫線都沒有數量上限 |
+| 6 | 經典名著，免費讀：西遊記、紅樓夢、水滸傳、論語等公版經典，還有免費有聲書 |
 
 English:
 
 | | Caption |
 | --- | --- |
-| 1 | A spread of Pride and Prejudice, set like a printed book |
-| 2 | Read aloud: a Windows voice reads on to the end of the book, marking each sentence and turning the pages |
-| 3 | Your library: continue reading, books to read and your own collections, with no limits on books or highlights |
-| 4 | Footnotes open on the page you're on, without a trip to the back of the book |
-| 5 | Comics and picture books, each page as it was drawn, two side by side |
-| 6 | Quote cards and a review of your year, set as pages of a book, ready to share |
+| 1 | E-books that read like real books: a spread of Pride and Prejudice, set like a printed book |
+| 2 | Rest your eyes, keep reading: a Windows voice reads on to the end of the book, marking each sentence and turning the pages, with a sleep timer for bedtime |
+| 3 | Pick up where you left off: continue reading, books to read and your own collections, with no limits on books or highlights |
+| 4 | Footnotes right where you read: a note opens on the page you're on, without a trip to the back of the book |
+| 5 | Comics and picture books too: each page as it was drawn, two side by side |
+| 6 | Share the lines you love: quote cards and a review of your year, set as pages of a book |
 
 简体中文:
 
 | | Caption |
 | --- | --- |
-| 1 | 打开 TXT 小说，自动分章，排得像一本书 |
-| 2 | 听书：Windows 的语音一路念到书末，正在念的句子会标出来，页面自己翻 |
-| 3 | 书摘卡片和阅读回顾：排成一页古书，盖上藏书印，分享出去 |
-| 4 | 书库：继续阅读、想读和收藏夹；书和划线都没有数量上限 |
-| 5 | 竖排：中文书改成竖排，从右往左翻页 |
-| 6 | 阅读设置：六种纸，适合中文书的字体风格，竖排和繁简转换一键切换 |
+| 1 | 打开 TXT，像翻开一本书：打开 TXT 小说，自动分章，排得像一本书 |
+| 2 | 眼睛累了，就用听的：Windows 的语音一路念到书末，正在念的句子会标出来，页面自己翻；定时关闭，时间到就停 |
+| 3 | 喜欢的句子，做成一张卡：书摘卡片和阅读回顾排成一页古书，盖上藏书印，分享出去 |
+| 4 | 读到哪里，一眼就知道：继续阅读、想读和收藏夹；书和划线都没有数量上限 |
+| 5 | 中文书，一键竖排：竖排从右往左翻页，繁简转换也是一键 |
+| 6 | 书的样子，你说了算：六种纸、三种字体风格，竖排和繁简转换一键切换 |
 
 ### What's new
 
