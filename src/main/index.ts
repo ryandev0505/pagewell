@@ -1154,9 +1154,10 @@ function registerDataIpc(): void {
   })
 
   ipcMain.handle(IPC.copyText, (_e, text: unknown) => {
-    // a hidden test run leaves the clipboard of whoever is using the PC alone
-    if (hiddenWindows) (globalThis as { __pagewellClipboard?: string }).__pagewellClipboard = str(text)
-    else clipboard.writeText(str(text))
+    // tests read what was copied here; a hidden test run leaves the clipboard of whoever is
+    // using the PC alone
+    if (isTest) (globalThis as { __pagewellClipboard?: string }).__pagewellClipboard = str(text)
+    if (!hiddenWindows) clipboard.writeText(str(text))
   })
 
   // the Microsoft Store version; tests stand in for it with PAGEWELL_STORE_APP=1
