@@ -81,6 +81,8 @@ class ReadAloudController {
   private gen = 0
   /** each start (and restart) is numbered: a slower one that finishes after a newer one gives up */
   private starting = 0
+  /** the number of the search for the next (or the last) chapter under way, or 0 */
+  private searching = 0
   /** whether a voice tells where it is (its word boundaries): unknown until it has spoken */
   private boundaryVoices = new Map<string, boolean>()
   /** the CFIs of the chapter's sentences: the range (for the mark), and its start (the place) */
@@ -268,6 +270,7 @@ class ReadAloudController {
   /** Stops reading: the mark goes, and the place stays where it was. */
   stop(): void {
     this.starting++
+    this.searching = 0
     this.silence()
     this.chapter = null
     this.waiting = null
@@ -282,6 +285,7 @@ class ReadAloudController {
     const { phase } = useReadAloud.getState()
     if (phase !== 'playing' && phase !== 'starting') return
     this.starting++
+    this.searching = 0
     this.silence()
     useReadAloud.setState({ phase: 'paused' })
   }
@@ -314,24 +318,31 @@ class ReadAloudController {
     const target = this.index + by
     if (target >= 0 && target < chapter.sentences.length) return this.goTo(target)
     if (by > 0) {
-      if (phase === 'playing') return this.goOn(chapter.section, this.starting)
+      if (phase === 'playing') return this.goOn(chapter.section)
       return
     }
     // the last sentence of the chapter before
     const token = ++this.starting
+    this.searching = token
     this.silence()
-    for (let section = engine.sectionBeside(chapter.section, -1); section >= 0; section = engine.sectionBeside(section, -1)) {
-      if (!engine.shownSections().some((s) => s.index === section) && !(await engine.sectionHasText(section))) continue
-      if (token !== this.starting) return
-      const view = await this.open(engine, section)
-      if (token !== this.starting) return
-      if (!view) continue
-      const before = readChapter(view.document, view.index)
-      if (!before.sentences.length) continue
-      this.useChapter(before)
-      return this.goTo(before.sentences.length - 1)
+    try {
+      for (let section = engine.sectionBeside(chapter.section, -1); section >= 0; section = engine.sectionBeside(section, -1)) {
+        if (!engine.shownSections().some((s) => s.index === section) && !(await engine.sectionHasText(section))) continue
+        if (token !== this.starting) return
+        const view = await this.open(engine, section)
+        if (token !== this.starting) return
+        if (!view) continue
+        const before = readChapter(view.document, view.index)
+        if (!before.sentences.length) continue
+        this.useChapter(before)
+        this.searching = 0
+        return this.goTo(before.sentences.length - 1)
+      }
+      this.searching = 0
+      this.goTo(0)
+    } finally {
+      if (this.searching === token) this.searching = 0
     }
-    this.goTo(0)
   }
 
   private goTo(index: number): void {
@@ -454,31 +465,41 @@ class ReadAloudController {
     })
   }
 
-  /** Sentence `last` has been read: the next one, or the next chapter. */
+  /** Sentence `last` has been read: the next one, or the next chapter (unless it is being looked for). */
   private after(last: number): void {
     const chapter = this.chapter
-    if (!chapter) return
+    if (!chapter || this.searching) return
     if (last + 1 < chapter.sentences.length) this.speakFrom(last + 1)
     else if (chapter.endsBook) this.finish()
-    else void this.goOn(chapter.section, this.starting)
+    else void this.goOn(chapter.section)
   }
 
-  /** Goes on into the chapters after a section, past those with nothing to read. */
-  private async goOn(section: number, token: number): Promise<void> {
+  /**
+   * Goes on into the chapters after a section, past those with nothing to read. A newer
+   * search (the next sentence asked for twice) takes over from an older one.
+   */
+  private async goOn(section: number): Promise<void> {
     const engine = epub()
     if (!engine) return
+    const token = ++this.starting
+    this.searching = token
     this.silence()
-    const found = await this.findAfter(engine, section, token)
-    if (token !== this.starting) return
-    if (!found) return this.finish()
-    this.useChapter(found.chapter)
-    // the sleep timer set to the end of the chapter: stop before this one
-    if (this.sleepChapter !== null && this.chapterKey(0) !== this.sleepChapter) {
-      this.arrive(0)
-      this.pauseForSleep()
-      return
+    try {
+      const found = await this.findAfter(engine, section, token)
+      if (token !== this.starting) return
+      this.searching = 0
+      if (!found) return this.finish()
+      this.useChapter(found.chapter)
+      // the sleep timer set to the end of the chapter: stop before this one
+      if (this.sleepChapter !== null && this.chapterKey(0) !== this.sleepChapter) {
+        this.arrive(0)
+        this.pauseForSleep()
+        return
+      }
+      this.speakFrom(0)
+    } finally {
+      if (this.searching === token) this.searching = 0
     }
-    this.speakFrom(0)
   }
 
   /** A section on the screen, turned to when it isn't (a picture-only one is turned past). */
@@ -644,7 +665,8 @@ class ReadAloudController {
   /** A voice that has stopped telling where it is has stalled: start the sentence again. */
   private check(): void {
     const { phase, sleep, rate } = useReadAloud.getState()
-    if (phase !== 'playing' || this.moving || !this.chapter) return
+    // (nothing is being said while the next chapter is looked for)
+    if (phase !== 'playing' || this.moving || this.searching || !this.chapter) return
     if (sleep?.kind === 'minutes' && Date.now() >= sleep.until + 20_000) return this.pauseForSleep()
     const s = this.chapter.sentences[this.index]
     if (!s) return

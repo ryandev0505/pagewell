@@ -241,6 +241,30 @@ test.describe.serial('Pagewell read aloud', () => {
     await reader.close()
   })
 
+  test('while the next chapter is looked for, the voice is not started again', async () => {
+    const reader = await openBook('Wonderland', { msPerChar: 3 })
+    await goToChapter(reader, 'CHAPTER II.')
+    const chapterTwo = (await aloud(reader)).section
+    await reader.keyboard.press('ArrowLeft')
+    await expect.poll(async () => (await aloud(reader)).section).toBe(chapterTwo - 1)
+    // looking for the next chapter takes a while, as past a long run of pages of pictures
+    await reader.evaluate(() => {
+      const engine = (window as any).__folioReader.getEngine()
+      const hasText = engine.sectionHasText.bind(engine)
+      engine.sectionHasText = async (i: number) => {
+        await new Promise((r) => setTimeout(r, 12_000))
+        return hasText(i)
+      }
+    })
+    await reader.keyboard.press('Control+Shift+U')
+    await expect.poll(async () => (await aloud(reader)).sentence?.section ?? -1, { timeout: 45_000 }).toBe(chapterTwo)
+    // the watchdog kept quiet meanwhile: nothing was read twice
+    const spoken: string[] = (await aloud(reader)).spoken.map((s: any) => s.text)
+    expect(spoken.length).toBeGreaterThan(1)
+    expect(new Set(spoken).size).toBe(spoken.length)
+    await reader.close()
+  })
+
   test('pages of pictures are passed by, and reading stops at the end of the book', async () => {
     // a cover, a chapter, a full-page plate, and a last chapter
     const reader = await openBook('插圖本', { msPerChar: 2 })
