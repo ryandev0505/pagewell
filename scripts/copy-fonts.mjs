@@ -72,27 +72,30 @@ for (const name of ['Noto Sans TC', 'Noto Serif TC', 'Noto Sans SC', 'Noto Serif
   }
   css.push(faceCss)
   copyFileSync(join(pkg, 'LICENSE'), join(dest, `${dir}-LICENSE.txt`))
-  // its latin subset has the ellipsis (U+2026), taken below
+  // its latin subset has the punctuation taken below (the middle dot, General Punctuation)
   const latin = faceCss.split('@font-face').find((rule) => rule.includes(`${dir}-latin-wght-normal.woff2`))
-  if (!latin?.includes('U+2000-206F')) throw new Error(`no ellipsis in the latin subset of ${name}`)
+  if (!latin?.includes('U+0000-00FF') || !latin.includes('U+2000-206F')) throw new Error(`no punctuation in the latin subset of ${name}`)
 }
 
-// A Latin font sets the ellipsis of Chinese text (……) on the baseline; a Chinese book in a
-// Latin font takes it from one of these, in the middle of the line (themes.ts, ELLIPSIS).
-// Each holds U+2026 alone: 思源宋體's and 思源黑體's, and 標楷體's, 新細明體's and 宋体's
+// A Latin font sets the punctuation Chinese text shares with Latin text as Latin: the
+// ellipsis (……) on the baseline, quotation marks (“”) and dashes (——) narrow, the middle dot
+// (·) small. A Chinese book in a Latin font takes them from one of these, as Chinese faces
+// set them, in the middle of the line and a character wide (themes.ts, PUNCTUATION): each
+// holds those marks alone, 思源宋體's and 思源黑體's, and 標楷體's, 新細明體's and 宋体's
 // where Windows has them.
+const CJK_PUNCTUATION = 'U+00B7, U+2014-2015, U+2018-2019, U+201C-201D, U+2025-2027'
 for (const [family, dir, local] of [
-  ['Folio Ellipsis Serif TC', 'noto-serif-tc'],
-  ['Folio Ellipsis Serif SC', 'noto-serif-sc'],
-  ['Folio Ellipsis Sans TC', 'noto-sans-tc'],
-  ['Folio Ellipsis Sans SC', 'noto-sans-sc'],
-  ['Folio Ellipsis Kai TC', 'noto-serif-tc', 'DFKai-SB'],
-  ['Folio Ellipsis Ming TC', 'noto-serif-tc', 'PMingLiU'],
-  ['Folio Ellipsis Song SC', 'noto-serif-sc', 'SimSun']
+  ['Folio Punctuation Serif TC', 'noto-serif-tc'],
+  ['Folio Punctuation Serif SC', 'noto-serif-sc'],
+  ['Folio Punctuation Sans TC', 'noto-sans-tc'],
+  ['Folio Punctuation Sans SC', 'noto-sans-sc'],
+  ['Folio Punctuation Kai TC', 'noto-serif-tc', 'DFKai-SB'],
+  ['Folio Punctuation Ming TC', 'noto-serif-tc', 'PMingLiU'],
+  ['Folio Punctuation Song SC', 'noto-serif-sc', 'SimSun']
 ]) {
   const src = `${local ? `local('${local}'), ` : ''}url(${dir}/${dir}-latin-wght-normal.woff2) format('woff2-variations')`
   css.push(
-    `@font-face { font-family: '${family}'; font-style: normal; font-weight: 200 900; font-display: swap; src: ${src}; unicode-range: U+2026; }`
+    `@font-face { font-family: '${family}'; font-style: normal; font-weight: 200 900; font-display: swap; src: ${src}; unicode-range: ${CJK_PUNCTUATION}; }`
   )
 }
 

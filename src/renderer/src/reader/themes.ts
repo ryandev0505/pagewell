@@ -187,7 +187,7 @@ export interface FontFace {
   label: string | Names
   /** CSS font-family stack; empty = the publisher's fonts */
   css: string
-  /** a Latin font's stack for a Chinese book, which takes its ellipsis from a Chinese face */
+  /** a Latin font's stack for a Chinese book, which takes its punctuation (…“”——·) from a Chinese face */
   chineseCss?: string
   /** the Chinese face's bitmap sizes, and what is set at them (see MING_BITMAPS) */
   bitmaps?: Bitmaps
@@ -304,22 +304,23 @@ export function screenFit(key: string | undefined, script: ChineseScript, size: 
   return nudge === null ? { px, bitmapFree: true } : { px: px * nudge, bitmapFree: false }
 }
 
-// A Latin font sets the ellipsis of Chinese text (……) on the baseline. A Chinese book takes
-// it from a Chinese face instead, in the middle of the line: these families hold U+2026
-// alone (folio-fonts.css). 標楷體, 新細明體 and 宋体 have their own; 微軟正黑體, 微軟雅黑 and
-// 楷体 put theirs on the baseline as well, so sans text takes 思源黑體's and Simplified 楷书
-// 思源宋体's.
-const ELLIPSIS: Record<keyof typeof CHINESE, Record<ChineseScript, string>> = {
-  serif: { hant: "'Folio Ellipsis Serif TC'", hans: "'Folio Ellipsis Serif SC'" },
-  sans: { hant: "'Folio Ellipsis Sans TC'", hans: "'Folio Ellipsis Sans SC'" },
-  kai: { hant: "'Folio Ellipsis Kai TC'", hans: "'Folio Ellipsis Serif SC'" },
-  ming: { hant: "'Folio Ellipsis Ming TC'", hans: "'Folio Ellipsis Song SC'" }
+// A Latin font sets the punctuation Chinese text shares with Latin text as Latin: the
+// ellipsis (……) on the baseline, quotation marks (“”) and dashes narrow. A Chinese book takes
+// them from a Chinese face instead, in the middle of the line and a character wide: these
+// families hold those marks alone (folio-fonts.css). 標楷體, 新細明體 and 宋体 have their own;
+// 微軟正黑體, 微軟雅黑 and 楷体 put the ellipsis on the baseline as well, so sans text takes
+// 思源黑體's and Simplified 楷书 思源宋体's.
+const PUNCTUATION: Record<keyof typeof CHINESE, Record<ChineseScript, string>> = {
+  serif: { hant: "'Folio Punctuation Serif TC'", hans: "'Folio Punctuation Serif SC'" },
+  sans: { hant: "'Folio Punctuation Sans TC'", hans: "'Folio Punctuation Sans SC'" },
+  kai: { hant: "'Folio Punctuation Kai TC'", hans: "'Folio Punctuation Serif SC'" },
+  ming: { hant: "'Folio Punctuation Ming TC'", hans: "'Folio Punctuation Song SC'" }
 }
 
 const latin = (key: string, name: string, family: string, chinese: keyof typeof CHINESE): FontChoice => {
   const stacks = (group: keyof typeof CHINESE, script: ChineseScript): Stacks => ({
     css: `${family}, ${CHINESE[group][script]}`,
-    chineseCss: `${ELLIPSIS[group][script]}, ${family}, ${CHINESE[group][script]}`
+    chineseCss: `${PUNCTUATION[group][script]}, ${family}, ${CHINESE[group][script]}`
   })
   const face = (script: ChineseScript): FontFace => ({
     label: name,

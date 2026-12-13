@@ -81,7 +81,7 @@ describe('reading fonts', () => {
     expect(screenFit('georgia', 'hans', at(90)).px).toBeCloseTo(18, 9)
     expect(screenFit('georgia', 'hans', at(80))).toEqual({ px: 15.36, bitmapFree: true })
     expect(fontCss('georgia', 'hans', false, true)).toBe("Georgia, 'Folio Noto Serif SC', SimSun, serif")
-    expect(fontCss('georgia', 'hant', true, true)).toBe("'Folio Ellipsis Serif TC', Georgia, 'Folio Noto Serif TC', PMingLiU, MingLiU, serif")
+    expect(fontCss('georgia', 'hant', true, true)).toBe("'Folio Punctuation Serif TC', Georgia, 'Folio Noto Serif TC', PMingLiU, MingLiU, serif")
     // the type-style samples (17 px): 宋体 at 18
     expect(screenFit('georgia', 'hans', { px: 17 }).px).toBe(18)
     // the other fonts have no bitmaps to keep away from; 新細明體 chosen by name stays itself
@@ -131,17 +131,17 @@ describe('reading fonts', () => {
     expect(bitmapNudge({ px: 12.4 }, [12, 13, 15, 16, 20])).toBeNull()
   })
 
-  it("gives a Chinese book in a Latin font a Chinese face's ellipsis, in the middle of the line", () => {
-    expect(fontCss('charis', 'hant', true)).toBe("'Folio Ellipsis Serif TC', 'Folio Charis', 'Folio Noto Serif TC', PMingLiU, MingLiU, serif")
+  it("gives a Chinese book in a Latin font a Chinese face's punctuation (…“”——·), in the middle of the line", () => {
+    expect(fontCss('charis', 'hant', true)).toBe("'Folio Punctuation Serif TC', 'Folio Charis', 'Folio Noto Serif TC', PMingLiU, MingLiU, serif")
     // 新細明體's and 宋体's own
-    expect(fontCss('georgia', 'hant', true)).toBe("'Folio Ellipsis Ming TC', Georgia, PMingLiU, MingLiU, 'Folio Noto Serif TC', serif")
-    expect(fontCss('georgia', 'hans', true)).toBe("'Folio Ellipsis Song SC', Georgia, SimSun, NSimSun, 'Folio Noto Serif SC', serif")
+    expect(fontCss('georgia', 'hant', true)).toBe("'Folio Punctuation Ming TC', Georgia, PMingLiU, MingLiU, 'Folio Noto Serif TC', serif")
+    expect(fontCss('georgia', 'hans', true)).toBe("'Folio Punctuation Song SC', Georgia, SimSun, NSimSun, 'Folio Noto Serif SC', serif")
     // 標楷體's own; 楷体 puts it on the baseline, so Simplified 楷书 takes 思源宋体's
-    expect(fontCss('palatino', 'hant', true)).toMatch(/^'Folio Ellipsis Kai TC', 'Palatino Linotype'/)
-    expect(fontCss('palatino', 'hans', true)).toMatch(/^'Folio Ellipsis Serif SC', 'Palatino Linotype'/)
+    expect(fontCss('palatino', 'hant', true)).toMatch(/^'Folio Punctuation Kai TC', 'Palatino Linotype'/)
+    expect(fontCss('palatino', 'hans', true)).toMatch(/^'Folio Punctuation Serif SC', 'Palatino Linotype'/)
     // 微軟正黑體 and 微軟雅黑 put it on the baseline too: 思源黑體's
-    expect(fontCss('inter', 'hant', true)).toMatch(/^'Folio Ellipsis Sans TC', 'Folio Inter'/)
-    expect(fontCss('segoe', 'hans', true)).toMatch(/^'Folio Ellipsis Sans SC', 'Segoe UI'/)
+    expect(fontCss('inter', 'hant', true)).toMatch(/^'Folio Punctuation Sans TC', 'Folio Inter'/)
+    expect(fontCss('segoe', 'hans', true)).toMatch(/^'Folio Punctuation Sans SC', 'Segoe UI'/)
     // an English book keeps the Latin font's; a Chinese font already has its own
     expect(fontCss('charis', 'hant', false)).toBe("'Folio Charis', 'Folio Noto Serif TC', PMingLiU, MingLiU, serif")
     for (const key of ['original', 'notoserif', 'notosans', 'mingliu', 'kai', 'jhenghei', 'huninn']) {
@@ -149,22 +149,23 @@ describe('reading fonts', () => {
     }
   })
 
-  it('defines every ellipsis face it names, for U+2026 alone', () => {
+  it('defines every punctuation face it names, for the marks Chinese text shares with Latin text alone', () => {
     const script = readFileSync(join(__dirname, '..', 'scripts', 'copy-fonts.mjs'), 'utf8')
     const named = new Set(
       FONT_CHOICES.flatMap((f) => [f.hant.chineseCss, f.hans.chineseCss]).flatMap((css) => (css ? [css.split(', ')[0]] : []))
     )
     expect([...named].sort()).toEqual([
-      "'Folio Ellipsis Kai TC'",
-      "'Folio Ellipsis Ming TC'",
-      "'Folio Ellipsis Sans SC'",
-      "'Folio Ellipsis Sans TC'",
-      "'Folio Ellipsis Serif SC'",
-      "'Folio Ellipsis Serif TC'",
-      "'Folio Ellipsis Song SC'"
+      "'Folio Punctuation Kai TC'",
+      "'Folio Punctuation Ming TC'",
+      "'Folio Punctuation Sans SC'",
+      "'Folio Punctuation Sans TC'",
+      "'Folio Punctuation Serif SC'",
+      "'Folio Punctuation Serif TC'",
+      "'Folio Punctuation Song SC'"
     ])
     for (const family of named) expect(script).toContain(`[${family}, `)
-    expect(script).toContain('unicode-range: U+2026; }')
+    expect(script).toContain("const CJK_PUNCTUATION = 'U+00B7, U+2014-2015, U+2018-2019, U+201C-201D, U+2025-2027'")
+    expect(script).toContain('unicode-range: ${CJK_PUNCTUATION}; }')
   })
 
   it('sets Simplified text in the Simplified faces, and names the face it uses', () => {
@@ -216,11 +217,11 @@ describe('As published', () => {
     expect(css).toContain('Georgia')
   })
 
-  it("sets a Chinese book's ellipsis in a Chinese face, with the publisher's fonts or a chosen one", () => {
-    expect(buildEpubCss(settings, theme, false, false, true)).toContain(`:where(html) { font-family: 'Folio Ellipsis Serif TC', 'Folio Charis',`)
+  it("sets a Chinese book's punctuation in a Chinese face, with the publisher's fonts or a chosen one", () => {
+    expect(buildEpubCss(settings, theme, false, false, true)).toContain(`:where(html) { font-family: 'Folio Punctuation Serif TC', 'Folio Charis',`)
     expect(buildEpubCss({ ...settings, fontFamily: 'georgia' }, theme, false, false, true)).toContain(
-      "font-family: 'Folio Ellipsis Ming TC', Georgia, PMingLiU"
+      "font-family: 'Folio Punctuation Ming TC', Georgia, PMingLiU"
     )
-    expect(buildEpubCss({ ...settings, fontFamily: 'georgia' }, theme, false, false, false)).not.toContain('Ellipsis')
+    expect(buildEpubCss({ ...settings, fontFamily: 'georgia' }, theme, false, false, false)).not.toContain('Punctuation')
   })
 })
