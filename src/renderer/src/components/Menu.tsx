@@ -18,14 +18,15 @@ export interface MenuItem {
 }
 
 interface MenuState {
-  menu: { x: number; y: number; items: MenuItem[]; minWidth?: number } | null
-  open(x: number, y: number, items: MenuItem[], minWidth?: number): void
+  /** above: the menu's foot is at y (a menu opened from a bar at the foot of the window) */
+  menu: { x: number; y: number; items: MenuItem[]; minWidth?: number; above?: boolean } | null
+  open(x: number, y: number, items: MenuItem[], minWidth?: number, above?: boolean): void
   close(): void
 }
 
 const useMenuStore = create<MenuState>((set) => ({
   menu: null,
-  open: (x, y, items, minWidth) => set({ menu: { x, y, items, minWidth } }),
+  open: (x, y, items, minWidth, above) => set({ menu: { x, y, items, minWidth, above } }),
   close: () => set({ menu: null })
 }))
 
@@ -40,6 +41,12 @@ export function openMenuBelow(el: HTMLElement, items: MenuItem[], alignRight = f
   useMenuStore.getState().open(alignRight ? r.right : r.left, r.bottom + 4, items, alignRight ? -1 : undefined)
 }
 
+/** Open a pull-up menu above an element (a button in a bar at the foot of the window). */
+export function openMenuAbove(el: HTMLElement, items: MenuItem[]): void {
+  const r = el.getBoundingClientRect()
+  useMenuStore.getState().open(r.left, r.top - 4, items, undefined, true)
+}
+
 export function closeMenu(): void {
   useMenuStore.getState().close()
 }
@@ -49,6 +56,7 @@ function MenuList({
   x,
   y,
   alignRight,
+  above,
   onDone,
   depth
 }: {
@@ -56,6 +64,7 @@ function MenuList({
   x: number
   y: number
   alignRight?: boolean
+  above?: boolean
   onDone(): void
   depth: number
 }): React.JSX.Element {
@@ -70,12 +79,12 @@ function MenuList({
     const w = el.offsetWidth
     const h = el.offsetHeight
     let left = alignRight ? x - w : x
-    let top = y
+    let top = above ? Math.max(6, y - h) : y
     if (left + w > window.innerWidth - 6) left = window.innerWidth - w - 6
     if (left < 6) left = 6
     if (top + h > window.innerHeight - 6) top = Math.max(6, window.innerHeight - h - 6)
     setPos({ left, top })
-  }, [x, y, alignRight, depth])
+  }, [x, y, alignRight, above, depth])
 
   const activate = (index: number): void => {
     const item = items[index]
@@ -211,6 +220,7 @@ export function MenuHost(): React.JSX.Element | null {
       x={menu.x}
       y={menu.y}
       alignRight={menu.minWidth === -1}
+      above={menu.above}
       onDone={close}
       depth={0}
     />
