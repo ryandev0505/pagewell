@@ -217,6 +217,35 @@ The text of each listing, field by field. Each block is the field's exact text, 
 
 The Store's search finds an app by these words, so the name and the first lines say what Pagewell is and what it opens, in the words people search with. Each listing keeps the brand among its keywords (頁頁, 页页, pagewell): since the names became 頁頁閱讀器 Pagewell and the like on 2026-12-11, the Store's search found Pagewell only by its full name, not by 頁頁 alone.
 
+## Proposed for the boss's approval
+
+> **Not approved yet, and not in Partner Center.** The names and keyword fields in the listings below are left as they are. Nothing here is submitted until the owner approves it.
+
+### Keywords: the brand, in every listing
+
+The keyword fields below already end with the brand (頁頁, 页页, pagewell), written in for the next submission on 2026-12-13; the listing live since 2026-12-11 was submitted without them. Since the names became 頁頁閱讀器 Pagewell and the like, searching 頁頁 in Taiwan, 页页 in China or pagewell in the US no longer finds Pagewell, only its full name does (market audit F1). Shoppers never see keywords, and Store policy 10.1.3 allows the app's own name.
+
+Proposed with the 1.9 submission, one change per listing beyond the brand:
+
+| Listing | Keywords proposed | Change from the fields below | Why |
+| --- | --- | --- | --- |
+| 繁體中文 | 電子書閱讀器, 電子書, 小說閱讀器, 小說, epub 閱讀器, txt 閱讀器, 頁頁 | 小說 in place of 看書 | No Store reader answers 小說, the word web-novel readers search (F7); 看書 is too broad to rank for |
+| 简体中文 | 小说阅读器, 电子书阅读器, 电子书, 小说, EPUB阅读器, TXT阅读器, 页页 | 小说 in place of 看书 | The same, for mainland readers |
+| English | ebook reader, epub reader, book reader, txt reader, mobi reader, pagewell, ebook | mobi reader in place of read books | 1.9 opens MOBI and AZW3; "read books" finds nothing an e-reader ranks for |
+
+No pricing words (免費, free) and no other products' names (Kindle): policy 10.1.3 bars them. Two or three days after the listing goes live, search 頁頁, 页页 and pagewell in the Store again (`tasks/probes/store-rank.py`).
+
+### Name: add 電子書 to the Chinese names?
+
+Today: **頁頁閱讀器 Pagewell** (zh-TW) and **页页阅读器 Pagewell** (zh-CN). Proposed: **頁頁 電子書閱讀器** and **页页 电子书阅读器**, with the space, and without the Latin "Pagewell". The English name stays **Pagewell Ebook Reader**.
+
+**Recommendation: yes, with the 1.9 submission, together with the keywords.**
+- **Brand search (F1).** On 12/11 the old name 頁頁 Pagewell, with 頁頁 a word of its own, was first for 頁頁; two days after the rename it isn't in the top 40. The likeliest cause is the Store's word-splitting, which doesn't take 頁頁 out of 頁頁閱讀器. The space puts it back as a word. The keyword alone may fix it, but nobody knows, and the launch posts start on 12/29.
+- **One certification, not two.** Keywords first and the name later, if needed, would take a second submission and another three days of certification before the launch. Both at once leaves time to check and fall back.
+- **電子書 is the word Taiwan searches (F14).** The leader for 電子書閱讀器 and epub carries it in its name. 電子書閱讀器 is a category noun like "Ebook Reader", which already passed certification in the English name; it is not a string of keywords (policy 10.1.1). No format list goes in the name.
+- **Pagewell can go from the Chinese names.** Nobody in Taiwan or China searches it, and another developer's app comes first for it.
+- **Risk.** The two names must be reserved in Partner Center first. Certification risk is low but not nil: if a name is refused, resubmit with the keywords only. The package's display name (頁頁 Pagewell) doesn't change.
+
 ## Listing: 繁體中文
 
 **Product name**: 頁頁閱讀器 Pagewell
