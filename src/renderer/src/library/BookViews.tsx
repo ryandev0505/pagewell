@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { languageLocale } from '@shared/language'
 import type { BookRecord, Language, LibrarySort } from '@shared/types'
-import { BookCover } from '../components/BookCover'
+import { BookCover, useCoverShifts } from '../components/BookCover'
 import { IconEllipsis } from '../components/Icons'
 import { openMenu, openMenuBelow } from '../components/Menu'
 import { useT } from '../lib/app-store'
@@ -57,6 +57,7 @@ export function BookGrid({ books, reorderable, finishedShelf }: GridProps): Reac
   const selection = useLibrary((s) => s.selection)
   const [dropBefore, setDropBefore] = useState<string | null>(null)
   const { tabStop, focused } = useBookTabStop(books.map((b) => b.id))
+  const shifts = useCoverShifts(books)
 
   const reorder = (draggedIds: string[], beforeId: string): void => {
     const ids = books.map((b) => b.id).filter((id) => !draggedIds.includes(id))
@@ -73,7 +74,7 @@ export function BookGrid({ books, reorderable, finishedShelf }: GridProps): Reac
       aria-label={t('books')}
       onClick={(e) => e.target === e.currentTarget && useLibrary.getState().setSelection([])}
     >
-      {books.map((book) => (
+      {books.map((book, i) => (
         <div
           key={book.id}
           className={`book-tile${selection.includes(book.id) ? ' selected' : ''}${dropBefore === book.id ? ' drop-before' : ''}`}
@@ -115,7 +116,7 @@ export function BookGrid({ books, reorderable, finishedShelf }: GridProps): Reac
           }}
         >
           <div className="tile-cover-box">
-            <BookCover book={book} fresh={neverOpened(book)} />
+            <BookCover book={book} fresh={neverOpened(book)} shift={shifts[i]} />
           </div>
           <div className="tile-title">{book.title}</div>
           <div className="tile-author">{book.author || t('unknownAuthor')}</div>
@@ -152,6 +153,7 @@ export function BookList({ books, lang }: { books: BookRecord[]; lang: Language 
   const t = useT()
   const selection = useLibrary((s) => s.selection)
   const { tabStop, focused } = useBookTabStop(books.map((b) => b.id))
+  const shifts = useCoverShifts(books)
   return (
     <div className="book-list" role="grid" aria-multiselectable="true" aria-label={t('books')}>
       <div className="bl-row bl-head" role="row">
@@ -171,7 +173,7 @@ export function BookList({ books, lang }: { books: BookRecord[]; lang: Language 
           {t('colAdded')}
         </div>
       </div>
-      {books.map((book) => (
+      {books.map((book, i) => (
         <div
           key={book.id}
           role="row"
@@ -193,7 +195,7 @@ export function BookList({ books, lang }: { books: BookRecord[]; lang: Language 
           }}
         >
           <div className="bl-title" role="gridcell">
-            <BookCover book={book} className="bl-thumb" />
+            <BookCover book={book} className="bl-thumb" shift={shifts[i]} />
             <span className="bl-title-text">{book.title}</span>
           </div>
           <div className="bl-author" role="gridcell">

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { coverDesign, hashString, isGeneratedGutenbergCover } from '../src/renderer/src/lib/covers'
+import { coverDesign, coverShifts, hashString, isGeneratedGutenbergCover } from '../src/renderer/src/lib/covers'
 
 describe('drawn covers', () => {
   it('bind a Chinese title in thread with a title slip, any other in cloth', () => {
@@ -25,6 +25,26 @@ describe('drawn covers', () => {
     // a word of n characters at about 0.6em each fits 52% of the cover's height (its width)
     const word = 'Extraordinarily'
     expect(coverDesign(`An ${word} Tale`).titleSize * word.length * 0.6).toBeLessThanOrEqual(52.01)
+  })
+
+  it('never look alike side by side, nor one apart', () => {
+    const rgb = (hex: string): number[] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
+    const apart = (a: string, b: string): number => Math.hypot(...rgb(a).map((v, i) => v - rgb(b)[i]))
+    // the welcome screen's row of classics, then a row of many
+    const classics = ['西遊記', '紅樓夢', '三國志演義', '水滸傳', '論語', '道德經'].map((title) => ({ title }))
+    const many = Array.from({ length: 60 }, (_, i) => ({ title: `第${i}卷` }))
+    for (const row of [classics, many]) {
+      const shifts = coverShifts(row)
+      const grounds = row.map((c, i) => coverDesign(c.title, undefined, shifts[i]).ground)
+      // nor like the one before that
+      for (let i = 1; i < grounds.length; i++) expect(apart(grounds[i], grounds[i - 1])).toBeGreaterThanOrEqual(56)
+      for (let i = 2; i < grounds.length; i++) expect(apart(grounds[i], grounds[i - 2])).toBeGreaterThanOrEqual(56)
+      // many keep their own colour
+      expect(shifts.filter((s) => s === 0).length).toBeGreaterThan(row.length / 3)
+    }
+    // a book with a picture of its own stands between: the drawn ones on either side may match
+    expect(coverShifts([{ title: '紅樓夢' }, null, { title: '紅樓夢' }])).toEqual([0, 0, 0])
+    expect(coverShifts([{ title: '紅樓夢' }, { title: '紅樓夢' }])[1]).toBeGreaterThan(0)
   })
 
   it('set a long Chinese title in two columns on the slip', () => {

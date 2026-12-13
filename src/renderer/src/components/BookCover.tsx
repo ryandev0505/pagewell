@@ -1,7 +1,7 @@
-import { useState, type CSSProperties } from 'react'
+import { useMemo, useState, type CSSProperties } from 'react'
 import type { BookFormat, BookRecord } from '@shared/types'
 import { useAppStore } from '../lib/app-store'
-import { coverDesign } from '../lib/covers'
+import { coverDesign, coverShifts } from '../lib/covers'
 
 export function coverUrl(book: BookRecord): string {
   return `folio://cover/${book.id}?v=${book.coverVersion}`
@@ -12,8 +12,19 @@ export function coverUrl(book: BookRecord): string {
  * slip for a Chinese title, a cloth binding for any other. It scales with its box; in a
  * box too small for words only the binding shows.
  */
-export function GeneratedCover({ title, author, format }: { title: string; author?: string; format: BookFormat }): React.JSX.Element {
-  const design = coverDesign(title, author)
+export function GeneratedCover({
+  title,
+  author,
+  format,
+  shift
+}: {
+  title: string
+  author?: string
+  format: BookFormat
+  /** its colour moved along the palette, away from a neighbour's (coverShifts) */
+  shift?: number
+}): React.JSX.Element {
+  const design = coverDesign(title, author, shift)
   // a Chinese title in the interface's characters' face: the Simplified one under the
   // Simplified Chinese interface (whose classics have Simplified titles)
   const simplified = useAppStore((s) => s.settings.language === 'zh-CN')
@@ -53,11 +64,23 @@ export function GeneratedCover({ title, author, format }: { title: string; autho
   )
 }
 
+/**
+ * How far each of a row of books' drawn covers moves its colour, so that two side by side
+ * never look alike (lib/covers.ts coverShifts). By index; books with a cover picture don't.
+ */
+export function useCoverShifts(books: { title: string; author?: string; hasCover?: boolean }[]): number[] {
+  const key = books.map((b) => (b.hasCover ? '' : `${b.title}\u0000${b.author ?? ''}`)).join('\u0001')
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => coverShifts(books.map((b) => (b.hasCover ? null : b))), [key])
+}
+
 interface BookCoverProps {
   book: BookRecord
   className?: string
   /** marks a book never opened: a small vermilion dot at the cover's corner */
   fresh?: boolean
+  /** a drawn cover's colour moved away from its neighbour's (useCoverShifts) */
+  shift?: number
 }
 
 /** How far a picture's shape may stray from its box before it is shown whole instead of filling it. */
@@ -71,7 +94,7 @@ function fitsBox(width: number, height: number, square: boolean): boolean {
  * row of covers lines up. A picture near that shape fills the box; one far from it, and a
  * PDF's first page, is shown whole on paper.
  */
-export function BookCover({ book, className, fresh }: BookCoverProps): React.JSX.Element {
+export function BookCover({ book, className, fresh, shift }: BookCoverProps): React.JSX.Element {
   const [failedVersion, setFailedVersion] = useState<number | null>(null)
   const [whole, setWhole] = useState(false)
   const showImage = book.hasCover && failedVersion !== book.coverVersion
@@ -88,7 +111,7 @@ export function BookCover({ book, className, fresh }: BookCoverProps): React.JSX
           onError={() => setFailedVersion(book.coverVersion)}
         />
       ) : (
-        <GeneratedCover title={book.title} author={book.author} format={book.format} />
+        <GeneratedCover title={book.title} author={book.author} format={book.format} shift={shift} />
       )}
       {fresh && <span className="cover-new" aria-hidden="true" />}
     </div>

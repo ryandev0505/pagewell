@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { GUTENBERG_WAIT_MS, gutenbergMirror } from '@shared/gutenberg-mirror'
 import { bookLanguageName } from '@shared/language'
-import { GeneratedCover } from '../components/BookCover'
+import { GeneratedCover, useCoverShifts } from '../components/BookCover'
 import { CardRow } from '../components/CardRow'
 import { ChipGroup } from '../components/ChipGroup'
 import { showToast } from '../components/Dialogs'
@@ -65,7 +65,7 @@ function cachedLoad(def: ShelfDef): Promise<StoreItem[]> {
   return p
 }
 
-export function StoreCover({ item }: { item: StoreItem }): React.JSX.Element {
+export function StoreCover({ item, shift }: { item: StoreItem; shift?: number }): React.JSX.Element {
   // www.gutenberg.org first, then Project Gutenberg's mirror, then a generated cover
   const [src, setSrc] = useState(item.coverUrl)
   const img = useRef<HTMLImageElement>(null)
@@ -89,10 +89,15 @@ export function StoreCover({ item }: { item: StoreItem }): React.JSX.Element {
       {src ? (
         <img ref={img} src={src} alt={item.title} draggable={false} onError={onError} />
       ) : (
-        <GeneratedCover title={item.title} author={item.author} format={item.kind === 'audiobook' ? 'audio' : 'epub'} />
+        <GeneratedCover title={item.title} author={item.author} format={item.kind === 'audiobook' ? 'audio' : 'epub'} shift={shift} />
       )}
     </div>
   )
+}
+
+/** Catalogue books as covers to draw: one with a picture (a URL) has a cover of its own. */
+export function storeCovers(items: StoreItem[]): { title: string; author?: string; hasCover: boolean }[] {
+  return items.map((item) => ({ title: item.title, author: item.author, hasCover: !!item.coverUrl }))
 }
 
 /** A ring over a cover while its book downloads: how much has come, or turning while unknown. */
@@ -121,12 +126,15 @@ function DownloadRing({ fraction }: { fraction: number }): React.JSX.Element {
 export function StoreTile({
   item,
   onOpen,
-  progress
+  progress,
+  shift
 }: {
   item: StoreItem
   onOpen(item: StoreItem): void
   /** the download under way: 0..1, or -1 while its size is unknown */
   progress?: number
+  /** a drawn cover's colour moved away from its neighbour's */
+  shift?: number
 }): React.JSX.Element {
   const busy = progress !== undefined
   return (
@@ -137,7 +145,7 @@ export function StoreTile({
       title={item.description ? `${item.title}\n${item.description}` : item.title}
     >
       <div className="store-tile-cover">
-        <StoreCover item={item} />
+        <StoreCover item={item} shift={shift} />
         {busy && <DownloadRing fraction={progress} />}
       </div>
       <div className="store-tile-title">{item.title}</div>
@@ -157,6 +165,7 @@ function StoreShelf({ def, onOpen }: { def: ShelfDef; onOpen(item: StoreItem): v
       .catch(() => setError(true))
   }
   useEffect(load, [def])
+  const shifts = useCoverShifts(storeCovers(items ?? []))
   if (items && !items.length) return null
   return (
     <section className="section store-shelf" data-shelf={def.key}>
@@ -178,8 +187,8 @@ function StoreShelf({ def, onOpen }: { def: ShelfDef; onOpen(item: StoreItem): v
         </div>
       ) : (
         <CardRow>
-          {items.map((item) => (
-            <StoreTile key={item.source} item={item} onOpen={onOpen} />
+          {items.map((item, i) => (
+            <StoreTile key={item.source} item={item} onOpen={onOpen} shift={shifts[i]} />
           ))}
         </CardRow>
       )}

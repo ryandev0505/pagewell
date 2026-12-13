@@ -1,5 +1,5 @@
 import type { BookRecord } from '@shared/types'
-import { BookCover } from '../components/BookCover'
+import { BookCover, useCoverShifts } from '../components/BookCover'
 import { CardRow } from '../components/CardRow'
 import { IconChevronRight, IconEllipsis } from '../components/Icons'
 import { openMenu, openMenuBelow } from '../components/Menu'
@@ -68,13 +68,13 @@ function MoreButton({ book, tabbable }: { book: BookRecord; tabbable: boolean })
 /** Which shelf a book stands on: it needn't say what the shelf already does. */
 type ShelfKind = 'reading' | 'want' | 'recent' | 'finished'
 
-function ShelfItem({ book, shelf, focus }: { book: BookRecord; shelf: ShelfKind; focus: ShelfFocus }): React.JSX.Element {
+function ShelfItem({ book, shelf, focus, shift }: { book: BookRecord; shelf: ShelfKind; focus: ShelfFocus; shift: number }): React.JSX.Element {
   const t = useT()
   return (
     <div className="shelf-item" data-book-id={book.id} {...cardHandlers(book, t, focus)}>
       <div className="shelf-cover-box">
         {/* everything recently added is new: no dot there */}
-        <BookCover book={book} fresh={shelf !== 'recent' && neverOpened(book)} />
+        <BookCover book={book} fresh={shelf !== 'recent' && neverOpened(book)} shift={shift} />
       </div>
       <div className="shelf-info">
         <div className="shelf-text">
@@ -89,7 +89,7 @@ function ShelfItem({ book, shelf, focus }: { book: BookRecord; shelf: ShelfKind;
 }
 
 /** The book being read: its cover large, how far in, when, and a button to go on. */
-function CurrentBook({ book, focus }: { book: BookRecord; focus: ShelfFocus }): React.JSX.Element {
+function CurrentBook({ book, focus, shift }: { book: BookRecord; focus: ShelfFocus; shift: number }): React.JSX.Element {
   const t = useT()
   const language = useAppStore((s) => s.settings.language)
   const when = lastReadDay(book.lastOpenedAt ?? Date.now())
@@ -102,7 +102,7 @@ function CurrentBook({ book, focus }: { book: BookRecord; focus: ShelfFocus }): 
   return (
     <div className="current-book" data-book-id={book.id} {...cardHandlers(book, t, focus)}>
       <div className="current-book-cover">
-        <BookCover book={book} />
+        <BookCover book={book} shift={shift} />
       </div>
       <div className="current-book-info">
         <div className="current-book-title">{book.title}</div>
@@ -133,6 +133,7 @@ function CurrentBook({ book, focus }: { book: BookRecord; focus: ShelfFocus }): 
 function Shelf({ title, books, seeAll, shelf }: { title: string; books: BookRecord[]; seeAll?: SectionId; shelf: ShelfKind }): React.JSX.Element | null {
   const t = useT()
   const focus = useBookTabStop(books.map((b) => b.id))
+  const shifts = useCoverShifts(books)
   if (!books.length) return null
   return (
     <section className="section home-shelf">
@@ -146,8 +147,8 @@ function Shelf({ title, books, seeAll, shelf }: { title: string; books: BookReco
         )}
       </div>
       <CardRow label={title}>
-        {books.map((book) => (
-          <ShelfItem key={book.id} book={book} shelf={shelf} focus={focus} />
+        {books.map((book, i) => (
+          <ShelfItem key={book.id} book={book} shelf={shelf} focus={focus} shift={shifts[i]} />
         ))}
       </CardRow>
     </section>
@@ -158,6 +159,7 @@ function Shelf({ title, books, seeAll, shelf }: { title: string; books: BookReco
 function ContinueShelf({ books }: { books: BookRecord[] }): React.JSX.Element | null {
   const t = useT()
   const focus = useBookTabStop(books.map((b) => b.id))
+  const shifts = useCoverShifts(books)
   if (!books.length) return null
   const [current, ...others] = books
   return (
@@ -166,9 +168,9 @@ function ContinueShelf({ books }: { books: BookRecord[] }): React.JSX.Element | 
         <h2>{t('continueReading')}</h2>
       </div>
       <CardRow label={t('continueReading')}>
-        <CurrentBook book={current} focus={focus} />
-        {others.map((book) => (
-          <ShelfItem key={book.id} book={book} shelf="reading" focus={focus} />
+        <CurrentBook book={current} focus={focus} shift={shifts[0]} />
+        {others.map((book, i) => (
+          <ShelfItem key={book.id} book={book} shelf="reading" focus={focus} shift={shifts[i + 1]} />
         ))}
       </CardRow>
     </section>

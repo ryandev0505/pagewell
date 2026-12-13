@@ -3,7 +3,8 @@ import { useAppStore, useT } from '../lib/app-store'
 import { starterBooks } from '../lib/classics'
 import { addBooksViaDialog } from './actions'
 import { useLibrary } from './library-store'
-import { StoreTile, useDownloads } from './StoreView'
+import { useCoverShifts } from '../components/BookCover'
+import { storeCovers, StoreTile, useDownloads } from './StoreView'
 
 /**
  * The library before its first book. A reader who has files adds them; one who has none
@@ -14,6 +15,8 @@ export function EmptyLibrary(): React.JSX.Element {
   const t = useT()
   const language = useAppStore((s) => s.settings.language)
   const { downloads, read } = useDownloads()
+  const starters = starterBooks(language)
+  const shifts = useCoverShifts(storeCovers(starters))
   return (
     <div className="welcome">
       <div className="empty-state welcome-add">
@@ -34,8 +37,8 @@ export function EmptyLibrary(): React.JSX.Element {
           <p>{t('starterSub')}</p>
         </div>
         <div className="welcome-row">
-          {starterBooks(language).map((item) => (
-            <StoreTile key={item.source} item={item} onOpen={(it) => void read(it)} progress={downloads[item.source]} />
+          {starters.map((item, i) => (
+            <StoreTile key={item.source} item={item} onOpen={(it) => void read(it)} progress={downloads[item.source]} shift={shifts[i]} />
           ))}
         </div>
       </section>
