@@ -179,6 +179,13 @@ export class PageEstimator {
     return this.measured.has(section)
   }
 
+  /** Forgets the pages measured: they are to be counted again. */
+  forget(): void {
+    this.measured.clear()
+    this.prefix = null
+    this.changes++
+  }
+
   /** The real number of pages of each section, 0 for one not measured, to save them. */
   measuredCounts(): number[] {
     return this.counts.map((_, section) => this.measured.get(section) ?? 0)

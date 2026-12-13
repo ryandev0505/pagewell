@@ -217,6 +217,8 @@ export class EpubEngine implements ReaderEngine {
   private storyEnd: { index: number; cfi: string; share?: number } | null = null
   /** the book's pages counted in the layouts it was read in (BookData.pageCounts), newest first */
   private pageCounts: PageCounts[]
+  /** the counts taken from those for the layout in use, to check them against the chapters shown */
+  private restored: { key: string; pages: number[] } | null = null
 
   constructor(opts: EpubEngineOptions) {
     this.opts = opts
@@ -1028,7 +1030,13 @@ export class EpubEngine implements ReaderEngine {
         // a layout the book was read in before has its pages counted already
         if (this.estimator.setLayout(cpp, key)) this.restorePageCounts(key)
         this.schedulePagination(key)
-        if (sd?.total) this.estimator.measure(loc.start.index, sd.total)
+        if (sd?.total) {
+          // a chapter shown with other pages than were saved for it: the counts are of another
+          // edition of the book, or of another PC's fonts; this layout is counted again
+          const saved = this.restored?.key === key ? this.restored.pages[loc.start.index] : 0
+          if (saved && saved !== sd.total) this.recount(key)
+          this.estimator.measure(loc.start.index, sd.total)
+        }
         const before = this.estimator.pagesBefore(loc.start.index)
         relocation.pageLeft = before + (sd?.page ?? 1)
         if (geom.divisor > 1 && ed && loc.end.index === loc.start.index && ed.page !== sd.page) {
@@ -1905,14 +1913,31 @@ export class EpubEngine implements ReaderEngine {
   /** Takes the pages saved for a layout as measured: a book read so before isn't counted again. */
   private restorePageCounts(key: string): void {
     const estimator = this.estimator
+    this.restored = null
     if (!estimator) return
     const pages = savedPageCounts(this.pageCounts, key, estimator.sectionCount)
     if (!pages) return
+    this.restored = { key, pages }
     pages.forEach((count, section) => {
       if (count > 0) estimator.measure(section, count)
     })
     // the layout read in last is the last to give way (kept so with the next count saved)
     this.pageCounts = rememberPageCounts(this.pageCounts, { key, pages })
+  }
+
+  /**
+   * Drops a layout's saved page counts that a chapter shown has contradicted, and counts the
+   * layout again: the chapters shown after a wrong count would show wrong page numbers, and
+   * the count would never be taken again.
+   */
+  private recount(key: string): void {
+    this.restored = null
+    this.pageCounts = this.pageCounts.filter((c) => c.key !== key)
+    this.opts.events.onPageCounts?.(this.pageCounts)
+    this.estimator?.forget()
+    this.paginator?.cancel()
+    this.paginator = null
+    this.schedulePagination(key)
   }
 
   /** Saves the pages counted in a layout with the book's data, for the next time it is read so. */

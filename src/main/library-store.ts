@@ -1265,6 +1265,12 @@ export class LibraryStore {
     book.hash = await hashFile(path)
     book.fileSize = info.size
     book.originalPath = path
+    // perhaps another edition: its locations and page counts are taken again (the place and
+    // the notes stay, as CFIs into chapters of the same names)
+    const data = this.getBookData(id)
+    if (data.locations || data.locationsVersion !== undefined || data.pageCounts) {
+      this.saveBookData(id, { locations: undefined, locationsVersion: undefined, pageCounts: undefined })
+    }
     this.scheduleSave()
     return book
   }

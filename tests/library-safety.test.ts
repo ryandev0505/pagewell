@@ -381,6 +381,29 @@ describe('a book whose file is missing', () => {
     expect((await store.readBookFile(added[0].id)).toString()).toBe('found')
     expect(store.getBook(added[0].id)!.fileSize).toBe(5)
   })
+
+  it('takes the locations and page counts of the file found afresh, and keeps the place and notes', async () => {
+    const store = open()
+    const { added } = await store.importFiles([file('e.epub', 'first edition')])
+    const id = added[0].id
+    const note = { id: 'n1', color: 'yellow', cfi: 'epubcfi(/6/4!/4/2,/1:0,/1:5)', text: 'Alice', createdAt: 1, updatedAt: 1 }
+    store.saveBookData(id, {
+      location: 'epubcfi(/6/4!/4/2/1:0)',
+      annotations: [note as never],
+      locations: '["epubcfi(/6/4!/4/2/1:0)"]',
+      locationsVersion: 4,
+      pageCounts: [{ key: 'k', pages: [3, 174] }]
+    })
+    store.flushAll()
+    await store.relinkBookFile(id, file('second.epub', 'second edition'))
+    store.flushAll()
+    const data = JSON.parse(readFileSync(join(dir, 'data', `${id}.json`), 'utf8'))
+    expect(data.locations).toBeUndefined()
+    expect(data.locationsVersion).toBeUndefined()
+    expect(data.pageCounts).toBeUndefined()
+    expect(data.location).toBe('epubcfi(/6/4!/4/2/1:0)')
+    expect(data.annotations).toHaveLength(1)
+  })
 })
 
 describe('a library closed for a restore', () => {

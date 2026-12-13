@@ -124,6 +124,35 @@ test.describe.serial('Pagewell background work', () => {
     await closeReader(reader)
   })
 
+  test('saved counts a chapter shown contradicts (another edition, other fonts) are counted again', async () => {
+    const id = await ctx.library.evaluate(async () => (await window.folio.getLibrary()).books.find((b) => b.title.includes('Alice'))!.id)
+    let reader = await openReader(ctx.app, ctx.library, 'Alice')
+    await waitReady(reader)
+    expect(await complete(reader)).toBe(true)
+    const total = (await countState(reader)).total
+    await closeReader(reader)
+    // counts saved for another edition: every chapter a page longer
+    const saved = (await ctx.library.evaluate((bookId) => window.folio.getBookData(bookId), id)).pageCounts!
+    const wrong = saved.map((c) => ({ key: c.key, pages: c.pages.map((n) => (n ? n + 1 : 0)) }))
+    await ctx.library.evaluate(([bookId, pageCounts]) => window.folio.saveBookData(bookId as string, { pageCounts } as never), [id, wrong])
+
+    reader = await openReader(ctx.app, ctx.library, 'Alice')
+    await waitReady(reader)
+    await watchCounting(reader)
+    // the page shown has fewer pages than saved: the layout is counted again, and saved so
+    await expect.poll(() => complete(reader), { timeout: 90_000 }).toBe(true)
+    expect((await counting(reader)).renditions).toBe(1)
+    expect((await countState(reader)).total).toBe(total)
+    await expect
+      .poll(async () => {
+        const counts = (await ctx.library.evaluate((bookId) => window.folio.getBookData(bookId), id)).pageCounts!
+        // the layout counted again, saved first, with the pages first counted for it
+        return JSON.stringify(counts[0].pages) === JSON.stringify(saved.find((c) => c.key === counts[0].key)?.pages)
+      })
+      .toBe(true)
+    await closeReader(reader)
+  })
+
   test('the page count stands aside while pages turn: no chapter is laid out in the second after a turn', async () => {
     const reader = await openReader(ctx.app, ctx.library, '西遊記')
     await waitReady(reader)
