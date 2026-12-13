@@ -501,6 +501,10 @@
   gap: 16px;
   min-height: 36px;
   padding: 8px 12px;
+  /* a Chinese chapter's name wraps at its spaces (第一〇回 老龍王拙計犯天條 魏丞相遺書託冥吏),
+     not with its last character alone; one without spaces still wraps */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 .toc-label.top {
   font-weight: 600;
