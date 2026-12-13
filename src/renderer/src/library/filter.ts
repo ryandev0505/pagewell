@@ -151,12 +151,17 @@ export function lastReadDay(at: number, now = Date.now()): LastReadDay {
   return { key: 'date', date: at }
 }
 
+/** A book never opened: marked new by a dot on its cover until it is. */
+export function neverOpened(book: BookRecord): boolean {
+  return !book.lastOpenedAt && book.progress === 0
+}
+
 /**
  * "12%" style progress label, the one everywhere a book's progress shows; null when the book
  * was never opened. A book begun is at least 1%: "0%" under a book being read reads as nothing.
  */
 export function progressLabel(book: BookRecord): string | null {
-  if (!book.lastOpenedAt && book.progress === 0) return null
+  if (neverOpened(book)) return null
   const pct = Math.floor(book.progress * 100)
   return `${Math.min(100, Math.max(book.progress > 0 ? 1 : 0, pct))}%`
 }

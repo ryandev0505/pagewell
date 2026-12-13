@@ -301,7 +301,7 @@ export default function LibraryApp(): React.JSX.Element {
             <div className="section-header">
               <h2>{group.year}</h2>
             </div>
-            <BookGrid books={group.books} sort={sort} reorderable={false} />
+            <BookGrid books={group.books} sort={sort} reorderable={false} finishedShelf />
           </section>
         ))}
       </div>

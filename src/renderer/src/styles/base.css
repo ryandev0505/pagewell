@@ -600,11 +600,6 @@ input[type='range'].slider:hover::-webkit-slider-thumb {
   font-weight: 600;
   white-space: nowrap;
 }
-/* new: a vermilion mark, as a seal marks a page */
-.badge.new {
-  background: var(--seal);
-  color: var(--on-seal);
-}
 .badge.finished {
   background: color-mix(in srgb, var(--success) 16%, transparent);
   color: var(--success);

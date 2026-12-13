@@ -8,7 +8,7 @@ import type { Translate } from '../lib/app-store'
 import { bookMenuItems, openBook } from './actions'
 import { bookKeyDown, useBookTabStop } from './book-keys'
 import { BookStatus } from './BookViews'
-import { homeShelves, lastReadDay, progressLabel, SectionId } from './filter'
+import { homeShelves, lastReadDay, neverOpened, progressLabel, SectionId } from './filter'
 import { useLibrary } from './library-store'
 import { ReadingGoals } from './ReadingGoals'
 import { BOOK_DRAG_TYPE } from './Sidebar'
@@ -65,18 +65,22 @@ function MoreButton({ book, tabbable }: { book: BookRecord; tabbable: boolean })
   )
 }
 
-function ShelfItem({ book, inProgress, focus }: { book: BookRecord; inProgress?: boolean; focus: ShelfFocus }): React.JSX.Element {
+/** Which shelf a book stands on: it needn't say what the shelf already does. */
+type ShelfKind = 'reading' | 'want' | 'recent' | 'finished'
+
+function ShelfItem({ book, shelf, focus }: { book: BookRecord; shelf: ShelfKind; focus: ShelfFocus }): React.JSX.Element {
   const t = useT()
   return (
     <div className="shelf-item" data-book-id={book.id} {...cardHandlers(book, t, focus)}>
       <div className="shelf-cover-box">
-        <BookCover book={book} />
+        {/* everything recently added is new: no dot there */}
+        <BookCover book={book} fresh={shelf !== 'recent' && neverOpened(book)} />
       </div>
       <div className="shelf-info">
         <div className="shelf-text">
           <div className="shelf-title">{book.title}</div>
           <div className="shelf-author">{book.author || t('unknownAuthor')}</div>
-          {inProgress ? <Progress book={book} /> : <BookStatus book={book} />}
+          {shelf === 'reading' ? <Progress book={book} /> : <BookStatus book={book} onFinishedShelf={shelf === 'finished'} />}
         </div>
         <MoreButton book={book} tabbable={focus.tabStop === book.id} />
       </div>
@@ -126,7 +130,7 @@ function CurrentBook({ book, focus }: { book: BookRecord; focus: ShelfFocus }): 
   )
 }
 
-function Shelf({ title, books, seeAll }: { title: string; books: BookRecord[]; seeAll?: SectionId }): React.JSX.Element | null {
+function Shelf({ title, books, seeAll, shelf }: { title: string; books: BookRecord[]; seeAll?: SectionId; shelf: ShelfKind }): React.JSX.Element | null {
   const t = useT()
   const focus = useBookTabStop(books.map((b) => b.id))
   if (!books.length) return null
@@ -143,7 +147,7 @@ function Shelf({ title, books, seeAll }: { title: string; books: BookRecord[]; s
       </div>
       <CardRow label={title}>
         {books.map((book) => (
-          <ShelfItem key={book.id} book={book} focus={focus} />
+          <ShelfItem key={book.id} book={book} shelf={shelf} focus={focus} />
         ))}
       </CardRow>
     </section>
@@ -164,7 +168,7 @@ function ContinueShelf({ books }: { books: BookRecord[] }): React.JSX.Element | 
       <CardRow label={t('continueReading')}>
         <CurrentBook book={current} focus={focus} />
         {others.map((book) => (
-          <ShelfItem key={book.id} book={book} inProgress focus={focus} />
+          <ShelfItem key={book.id} book={book} shelf="reading" focus={focus} />
         ))}
       </CardRow>
     </section>
@@ -177,9 +181,9 @@ export function HomeView({ books }: { books: BookRecord[] }): React.JSX.Element 
   return (
     <div className="home-view">
       <ContinueShelf books={shelves.continueReading} />
-      <Shelf title={t('wantToRead')} books={shelves.wantToRead} seeAll="want" />
-      <Shelf title={t('recentlyAdded')} books={shelves.recentlyAdded} seeAll="all" />
-      <Shelf title={t('finished')} books={shelves.finished} seeAll="finished" />
+      <Shelf title={t('wantToRead')} books={shelves.wantToRead} seeAll="want" shelf="want" />
+      <Shelf title={t('recentlyAdded')} books={shelves.recentlyAdded} seeAll="all" shelf="recent" />
+      <Shelf title={t('finished')} books={shelves.finished} seeAll="finished" shelf="finished" />
       <ReadingGoals books={books} />
     </div>
   )

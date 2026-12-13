@@ -348,6 +348,34 @@ test.describe.serial('Pagewell Home', () => {
     await expect(library.locator(`.home-view [data-book-id="${id}"]`)).toHaveCount(1)
     await expect(library.locator(`.home-view [data-book-id="${id}"] .progress-text`)).toHaveText('1%')
   })
+
+  test('quiet badges: a dot on a new cover, no pill a shelf already says', async () => {
+    const { library } = ctx
+    // Recently added is all new books: no marks there at all
+    const recent = library.locator('.home-shelf', { has: library.locator('h2', { hasText: '最近加入' }) })
+    await expect(recent.locator('.shelf-item')).toHaveCount(1)
+    await expect(recent.locator('.cover-new, .badge')).toHaveCount(0)
+    // in All, a book never opened has a dot on its cover and no pill; the others none
+    await library.click('nav >> text="全部"')
+    const pdf = await idOf(ctx, 'Sample PDF')
+    await expect(library.locator(`.book-tile[data-book-id="${pdf}"] .cover-new`)).toHaveCount(1)
+    await expect(library.locator('.book-tile .cover-new')).toHaveCount(1)
+    await expect(library.locator('.book-tile .badge')).toHaveCount(0)
+    // once opened, it has none
+    await library.evaluate((id) => window.folio.updateBook(id, { lastOpenedAt: Date.now() }), pdf)
+    await expect(library.locator('.book-tile .cover-new')).toHaveCount(0)
+    // a finished book says so in All, but not on the page of finished books
+    const alice = await idOf(ctx, 'Alice')
+    await library.evaluate((id) => window.folio.updateBook(id, { finished: true, finishedAt: Date.now() }), alice)
+    await expect(library.locator(`.book-tile[data-book-id="${alice}"] .badge.finished`)).toHaveText('已讀完')
+    await library.click('nav >> text="已讀完"')
+    await expect(library.locator('.book-tile')).toHaveCount(1)
+    await expect(library.locator('.book-tile .badge')).toHaveCount(0)
+    await library.click('nav >> text="首頁"')
+    const finished = library.locator('.home-shelf', { has: library.locator('h2', { hasText: '已讀完' }) })
+    await expect(finished.locator('.shelf-item')).toHaveCount(1)
+    await expect(finished.locator('.badge')).toHaveCount(0)
+  })
 })
 
 test.describe.serial('Pagewell, a shorter sidebar', () => {

@@ -33,7 +33,6 @@ export const zhCN: Record<I18nKey, string> = {
   continueReading: '继续阅读',
   recentlyAdded: '最近添加',
   seeAll: '查看全部',
-  newBadge: '新',
   finishedBadge: '已读完',
   open: '打开',
   markFinished: '标记为已读完',

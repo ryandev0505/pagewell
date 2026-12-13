@@ -354,6 +354,18 @@
   width: calc(var(--cover-h, 210px) * 2 / 3);
   height: calc(var(--cover-h, 210px) * 2 / 3);
 }
+/* a book never opened: a vermilion dot in the cover's corner, as a seal marks a page */
+.cover-new {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  z-index: 1;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--seal);
+  box-shadow: 0 0 0 2px #fff;
+}
 .book-cover img {
   display: block;
   width: 100%;

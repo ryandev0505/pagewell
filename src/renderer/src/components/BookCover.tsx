@@ -56,6 +56,8 @@ export function GeneratedCover({ title, author, format }: { title: string; autho
 interface BookCoverProps {
   book: BookRecord
   className?: string
+  /** marks a book never opened: a small vermilion dot at the cover's corner */
+  fresh?: boolean
 }
 
 /** How far a picture's shape may stray from its box before it is shown whole instead of filling it. */
@@ -69,7 +71,7 @@ function fitsBox(width: number, height: number, square: boolean): boolean {
  * row of covers lines up. A picture near that shape fills the box; one far from it, and a
  * PDF's first page, is shown whole on paper.
  */
-export function BookCover({ book, className }: BookCoverProps): React.JSX.Element {
+export function BookCover({ book, className, fresh }: BookCoverProps): React.JSX.Element {
   const [failedVersion, setFailedVersion] = useState<number | null>(null)
   const [whole, setWhole] = useState(false)
   const showImage = book.hasCover && failedVersion !== book.coverVersion
@@ -88,6 +90,7 @@ export function BookCover({ book, className }: BookCoverProps): React.JSX.Elemen
       ) : (
         <GeneratedCover title={book.title} author={book.author} format={book.format} />
       )}
+      {fresh && <span className="cover-new" aria-hidden="true" />}
     </div>
   )
 }

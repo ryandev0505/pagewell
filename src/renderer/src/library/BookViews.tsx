@@ -7,7 +7,7 @@ import { openMenu, openMenuBelow } from '../components/Menu'
 import { useT } from '../lib/app-store'
 import { bookMenuItems, targetBooks } from './actions'
 import { bookKeyDown, clickBook, useBookTabStop } from './book-keys'
-import { progressLabel } from './filter'
+import { neverOpened, progressLabel } from './filter'
 import { useLibrary } from './library-store'
 import { BOOK_DRAG_TYPE } from './Sidebar'
 
@@ -24,11 +24,16 @@ function formatLabel(book: BookRecord, audio: string): string {
   return book.format.toUpperCase()
 }
 
-export function BookStatus({ book }: { book: BookRecord }): React.JSX.Element {
+/**
+ * How far a book is read: a progress bar, or a Finished pill. A new book has a dot on its
+ * cover instead (BookCover's fresh), and a page or shelf of finished books doesn't say
+ * Finished under each of them.
+ */
+export function BookStatus({ book, onFinishedShelf }: { book: BookRecord; onFinishedShelf?: boolean }): React.JSX.Element | null {
   const t = useT()
-  if (book.finished) return <span className="badge finished">{t('finishedBadge')}</span>
+  if (book.finished) return onFinishedShelf ? null : <span className="badge finished">{t('finishedBadge')}</span>
   const label = progressLabel(book)
-  if (!label) return <span className="badge new">{t('newBadge')}</span>
+  if (!label) return null
   return (
     <span className="tile-progress">
       <span className="progress" aria-hidden="true">
@@ -43,9 +48,11 @@ interface GridProps {
   books: BookRecord[]
   sort: LibrarySort
   reorderable: boolean
+  /** the books of Finished: they don't each say so */
+  finishedShelf?: boolean
 }
 
-export function BookGrid({ books, reorderable }: GridProps): React.JSX.Element {
+export function BookGrid({ books, reorderable, finishedShelf }: GridProps): React.JSX.Element {
   const t = useT()
   const selection = useLibrary((s) => s.selection)
   const [dropBefore, setDropBefore] = useState<string | null>(null)
@@ -108,12 +115,12 @@ export function BookGrid({ books, reorderable }: GridProps): React.JSX.Element {
           }}
         >
           <div className="tile-cover-box">
-            <BookCover book={book} />
+            <BookCover book={book} fresh={neverOpened(book)} />
           </div>
           <div className="tile-title">{book.title}</div>
           <div className="tile-author">{book.author || t('unknownAuthor')}</div>
           <div className="tile-meta">
-            <BookStatus book={book} />
+            <BookStatus book={book} onFinishedShelf={finishedShelf} />
             <button
               className="tile-more btn subtle icon"
               aria-label={t('moreFor', { title: book.title })}
