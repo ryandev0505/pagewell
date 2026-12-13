@@ -9,8 +9,9 @@
  *   two ideographic spaces; each becomes a paragraph of its own;
  * - chapter headings (第一回 …) are plain paragraphs; they are marked, so they can be set
  *   as headings and give a book without contents its chapters;
- * - prose is often wrapped at a fixed width with <br>, as verse is set; a <br> that ends no
- *   sentence is marked, and the page hides it, so the prose runs on as a paragraph;
+ * - prose is often wrapped at a fixed width with <br>, as verse is set; a <br> after a line
+ *   that fills that width is marked, and the page hides it, so the prose runs on as a
+ *   paragraph (only in such books: any other's <br>s are its publisher's);
  * - the punctuation of Big5-era text is set in the forms a book is printed in, one
  *   character for one (chinese.ts);
  * - lines of Latin letters before the text (Produced by …, Language: Chinese) are marked,
@@ -113,49 +114,87 @@ function keepHeadingGap(heading: Element): void {
   if (text) text.data = text.data.replace(/(?<=\S)[ \t](?=[ \t]*\S)/, '　')
 }
 
-/** Where a sentence (or a clause that a quotation or a poem follows) ends. */
-const SENTENCE_END = /[。！？」』”…：．!?]$/
 /** Spaces a browser shows: an indent of no-break or ideographic spaces (verse). Source line breaks and spaces are not. */
 const INDENT = /^[ \t\r\n]*[ 　]/
+/**
+ * The shortest measure taken for prose wrapped at a fixed width: Project Gutenberg's run 33
+ * to 38 characters. Below it are the lines of poems, lyrics and addresses, and the chapter
+ * headings of a book that ends each paragraph with <br> (儒林外史's, 19 characters).
+ */
+const MIN_MEASURE = 24
 
 /** A line's length in characters, without the spaces around and inside it. */
 function lineLength(line: string): number {
   return [...line.replace(/[\s 　]+/g, '')].length
 }
 
+/** Whether the line after `lines[i]` goes on from it: both have text, and the next is not indented as verse is. */
+function runsOn(lines: string[], i: number): boolean {
+  return !!lines[i].trim() && !!lines[i + 1]?.trim() && !INDENT.test(lines[i + 1])
+}
+
+/** Whether a line of `length` characters fills the measure (a first line is short by its indent; a few marks are half width). */
+function fills(length: number, measure: number): boolean {
+  return length >= measure - 3 && length <= measure + 2
+}
+
 /**
- * Which of the line breaks of a paragraph set with <br> (between `lines[i]` and the next)
- * only wrap prose at a fixed width: the line before ends no sentence, or fills the measure
- * the prose is wrapped at, and the line after is not indented as verse is.
- *
- * 及黃昏時⏎，卻與眾就寢: soft. 正是那：⏎　　月明清露冷: hard, as is every break of a poem.
+ * The measure a chapter's prose is wrapped at with <br>, as Project Gutenberg's Chinese
+ * books are: the length most of its lines that run on share, if it is a measure of prose
+ * (MIN_MEASURE); 0 when its lines are not wrapped at a fixed width. `paragraphs` holds each
+ * paragraph's lines, split at its <br>s.
  */
-export function softBreaks(lines: string[]): boolean[] {
-  const text = lines.map((line) => line.trim())
-  const runsOn = (i: number): boolean => !!text[i] && !!text[i + 1] && !INDENT.test(lines[i + 1])
-  // the measure: the length of most lines that end mid-sentence
+export function wrapMeasure(paragraphs: string[][]): number {
   const counts = new Map<number, number>()
-  for (let i = 0; i < lines.length - 1; i++) {
-    if (runsOn(i) && !SENTENCE_END.test(text[i])) counts.set(lineLength(text[i]), (counts.get(lineLength(text[i])) ?? 0) + 1)
+  let total = 0
+  for (const lines of paragraphs) {
+    for (let i = 0; i < lines.length - 1; i++) {
+      if (!runsOn(lines, i)) continue
+      const length = lineLength(lines[i])
+      counts.set(length, (counts.get(length) ?? 0) + 1)
+      total++
+    }
   }
   const measure = [...counts.entries()].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0] ?? 0
-  return lines.slice(0, -1).map((_, i) => runsOn(i) && (!SENTENCE_END.test(text[i]) || (measure > 8 && lineLength(text[i]) >= measure)))
+  if (measure < MIN_MEASURE) return 0
+  let near = 0
+  for (const [length, count] of counts) if (fills(length, measure)) near += count
+  return near * 2 >= total ? measure : 0
+}
+
+/**
+ * Which of the line breaks of a paragraph set with <br> (between `lines[i]` and the next)
+ * only wrap prose at the chapter's fixed `measure` (wrapMeasure): the line before fills the
+ * measure, and the line after goes on from it, not indented as verse is. With no measure,
+ * none: a poem, a lyric or an address keeps every line.
+ *
+ * 及黃昏時⏎，卻與眾就寢 (the line is 34 characters of 35): soft. 正是那：⏎　　月明清露冷: hard.
+ */
+export function softBreaks(lines: string[], measure: number): boolean[] {
+  return lines.slice(0, -1).map((line, i) => measure > 0 && runsOn(lines, i) && fills(lineLength(line), measure))
 }
 
 /**
  * Marks the <br>s of Chinese paragraphs that only wrap prose (softBreaks), and the
- * paragraphs whose every line is a line of verse.
+ * paragraphs whose every line is a line of verse. Only a book whose text was wrapped at a
+ * fixed width (`hardWrapped`: Project Gutenberg's, one made from plain text) has soft breaks;
+ * in any other, every <br> is the publisher's.
  */
-export function markLineBreaks(doc: Document): void {
+export function markLineBreaks(doc: Document, hardWrapped: boolean): void {
+  const set: { p: Element; breaks: Element[]; lines: string[]; chinese: boolean }[] = []
   for (const p of paragraphs(doc)) {
     const breaks = Array.from(p.childNodes).filter((node) => node.nodeName.toLowerCase() === 'br') as Element[]
-    if (!breaks.length || !hasHan(p.textContent ?? '')) continue
+    if (!breaks.length) continue
     const lines: string[] = ['']
     for (const node of Array.from(p.childNodes)) {
       if (node.nodeName.toLowerCase() === 'br') lines.push('')
       else lines[lines.length - 1] += node.textContent ?? ''
     }
-    const soft = softBreaks(lines)
+    set.push({ p, breaks, lines, chinese: hasHan(p.textContent ?? '') })
+  }
+  const measure = hardWrapped ? wrapMeasure(set.filter((s) => s.chinese).map((s) => s.lines)) : 0
+  for (const { p, breaks, lines, chinese } of set) {
+    const soft = chinese ? softBreaks(lines, measure) : []
     breaks.forEach((br, i) => {
       if (soft[i]) br.setAttribute(SOFT_BREAK_ATTR, '')
     })
@@ -175,11 +214,14 @@ export function markCredits(doc: Document): void {
   }
 }
 
-/** The repairs, for a chapter of a Chinese book as epub.js loads it. */
-export function prepareChineseChapter(doc: Document): void {
+/**
+ * The repairs, for a chapter of a Chinese book as epub.js loads it. `hardWrapped`: the book's
+ * text was wrapped at a fixed width (Project Gutenberg's, one made from plain text).
+ */
+export function prepareChineseChapter(doc: Document, hardWrapped: boolean): void {
   splitRunOnParagraphs(doc)
   markParagraphs(doc)
-  markLineBreaks(doc)
+  markLineBreaks(doc, hardWrapped)
   markCredits(doc)
   const fullStops = endsWithFullStops((doc.body ?? doc.documentElement)?.textContent ?? '')
   convertDocument(doc, (text) => fullWidthPunctuation(text, fullStops))

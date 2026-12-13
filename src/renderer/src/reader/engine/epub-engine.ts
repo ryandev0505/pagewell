@@ -186,6 +186,8 @@ export class EpubEngine implements ReaderEngine {
   private chinese = false
   /** a Project Gutenberg book, whose stylesheet is made for English text */
   private gutenberg = false
+  /** a book whose text was wrapped at a fixed width: Project Gutenberg's, or one made from plain text (txt.ts) */
+  private hardWrapped = false
   /** chapters found in the text, when the book's contents don't list them */
   private foundChapters: FoundChapter[] = []
   /** where contents entries that point into the middle of a section start (href → CFI) */
@@ -231,7 +233,9 @@ export class EpubEngine implements ReaderEngine {
     await this.ensureConverter()
     this.cjk = this.opts.cjk ?? /^(zh|ja|ko)/i.test(md.language ?? '')
     this.chinese = this.cjk && !/^(ja|ko)/i.test(md.language ?? '')
-    this.gutenberg = /gutenberg\.org/i.test(String((md as { identifier?: string }).identifier ?? ''))
+    const identifier = String((md as { identifier?: string }).identifier ?? '')
+    this.gutenberg = /gutenberg\.org/i.test(identifier)
+    this.hardWrapped = this.gutenberg || identifier.startsWith('folio-txt-')
     // A book made in vertical lines turns its pages right to left. Vertical pages are turned
     // here (ReaderApp), and its horizontal ones read left to right: epub.js lays both out as
     // it does any other book's.
@@ -239,7 +243,7 @@ export class EpubEngine implements ReaderEngine {
     // A Chinese chapter's paragraphs are split and its headings marked where epub.js loads
     // it, so the page, search and the locations all see the same markup.
     ;(this.book.spine as any).hooks.content.register((doc: Document) => {
-      if (this.chinese) prepareChineseChapter(doc)
+      if (this.chinese) prepareChineseChapter(doc, this.hardWrapped)
     })
     // Vertical text has to be in a chapter's markup before epub.js loads it (it reads
     // the writing mode once). The serialize hook runs on every render, for the visible

@@ -6,7 +6,8 @@ import {
   markParagraphs,
   SOFT_BREAK_ATTR,
   softBreaks,
-  VERSE_ATTR
+  VERSE_ATTR,
+  wrapMeasure
 } from '../src/renderer/src/reader/chinese-paragraphs'
 
 const NBSP = ' '
@@ -19,18 +20,20 @@ function chapter(body: string): Document {
 }
 
 describe('prose wrapped with <br>', () => {
-  it('runs on where a line ends no sentence, and keeps the lines of a poem', () => {
-    // 西遊記, chapter 2 (Project Gutenberg 23962): prose wrapped at a fixed width, then a poem
-    const lines = [
-      '當日悟空與眾等喜喜歡歡，在三星仙洞之前，盼望天色，急不能到晚。及黃昏時',
-      '\n\n，卻與眾就寢，假合眼，定息存神。山中又沒打更傳箭，不知時分，只自家將鼻',
-      '\n\n孔中出入之氣調定。約到子時前後，輕輕的起來，穿了衣服，偷開前門，躲離大',
-      '\n\n眾，走出外，抬頭觀看，正是那：',
-      `\n\n${NBSP.repeat(4)}月明清露冷，八極迥無塵。`,
-      `\n\n${NBSP.repeat(4)}深樹幽禽宿，源頭水溜汾。`,
-      '\n'
-    ]
-    expect(softBreaks(lines)).toEqual([true, true, true, false, false, false])
+  // 西遊記, chapter 2 (Project Gutenberg 23962): prose wrapped at a fixed width, then a poem
+  const xiyouji = [
+    '當日悟空與眾等喜喜歡歡，在三星仙洞之前，盼望天色，急不能到晚。及黃昏時',
+    '\n\n，卻與眾就寢，假合眼，定息存神。山中又沒打更傳箭，不知時分，只自家將鼻',
+    '\n\n孔中出入之氣調定。約到子時前後，輕輕的起來，穿了衣服，偷開前門，躲離大',
+    '\n\n眾，走出外，抬頭觀看，正是那：',
+    `\n\n${NBSP.repeat(4)}月明清露冷，八極迥無塵。`,
+    `\n\n${NBSP.repeat(4)}深樹幽禽宿，源頭水溜汾。`,
+    '\n'
+  ]
+
+  it('runs on where a line fills the measure the prose is wrapped at, and keeps the lines of a poem', () => {
+    expect(wrapMeasure([xiyouji])).toBe(35)
+    expect(softBreaks(xiyouji, 35)).toEqual([true, true, true, false, false, false])
   })
 
   it('runs on a line that fills the measure, though it ends a sentence; a source indent of spaces is no indent', () => {
@@ -41,24 +44,63 @@ describe('prose wrapped with <br>', () => {
       '\n  海上波濤，崢嶸萬里。所以城中人士往往於下午攜尊挈酒在閣中住宿，準備次日',
       '\n  天未明時看海中出日，習以為常。'
     ]
-    expect(softBreaks(lines)).toEqual([true, true, true])
-    // a short line that ends a sentence ends its paragraph's line
-    expect(softBreaks(['他說完了。', '\n第二天，他又來了'])).toEqual([false])
+    expect(wrapMeasure([lines])).toBe(35)
+    expect(softBreaks(lines, 35)).toEqual([true, true, true])
+    // a short line ends its paragraph's line, whatever ends it
+    expect(softBreaks(['他說完了。', '\n第二天，他又來了'], 35)).toEqual([false])
+    expect(softBreaks(['他說', '\n第二天，他又來了'], 35)).toEqual([false])
   })
 
-  it('keeps every break of a poem, and marks it as verse', () => {
+  it('keeps every line of a poem, a lyric or an address, with or without punctuation', () => {
+    const lines: Record<string, string[]> = {
+      靜夜思: ['床前明月光，', '疑是地上霜。', '舉頭望明月，', '低頭思故鄉。'],
+      再別康橋: ['輕輕的我走了，', '正如我輕輕的來；', '我輕輕的招手，', '作別西天的雲彩。'],
+      金柳: ['那河畔的金柳', '是夕陽中的新娘', '波光裡的艷影', '在我的心頭蕩漾'],
+      address: ['臺北市中正區', '某某路一段一號', '收件人：王小明'],
+      lyric: ['月亮代表我的心', '你問我愛你有多深', '我愛你有幾分']
+    }
+    expect(wrapMeasure(Object.values(lines))).toBe(0)
+    for (const poem of Object.values(lines)) expect(softBreaks(poem, 0).some(Boolean)).toBe(false)
+    // ...and in a chapter whose prose is wrapped at 35, a poem's short lines stay too
+    for (const poem of Object.values(lines)) expect(softBreaks(poem, 35).some(Boolean)).toBe(false)
+  })
+
+  it('takes no measure from a book that ends each paragraph with <br>, after headings of one length', () => {
+    // 儒林外史 (Project Gutenberg 24032): a chapter's heading (19 characters), then a paragraph to a line
+    const heading = '第十九回　匡超人幸得良朋　潘自業橫遭禍事'
+    const chapters = Array.from({ length: 6 }, (_, i) => [
+      heading,
+      '\n\n話說匡超人睡在樓上，听見有客來拜，慌忙穿衣起來下樓。'.repeat(3 + i),
+      '\n\n  說罷，自己下去拿茶，又托書店買了兩盤點心。'
+    ])
+    expect(wrapMeasure(chapters)).toBe(0)
+  })
+
+  it('in a book that is not wrapped at a fixed width, keeps every <br> and sets the poems as verse', () => {
+    const doc = chapter(
+      '<p class="poem">床前明月光，<br/>疑是地上霜。<br/>舉頭望明月，<br/>低頭思故鄉。</p>' +
+        `<p>${xiyouji.slice(0, 4).join('<br/>')}</p>`
+    )
+    markLineBreaks(doc, false)
+    const [poem, prose] = Array.from(doc.getElementsByTagName('p'))
+    expect(Array.from(doc.getElementsByTagName('br')).some((br) => br.hasAttribute(SOFT_BREAK_ATTR))).toBe(false)
+    expect(poem.hasAttribute(VERSE_ATTR)).toBe(true)
+    expect(prose.hasAttribute(VERSE_ATTR)).toBe(true)
+  })
+
+  it('in a book wrapped at a fixed width, runs the prose on and keeps the poems', () => {
     const doc = chapter(
       `<p>${NBSP.repeat(2)}詩曰：<br/>\n\n${NBSP.repeat(4)}混沌未分天地亂，茫茫渺渺無人見。<br/>\n\n${NBSP.repeat(4)}自從盤古破鴻濛，開闢從茲清濁辨。<br/>\n</p>` +
-        `<p>及黃昏時<br/>\n\n，卻與眾就寢，假合眼，定息存神。</p>`
+        `<p>${xiyouji.join('<br/>')}</p>`
     )
-    markLineBreaks(doc)
+    markLineBreaks(doc, true)
     const [poem, prose] = Array.from(doc.getElementsByTagName('p'))
     expect(poem.hasAttribute(VERSE_ATTR)).toBe(true)
     expect(Array.from(poem.getElementsByTagName('br')).some((br) => br.hasAttribute(SOFT_BREAK_ATTR))).toBe(false)
     expect(prose.hasAttribute(VERSE_ATTR)).toBe(false)
-    expect(prose.getElementsByTagName('br')[0].hasAttribute(SOFT_BREAK_ATTR)).toBe(true)
+    expect(Array.from(prose.getElementsByTagName('br')).map((br) => br.hasAttribute(SOFT_BREAK_ATTR))).toEqual([true, true, true, false, false, false])
     // only attributes change
-    expect(prose.textContent).toBe('及黃昏時\n\n，卻與眾就寢，假合眼，定息存神。')
+    expect(prose.textContent).toBe(xiyouji.join(''))
   })
 })
 

@@ -3483,3 +3483,60 @@ test.describe.serial('Pagewell typesetting', () => {
     await reader.close()
   })
 })
+
+test.describe.serial('Pagewell typesetting of a publisher’s Chinese book', () => {
+  // poems.epub: poems, an address, a quotation and a signature set off by margins, English with
+  // curly quotes, code, and a list of names, as a publisher makes them (scripts/make-poems-epub.mjs)
+  test.beforeAll(async () => {
+    ctx = await launchApp()
+    await importFixtures(ctx.library, ['poems.epub'])
+  })
+  test.afterAll(async () => {
+    await ctx.app.close()
+  })
+
+  /** Opens the book on its first chapter in each type style for Chinese books, and runs `check`. */
+  const inStyles = async (check: (reader: Page, style: string) => Promise<void>): Promise<void> => {
+    const { app, library } = ctx
+    const before = await library.evaluate(async () => (await window.folio.getLibrary()).settings.reader.chineseTypeStyle ?? null)
+    try {
+      for (const style of ['book', 'ming']) {
+        await library.evaluate((s) => window.folio.updateSettings({ reader: { chineseTypeStyle: s } as any }), style)
+        const reader = await openReader(app, library, '詩與信')
+        await waitReady(reader)
+        await check(reader, style)
+        await reader.close()
+      }
+    } finally {
+      await library.evaluate((s) => window.folio.updateSettings({ reader: { chineseTypeStyle: s } as any }), before)
+    }
+  }
+
+  test('keeps the lines of its poems and its address', async () => {
+    await inStyles(async (reader, style) => {
+      const lines = (): Promise<Record<string, number> | null> =>
+        reader.evaluate(() => {
+          for (const frame of document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')) {
+            const doc = frame.contentDocument
+            if (!doc?.getElementById('jingyesi')) continue
+            const out: Record<string, number> = {}
+            for (const id of ['jingyesi', 'kangqiao', 'jinliu', 'address']) {
+              const tops = new Set<number>()
+              for (const node of Array.from(doc.getElementById(id)!.childNodes)) {
+                if (node.nodeType !== 3 || !(node.textContent ?? '').trim()) continue
+                const r = doc.createRange()
+                r.selectNodeContents(node)
+                tops.add(Math.round(r.getClientRects()[0].top))
+              }
+              out[id] = tops.size
+            }
+            out.hidden = [...doc.querySelectorAll('br')].filter((br) => doc.defaultView!.getComputedStyle(br).display === 'none').length
+            return out
+          }
+          return null
+        })
+      // 靜夜思 and 再別康橋 end their lines with ，；。, 金柳 and the address with nothing
+      await expect.poll(lines, { timeout: 20_000, message: style }).toEqual({ jingyesi: 4, kangqiao: 4, jinliu: 4, address: 3, hidden: 0 })
+    })
+  })
+})
