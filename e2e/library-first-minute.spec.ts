@@ -541,5 +541,73 @@ test.describe.serial('Pagewell on Windows', () => {
       await app.close()
     }
   })
+
+  test("an audiobook shows in Windows' media flyout: title, author, chapter and its buttons", async () => {
+    const { app, library } = await launchApp(undefined, { PAGEWELL_HIDDEN: '1' })
+    try {
+      // a LibriVox book of two chapters, each the test tone
+      const wav = readFileSync(join(FIXTURES, 'tone-audiobook.wav')).toString('base64')
+      await app.evaluate(({ session }, b64) => {
+        for (const ses of [session.defaultSession, session.fromPartition('store-net')]) {
+          ses.protocol.handle('https', (req) =>
+            new URL(req.url).hostname.endsWith('archive.org')
+              ? new Response(Buffer.from(b64, 'base64'), { headers: { 'content-type': 'audio/wav' } })
+              : new Response('not found', { status: 404 })
+          )
+        }
+      }, wav)
+      // the flyout's buttons are what the page hands the media session: keep them to press
+      await app.context().addInitScript(() => {
+        const handlers: Record<string, ((details: object) => void) | null> = {}
+        ;(window as any).__media = handlers
+        const session = navigator.mediaSession
+        const original = session.setActionHandler.bind(session)
+        session.setActionHandler = (action: MediaSessionAction, handler: MediaSessionActionHandler | null) => {
+          handlers[action] = handler as ((details: object) => void) | null
+          original(action, handler)
+        }
+      })
+      const added = await library.evaluate(() =>
+        window.folio.storeGet({
+          kind: 'audiobook',
+          source: 'librivox:test',
+          title: '秘密花園',
+          author: 'Frances Hodgson Burnett',
+          tracks: [
+            { title: '第一章', url: 'https://archive.org/download/test/01.wav', duration: 6 },
+            { title: '第二章', url: 'https://archive.org/download/test/02.wav', duration: 6 }
+          ]
+        })
+      )
+      const [player] = await Promise.all([app.waitForEvent('window'), library.evaluate((id) => window.folio.openBook(id), added.book.id)])
+      await player.waitForSelector('.audio-root')
+      const shown = (): Promise<unknown> =>
+        player.evaluate(() => {
+          const m = navigator.mediaSession.metadata
+          return m && [m.title, m.artist, m.album]
+        })
+      await expect.poll(shown).toEqual(['秘密花園', 'Frances Hodgson Burnett', '第一章'])
+      const buttons = (): Promise<string[]> =>
+        player.evaluate(() =>
+          Object.entries((window as any).__media as Record<string, unknown>)
+            .filter(([, handler]) => !!handler)
+            .map(([action]) => action)
+            .sort()
+        )
+      // at the first chapter there is no previous one
+      await expect.poll(buttons).toEqual(['nexttrack', 'pause', 'play', 'seekbackward', 'seekforward', 'seekto'])
+      await player.evaluate(() => (window as any).__media.play({ action: 'play' }))
+      await expect.poll(() => player.evaluate(() => navigator.mediaSession.playbackState)).toBe('playing')
+      await player.evaluate(() => (window as any).__media.nexttrack({ action: 'nexttrack' }))
+      await expect(player.locator('[data-testid="audio-chapter"]')).toContainText(/^2\//)
+      await expect.poll(shown).toEqual(['秘密花園', 'Frances Hodgson Burnett', '第二章'])
+      await expect.poll(buttons).toEqual(['pause', 'play', 'previoustrack', 'seekbackward', 'seekforward', 'seekto'])
+      await player.evaluate(() => (window as any).__media.pause({ action: 'pause' }))
+      await expect.poll(() => player.evaluate(() => navigator.mediaSession.playbackState)).toBe('paused')
+      await player.close()
+    } finally {
+      await app.close()
+    }
+  })
 })
 

@@ -19,6 +19,7 @@ import { MenuHost, openMenuBelow } from '../components/Menu'
 import { useAppStore, useLibraryDark, useT } from '../lib/app-store'
 import '../styles/library.css'
 import '../styles/audio.css'
+import { useMediaSession } from './media-session'
 
 const SKIP_SECONDS = 15
 const SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2]
@@ -166,6 +167,16 @@ export default function AudioPlayerApp({ bookId }: { bookId: string }): React.JS
       progress: bookTotal ? Math.min(1, tracks.slice(0, i).reduce((n, tr) => n + (tr.duration ?? 0), 0) / bookTotal) : 0
     })
   }
+
+  useMediaSession({
+    book,
+    chapter: multi ? tracks[track]?.title : undefined,
+    playing,
+    audio: audioRef.current,
+    skip,
+    previousChapter: multi && track > 0 ? () => goToTrack(track - 1, playing) : undefined,
+    nextChapter: multi && track < tracks.length - 1 ? () => goToTrack(track + 1, playing) : undefined
+  })
 
   // keyboard: Space, Ctrl+←/→ (15 s), Ctrl+↑/↓ (volume), Ctrl+. (pause), Ctrl+Shift+←/→ (chapters)
   useEffect(() => {
