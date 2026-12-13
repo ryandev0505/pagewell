@@ -18,7 +18,7 @@ export type RatingMoment = 'chapter' | 'card' | 'end'
 /**
  * Whether the Microsoft Store version asks for a rating at this moment: right after a quote
  * card or at the end of a book; at the end of a chapter from the third day of reading on
- * (today, with reading on two days before it). Never again once answered either way.
+ * (today, with reading on two days before it). Never again once it has been shown.
  * `today` is the local day, YYYY-MM-DD.
  */
 export function shouldAskForRating(moment: RatingMoment, stats: Pick<ReadingStats, 'days'>, asked: boolean | undefined, today: string): boolean {

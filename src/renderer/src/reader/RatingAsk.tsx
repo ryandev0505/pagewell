@@ -18,13 +18,13 @@ export function ratingMoment(moment: RatingMoment): void {
 /**
  * The Microsoft Store version asks once for a rating, in the reader where the reading is,
  * at a good moment (store-app.ts): a bar at the foot of the page, which the reading goes on
- * around. Both answers put it away for good; nothing waits on it. The Store's page opens to
+ * around. Shown is asked: answered, ignored or closed with the window, it doesn't come back;
+ * nothing waits on it. The Store's page opens to
  * rate (Electron can't show Windows' own rating dialog without a native module).
  */
 export function RatingAsk(): React.JSX.Element | null {
   const t = useT()
   const storeApp = useStoreApp()
-  const asked = useAppStore((s) => s.settings.ratingAsked)
   const moment = useMoment((s) => s.at)
   const [shown, setShown] = useState(false)
   const stats = useRef<Pick<ReadingStats, 'days'>>({ days: {} })
@@ -59,13 +59,15 @@ export function RatingAsk(): React.JSX.Element | null {
   useEffect(() => {
     const { moment: kind } = useMoment.getState()
     if (!kind || !storeApp) return
-    if (shouldAskForRating(kind, stats.current, useAppStore.getState().settings.ratingAsked, dayKey(new Date()))) setShown(true)
+    if (!shouldAskForRating(kind, stats.current, useAppStore.getState().settings.ratingAsked, dayKey(new Date()))) return
+    // asked once means once: shown is asked, answered or not
+    setShown(true)
+    void updateSettings({ ratingAsked: true })
   }, [moment, storeApp])
 
-  if (!shown || !storeApp || asked) return null
+  if (!shown || !storeApp) return null
   const answer = (rate: boolean): void => {
     if (rate) void window.folio.openStoreReview()
-    void updateSettings({ ratingAsked: true })
     setShown(false)
   }
   return (

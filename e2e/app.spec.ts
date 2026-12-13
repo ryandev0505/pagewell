@@ -3024,10 +3024,40 @@ test.describe.serial('Pagewell in the Microsoft Store', () => {
       await expect(ask).toHaveCount(0)
       await endAChapter(reader)
       await expect(ask).toBeVisible()
+      // shown is asked: it counts before any answer
+      await expect.poll(() => run.library.evaluate(async () => (await window.folio.getLibrary()).settings.ratingAsked)).toBe(true)
       await ask.getByRole('button', { name: '不用了' }).click()
       await expect(ask).toHaveCount(0)
-      await expect.poll(() => run.library.evaluate(async () => (await window.folio.getLibrary()).settings.ratingAsked)).toBe(true)
       expect(await run.app.evaluate(() => (globalThis as { pagewellStoreReviewOpened?: boolean }).pagewellStoreReviewOpened)).toBeFalsy()
+    } finally {
+      await run.app.close()
+    }
+  })
+
+  test('an ask left unanswered, the window closed on it, does not come back', async () => {
+    const userData = mkdtempSync(join(tmpdir(), 'pagewell-store-'))
+    const setup = await launchApp(userData, env)
+    await importFixtures(setup.library, ['alice.epub'])
+    await setup.app.close()
+    readOn(userData, [1, 2])
+    let run = await launchApp(userData, env)
+    try {
+      const reader = await openReader(run.app, run.library, 'Alice')
+      await waitReady(reader)
+      await endAChapter(reader)
+      await expect(reader.locator('[data-testid="rating-ask"]')).toBeVisible()
+      await reader.close()
+    } finally {
+      await run.app.close()
+    }
+    run = await launchApp(userData, env)
+    try {
+      const reader = await openReader(run.app, run.library, 'Alice')
+      await waitReady(reader)
+      await endAChapter(reader)
+      await makeCard(reader)
+      await reader.waitForTimeout(500)
+      await expect(reader.locator('[data-testid="rating-ask"]')).toHaveCount(0)
     } finally {
       await run.app.close()
     }

@@ -189,7 +189,7 @@ export interface AppSettings {
   checkForUpdates: boolean
   /** the new version whose notice the reader closed */
   dismissedUpdate?: string
-  /** the Microsoft Store version has asked once for a rating (answered either way) */
+  /** the Microsoft Store version has asked once for a rating (shown, answered or not) */
   ratingAsked?: boolean
 }
 
