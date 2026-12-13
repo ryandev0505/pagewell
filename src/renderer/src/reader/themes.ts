@@ -3,7 +3,7 @@ import type { ChineseDisplay, HighlightColor, Language, PaperId, ReaderSettings,
 import { isDarkPage, PageColors, PAPER_COLORS, PAPERS, TYPE_STYLE_TYPOGRAPHY, TYPE_STYLES } from '@shared/reader-themes'
 import type { I18nKey } from '../lib/i18n'
 import { chineseHeadingCss, chineseParagraphCss, CREDIT_ATTR, HEADING_ATTR, SOFT_BREAK_ATTR } from './chinese-paragraphs'
-import { CHINESE_LEADING, LEADING_ATTR, PLAIN_ATTR } from './page-marks'
+import { CHINESE_LEADING, INITIAL_ATTR, LEADING_ATTR, PLAIN_ATTR } from './page-marks'
 import { INK_ATTR, INK_VAR } from './engine/ink-pictures'
 
 /**
@@ -664,7 +664,16 @@ export function buildEpubCss(
   // A large first letter (Project Gutenberg: <span class="letra"> floated at 250%, letter or
   // picture) is as tall as a line of its size, a line taller than the letter, and the text
   // beside it ran one line too far: end its box at its baseline.
-  if (!settings.vertical) rules.push(`p > span:first-child { text-box: trim-end text alphabetic; }`)
+  if (!settings.vertical) {
+    rules.push(
+      `p > span:first-child { text-box: trim-end text alphabetic; }`,
+      // A letter of text (not a picture of one) is set two lines high instead, its top at the
+      // first line's capitals and its foot on the second line's baseline: at the book's 250%
+      // its top sank below the first line's capitals by 7–10px (page-marks.ts finds it).
+      `p[${INITIAL_ATTR}] > span:first-child { float: none !important; font-size: inherit !important; line-height: inherit !important; margin: 0 !important; padding: 0 !important; text-box: normal !important; }`,
+      `p[${INITIAL_ATTR}]::first-letter { initial-letter: 2; margin-inline-end: 0.1em; }`
+    )
+  }
   const textSelectors = 'body, p, div, span, li, dd, dt, td, th, blockquote, h1, h2, h3, h4, h5, h6, em, i, b, strong, cite'
   if (font) rules.push(`${textSelectors} { font-family: ${font} !important; }`)
   // :where() adds no weight: any font the publisher's CSS names still wins

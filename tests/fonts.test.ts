@@ -241,4 +241,8 @@ describe('As published', () => {
     expect(buildEpubCss(settings, theme, false, false, false)).not.toContain('data-folio-soft')
   })
 
+  it('sets a large first letter two lines high', () => {
+    const css = buildEpubCss(settings, theme, false)
+    expect(css).toContain('p[data-folio-initial]::first-letter { initial-letter: 2;')
+  })
 })

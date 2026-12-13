@@ -1,7 +1,8 @@
 /**
  * What the reader's CSS (themes.ts) can't tell of a chapter by itself, marked on it once it
- * is laid out in the book's own style: the language its pages are in, and for a Chinese
- * book, whether its publisher names a font and how close it sets its lines. Attributes and a custom property only, so no CFI moves. The pages
+ * is laid out in the book's own style: the language its pages are in, which paragraphs open
+ * with a large letter, and for a Chinese book, whether its publisher names a font and how
+ * close it sets its lines. Attributes and a custom property only, so no CFI moves. The pages
  * in view and the pages counted in the background are marked alike.
  */
 
@@ -13,6 +14,8 @@ import { CREDIT_ATTR, HEADING_ATTR } from './chinese-paragraphs'
 export const PLAIN_ATTR = 'data-folio-plain'
 /** ...whose lines are set closer than Chinese text wants */
 export const LEADING_ATTR = 'data-folio-leading'
+/** a paragraph that opens with a large letter of text (a drop cap), not a picture of one */
+export const INITIAL_ATTR = 'data-folio-initial'
 /** the leading of a Chinese page's paragraphs, a multiple of their size: headings and poems take whole lines of it */
 export const LEADING_VAR = '--folio-leading'
 /** The least leading Chinese text is set at: a book that sets it closer gets CHINESE_LEADING. */
@@ -42,6 +45,7 @@ export function markPage(doc: Document, opts: PageMarkOptions): void {
   if (!root || !view) return
   const lang = pageLang(opts)
   if (lang && !root.getAttribute('lang') && !root.getAttributeNS(XML_NS, 'lang')) root.setAttribute('lang', lang)
+  if (!opts.vertical) markInitials(doc, view)
   if (!opts.chinese) return
   const sample = textParagraph(doc)
   if (!sample) return
@@ -89,3 +93,19 @@ export function sameFamilies(a: string, b: string): boolean {
   return names(a) === names(b)
 }
 
+/**
+ * Marks the paragraphs that open with a large letter of text, floated (Project Gutenberg's
+ * <span class="letra">I</span>T is a truth…): the reader sets it two lines high.
+ */
+function markInitials(doc: Document, view: Window): void {
+  for (const p of Array.from(doc.getElementsByTagNameNS('*', 'p'))) {
+    const first = p.firstElementChild
+    if (!first || first.localName !== 'span' || first.querySelector('img, svg, image')) continue
+    let before = ''
+    for (let node = p.firstChild; node && node !== first; node = node.nextSibling) before += node.textContent ?? ''
+    const letters = (first.textContent ?? '').trim()
+    if (before.trim() || !/^\p{L}{1,2}$/u.test(letters)) continue
+    if (view.getComputedStyle(first).float === 'none') continue
+    p.setAttribute(INITIAL_ATTR, '')
+  }
+}
