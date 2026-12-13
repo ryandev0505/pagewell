@@ -13,15 +13,34 @@ describe('auto-hyphenation', () => {
   it('breaks words only where a careful compositor would', () => {
     // ~ stands for a soft hyphen the patterns put in
     const shy = (s: string): string => s.replaceAll('~', SHY)
-    const shown = (s: string): string => tameHyphens(shy(s)).split(SHY).join('~')
+    const shown = (s: string, english = true): string => tameHyphens(shy(s), english).split(SHY).join('~')
     // two letters before a break, three after
     expect(shown('peri~od sud~den~ly in~nu~mer~able')).toBe('period sud~denly in~nu~mer~able')
     // no names, no compounds, no addresses
-    expect(shown('Eliz~abeth Ben~net')).toBe('Elizabeth Bennet')
+    expect(shown('said Eliz~abeth Ben~net')).toBe('said Elizabeth Bennet')
     expect(shown('draw~ing-room')).toBe('drawing-room')
     expect(shown('www.guten~berg.org')).toBe('www.gutenberg.org')
     // the text is otherwise as it was
-    expect(stripSoftHyphens(tameHyphens(shy('a com~pro~mised, well-known Eliz~abeth.')))).toBe('a compromised, well-known Elizabeth.')
+    expect(stripSoftHyphens(tameHyphens(shy('a com~pro~mised, well-known Eliz~abeth.'), true))).toBe('a compromised, well-known Elizabeth.')
+  })
+
+  it('breaks a capitalised word that starts a sentence, and German nouns', () => {
+    const shy = (s: string): string => s.replaceAll('~', SHY)
+    const shown = (s: string, english: boolean): string => tameHyphens(shy(s), english).split(SHY).join('~')
+    // a capital that starts a sentence names no one; after a title's full stop, one does
+    expect(shown('It rained. Not~with~stand~ing the rain, “Cer~tainly,” she said.', true)).toBe('It rained. Not~with~stand~ing the rain, “Cer~tainly,” she said.')
+    expect(shown('Not~with~stand~ing the rain', true)).toBe('Not~with~stand~ing the rain')
+    expect(shown('He met Mr. Ben~net and J. Eliz~abeth Smith.', true)).toBe('He met Mr. Bennet and J. Elizabeth Smith.')
+    // a word in capitals breaks in no language, though it starts a quotation
+    expect(shown('labelled “OR~ANGE MAR~MA~LADE”', true)).toBe('labelled “ORANGE MARMALADE”')
+    expect(shown('die GE~SELL~SCHAFT', false)).toBe('die GESELLSCHAFT')
+    // every German noun has a capital
+    expect(shown('die Donau~dampf~schiff~fahrt und das Ge~sell~schafts~spiel', false)).toBe('die Donau~dampf~schiff~fahrt und das Ge~sell~schafts~spiel')
+  })
+
+  it('breaks German nouns with the German patterns', async () => {
+    const hyphenate = (await loadHyphenator('de'))!
+    expect(hyphenate('die Gesellschaft der Wissenschaften').split(SHY).join('-')).toMatch(/Ge-sell-schaft .*Wis-sen-schaf-ten/)
   })
 
   it('reads a word of any length in time in proportion to it, and breaks none longer than a word is', async () => {

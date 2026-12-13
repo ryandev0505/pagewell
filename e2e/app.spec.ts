@@ -3416,11 +3416,15 @@ test.describe.serial('Pagewell typesetting', () => {
     const words = (): Promise<any> =>
       reader.evaluate(() => {
         const docs = [...document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')].map((f) => f.contentDocument!).filter((d) => d?.body)
-        const broken = docs.flatMap((d) => d.body.textContent!.match(/\S*\u00ad\S*/g) ?? [])
+        // each broken word, with the word before it
+        const broken = docs.flatMap((d) => [...d.body.textContent!.matchAll(/(\S*)\s+(\S*\u00ad\S*)/g)].map((m) => ({ before: m[1], word: m[2] })))
         return {
           any: broken.length > 0,
-          // no capitalised word, no compound, no break with fewer than three letters after it
-          bad: broken.filter((w) => /^[^a-z]*[A-Z]/.test(w) || /-/.test(w) || /\u00ad[a-z]{1,2}(?![a-z\u00ad])/.test(w)).slice(0, 5),
+          // no capitalised word in the middle of a sentence (a name), no compound, no break with fewer than three letters after it
+          bad: broken
+            .filter(({ before, word }) => (/^[^a-z]*[A-Z]/.test(word) && !/[.!?]["”’)]*$/.test(before)) || /-/.test(word) || /\u00ad[a-z]{1,2}(?![a-z\u00ad])/.test(word))
+            .map(({ word }) => word)
+            .slice(0, 5),
           inHeadings: docs.some((d) => [...d.querySelectorAll('h1, h2, h3, h4')].some((h) => (h.textContent ?? '').includes('\u00ad')))
         }
       })

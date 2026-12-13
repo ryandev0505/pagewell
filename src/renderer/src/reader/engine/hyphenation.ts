@@ -42,7 +42,7 @@ export async function loadHyphenator(language: string | undefined): Promise<Hyph
       out += fn(text.slice(from, run.index), options) + run[0]
       from = run.index + run[0].length
     }
-    return tameHyphens(from ? out + fn(text.slice(from), options) : fn(text, options))
+    return tameHyphens(from ? out + fn(text.slice(from), options) : fn(text, options), base === 'en')
   }
 }
 
@@ -54,19 +54,37 @@ const LONGEST_WORD = 64
 /** A run of letters longer than any word. */
 const OVERLONG = new RegExp(`[\\p{L}\\p{M}]{${LONGEST_WORD + 1},}`, 'gu')
 
+/** A title before a name, or a name's initial: the word after its full stop starts no sentence (Mr. Bennet). */
+const BEFORE_NAME = /(?:^|[^\p{L}])(?:Mr|Mrs|Ms|Messrs|Dr|St|Mt|Prof|Rev|Hon|Capt|Col|Gen|Lt|Sgt|Jr|Sr|\p{Lu})$/u
+
+/**
+ * Whether the word at `at` in `text` starts a sentence, a quotation or the text: what comes
+ * before it is an opening quote, or past spaces, a sentence's end, and not a title's full stop.
+ */
+function startsSentence(text: string, at: number): boolean {
+  let i = at - 1
+  if (i >= 0 && /["“‘(\[]/.test(text[i])) return true
+  while (i >= 0 && /[\s"“‘'(\[]/.test(text[i])) i--
+  if (i < 0) return true
+  if (!/[.!?]/.test(text[i])) return false
+  return text[i] !== '.' || !BEFORE_NAME.test(text.slice(Math.max(0, i - 8), i))
+}
+
 /**
  * The soft hyphens a book's page keeps, of those the patterns put in: a word breaks with at
  * least two letters before the hyphen and three after it (peri-od, a two-letter end, reads
- * as a slip), and not at all where its first letter is a capital (Eliz-abeth: a name), it
- * is joined to another by a hyphen (draw-ing-room), it is part of an address
- * (www.guten-berg.org), or it is longer than a word is (a broken or hostile book's).
+ * as a slip), and not at all where it is joined to another by a hyphen (draw-ing-room), it
+ * is part of an address (www.guten-berg.org), it is set in capitals (ORANGE MARMALADE), or it
+ * is longer than a word is (a broken or hostile book's). In English (`english`), not where its first letter is a capital in the
+ * middle of a sentence either (Eliz-abeth: a name); a German noun breaks as any word does.
  * One pass over the text, and two over each word.
  */
-export function tameHyphens(text: string): string {
-  return text.replace(WORD, (word) => {
+export function tameHyphens(text: string, english = false): string {
+  return text.replace(WORD, (word, at: number) => {
     if (!word.includes(SHY)) return word
     const whole = word.replaceAll(SHY, '')
-    if (whole.length > LONGEST_WORD || /[-‐./@_]/.test(word) || /^\p{Lu}/u.test(word)) return whole
+    if (whole.length > LONGEST_WORD || /[-‐./@_]/.test(word) || !/\p{Ll}/u.test(word)) return whole
+    if (english && /^\p{Lu}/u.test(word) && !startsSentence(text, at)) return whole
     const chars = [...word]
     // the letters after each place in the word, counted once from its end
     const after = new Array<number>(chars.length + 1).fill(0)
