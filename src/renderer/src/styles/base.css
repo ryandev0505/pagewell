@@ -780,6 +780,12 @@ input[type='range'].slider:hover::-webkit-slider-thumb {
   font-size: 20px;
   line-height: 28px;
   font-weight: 600;
+  /* a title of two lines splits evenly, not a full line and a word or two; a Chinese one
+     at its spaces (要用 2026年12月13日 上午11:11 ／ 的備份取代…), not inside a word, and
+     anywhere only when a run without spaces is wider than the dialog */
+  text-wrap: balance;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 .dialog p {
   margin: 0 0 12px;
