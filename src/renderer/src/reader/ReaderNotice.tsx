@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { BookDataIssue } from '@shared/data-safety'
+import { withAppName } from '../components/AppName'
 import { IconErrorFilled, IconWarningFilled, IconX } from '../components/Icons'
 import { useAppStore, useT } from '../lib/app-store'
 import { formatDateTime, SAVE_FAILURE_LABELS, useLibraryHealth } from '../lib/data-health'
@@ -62,7 +63,7 @@ export function ReaderNotice(): React.JSX.Element | null {
       <p className="reader-notice-text">
         <strong>{t(issue.kind === 'damaged' ? 'bookDataDamagedTitle' : 'bookDataUnreadableTitle')}</strong>
         {/* sentences: a space between them in English, none in Chinese */}
-        <span>{body.filter(Boolean).join(lang === 'en' ? ' ' : '')}</span>
+        <span>{withAppName(body.filter(Boolean).join(lang === 'en' ? ' ' : ''))}</span>
       </p>
       <button className="reader-notice-close" aria-label={t('close')} title={t('close')} onClick={() => setClosed(true)}>
         <IconX />

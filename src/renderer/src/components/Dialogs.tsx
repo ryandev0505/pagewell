@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
 import { useT } from '../lib/app-store'
+import { withAppName } from './AppName'
 
 interface ConfirmOptions {
   title: string
@@ -95,8 +96,8 @@ function DialogView({ dialog }: { dialog: DialogRequest }): React.JSX.Element {
         }}
       >
         <div className="dialog-body">
-          <h3>{dialog.title}</h3>
-          {dialog.body && <p>{dialog.body}</p>}
+          <h3>{withAppName(dialog.title)}</h3>
+          {dialog.body && <p>{withAppName(dialog.body)}</p>}
           {dialog.kind === 'prompt' && (
             <input
               ref={inputRef}
@@ -129,7 +130,7 @@ export function DialogHost(): React.JSX.Element {
       {dialog && <DialogView key={dialog.title} dialog={dialog} />}
       {toast && (
         <div key={toast.id} className="toast" role="status">
-          {toast.text}
+          {withAppName(toast.text)}
         </div>
       )}
     </>

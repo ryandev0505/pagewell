@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { create } from 'zustand'
+import { withAppName } from '../components/AppName'
 import { IconErrorFilled, IconInfoFilled, IconSuccessFilled, IconWarningFilled, IconX } from '../components/Icons'
 import { useAppStore, useT } from '../lib/app-store'
 import { booksText, formatDateTime, SAVE_FAILURE_LABELS, useLibraryHealth } from '../lib/data-health'
@@ -114,8 +115,8 @@ export function LibraryNotices(): React.JSX.Element | null {
           <div key={n.key} className={`info-bar ${n.severity}`} role={n.severity === 'error' ? 'alert' : 'status'} data-notice={n.key}>
             <Icon className="info-bar-icon" />
             <p className="info-bar-text">
-              <strong>{n.title}</strong>
-              <span>{n.body}</span>
+              <strong>{withAppName(n.title)}</strong>
+              <span>{withAppName(n.body)}</span>
             </p>
             {n.action && (
               <button className="btn" disabled={retrying} onClick={n.action.run}>

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
 import { shouldAskForRating, type RatingMoment } from '@shared/store-app'
 import type { ReadingStats } from '@shared/types'
+import { withAppName } from '../components/AppName'
 import { IconHeart } from '../components/Icons'
 import { updateSettings, useAppStore, useT } from '../lib/app-store'
 import { dayKey } from '../lib/goals'
@@ -74,7 +75,7 @@ export function RatingAsk(): React.JSX.Element | null {
     <div className="rating-ask" role="status" data-testid="rating-ask">
       <IconHeart className="rating-ask-icon" />
       <p className="rating-ask-text">
-        <strong>{t('rateTitle')}</strong>
+        <strong>{withAppName(t('rateTitle'))}</strong>
         <span>{t('rateBody')}</span>
       </p>
       <div className="rating-ask-actions">

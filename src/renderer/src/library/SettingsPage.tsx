@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { LANGUAGE_NAMES, LANGUAGES } from '@shared/language'
 import { COPYRIGHT, SOURCE_CODE_URL } from '@shared/types'
 import type { AppearanceMode, Language, LegalDocument, SyncInfo } from '@shared/types'
+import { withAppName } from '../components/AppName'
 import { confirmDialog } from '../components/Dialogs'
 import {
   IconAppTheme,
@@ -42,8 +43,8 @@ export function SettingsCard({
     <div className="settings-card">
       <span className="settings-card-icon">{icon}</span>
       <div className="settings-card-text">
-        <div className="settings-card-title">{title}</div>
-        {description && <div className="settings-card-desc">{description}</div>}
+        <div className="settings-card-title">{withAppName(title)}</div>
+        {description && <div className="settings-card-desc">{withAppName(description)}</div>}
       </div>
       {children && <div className="settings-card-control">{children}</div>}
     </div>

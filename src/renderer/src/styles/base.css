@@ -244,6 +244,10 @@ textarea {
   line-height: 36px;
   font-weight: 600;
 }
+/* the app's name is never split between two lines (AppName.tsx) */
+.app-name {
+  white-space: nowrap;
+}
 
 /* ---------------------------------------------------------------- buttons */
 

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { BookRecord, ChineseDisplay } from '@shared/types'
 import { bookSettings } from '@shared/reader-themes'
+import { withAppName } from '../components/AppName'
 import { DialogHost, promptDialog, showToast } from '../components/Dialogs'
 import { IconChevronLeft, IconChevronRight } from '../components/Icons'
 import { MenuHost, openMenu } from '../components/Menu'
@@ -905,10 +906,10 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
             <div className="reader-overlay error">
               {/* a book locked by DRM, a PDF by a password, or a Kindle book in KFX is no damaged file: say why it is not open */}
               <strong>
-                {t(error === LOCKED_BOOK ? 'openLocked' : error === PDF_PASSWORD_REFUSED ? 'pdfPasswordTitle' : error === OTHER_KINDLE ? 'openOtherKindle' : 'openFailed')}
+                {withAppName(t(error === LOCKED_BOOK ? 'openLocked' : error === PDF_PASSWORD_REFUSED ? 'pdfPasswordTitle' : error === OTHER_KINDLE ? 'openOtherKindle' : 'openFailed'))}
               </strong>
               <span>
-                {t(error === LOCKED_BOOK ? 'openLockedBody' : error === PDF_PASSWORD_REFUSED ? 'pdfPasswordRefused' : error === OTHER_KINDLE ? 'openOtherKindleBody' : 'openFailedBody')}
+                {withAppName(t(error === LOCKED_BOOK ? 'openLockedBody' : error === PDF_PASSWORD_REFUSED ? 'pdfPasswordRefused' : error === OTHER_KINDLE ? 'openOtherKindleBody' : 'openFailedBody'))}
               </span>
               <button className="btn" onClick={() => void window.folio.showLibrary()}>
                 {t('backToLibrary')}

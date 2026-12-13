@@ -319,7 +319,7 @@ export default function LibraryApp(): React.JSX.Element {
       <header className="app-titlebar drag">
         <div className="app-titlebar-brand">
           <img src={appIcon} alt="" width={16} height={16} />
-          <span>{t('appName')}</span>
+          <span className="app-name">{t('appName')}</span>
         </div>
         <TitleBarSearch />
       </header>

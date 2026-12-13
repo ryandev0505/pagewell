@@ -1,3 +1,4 @@
+import { withAppName } from '../components/AppName'
 import { IconInfoFilled, IconX } from '../components/Icons'
 import { updateSettings, useAppStore, useT } from '../lib/app-store'
 import { useUpdateStatus } from '../lib/updates'
@@ -17,7 +18,7 @@ export function UpdateBar(): React.JSX.Element | null {
       <IconInfoFilled className="info-bar-icon" />
       <p className="info-bar-text">
         <strong>{t('updateBarTitle')}</strong>
-        <span>{t('updatesAvailable', { v: latest.version })}</span>
+        <span>{withAppName(t('updatesAvailable', { v: latest.version }))}</span>
       </p>
       <button className="btn" onClick={() => void window.folio.openExternal(latest.url)}>
         {t('downloadUpdate')}
