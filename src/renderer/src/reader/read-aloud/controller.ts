@@ -293,9 +293,12 @@ class ReadAloudController {
 
   /** Goes on: from the sentence it paused at, or from the page in view when the reader went elsewhere. */
   resume(): void {
-    if (useReadAloud.getState().phase !== 'paused') return
+    const { phase, sleep } = useReadAloud.getState()
+    if (phase !== 'paused') return
     const engine = epub()
     if (!engine) return
+    // a sleep timer that ran out while paused has done its work: it doesn't pause again
+    if (sleep?.kind === 'minutes' && Date.now() >= sleep.until) this.setSleep(null)
     if (!this.refresh() || !this.inView(this.index)) {
       void this.start({ page: true })
       return

@@ -354,6 +354,28 @@ test.describe.serial('Pagewell read aloud', () => {
     await reader.close()
   })
 
+  test('a sleep timer that runs out while paused does not pause again on Play', async () => {
+    const reader = await openBook('Wonderland', { msPerChar: 60 })
+    await goToChapter(reader, 'CHAPTER I.')
+    await reader.keyboard.press('Control+Shift+U')
+    await expect.poll(async () => (await aloud(reader)).phase).toBe('playing')
+    await bar(reader).locator('button[aria-label="睡眠計時器"]').click()
+    await reader.click('.menu-item:has-text("15 分鐘")')
+    await bar(reader).locator('button[aria-label="暫停"]').click()
+    await expect.poll(async () => (await aloud(reader)).phase).toBe('paused')
+    // sixteen minutes go by
+    await reader.evaluate(() => {
+      const now = Date.now.bind(Date)
+      Date.now = () => now() + 16 * 60_000
+    })
+    await bar(reader).locator('button[aria-label="播放"]').click()
+    await expect.poll(async () => (await aloud(reader)).phase).toBe('playing')
+    await reader.waitForTimeout(800)
+    expect((await aloud(reader)).phase).toBe('playing')
+    expect(await reader.evaluate(() => (window as any).__folioReader.readAloud.state().sleep)).toBeNull()
+    await reader.close()
+  })
+
   test('stop takes the bar and the mark away', async () => {
     const reader = await openBook('Wonderland', { msPerChar: 30 })
     await goToChapter(reader, 'CHAPTER I.')
