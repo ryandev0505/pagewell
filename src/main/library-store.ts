@@ -19,6 +19,8 @@ import { basename, extname, join } from 'path'
 import {
   BookDataIssue,
   errorCode,
+  fileErrorReason,
+  ImportRejectReason,
   LibraryHealth,
   SaveFailure,
   saveFailureOf
@@ -34,7 +36,7 @@ import {
   parseJson,
   readTextFile
 } from './library-files'
-import { copyWhole, firstLine, SAVE_EVERY_FILES } from './import-files'
+import { booksInFolder, copyWhole, firstLine, SAVE_EVERY_FILES } from './import-files'
 import {
   AppSettings,
   BookData,
@@ -857,19 +859,50 @@ export class LibraryStore {
     return run
   }
 
-  private async importFilesNow(paths: string[]): Promise<ImportResult> {
-    const result: ImportResult = { added: [], duplicates: [], rejected: [] }
-    let unsaved = 0
+  /**
+   * The book files a list of dropped or chosen paths stands for: a folder stands for the
+   * books in it and its subfolders. What can't be added is recorded with the reason.
+   */
+  private async bookFilesOf(paths: string[], reject: (path: string, reason: ImportRejectReason) => void): Promise<string[]> {
+    const files: string[] = []
     for (const path of paths) {
-      const format = formatFromPath(path)
-      if (!format) {
-        result.rejected.push(path)
+      let folder = false
+      try {
+        folder = (await stat(path)).isDirectory()
+      } catch (err) {
+        // a file that isn't there or can't be reached: what it is decides what the reader is told
+        reject(path, formatFromPath(path) ? fileErrorReason(errorCode(err)) : 'unsupported')
+        continue
+      }
+      if (!folder) {
+        if (formatFromPath(path)) files.push(path)
+        else reject(path, 'unsupported')
         continue
       }
       try {
+        const found = await booksInFolder(path)
+        if (found.length) files.push(...found)
+        else reject(path, 'noBooks')
+      } catch (err) {
+        reject(path, fileErrorReason(errorCode(err)))
+      }
+    }
+    return files
+  }
+
+  private async importFilesNow(paths: string[]): Promise<ImportResult> {
+    const result: ImportResult = { added: [], duplicates: [], rejected: [], reasons: {} }
+    const reject = (path: string, reason: ImportRejectReason): void => {
+      result.rejected.push(path)
+      result.reasons![path] = reason
+    }
+    let unsaved = 0
+    for (const path of await this.bookFilesOf(paths, reject)) {
+      const format = formatFromPath(path)!
+      try {
         const info = await stat(path)
         if (!info.isFile()) {
-          result.rejected.push(path)
+          reject(path, 'unreadable')
           continue
         }
         const hash = await hashFile(path)
@@ -913,7 +946,7 @@ export class LibraryStore {
         }
       } catch (err) {
         console.error('Import failed for', path, err)
-        result.rejected.push(path)
+        reject(path, fileErrorReason(errorCode(err)))
       }
     }
     if (result.added.length) this.flushLibrary()

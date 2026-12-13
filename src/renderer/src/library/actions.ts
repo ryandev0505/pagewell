@@ -4,6 +4,7 @@ import type { MenuItem } from '../components/Menu'
 import type { Translate } from '../lib/app-store'
 import { editBookInfo } from './BookInfoDialog'
 import { collectionIdOf } from './filter'
+import { importSummary } from './import-summary'
 import { useLibrary } from './library-store'
 
 export function openBook(id: string): void {
@@ -11,14 +12,9 @@ export function openBook(id: string): void {
 }
 
 export function reportImport(result: ImportResult, t: Translate): void {
-  if (result.rejected.length) {
-    const names = result.rejected.map((p) => p.split(/[\\/]/).pop()).join('、')
-    showToast(t('unsupportedFiles', { names }), 3200)
-  } else if (result.duplicates.length && !result.added.length) {
-    showToast(t('alreadyInLibrary', { title: result.duplicates[0].title }))
-  } else if (result.added.length > 1) {
-    showToast(t('addedBooks', { n: result.added.length }))
-  }
+  // what was added, what was there already, and why each file that wasn't added wasn't
+  const summary = importSummary(result, t)
+  if (summary) showToast(summary, result.rejected.length ? 8000 : 3200)
 }
 
 export async function addBooksViaDialog(t: Translate): Promise<void> {

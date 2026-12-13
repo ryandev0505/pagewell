@@ -419,7 +419,24 @@ const zh = {
   sampleEndBody: "取得完整版即可繼續閱讀。",
   moreAddBooks: "加入書籍…",
   justNow: '剛剛',
-  delete: '刪除'
+  delete: '刪除',
+
+  // ---- your data is safe and yours ----
+  importAddedOne: '已加入 1 本書',
+  importAddedMany: '已加入 {n} 本書',
+  importDuplicatesOne: '1 本已在書櫃',
+  importDuplicatesMany: '{n} 本已在書櫃',
+  importFailedOne: '1 個檔案無法加入：{list}',
+  importFailedMany: '{n} 個檔案無法加入：{list}',
+  importFailedItem: '{name}（{reason}）',
+  importAndMore: '等 {n} 個',
+  importPartsSeparator: '；',
+  importListSeparator: '、',
+  reasonUnsupported: '不支援的格式',
+  reasonUnreadable: '無法讀取',
+  reasonDiskFull: '磁碟已滿',
+  reasonNoPermission: '沒有權限',
+  reasonNoBooks: '資料夾裡沒有書',
 }
 
 export type I18nKey = keyof typeof zh
@@ -839,7 +856,24 @@ const en: Record<I18nKey, string> = {
   sampleEndBody: "Get the full book to keep reading.",
   moreAddBooks: "Add to library…",
   justNow: 'Just now',
-  delete: 'Delete'
+  delete: 'Delete',
+
+  // ---- your data is safe and yours ----
+  importAddedOne: 'Added 1 book',
+  importAddedMany: 'Added {n} books',
+  importDuplicatesOne: '1 was already in your library',
+  importDuplicatesMany: '{n} were already in your library',
+  importFailedOne: '1 file couldn’t be added: {list}',
+  importFailedMany: '{n} files couldn’t be added: {list}',
+  importFailedItem: '{name} ({reason})',
+  importAndMore: 'and {n} more',
+  importPartsSeparator: '. ',
+  importListSeparator: ', ',
+  reasonUnsupported: 'unsupported format',
+  reasonUnreadable: 'can’t be read',
+  reasonDiskFull: 'disk full',
+  reasonNoPermission: 'no permission',
+  reasonNoBooks: 'no books in the folder',
 }
 
 const dictionaries: Record<Language, Record<I18nKey, string>> = { 'zh-TW': zh, 'zh-CN': zhCN, en }

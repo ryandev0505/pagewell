@@ -422,5 +422,22 @@ export const zhCN: Record<I18nKey, string> = {
   sampleEndBody: '获取完整版即可继续阅读。',
   moreAddBooks: '添加图书…',
   justNow: '刚刚',
-  delete: '删除'
+  delete: '删除',
+
+  // ---- your data is safe and yours ----
+  importAddedOne: '已添加 1 本书',
+  importAddedMany: '已添加 {n} 本书',
+  importDuplicatesOne: '1 本已在书库中',
+  importDuplicatesMany: '{n} 本已在书库中',
+  importFailedOne: '1 个文件无法添加：{list}',
+  importFailedMany: '{n} 个文件无法添加：{list}',
+  importFailedItem: '{name}（{reason}）',
+  importAndMore: '等 {n} 个',
+  importPartsSeparator: '；',
+  importListSeparator: '、',
+  reasonUnsupported: '不支持的格式',
+  reasonUnreadable: '无法读取',
+  reasonDiskFull: '磁盘已满',
+  reasonNoPermission: '没有权限',
+  reasonNoBooks: '文件夹里没有书',
 }

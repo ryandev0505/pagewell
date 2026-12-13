@@ -1,4 +1,5 @@
 import type { CardSpec } from './quote-card'
+import type { ImportRejectReason } from './data-safety'
 // Types shared between the main process, preload and renderer.
 
 export type BookFormat = 'epub' | 'pdf' | 'txt' | 'mobi' | 'audio'
@@ -306,6 +307,8 @@ export interface ImportResult {
   added: BookRecord[]
   duplicates: BookRecord[]
   rejected: string[]
+  /** why each rejected path wasn't added */
+  reasons?: Record<string, ImportRejectReason>
 }
 
 export interface TitleBarColors {

@@ -256,6 +256,27 @@ describe('imports', () => {
     expect(savedDuring).toBeGreaterThanOrEqual(20)
   })
 
+  it('take the books in a folder and its subfolders, and say why the rest failed', async () => {
+    file('金庸 全集（修訂版）/射鵰英雄傳.txt', '射鵰')
+    file('金庸 全集（修訂版）/第二部/神鵰俠侶.epub', '神鵰')
+    file('金庸 全集（修訂版）/第二部/cover.jpg', 'jpg')
+    file('金庸 全集（修訂版）/.hidden/ignored.txt', 'x')
+    mkdirSync(join(src, 'empty folder'))
+    const store = open()
+    const res = await store.importFiles([
+      join(src, '金庸 全集（修訂版）'),
+      join(src, 'empty folder'),
+      file('notes.docx', 'docx'),
+      join(src, 'gone.epub')
+    ])
+    expect(res.added.map((b) => b.title).sort()).toEqual(['射鵰英雄傳', '神鵰俠侶'])
+    expect(res.reasons).toEqual({
+      [join(src, 'empty folder')]: 'noBooks',
+      [join(src, 'notes.docx')]: 'unsupported',
+      [join(src, 'gone.epub')]: 'unreadable'
+    })
+    expect(res.rejected).toHaveLength(3)
+  })
 })
 
 describe('book files without a record', () => {

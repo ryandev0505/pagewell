@@ -791,7 +791,13 @@ function registerIpc(): void {
           { name: 'Audiobooks', extensions: [...AUDIO_EXTENSIONS] }
         ]
       }
-      const res = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
+      // tests choose the files without the dialog
+      const chosen = isTest && process.env.PAGEWELL_IMPORT_PATHS ? (JSON.parse(process.env.PAGEWELL_IMPORT_PATHS) as string[]) : null
+      const res = chosen
+        ? { canceled: false, filePaths: chosen }
+        : win
+          ? await dialog.showOpenDialog(win, options)
+          : await dialog.showOpenDialog(options)
       if (res.canceled) return { added: [], duplicates: [], rejected: [] }
       files = res.filePaths
     } else {
