@@ -12,6 +12,7 @@ import {
   convertDocument,
   cornerQuotes,
   curlyQuotes,
+  endsWithFullStops,
   horizontalMarkup,
   loadDisplayConverter,
   loadSimplified,
@@ -188,6 +189,10 @@ export class EpubEngine implements ReaderEngine {
   private gutenberg = false
   /** a book whose text was wrapped at a fixed width: Project Gutenberg's, or one made from plain text (txt.ts) */
   private hardWrapped = false
+  /** a Chinese book that ends its sentences with ． rather than 。, read once from its opening text (chinese.ts) */
+  private fullStops = false
+  /** the opening text of the book, by its length (sampleText) */
+  private samples = new Map<number, Promise<string>>()
   /** chapters found in the text, when the book's contents don't list them */
   private foundChapters: FoundChapter[] = []
   /** where contents entries that point into the middle of a section start (href → CFI) */
@@ -243,7 +248,7 @@ export class EpubEngine implements ReaderEngine {
     // A Chinese chapter's paragraphs are split and its headings marked where epub.js loads
     // it, so the page, search and the locations all see the same markup.
     ;(this.book.spine as any).hooks.content.register((doc: Document) => {
-      if (this.chinese) prepareChineseChapter(doc, this.hardWrapped)
+      if (this.chinese) prepareChineseChapter(doc, this.hardWrapped, this.fullStops)
     })
     // Vertical text has to be in a chapter's markup before epub.js loads it (it reads
     // the writing mode once). The serialize hook runs on every render, for the visible
@@ -257,6 +262,8 @@ export class EpubEngine implements ReaderEngine {
       // a book made in vertical lines, read in horizontal ones
       else if (this.opts.verticalBook) section.output = horizontalMarkup(section.output)
     })
+    // (read before a chapter is shown, which takes it: its chapters are read the same way)
+    if (this.chinese) this.fullStops = endsWithFullStops(await this.sampleText())
     const nav = await this.book.loaded.navigation
     this.navItems = nav.toc
     this.buildToc(nav.toc)
@@ -1220,7 +1227,14 @@ export class EpubEngine implements ReaderEngine {
   }
 
   /** The text of the first sections with CJK characters, up to about `limit` characters. */
-  async sampleText(limit = 6000): Promise<string> {
+  sampleText(limit = 6000): Promise<string> {
+    let sample = this.samples.get(limit)
+    if (!sample) this.samples.set(limit, (sample = this.readSample(limit)))
+    return sample
+  }
+
+  /** The book's opening Chinese text, up to `limit` characters without spaces, as its chapters show it. */
+  private async readSample(limit: number): Promise<string> {
     const items = ((this.book.spine as any).spineItems ?? []) as Section[]
     let sample = ''
     for (const item of items) {

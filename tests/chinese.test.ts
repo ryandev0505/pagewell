@@ -222,16 +222,20 @@ describe('Simplified books shown in Traditional', () => {
     expect(fullWidthPunctuation('編作?子 Hello, world: 1,000')).toBe('編作?子 Hello, world: 1,000')
   })
 
-  it('reads ． as a 。 in a text that ends its sentences with it, and as a separator elsewhere', () => {
+  it('reads ． as a 。 in a book that ends its sentences with it, and as a separator elsewhere', () => {
     // 紅樓夢 as a GB-era text: ． ends most sentences, which a Traditional face draws as a middle dot
     const gb = '張如圭者．他本系此地人．雨村自是歡喜．”如海道．３．１４'
-    expect(endsWithFullStops(gb)).toBe(true)
+    expect(endsWithFullStops(gb.repeat(5))).toBe(true)
     expect(fullWidthPunctuation(gb, true)).toBe('張如圭者。他本系此地人。雨村自是歡喜。”如海道。３．１４')
     expect(fullWidthPunctuation(gb, true)).toHaveLength(gb.length)
     // a translation that parts a foreign name with ． and ends its sentences with 。
     const names = '喬治．華盛頓到了。約翰．亞當斯也來了。他們坐下。'
-    expect(endsWithFullStops(names)).toBe(false)
+    expect(endsWithFullStops(names.repeat(10))).toBe(false)
     expect(fullWidthPunctuation(names)).toBe(names)
+    // ...and a page of names alone, with no sentences: too few ends to tell, so ． stays
+    expect(endsWithFullStops('人物表安娜．卡列尼娜阿列克謝．卡列寧弗龍斯基．伯爵列文．康斯坦丁')).toBe(false)
+    // a book is read once, from its opening text: a short sample, of a few sentences, tells nothing
+    expect(endsWithFullStops(gb)).toBe(false)
   })
 
   it('turns a query typed in Traditional into Simplified for searching', async () => {

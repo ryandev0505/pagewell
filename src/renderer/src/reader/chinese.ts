@@ -322,14 +322,18 @@ export function fullWidthPunctuation(text: string, fullStops = false): string {
   return fullStops ? out.replace(FULL_STOP, '。') : out
 }
 
+/** The fewest sentence ends a book's sample shows before it is taken to end them with ．. */
+const MIN_FULL_STOPS = 20
+
 /**
- * Whether a text ends its sentences with the full-width full stop (．), as many GB-era texts
- * do, more often than with 。. A Traditional face draws ． as a middle dot, the mark that
- * parts a foreign name (喬治．華盛頓), which a book that uses it so keeps.
+ * Whether a book ends its sentences with the full-width full stop (．), as many GB-era texts
+ * do, more often than with 。: read once, from its opening text (a page of names in another
+ * book, 安娜．卡列尼娜, is no sentence). A Traditional face draws ． as a middle dot, the
+ * mark that parts a foreign name, which a book that uses it so keeps.
  */
-export function endsWithFullStops(text: string): boolean {
-  const stops = text.match(FULL_STOP)?.length ?? 0
-  return stops > 2 && stops > (text.match(/。/g)?.length ?? 0)
+export function endsWithFullStops(sample: string): boolean {
+  const stops = sample.match(FULL_STOP)?.length ?? 0
+  return stops >= MIN_FULL_STOPS && stops > (sample.match(/。/g)?.length ?? 0)
 }
 
 /** Whether text has Han characters. */

@@ -3630,4 +3630,25 @@ test.describe.serial('Pagewell typesetting of a publisher’s Chinese book', () 
     await expect.poll(() => width(simplified, '“'), { timeout: 20_000 }).toBeGreaterThan(0.9)
     await simplified.close()
   })
+
+  test('keeps the ． that parts the names on a page of names', async () => {
+    const { app, library } = ctx
+    const reader = await openReader(app, library, '詩與信')
+    await waitReady(reader)
+    await reader.evaluate(() => {
+      const toc = (window as any).__folioReader.useReader.getState().toc
+      return (window as any).__folioReader.getEngine().goToToc(toc.find((t: any) => t.label === '人物表'))
+    })
+    const anna = (): Promise<string | null> =>
+      reader.evaluate(() => {
+        for (const frame of document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')) {
+          const p = frame.contentDocument?.getElementById('anna')
+          if (p) return p.textContent
+        }
+        return null
+      })
+    // (the book ends its sentences with 。: its ． are no full stops)
+    await expect.poll(anna, { timeout: 20_000 }).toBe('安娜．卡列尼娜')
+    await reader.close()
+  })
 })

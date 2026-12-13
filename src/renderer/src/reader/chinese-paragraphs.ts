@@ -20,7 +20,7 @@
  */
 
 import { isChapterHeading } from '../lib/txt'
-import { convertDocument, endsWithFullStops, fullWidthPunctuation, hasHan } from './chinese'
+import { convertDocument, fullWidthPunctuation, hasHan } from './chinese'
 
 /** a paragraph that already starts with an indent of ideographic spaces */
 export const LEAD_ATTR = 'data-folio-lead'
@@ -217,13 +217,14 @@ export function markCredits(doc: Document): void {
 /**
  * The repairs, for a chapter of a Chinese book as epub.js loads it. `hardWrapped`: the book's
  * text was wrapped at a fixed width (Project Gutenberg's, one made from plain text).
+ * `fullStops`: the book ends its sentences with ． (endsWithFullStops, read from its opening
+ * text): each is shown as 。.
  */
-export function prepareChineseChapter(doc: Document, hardWrapped: boolean): void {
+export function prepareChineseChapter(doc: Document, hardWrapped: boolean, fullStops = false): void {
   splitRunOnParagraphs(doc)
   markParagraphs(doc)
   markLineBreaks(doc, hardWrapped)
   markCredits(doc)
-  const fullStops = endsWithFullStops((doc.body ?? doc.documentElement)?.textContent ?? '')
   convertDocument(doc, (text) => fullWidthPunctuation(text, fullStops))
 }
 
