@@ -57,9 +57,6 @@ const zh = {
   starterTitle: '或者，先讀一本經典',
   starterSub: '公有領域的好書，免費取得，點一下就能開始讀。',
   browseFreeBooks: '逛逛免費書庫',
-  emptyCollection: '這裡還沒有書籍',
-  emptyWantToRead: '想讀的書會顯示在這裡。',
-  emptyFinished: '讀完的書會顯示在這裡。',
   noResults: '沒有結果',
   dropHere: '放開以加入資料庫',
   importing: '正在加入書籍…',
@@ -503,7 +500,15 @@ const zh = {
   moreFor: '更多：{title}',
   readFree: '免費閱讀',
   showKind: '書的種類',
-  kindAll: '全部'
+  kindAll: '全部',
+  emptyWantTitle: '還沒有想讀的書',
+  emptyWantHelp: '在書上按右鍵加入「想讀」，或把封面拖到左邊的「想讀」。',
+  emptyFinishedTitle: '還沒有讀完的書',
+  emptyFinishedHelp: '讀到一本書的最後一頁，它就會來到這裡；也可以在書上按右鍵，選「標示為已讀完」。',
+  emptyCollectionTitle: '這個收藏還沒有書',
+  emptyCollectionHelp: '把書的封面拖到左邊的收藏名稱上，或在書上按右鍵選「加入收藏」。',
+  goToAll: '查看全部書籍',
+  resumeTitle: '繼續讀《{title}》'
 }
 
 export type I18nKey = keyof typeof zh
@@ -563,9 +568,6 @@ const en: Record<I18nKey, string> = {
   starterTitle: 'Or start with a classic',
   starterSub: 'Books in the public domain, free to get and ready to read.',
   browseFreeBooks: 'Browse Free books',
-  emptyCollection: 'No books here yet',
-  emptyWantToRead: 'Books you want to read will appear here.',
-  emptyFinished: 'Books you finish will appear here.',
   noResults: 'No results',
   dropHere: 'Drop to add to your library',
   importing: 'Adding books…',
@@ -1007,7 +1009,15 @@ const en: Record<I18nKey, string> = {
   moreFor: 'More options for {title}',
   readFree: 'Read free',
   showKind: 'Kind of book',
-  kindAll: 'All'
+  kindAll: 'All',
+  emptyWantTitle: 'Nothing on Want to read yet',
+  emptyWantHelp: 'Right-click a book and choose Add to Want to read, or drag its cover onto Want to read at the left.',
+  emptyFinishedTitle: 'No finished books yet',
+  emptyFinishedHelp: 'A book comes here when you reach its last page. You can also right-click a book and choose Mark as finished.',
+  emptyCollectionTitle: 'This collection is empty',
+  emptyCollectionHelp: 'Drag a book\'s cover onto the collection\'s name at the left, or right-click a book and choose Add to collection.',
+  goToAll: 'Go to Library',
+  resumeTitle: 'Resume {title}'
 }
 
 const dictionaries: Record<Language, Record<I18nKey, string>> = { 'zh-TW': zh, 'zh-CN': zhCN, en }

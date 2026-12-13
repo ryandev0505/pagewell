@@ -1336,6 +1336,34 @@
 .empty-state.fill {
   min-height: calc(100% - 96px);
 }
+/* an empty page of the library: a small icon, what comes here, how, and the next step */
+.page-empty {
+  gap: 0;
+  padding-bottom: 96px;
+}
+.page-empty svg {
+  width: 32px;
+  height: 32px;
+  margin-bottom: 12px;
+}
+.page-empty h2 {
+  font-size: 16px;
+  line-height: 22px;
+}
+.page-empty p {
+  max-width: 26em;
+  margin: 6px 0 16px;
+  text-wrap: pretty;
+}
+.page-empty .btn {
+  max-width: 320px;
+}
+.page-empty-action {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 /* the library before its first book: add your own, or start with a classic */
 .welcome {

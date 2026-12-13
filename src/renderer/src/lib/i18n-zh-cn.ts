@@ -61,9 +61,6 @@ export const zhCN: Record<I18nKey, string> = {
   starterTitle: '或者，先读一本经典',
   starterSub: '公有领域的好书，免费获取，点一下就能开始读。',
   browseFreeBooks: '逛逛免费书城',
-  emptyCollection: '这里还没有书',
-  emptyWantToRead: '想读的书会显示在这里。',
-  emptyFinished: '读完的书会显示在这里。',
   noResults: '没有结果',
   dropHere: '松开即可添加到书库',
   importing: '正在添加图书…',
@@ -506,5 +503,13 @@ export const zhCN: Record<I18nKey, string> = {
   moreFor: '更多：{title}',
   readFree: '免费阅读',
   showKind: '图书类型',
-  kindAll: '全部'
+  kindAll: '全部',
+  emptyWantTitle: '还没有想读的书',
+  emptyWantHelp: '在书上点右键加入“想读”，或把封面拖到左边的“想读”。',
+  emptyFinishedTitle: '还没有读完的书',
+  emptyFinishedHelp: '读到一本书的最后一页，它就会来到这里；也可以在书上点右键，选“标记为已读完”。',
+  emptyCollectionTitle: '这个收藏夹还没有书',
+  emptyCollectionHelp: '把书的封面拖到左边的收藏夹名称上，或在书上点右键选“加入收藏夹”。',
+  goToAll: '查看全部图书',
+  resumeTitle: '继续读《{title}》'
 }

@@ -376,6 +376,34 @@ test.describe.serial('Pagewell Home', () => {
     await expect(finished.locator('.shelf-item')).toHaveCount(1)
     await expect(finished.locator('.badge')).toHaveCount(0)
   })
+
+  test('an empty page says what comes here and gives the next step', async () => {
+    const { library } = ctx
+    const empty = library.locator('.page-empty')
+    // Want to read: how a book gets here, and Free books to find one
+    await library.click('nav >> text="想讀"')
+    await expect(empty.locator('h2')).toHaveText('還沒有想讀的書')
+    await expect(empty.locator('p')).toContainText('右鍵')
+    await empty.locator('button').click()
+    await expect(library.locator('.store-view')).toBeVisible()
+    // a collection: back to the books to add some
+    const cid = await library.evaluate(async () => (await window.folio.createCollection('週末')).id)
+    await library.click('nav >> text="週末"')
+    await expect(empty.locator('h2')).toHaveText('這個收藏還沒有書')
+    await empty.locator('button').click()
+    await expect(library.locator('.page-title')).toHaveText('全部')
+    await library.evaluate((id) => window.folio.deleteCollection(id), cid)
+    // Finished: the book read last, to go on with it
+    const alice = await idOf(ctx, 'Alice')
+    await library.evaluate((id) => window.folio.updateBook(id, { finished: false }), alice)
+    await library.click('nav >> text="已讀完"')
+    await expect(empty.locator('h2')).toHaveText('還沒有讀完的書')
+    const pdf = await idOf(ctx, 'Sample PDF')
+    await expect(empty.locator('button')).toHaveText('繼續讀《Pagewell Sample PDF》')
+    await empty.locator('button').click()
+    await readerOf(ctx, pdf)
+    await closeReaders(ctx)
+  })
 })
 
 test.describe.serial('Pagewell, a shorter sidebar', () => {

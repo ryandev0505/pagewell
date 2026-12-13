@@ -13,6 +13,7 @@ import '../styles/library.css'
 import { addBooksViaDialog, importPaths, newCollection, removeBooksWithConfirm } from './actions'
 import { BookGrid, BookList } from './BookViews'
 import { EmptyLibrary } from './EmptyLibrary'
+import { EmptyPage } from './EmptyPage'
 import { booksForSection, collectionIdOf, finishedTimeline, kindsIn } from './filter'
 import { HomeView } from './HomeView'
 import { queueMetadataExtraction } from './importer'
@@ -279,17 +280,12 @@ export default function LibraryApp(): React.JSX.Element {
   } else if (isHome) {
     content = <HomeView books={books} />
   } else if (!visible.length) {
-    const hint = query
-      ? t('noResults')
-      : section === 'want'
-        ? t('emptyWantToRead')
-        : section === 'finished'
-          ? t('emptyFinished')
-          : t('emptyCollection')
-    content = (
+    content = query ? (
       <div className="empty-state fill">
-        <p>{hint}</p>
+        <p>{t('noResults')}</p>
       </div>
+    ) : (
+      <EmptyPage section={section} books={books} />
     )
   } else if (settings.libraryView === 'list') {
     content = <BookList books={visible} lang={settings.language} />
