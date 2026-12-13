@@ -193,6 +193,21 @@ test.describe.serial('Pagewell a web novel too long to count', () => {
     await reader.keyboard.press('Escape')
   })
 
+  test('it names no pages either once every chapter is measured, as each is when shown', async () => {
+    await reader.evaluate(() => {
+      const engine = (window as any).__folioReader.getEngine()
+      for (let i = 0; i < engine.estimator.sectionCount; i++) if (!engine.estimator.isMeasured(i)) engine.estimator.measure(i, 5)
+      engine.emitRelocation()
+    })
+    expect(await reader.evaluate(() => (window as any).__folioReader.getEngine().estimator.complete)).toBe(true)
+    expect(await reader.evaluate(() => (window as any).__folioReader.useReader.getState().relocation.tooLongToCount)).toBe(true)
+    await expect(reader.locator('.footer-count')).toHaveText(/^\d+%$/)
+    await reader.keyboard.press('Control+t')
+    await expect(reader.locator('.toc-row').first()).toBeVisible()
+    await expect(reader.locator('.toc-page')).toHaveCount(0)
+    await reader.keyboard.press('Escape')
+  })
+
   test('a page turn moves how far the book is read', async () => {
     const before = await reader.evaluate(() => (window as any).__folioReader.useReader.getState().relocation.progress)
     for (let i = 0; i < 3; i++) {

@@ -443,9 +443,13 @@ export class EpubEngine implements ReaderEngine {
     this.tooLong = cfis.length > LONGEST_COUNTED
   }
 
-  /** Whether the book's pages go uncounted: too long to count, and not counted for this layout before. */
+  /**
+   * Whether the book's pages go uncounted: a book too long to count shows how far it is read,
+   * always, even when every chapter's pages happen to be known (each measured as it was
+   * shown, or a count saved before): its page numbers would come and go with them.
+   */
   private uncounted(): boolean {
-    return this.tooLong && !this.estimator?.complete
+    return this.tooLong
   }
 
   private buildToc(items: NavItem[]): void {
