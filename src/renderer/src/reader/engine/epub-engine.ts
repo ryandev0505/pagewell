@@ -1754,6 +1754,11 @@ export class EpubEngine implements ReaderEngine {
     return other ? other.index : -1
   }
 
+  /** Whether the pages scroll rather than turn (a book in vertical lines, or of fixed pages, always turns them). */
+  get scrolled(): boolean {
+    return this.settings.scrolled
+  }
+
   /** The contents entry a place is in, to tell when reading aloud goes on into the next chapter. */
   chapterAt(section: number, cfi?: string): string | undefined {
     return this.chapterFor(section, cfi)?.item.id

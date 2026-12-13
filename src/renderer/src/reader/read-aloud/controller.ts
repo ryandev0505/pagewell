@@ -12,7 +12,6 @@ import { EpubCFI } from 'epubjs'
 import { create } from 'zustand'
 import { SPEECH_SETTINGS_URI } from '@shared/speech'
 import { showToast } from '../../components/Dialogs'
-import { useAppStore } from '../../lib/app-store'
 import { t } from '../../lib/i18n'
 import { EpubEngine, type ShownSection } from '../engine/epub-engine'
 import { getEngine, pageScript, useReader } from '../reader-store'
@@ -646,9 +645,9 @@ class ReadAloudController {
    */
   relocated(): void {
     if (useReadAloud.getState().phase !== 'playing' || this.moving) return
-    // a page turned or scrolled by reading aloud tells where it is a moment later
-    const scrolled = useAppStore.getState().settings.reader.scrollMode !== 'paged'
-    if (Date.now() - this.movedAt < (scrolled ? 1500 : 400)) return
+    // a page turned or scrolled by reading aloud tells where it is a moment later (scrolling, a
+    // while later: as the book's pages actually are, vertical lines turning even in scroll view)
+    if (Date.now() - this.movedAt < (epub()?.scrolled ? 1500 : 400)) return
     if (!this.chapter || this.inView(this.index)) return
     void this.start({ page: true })
   }
