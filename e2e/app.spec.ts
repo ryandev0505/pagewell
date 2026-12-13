@@ -3571,4 +3571,39 @@ test.describe.serial('Pagewell typesetting of a publisher’s Chinese book', () 
       expect(measured.prose).toBe(Math.round(measured.prose))
     })
   })
+
+  test('sets the apostrophes and quotation marks of its English as English, and a Simplified book’s “” as Chinese', async () => {
+    const { app, library } = ctx
+    /** The width of the first `mark` on the page, in ems of its text. */
+    const width = (reader: Page, mark: string): Promise<number | null> =>
+      reader.evaluate((m) => {
+        for (const frame of document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')) {
+          const doc = frame.contentDocument
+          if (!doc?.body) continue
+          const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT)
+          for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+            const i = node.data.indexOf(m)
+            if (i < 0) continue
+            const r = doc.createRange()
+            r.setStart(node, i)
+            r.setEnd(node, i + 1)
+            return Math.round((r.getBoundingClientRect().width / parseFloat(doc.defaultView!.getComputedStyle(node.parentElement!).fontSize)) * 100) / 100
+          }
+        }
+        return null
+      }, mark)
+    // As published, a Traditional book: 他說：It’s a “good” day — isn’t it?
+    const poems = await openReader(app, library, '詩與信')
+    await waitReady(poems)
+    await expect.poll(() => width(poems, '’'), { timeout: 20_000 }).not.toBeNull()
+    expect(await width(poems, '’')).toBeLessThan(0.5)
+    expect(await width(poems, '“')).toBeLessThan(0.6)
+    await poems.close()
+    // a Simplified book quotes with “”: a character wide, as a Chinese face sets them
+    await importFixtures(library, ['poems.epub', 'xiyouji-simplified.epub'])
+    const simplified = await openReader(app, library, '西游记')
+    await waitReady(simplified)
+    await expect.poll(() => width(simplified, '“'), { timeout: 20_000 }).toBeGreaterThan(0.9)
+    await simplified.close()
+  })
 })

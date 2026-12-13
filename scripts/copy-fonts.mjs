@@ -78,12 +78,15 @@ for (const name of ['Noto Sans TC', 'Noto Serif TC', 'Noto Sans SC', 'Noto Serif
 }
 
 // A Latin font sets the punctuation Chinese text shares with Latin text as Latin: the
-// ellipsis (……) on the baseline, quotation marks (“”) and dashes (——) narrow, the middle dot
-// (·) small. A Chinese book in a Latin font takes them from one of these, as Chinese faces
-// set them, in the middle of the line and a character wide (themes.ts, PUNCTUATION): each
-// holds those marks alone, 思源宋體's and 思源黑體's, and 標楷體's, 新細明體's and 宋体's
-// where Windows has them.
-const CJK_PUNCTUATION = 'U+00B7, U+2014-2015, U+2018-2019, U+201C-201D, U+2025-2027'
+// ellipsis (……) on the baseline, dashes (——) narrow, the middle dot (·) small. A Chinese
+// book in a Latin font takes them from one of these, as Chinese faces set them, in the
+// middle of the line and a character wide (themes.ts, PUNCTUATION): each holds those marks
+// alone, 思源宋體's and 思源黑體's, and 標楷體's, 新細明體's and 宋体's where Windows has them.
+// Not ’ and ‘, an English word's apostrophe as often as a quotation mark; and the double
+// quotation marks (“”) only in Simplified text, which quotes with them: a Traditional book
+// quotes with 「」, and its “” are in its English.
+const CJK_PUNCTUATION = 'U+00B7, U+2014-2015, U+2025-2027'
+const SIMPLIFIED_PUNCTUATION = `${CJK_PUNCTUATION}, U+201C-201D`
 for (const [family, dir, local] of [
   ['Folio Punctuation Serif TC', 'noto-serif-tc'],
   ['Folio Punctuation Serif SC', 'noto-serif-sc'],
@@ -94,9 +97,8 @@ for (const [family, dir, local] of [
   ['Folio Punctuation Song SC', 'noto-serif-sc', 'SimSun']
 ]) {
   const src = `${local ? `local('${local}'), ` : ''}url(${dir}/${dir}-latin-wght-normal.woff2) format('woff2-variations')`
-  css.push(
-    `@font-face { font-family: '${family}'; font-style: normal; font-weight: 200 900; font-display: swap; src: ${src}; unicode-range: ${CJK_PUNCTUATION}; }`
-  )
+  const range = family.endsWith(' SC') ? SIMPLIFIED_PUNCTUATION : CJK_PUNCTUATION
+  css.push(`@font-face { font-family: '${family}'; font-style: normal; font-weight: 200 900; font-display: swap; src: ${src}; unicode-range: ${range}; }`)
 }
 
 writeFileSync(join(dest, 'folio-fonts.css'), css.join('\n') + '\n')

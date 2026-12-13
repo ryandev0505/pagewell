@@ -131,7 +131,7 @@ describe('reading fonts', () => {
     expect(bitmapNudge({ px: 12.4 }, [12, 13, 15, 16, 20])).toBeNull()
   })
 
-  it("gives a Chinese book in a Latin font a Chinese face's punctuation (…“”——·), in the middle of the line", () => {
+  it("gives a Chinese book in a Latin font a Chinese face's punctuation (…——·), in the middle of the line", () => {
     expect(fontCss('charis', 'hant', true)).toBe("'Folio Punctuation Serif TC', 'Folio Charis', 'Folio Noto Serif TC', PMingLiU, MingLiU, serif")
     // 新細明體's and 宋体's own
     expect(fontCss('georgia', 'hant', true)).toBe("'Folio Punctuation Ming TC', Georgia, PMingLiU, MingLiU, 'Folio Noto Serif TC', serif")
@@ -164,8 +164,13 @@ describe('reading fonts', () => {
       "'Folio Punctuation Song SC'"
     ])
     for (const family of named) expect(script).toContain(`[${family}, `)
-    expect(script).toContain("const CJK_PUNCTUATION = 'U+00B7, U+2014-2015, U+2018-2019, U+201C-201D, U+2025-2027'")
-    expect(script).toContain('unicode-range: ${CJK_PUNCTUATION}; }')
+    // not ’ and ‘ (an English apostrophe), and “” only in the Simplified faces: a Traditional
+    // book quotes with 「」, and its “” are in its English
+    expect(script).toContain("const CJK_PUNCTUATION = 'U+00B7, U+2014-2015, U+2025-2027'")
+    expect(script).toContain('const SIMPLIFIED_PUNCTUATION = `${CJK_PUNCTUATION}, U+201C-201D`')
+    expect(script).toContain("const range = family.endsWith(' SC') ? SIMPLIFIED_PUNCTUATION : CJK_PUNCTUATION")
+    expect(script).toContain('unicode-range: ${range}; }')
+    expect(script).not.toContain('U+2018')
   })
 
   it('sets Simplified text in the Simplified faces, and names the face it uses', () => {
