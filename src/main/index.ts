@@ -811,7 +811,7 @@ function registerIpc(): void {
     if (paths === undefined || paths === null) {
       const win = senderWindow(event)
       const options: Electron.OpenDialogOptions = {
-        title: inLanguage(store.getSettings().language, { 'zh-TW': '加入資料庫', 'zh-CN': '添加到书库', en: 'Add to Library' }),
+        title: inLanguage(store.getSettings().language, { 'zh-TW': '加入書櫃', 'zh-CN': '添加到书库', en: 'Add to Library' }),
         properties: ['openFile', 'multiSelections'],
         filters: [
           { name: 'Books', extensions: [...SUPPORTED_EXTENSIONS] },

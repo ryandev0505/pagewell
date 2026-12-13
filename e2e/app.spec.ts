@@ -220,7 +220,7 @@ test.describe.serial('Pagewell', () => {
     expect(back!.x + back!.width).toBeLessThanOrEqual(title!.x + 1)
     expect(title!.x).toBeLessThan(commands!.x)
     expect(commands!.x + commands!.width).toBeLessThanOrEqual(rd.x + rd.width)
-    await reader.click('button[aria-label="回到資料庫"]')
+    await reader.click('button[aria-label="回到書櫃"]')
     await expect
       .poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getFocusedWindow()?.webContents.getURL() ?? ''))
       .not.toContain('window=reader')
@@ -2135,7 +2135,7 @@ test.describe.serial('Pagewell before its first book', () => {
   test('an empty library offers classics to start with', async () => {
     const { app, library } = await launchApp()
     try {
-      await expect(library.locator('.welcome .empty-state h2')).toHaveText('你的資料庫是空的')
+      await expect(library.locator('.welcome .empty-state h2')).toHaveText('書櫃裡還沒有書')
       const tiles = library.locator('.welcome-row .store-tile')
       await expect(tiles).toHaveCount(6)
       await expect(tiles.first().locator('.store-tile-title')).toHaveText('西遊記')
