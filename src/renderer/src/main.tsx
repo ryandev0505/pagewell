@@ -1,11 +1,5 @@
-import { lazy, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import './styles/base.css'
-
-const LibraryApp = lazy(() => import('./library/LibraryApp'))
-const ReaderApp = lazy(() => import('./reader/ReaderApp'))
-const AudioPlayerApp = lazy(() => import('./audio/AudioPlayerApp'))
-const CardWindow = lazy(() => import('./card/CardWindow'))
 
 const params = new URLSearchParams(window.location.search)
 const windowKind = params.get('window') ?? 'library'
@@ -34,16 +28,23 @@ document.documentElement.dataset.window = windowKind
 
 // StrictMode is intentionally not used: the reading engines (epub.js / pdf.js)
 // own imperative DOM state and dev-only double mounting would diverge from prod.
-createRoot(document.getElementById('root')!).render(
-  <Suspense fallback={null}>
-    {windowKind === 'reader' ? (
-      <ReaderApp bookId={bookId} />
-    ) : windowKind === 'audio' ? (
-      <AudioPlayerApp bookId={bookId} />
-    ) : windowKind === 'card' ? (
-      <CardWindow />
-    ) : (
-      <LibraryApp />
-    )}
-  </Suspense>
-)
+// Each kind of window loads its own code first and then renders: a lazy component under
+// Suspense made React hold the first commit about 200 ms (its fallback throttle), and the
+// reader's book only began to load after it.
+async function start(): Promise<void> {
+  const root = createRoot(document.getElementById('root')!)
+  if (windowKind === 'reader') {
+    const { default: ReaderApp } = await import('./reader/ReaderApp')
+    root.render(<ReaderApp bookId={bookId} />)
+  } else if (windowKind === 'audio') {
+    const { default: AudioPlayerApp } = await import('./audio/AudioPlayerApp')
+    root.render(<AudioPlayerApp bookId={bookId} />)
+  } else if (windowKind === 'card') {
+    const { default: CardWindow } = await import('./card/CardWindow')
+    root.render(<CardWindow />)
+  } else {
+    const { default: LibraryApp } = await import('./library/LibraryApp')
+    root.render(<LibraryApp />)
+  }
+}
+void start()
