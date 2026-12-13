@@ -155,7 +155,11 @@ async function relocation(page: Page): Promise<{ location: string; progress: num
   })
 }
 
+/** Turns pages once the book's text is measured (until then its progress is a guess, made good later). */
 async function turnPages(reader: Page, n: number): Promise<void> {
+  await reader.waitForFunction(() => (window as any).__folioReader.useReader.getState().relocation?.progressGuessed === false, null, {
+    timeout: 60_000
+  })
   for (let i = 0; i < n; i++) {
     const before = (await relocation(reader)).location
     await reader.keyboard.press('ArrowRight')
