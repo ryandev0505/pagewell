@@ -328,12 +328,12 @@
   color: var(--r-accent);
 }
 
-/* The one request for a rating (Store version): a bar at the foot of the page that the
-   reading goes on around, in the panels' colours */
+/* The one request for a rating (Store version): a bar over the running footer, under the
+   text (never over a line being read), in the panels' colours */
 .rating-ask {
   position: absolute;
   left: 50%;
-  bottom: 44px;
+  bottom: 8px;
   z-index: 8;
   transform: translateX(-50%);
   width: max-content;
