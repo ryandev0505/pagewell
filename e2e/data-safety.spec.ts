@@ -1,8 +1,9 @@
 import { expect, Page, test } from '@playwright/test'
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { execFileSync, spawn } from 'child_process'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { FIXTURES, launchApp } from './launch'
+import { FIXTURES, importFixtures, launchApp, openReader } from './launch'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -13,11 +14,169 @@ function tempDir(prefix: string): string {
   return mkdtempSync(join(tmpdir(), prefix))
 }
 
+const libraryFile = (userData: string): string => join(userData, 'library', 'library.json')
+const dataFile = (userData: string, id: string): string => join(userData, 'library', 'data', `${id}.json`)
+
+/** A profile with Alice, three highlights (one with a note) under two chapters, and a bookmark. */
+async function seedAlice(userData: string): Promise<string> {
+  const { app, library } = await launchApp(userData)
+  try {
+    await importFixtures(library, ['alice.epub'])
+    return await library.evaluate(async () => {
+      const id = (await window.folio.getLibrary()).books[0].id
+      const day = new Date(2026, 11, 13, 9).getTime()
+      await window.folio.saveBookData(id, {
+        location: 'epubcfi(/6/8!/4/2/1:0)',
+        progress: 0.2,
+        annotations: [
+          { id: 'h1', color: 'yellow', cfi: 'epubcfi(/6/8!/4/2,/1:0,/1:20)', text: 'Down, down, down.', chapter: 'Down the Rabbit-Hole', progress: 0.1, createdAt: day, updatedAt: day },
+          { id: 'h2', color: 'blue', cfi: 'epubcfi(/6/8!/4/4,/1:0,/1:20)', text: 'Would the fall never come to an end?', note: '她一直往下掉', chapter: 'Down the Rabbit-Hole', progress: 0.11, createdAt: day, updatedAt: day },
+          { id: 'h3', color: 'underline', cfi: 'epubcfi(/6/10!/4/2,/1:0,/1:20)', text: 'Curiouser and curiouser!', chapter: 'The Pool of Tears', progress: 0.2, createdAt: day, updatedAt: day }
+        ],
+        bookmarks: [{ id: 'b1', cfi: 'epubcfi(/6/8!/4/2/1:0)', createdAt: day }]
+      })
+      await window.folio.createCollection('Favourites', [id])
+      return id
+    })
+  } finally {
+    await app.close()
+  }
+}
+
 async function bookCount(library: Page): Promise<number> {
   return library.evaluate(async () => (await window.folio.getLibrary()).books.length)
 }
 
+/** Holds a file open with no sharing, as a sync client, a backup tool or antivirus can. */
+function lockFile(path: string, seconds: number): Promise<() => Promise<void>> {
+  return new Promise((resolve) => {
+    const ps = spawn(
+      'powershell',
+      ['-NoProfile', '-Command', `$f=[IO.File]::Open('${path}','Open','Read','None'); Write-Output locked; Start-Sleep ${seconds}; $f.Close()`],
+      { windowsHide: true }
+    )
+    const released = new Promise<void>((done) => ps.once('exit', () => done()))
+    ps.stdout.on('data', (d) => {
+      if (String(d).includes('locked')) resolve(() => released)
+    })
+  })
+}
+
 test.describe.serial('Pagewell your data is safe and yours', () => {
+  test('a damaged highlights file is kept, not wiped, and the reader says so', async () => {
+    const userData = tempDir('pagewell-e2e-data-')
+    const id = await seedAlice(userData)
+    const file = dataFile(userData, id)
+    const good = readFileSync(file, 'utf8')
+    const torn = good.slice(0, good.length >> 1)
+    writeFileSync(file, torn)
+
+    const { app, library } = await launchApp(userData)
+    try {
+      const reader = await openReader(app, library, 'Alice')
+      const notice = reader.locator('.reader-notice[data-issue="damaged"]')
+      await expect(notice).toBeVisible({ timeout: 60_000 })
+      await expect(notice).toContainText('這本書的畫線與筆記檔案已損毀')
+      await expect(notice).toContainText('不會儲存')
+      // the highlights come back from the copy kept of them
+      const shown = await reader.evaluate(() => (window as any).__folioReader.useReader.getState().data.annotations.length)
+      expect(shown).toBe(3)
+      // the reader turns pages and closes the book: nothing is written over the file
+      await reader.keyboard.press('ArrowRight')
+      await reader.waitForTimeout(800)
+      await reader.evaluate(() => window.folio.closeWindow())
+      await library.waitForTimeout(1000)
+    } finally {
+      await app.close()
+    }
+    expect(existsSync(file)).toBe(false)
+    const kept = readdirSync(join(userData, 'library', 'data')).filter((f) => f.startsWith(`${id}.json.corrupt-`))
+    expect(kept).toHaveLength(1)
+    expect(readFileSync(join(userData, 'library', 'data', kept[0]), 'utf8')).toBe(torn)
+
+    // the next start reads the good copy and saves again
+    const again = await launchApp(userData)
+    try {
+      const data = await again.library.evaluate((bookId) => window.folio.getBookData(bookId), id)
+      expect(data.annotations.map((a: any) => a.id)).toEqual(['h1', 'h2', 'h3'])
+      expect(data.bookmarks).toHaveLength(1)
+      expect(await again.library.evaluate((bookId) => window.folio.getBookDataIssue(bookId), id)).toBeNull()
+    } finally {
+      await again.app.close()
+    }
+    rmSync(userData, { recursive: true, force: true })
+  })
+
+  test('a damaged library.json is restored from its copy, with a message', async () => {
+    const userData = tempDir('pagewell-e2e-library-')
+    await seedAlice(userData)
+    {
+      // a second session: more books
+      const { app, library } = await launchApp(userData)
+      await importFixtures(library, ['alice.epub', 'xiyouji.epub', 'sample.pdf'])
+      await app.close()
+    }
+    writeFileSync(libraryFile(userData), readFileSync(libraryFile(userData), 'utf8').slice(0, 300))
+    let launched = await launchApp(userData)
+    try {
+      const notice = launched.library.locator('.info-bar[data-notice="recovered"]')
+      await expect(notice).toBeVisible()
+      await expect(notice).toContainText('書櫃檔案已損毀，已從備份還原')
+      await expect(notice).toContainText('3 本書')
+      expect(await bookCount(launched.library)).toBe(3)
+      const state = await launched.library.evaluate(() => window.folio.getLibrary())
+      expect(state.collections.map((c: any) => c.name)).toEqual(['Favourites'])
+      // the notice can be closed
+      await notice.locator('button[aria-label="關閉"]').click()
+      await expect(notice).toHaveCount(0)
+    } finally {
+      await launched.app.close()
+    }
+    expect(readdirSync(join(userData, 'library')).filter((f) => f.startsWith('library.json.corrupt-'))).toHaveLength(1)
+
+    // valid JSON of the wrong shape: the same, and the backup isn't overwritten with it
+    writeFileSync(libraryFile(userData), '[]')
+    launched = await launchApp(userData)
+    try {
+      await expect(launched.library.locator('.info-bar[data-notice="recovered"]')).toBeVisible()
+      expect(await bookCount(launched.library)).toBe(3)
+    } finally {
+      await launched.app.close()
+    }
+    // neither copy was replaced by it: the last session start's, and the day's (the newest)
+    expect(JSON.parse(readFileSync(`${libraryFile(userData)}.bak`, 'utf8')).books.length).toBeGreaterThan(0)
+    const days = readdirSync(join(userData, 'backups')).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
+    expect(JSON.parse(readFileSync(join(userData, 'backups', days.sort().pop()!, 'library.json'), 'utf8')).books).toHaveLength(3)
+    rmSync(userData, { recursive: true, force: true })
+  })
+
+  test('a library file held by another program opens read-only and is never written over', async () => {
+    test.skip(process.platform !== 'win32', 'locks a file the Windows way')
+    const userData = tempDir('pagewell-e2e-locked-')
+    await seedAlice(userData)
+    const before = readFileSync(libraryFile(userData), 'utf8')
+    const released = await lockFile(libraryFile(userData), 15)
+    const { app, library } = await launchApp(userData)
+    try {
+      const notice = library.locator('.info-bar[data-notice="readOnly"]')
+      await expect(notice).toBeVisible()
+      await expect(notice).toContainText('無法開啟書櫃檔案')
+      // the copy from the last session is shown meanwhile
+      expect(await bookCount(library)).toBe(1)
+      await library.evaluate(async () => {
+        const state = await window.folio.getLibrary()
+        await window.folio.updateBook(state.books[0].id, { finished: true })
+        await window.folio.createCollection('Made while locked', [])
+      })
+      await library.waitForTimeout(800)
+    } finally {
+      await app.close()
+    }
+    await released()
+    expect(readFileSync(libraryFile(userData), 'utf8')).toBe(before)
+    rmSync(userData, { recursive: true, force: true })
+  })
+
   test('a folder of books is added with its subfolders, and each file that is not says why', async () => {
     const userData = tempDir('pagewell-e2e-folder-')
     const src = tempDir('pagewell-e2e-folder-src-')
@@ -44,6 +203,95 @@ test.describe.serial('Pagewell your data is safe and yours', () => {
     } finally {
       await app.close()
       rmSync(src, { recursive: true, force: true })
+    }
+    rmSync(userData, { recursive: true, force: true })
+  })
+
+  test('a library that cannot be written shows a lasting banner, and a book it cannot add says why', async () => {
+    test.skip(process.platform !== 'win32', 'denies writing the Windows way')
+    const userData = tempDir('pagewell-e2e-readonly-')
+    await seedAlice(userData)
+    const root = join(userData, 'library')
+    const user = process.env.USERNAME!
+    execFileSync('icacls', [root, '/inheritance:r', '/grant:r', `${user}:(OI)(CI)RX`], { stdio: 'ignore' })
+    try {
+      const { app, library } = await launchApp(userData)
+      try {
+        await library.evaluate(async () => {
+          const state = await window.folio.getLibrary()
+          await window.folio.updateBook(state.books[0].id, { finished: true })
+        })
+        const banner = library.locator('.info-bar[data-notice="save"]')
+        await expect(banner).toBeVisible()
+        await expect(banner).toContainText('無法儲存變更')
+        await expect(banner).toContainText('沒有寫入書櫃資料夾的權限')
+        // no close button: it stays until a save works
+        await expect(banner.locator('button[aria-label="關閉"]')).toHaveCount(0)
+        await app.evaluate((_electron, paths) => {
+          process.env.PAGEWELL_IMPORT_PATHS = paths
+        }, JSON.stringify([join(FIXTURES, 'xiyouji.epub')]))
+        await expect(library.locator('.page-title')).toBeVisible()
+        await library.keyboard.press('Control+O')
+        await expect(library.locator('.toast')).toHaveText('1 個檔案無法加入：xiyouji.epub（沒有權限）')
+      } finally {
+        await app.close()
+      }
+    } finally {
+      execFileSync('icacls', [root, '/reset', '/T'], { stdio: 'ignore' })
+    }
+    rmSync(userData, { recursive: true, force: true })
+  })
+
+  test('books copied in an import cut short come back at the next start', async () => {
+    const userData = tempDir('pagewell-e2e-adopt-')
+    const src = tempDir('pagewell-e2e-adopt-src-')
+    const files = Array.from({ length: 25 }, (_, i) => {
+      const path = join(src, `網路小說 第${i + 1}部.txt`)
+      writeFileSync(path, `網路小說 第${i + 1}部\n\n${'正文。'.repeat(200 + i)}`)
+      return path
+    })
+    {
+      const { app, library } = await launchApp(userData)
+      await library.evaluate((paths) => window.folio.importFiles(paths), files)
+      await app.close()
+    }
+    // library.json as a crash leaves it: the last five books copied but not recorded
+    const json = JSON.parse(readFileSync(libraryFile(userData), 'utf8'))
+    const lost = json.books.slice(0, 5).map((b: any) => b.id)
+    json.books = json.books.slice(5)
+    writeFileSync(libraryFile(userData), JSON.stringify(json))
+    writeFileSync(join(userData, 'library', 'books', 'cut-short.txt.part'), '網路')
+    const { app, library } = await launchApp(userData)
+    try {
+      await expect(library.locator('.info-bar[data-notice="adopted"]')).toContainText('找回了 5 本書')
+      expect(await bookCount(library)).toBe(25)
+      const ids = await library.evaluate(async () => (await window.folio.getLibrary()).books.map((b) => b.id))
+      expect(ids).toEqual(expect.arrayContaining(lost))
+      // adding the same files again adds no copies
+      const again = await library.evaluate((paths) => window.folio.importFiles(paths), files)
+      expect([again.added.length, again.duplicates.length]).toEqual([0, 25])
+      expect(readdirSync(join(userData, 'library', 'books'))).toHaveLength(25)
+    } finally {
+      await app.close()
+      rmSync(src, { recursive: true, force: true })
+    }
+    rmSync(userData, { recursive: true, force: true })
+  })
+
+  test('a sync folder that cannot be reached shows a banner, not an empty library', async () => {
+    const userData = tempDir('pagewell-e2e-syncaway-')
+    const away = join(tempDir('pagewell-e2e-cloud-'), 'Pagewell Library')
+    writeFileSync(join(userData, 'library-location.json'), JSON.stringify({ path: away }))
+    const { app, library } = await launchApp(userData)
+    try {
+      const banner = library.locator('.info-bar[data-notice="sync"]')
+      await expect(banner).toBeVisible()
+      await expect(banner).toContainText('無法存取同步資料夾')
+      await expect(banner).toContainText(away)
+      await expect(library.locator('.lib-content')).toContainText('同步資料夾可以存取時，你的書會顯示在這裡。')
+      await expect(library.locator('.welcome')).toHaveCount(0)
+    } finally {
+      await app.close()
     }
     rmSync(userData, { recursive: true, force: true })
   })

@@ -21,6 +21,8 @@ export interface LibraryHealth {
   saveFailure?: SaveFailure
   /** book files in the library without a record, given one again at start-up */
   adopted?: number
+  /** the sync folder couldn't be reached at start-up (the library on this PC is shown) */
+  syncUnavailable?: string
 }
 
 /** A book's highlights and notes couldn't be read: nothing is saved for it this session. */

@@ -1,5 +1,5 @@
 import type { CardSpec } from './quote-card'
-import type { ImportRejectReason } from './data-safety'
+import type { BookDataIssue, ImportRejectReason, LibraryHealth } from './data-safety'
 // Types shared between the main process, preload and renderer.
 
 export type BookFormat = 'epub' | 'pdf' | 'txt' | 'mobi' | 'audio'
@@ -387,6 +387,15 @@ export interface FolioApi {
   openSettings(): void
   onOpenSettings(cb: () => void): () => void
   quit(): void
+
+  // ---- your data is safe and yours ----
+  /** what went wrong with the library's files, if anything (the banners in the library) */
+  getLibraryHealth(): Promise<LibraryHealth>
+  onLibraryHealth(cb: (health: LibraryHealth) => void): () => void
+  /** try a failed save again; true when everything was saved */
+  retrySave(): Promise<boolean>
+  /** what went wrong reading a book's highlights and notes (null when nothing did) */
+  getBookDataIssue(id: string): Promise<BookDataIssue | null>
 }
 
 export const IPC = {
@@ -438,7 +447,12 @@ export const IPC = {
   storeProgress: 'event:store-progress',
   syncInfo: 'sync:info',
   syncEnable: 'sync:enable',
-  syncDisable: 'sync:disable'
+  syncDisable: 'sync:disable',
+  // your data is safe and yours
+  libraryHealth: 'data:health',
+  libraryHealthChanged: 'event:data-health',
+  retrySave: 'data:retry-save',
+  bookDataIssue: 'data:book-issue'
 } as const
 
 export interface SyncInfo {

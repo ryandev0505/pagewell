@@ -42,6 +42,7 @@ import { contextMenuItems, stopSpeaking } from './reader-actions'
 import { JumpHistory } from './JumpHistory'
 import { ReadingPace } from './pages'
 import { Toolbar } from './Toolbar'
+import { ReaderNotice } from './ReaderNotice'
 
 const CHROME_IDLE_MS = 2600
 
@@ -865,6 +866,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
               <span>{t('opening')}</span>
             </div>
           )}
+          {status === 'ready' && <ReaderNotice />}
           {status === 'error' && (
             <div className="reader-overlay error">
               {/* a book locked by DRM, a PDF by a password, or a Kindle book in KFX is no damaged file: say why it is not open */}

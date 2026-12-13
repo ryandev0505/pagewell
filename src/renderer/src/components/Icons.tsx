@@ -69,6 +69,12 @@ import {
   TopSpeed20Regular,
   WeatherMoon20Regular
 } from '@fluentui/react-icons'
+// your data is safe and yours
+import {
+  CheckmarkCircle20Filled,
+  ErrorCircle20Filled,
+  Warning20Filled
+} from '@fluentui/react-icons'
 import type { SVGProps } from 'react'
 
 /**
@@ -160,3 +166,8 @@ export const IconList = (p: IconProps): React.JSX.Element => <TextBulletListLtr2
 export const IconMoon = (p: IconProps): React.JSX.Element => <WeatherMoon20Regular {...p} />
 export const IconVolume = (p: IconProps): React.JSX.Element => <Speaker220Regular {...p} />
 export const IconSpeed = (p: IconProps): React.JSX.Element => <TopSpeed20Regular {...p} />
+
+/* your data is safe and yours */
+export const IconErrorFilled = (p: IconProps): React.JSX.Element => <ErrorCircle20Filled {...p} />
+export const IconWarningFilled = (p: IconProps): React.JSX.Element => <Warning20Filled {...p} />
+export const IconSuccessFilled = (p: IconProps): React.JSX.Element => <CheckmarkCircle20Filled {...p} />

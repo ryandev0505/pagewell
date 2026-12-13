@@ -15,6 +15,7 @@ import { EmptyLibrary } from './EmptyLibrary'
 import { booksForSection, collectionIdOf, finishedTimeline } from './filter'
 import { HomeView } from './HomeView'
 import { queueMetadataExtraction } from './importer'
+import { LibraryNotices, useLibraryUnavailable } from './LibraryNotices'
 import { useLibrary } from './library-store'
 import { SearchView } from './SearchView'
 import { SettingsPage } from './SettingsPage'
@@ -259,6 +260,8 @@ export default function LibraryApp(): React.JSX.Element {
   const isLibraryPage = !isHome && !['search', 'store', 'audiostore', 'settings'].includes(section)
   const reorderable = sort === 'manual' && section === 'all' && !query
   const emptyLibrary = loaded && books.length === 0
+  // the sync folder is away, or library.json couldn't be read: no "your library is empty"
+  const unavailable = useLibraryUnavailable()
 
   let content: React.ReactNode
   if (section === 'settings') {
@@ -267,6 +270,8 @@ export default function LibraryApp(): React.JSX.Element {
     content = <SearchView />
   } else if (section === 'store' || section === 'audiostore') {
     content = <StoreView kind={section === 'store' ? 'books' : 'audio'} />
+  } else if (emptyLibrary && unavailable) {
+    content = <div className="empty-state fill">{unavailable === 'sync' && <p>{t('syncEmptyHint')}</p>}</div>
   } else if (emptyLibrary) {
     content = <EmptyLibrary />
   } else if (isHome) {
@@ -320,6 +325,7 @@ export default function LibraryApp(): React.JSX.Element {
         <Sidebar />
         <main className="lib-layer">
           <div className="lib-content" onClick={(e) => e.target === e.currentTarget && useLibrary.getState().setSelection([])}>
+            <LibraryNotices />
             {/* Settings shows the new version in its own card */}
             {section !== 'settings' && <UpdateBar />}
             {section !== 'settings' && <RatingBar />}

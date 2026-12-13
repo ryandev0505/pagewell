@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer, IpcRendererEvent, webUtils } from 'electron'
 import { IPC } from '../shared/types'
 import type { AppSettings, BookData, FolioApi, LibraryState, UpdateStatus } from '../shared/types'
+import type { LibraryHealth } from '../shared/data-safety'
 
 
 function subscribe<T extends unknown[]>(channel: string, cb: (...args: T) => void): () => void {
@@ -65,7 +66,12 @@ const api: FolioApi = {
   onStoreProgress: (cb) => subscribe<[string, number]>(IPC.storeProgress, cb),
   getSyncInfo: () => ipcRenderer.invoke(IPC.syncInfo),
   enableSync: () => ipcRenderer.invoke(IPC.syncEnable),
-  disableSync: () => ipcRenderer.invoke(IPC.syncDisable)
+  disableSync: () => ipcRenderer.invoke(IPC.syncDisable),
+  // your data is safe and yours
+  getLibraryHealth: () => ipcRenderer.invoke(IPC.libraryHealth),
+  onLibraryHealth: (cb) => subscribe<[LibraryHealth]>(IPC.libraryHealthChanged, cb),
+  retrySave: () => ipcRenderer.invoke(IPC.retrySave),
+  getBookDataIssue: (id) => ipcRenderer.invoke(IPC.bookDataIssue, id)
 }
 
 contextBridge.exposeInMainWorld('folio', api)

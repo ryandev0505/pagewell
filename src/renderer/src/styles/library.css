@@ -1405,3 +1405,46 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* ------------------------------------ notices about the reader's own data */
+/* WinUI InfoBar severities: a tinted bar with a coloured status icon. */
+
+.info-bar.error {
+  background: #fde7e9;
+}
+.info-bar.error .info-bar-icon {
+  color: #c42b1c;
+}
+.info-bar.warning {
+  background: #fff4ce;
+}
+.info-bar.warning .info-bar-icon {
+  color: #9d5d00;
+}
+.info-bar.success {
+  background: #dff6dd;
+}
+.info-bar.success .info-bar-icon {
+  color: #0f7b0f;
+}
+:root[data-appearance='dark'] .info-bar.error {
+  background: #442726;
+}
+:root[data-appearance='dark'] .info-bar.error .info-bar-icon {
+  color: #ff99a4;
+}
+:root[data-appearance='dark'] .info-bar.warning {
+  background: #433519;
+}
+:root[data-appearance='dark'] .info-bar.warning .info-bar-icon {
+  color: #fce100;
+}
+:root[data-appearance='dark'] .info-bar.success {
+  background: #393d1b;
+}
+:root[data-appearance='dark'] .info-bar.success .info-bar-icon {
+  color: #6ccb5f;
+}
+.library-notices .info-bar-text span {
+  overflow-wrap: anywhere;
+}

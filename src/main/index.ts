@@ -53,6 +53,7 @@ import { UpdateChecker } from './updates'
 import { migrateLegacyData, syncTarget } from './legacy-data'
 import { formatFromPath, LibraryStore } from './library-store'
 import { allowedFileUrl } from './file-guard'
+import type { LibraryHealth } from '../shared/data-safety'
 
 /** Height of the title bar area (the Windows caption buttons are drawn in it). */
 const TITLEBAR_HEIGHT = 48
@@ -966,7 +967,21 @@ function openStore(root: string, language: Language): LibraryStore {
   } catch {
     opened.userName = ''
   }
+  opened.onHealthChange = () => broadcastHealth()
   return opened
+}
+
+function libraryHealth(): LibraryHealth {
+  return {
+    ...store.getHealth(),
+    ...(syncState.unavailable ? { syncUnavailable: syncState.unavailable } : {})
+  }
+}
+
+function broadcastHealth(): void {
+  if (!store) return
+  const health = libraryHealth()
+  for (const win of allWindows()) win.webContents.send(IPC.libraryHealthChanged, health)
 }
 
 /** Book files left without a record (an import cut short by a crash) get their record back. */
@@ -977,6 +992,16 @@ function adoptOrphanedBooks(): void {
   void store.adoptOrphans(title).then((n) => {
     if (n) broadcastLibrary()
   })
+}
+
+function registerDataIpc(): void {
+  ipcMain.handle(IPC.libraryHealth, () => libraryHealth())
+  ipcMain.handle(IPC.retrySave, () => {
+    const ok = store.retrySave()
+    broadcastHealth()
+    return ok
+  })
+  ipcMain.handle(IPC.bookDataIssue, (_e, id: unknown) => store.bookDataIssue(str(id)))
 }
 
 // ---------------------------------------------------------------------------
@@ -1052,6 +1077,7 @@ if (gotLock) {
     })
 
     registerIpc()
+    registerDataIpc()
     applyAppTheme()
     libraryWindow = createLibraryWindow()
     adoptOrphanedBooks()
