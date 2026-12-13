@@ -88,8 +88,10 @@ export function SearchPanel({ anchorRef }: { anchorRef: RefObject<HTMLElement | 
   const engineTotal = (getEngine() as unknown as { totalPages?: number } | null)?.totalPages ?? 0
   const totalPages = shownTotal || engineTotal
   const pageNum = /^\d{1,5}$/.test(query.trim()) ? parseInt(query.trim(), 10) : NaN
+  // a book too long to count its pages has no page numbers to go to (they would be estimates)
+  const uncounted = useReader((s) => !!s.relocation?.tooLongToCount)
   // only offer "Go to Page" once the book's page count is known
-  const pageQuery = totalPages > 0 && pageNum >= 1 && pageNum <= totalPages ? pageNum : null
+  const pageQuery = !uncounted && totalPages > 0 && pageNum >= 1 && pageNum <= totalPages ? pageNum : null
 
   let status = ''
   if (searching && !results.length) status = t('searching')

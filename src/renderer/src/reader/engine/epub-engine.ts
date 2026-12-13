@@ -1629,7 +1629,8 @@ export class EpubEngine implements ReaderEngine {
               matchIndex: Math.max(0, matchIndex),
               matchLength: matchIndex >= 0 ? query.length : 0,
               chapter: this.chapterFor(item.index, f.cfi)?.item.label,
-              page: this.pageAt(item.index, f.cfi)
+              // (a book whose pages go uncounted shows none: they would be estimates)
+              page: this.uncounted() ? undefined : this.pageAt(item.index, f.cfi)
             })
           }
         }

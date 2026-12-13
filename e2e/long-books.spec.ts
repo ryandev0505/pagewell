@@ -175,6 +175,24 @@ test.describe.serial('Pagewell a web novel too long to count', () => {
     await reader.keyboard.press('Escape')
   })
 
+  test('it names no page, which would be an estimate: not in a jump back, in search, or to go to', async () => {
+    // a jump through the contents: back, not back to page 3,512
+    await reader.keyboard.press('Control+t')
+    await reader.locator('.toc-row').nth(40).click()
+    await expect(reader.locator('.jump-btn.left')).toHaveText('返回')
+    // search: results without pages...
+    await reader.keyboard.press('Control+f')
+    await reader.locator('.search-panel input').fill('劉姥姥')
+    await expect.poll(() => reader.evaluate(() => (window as any).__folioReader.useReader.getState().searchDone), { timeout: 60_000 }).toBe(true)
+    expect(await reader.locator('.result-row').count()).toBeGreaterThan(0)
+    await expect(reader.locator('.result-page')).toHaveCount(0)
+    // ...and no page to go to
+    await reader.locator('.search-panel input').fill('3000')
+    await expect(reader.locator('.result-row')).toHaveCount(0)
+    await expect(reader.locator('.goto-row')).toHaveCount(0)
+    await reader.keyboard.press('Escape')
+  })
+
   test('a page turn moves how far the book is read', async () => {
     const before = await reader.evaluate(() => (window as any).__folioReader.useReader.getState().relocation.progress)
     for (let i = 0; i < 3; i++) {

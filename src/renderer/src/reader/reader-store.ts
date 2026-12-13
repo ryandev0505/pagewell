@@ -145,7 +145,8 @@ export function isPdf(e: ReaderEngine | null | undefined): e is PdfEngine {
 
 function currentTarget(): JumpTarget | undefined {
   const r = useReader.getState().relocation
-  return r ? { location: r.location, page: r.pageLeft } : undefined
+  // (a book too long to count its pages has no page to name: Back, not Back to page 3,512)
+  return r ? { location: r.location, page: r.tooLongToCount ? undefined : r.pageLeft } : undefined
 }
 
 /** Call before any multi-page jump (TOC, search, notes, bookmarks, go to page). */
