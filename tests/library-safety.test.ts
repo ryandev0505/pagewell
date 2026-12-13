@@ -1,7 +1,9 @@
+import { execFileSync } from 'child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
-import { join } from 'path'
+import { basename, join } from 'path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { booksInFolder } from '../src/main/import-files'
 import { dayKey, LibraryStore } from '../src/main/library-store'
 import type { Annotation } from '../src/shared/types'
 
@@ -308,6 +310,36 @@ describe('imports', () => {
       [join(src, 'gone.epub')]: 'unreadable'
     })
     expect(res.rejected).toHaveLength(3)
+  })
+
+  // a folder this account may not list, as a locked-down folder of another user is
+  it.runIf(process.platform === 'win32')("add the rest of a folder when one subfolder can't be read", async () => {
+    file('series/one.txt', 'one')
+    file('series/locked/two.txt', 'two')
+    file('series/three/three.txt', 'three')
+    const locked = join(src, 'series', 'locked')
+    const user = execFileSync('whoami').toString().trim()
+    execFileSync('icacls', [locked, '/deny', `${user}:(RD)`])
+    try {
+      const res = await open().importFiles([join(src, 'series')])
+      expect(res.added.map((b) => b.title).sort()).toEqual(['one', 'three'])
+      expect(res.reasons).toEqual({ [locked]: 'noPermission' })
+      expect(res.limited).toBeUndefined()
+    } finally {
+      execFileSync('icacls', [locked, '/remove:d', user])
+    }
+  })
+
+  it('stop at the most books one import takes, and say so', async () => {
+    for (const n of [1, 2, 3, 4, 5]) file(`many/${n}.txt`, `${n}`)
+    file('three/a.txt', 'a')
+    file('three/b.txt', 'b')
+    file('three/c.txt', 'c')
+    const many = await booksInFolder(join(src, 'many'), 3)
+    expect(many.files.map((p) => basename(p))).toEqual(['1.txt', '2.txt', '3.txt'])
+    expect(many.capped).toBe(true)
+    // exactly as many as it takes is not cut short
+    expect((await booksInFolder(join(src, 'three'), 3)).capped).toBe(false)
   })
 })
 

@@ -37,7 +37,7 @@ import {
   parseJson,
   readTextFile
 } from './library-files'
-import { booksInFolder, copyWhole, firstLine, SAVE_EVERY_FILES } from './import-files'
+import { booksInFolder, copyWhole, firstLine, MAX_FOLDER_FILES, SAVE_EVERY_FILES } from './import-files'
 import {
   Annotation,
   AppSettings,
@@ -932,7 +932,11 @@ export class LibraryStore {
    * The book files a list of dropped or chosen paths stands for: a folder stands for the
    * books in it and its subfolders. What can't be added is recorded with the reason.
    */
-  private async bookFilesOf(paths: string[], reject: (path: string, reason: ImportRejectReason) => void): Promise<string[]> {
+  private async bookFilesOf(
+    paths: string[],
+    reject: (path: string, reason: ImportRejectReason) => void,
+    onCapped: () => void
+  ): Promise<string[]> {
     const files: string[] = []
     for (const path of paths) {
       let folder = false
@@ -950,8 +954,11 @@ export class LibraryStore {
       }
       try {
         const found = await booksInFolder(path)
-        if (found.length) files.push(...found)
-        else reject(path, 'noBooks')
+        files.push(...found.files)
+        // a subfolder that can't be read is said so; the rest of the folder is still added
+        for (const sub of found.unreadable) reject(sub.path, fileErrorReason(sub.code))
+        if (!found.files.length && !found.unreadable.length) reject(path, 'noBooks')
+        if (found.capped) onCapped()
       } catch (err) {
         reject(path, fileErrorReason(errorCode(err)))
       }
@@ -966,7 +973,10 @@ export class LibraryStore {
       result.reasons![path] = reason
     }
     let unsaved = 0
-    for (const path of await this.bookFilesOf(paths, reject)) {
+    const capped = (): void => {
+      result.limited = MAX_FOLDER_FILES
+    }
+    for (const path of await this.bookFilesOf(paths, reject, capped)) {
       const format = formatFromPath(path)!
       try {
         const info = await stat(path)

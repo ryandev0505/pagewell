@@ -321,6 +321,8 @@ export interface ImportResult {
   rejected: string[]
   /** why each rejected path wasn't added */
   reasons?: Record<string, ImportRejectReason>
+  /** a folder held more books than one import takes: this many were looked at */
+  limited?: number
 }
 
 export interface TitleBarColors {

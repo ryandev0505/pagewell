@@ -32,4 +32,15 @@ describe('what an import says', () => {
       '1 個檔案無法加入：金庸（資料夾裡沒有書）'
     )
   })
+
+  it('says when a folder held more books than one import takes', () => {
+    const result: ImportResult = { added: [book('x')], duplicates: [], rejected: [], limited: 10_000 }
+    expect(importSummary(result, zh)).toBe('一次最多加入 10,000 本書，資料夾裡其餘的書沒有加入')
+    expect(importSummary({ ...result, added: [book('x'), book('y')] }, en)).toBe(
+      'Added 2 books. One import takes at most 10,000 books, so the rest of the folder wasn’t added'
+    )
+    // counts in one message are written alike
+    const all = Array.from({ length: 10_000 }, (_, i) => book(`b${i}`))
+    expect(importSummary({ ...result, added: all }, zh)).toBe('已加入 10,000 本書；一次最多加入 10,000 本書，資料夾裡其餘的書沒有加入')
+  })
 })

@@ -1,13 +1,14 @@
 // Adding books: copies that never look whole when they aren't, and the books in a folder.
-import { closeSync, openSync, readSync } from 'fs'
+import { closeSync, openSync, readSync, type Dirent } from 'fs'
 import { copyFile, readdir, rename, rm } from 'fs/promises'
 import { extname, join } from 'path'
+import { errorCode } from '../shared/data-safety'
 import { EXTENSION_FORMATS } from '../shared/types'
 
 /** A long import saves the library after this many books, so a crash loses at most these. */
 export const SAVE_EVERY_FILES = 20
 /** The most book files one import looks for in a folder and its subfolders. */
-const MAX_FOLDER_FILES = 10_000
+export const MAX_FOLDER_FILES = 10_000
 /** How deep an import looks into subfolders. */
 const MAX_FOLDER_DEPTH = 16
 
@@ -35,23 +36,46 @@ function skippedFolder(name: string): boolean {
   return name.startsWith('.') || name.startsWith('$') || name === 'System Volume Information' || name === 'node_modules'
 }
 
+/** The books found in a folder. */
+export interface FolderBooks {
+  files: string[]
+  /** subfolders that couldn't be read, with the error's code */
+  unreadable: { path: string; code: string }[]
+  /** the folder holds more books than one import takes: the rest were left */
+  capped: boolean
+}
+
 /**
- * The book files in a folder and its subfolders, in name order (第2部 before 第10部).
- * Other files are passed over: a folder of novels holds covers and notes too.
+ * The book files in a folder and its subfolders, in name order (第2部 before 第10部), at
+ * most `max` of them. Other files are passed over: a folder of novels holds covers and notes
+ * too. A subfolder that can't be read is noted and the rest is still searched; the folder
+ * itself not being readable is an error.
  */
-export async function booksInFolder(dir: string, depth = 0, found: string[] = []): Promise<string[]> {
-  const entries = await readdir(dir, { withFileTypes: true })
-  entries.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
-  for (const entry of entries) {
-    if (found.length >= MAX_FOLDER_FILES) break
-    if (entry.isSymbolicLink()) continue
-    const path = join(dir, entry.name)
-    if (entry.isDirectory()) {
-      if (depth < MAX_FOLDER_DEPTH && !skippedFolder(entry.name)) await booksInFolder(path, depth + 1, found)
-    } else if (entry.isFile() && isBookFile(entry.name)) {
-      found.push(path)
+export async function booksInFolder(dir: string, max = MAX_FOLDER_FILES): Promise<FolderBooks> {
+  const found: FolderBooks = { files: [], unreadable: [], capped: false }
+  const walk = async (folder: string, depth: number): Promise<void> => {
+    let entries: Dirent[]
+    try {
+      entries = await readdir(folder, { withFileTypes: true })
+    } catch (err) {
+      if (depth === 0) throw err
+      found.unreadable.push({ path: folder, code: errorCode(err) })
+      return
+    }
+    entries.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
+    for (const entry of entries) {
+      if (found.capped) return
+      if (entry.isSymbolicLink()) continue
+      const path = join(folder, entry.name)
+      if (entry.isDirectory()) {
+        if (depth < MAX_FOLDER_DEPTH && !skippedFolder(entry.name)) await walk(path, depth + 1)
+      } else if (entry.isFile() && isBookFile(entry.name)) {
+        if (found.files.length >= max) found.capped = true
+        else found.files.push(path)
+      }
     }
   }
+  await walk(dir, 0)
   return found
 }
 
