@@ -1,0 +1,240 @@
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { dayKey, LibraryStore } from '../src/main/library-store'
+import type { Annotation } from '../src/shared/types'
+
+let dir: string
+let src: string
+let backups: string
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'pagewell-safe-'))
+  src = mkdtempSync(join(tmpdir(), 'pagewell-src-'))
+  backups = mkdtempSync(join(tmpdir(), 'pagewell-backups-'))
+})
+afterEach(() => {
+  for (const d of [dir, src, backups]) rmSync(d, { recursive: true, force: true })
+})
+
+function file(name: string, content: string): string {
+  const p = join(src, name)
+  mkdirSync(join(p, '..'), { recursive: true })
+  writeFileSync(p, content)
+  return p
+}
+
+const open = (): LibraryStore => new LibraryStore(dir, 'en', { backupDir: backups, readRetryMs: 300 })
+
+function highlight(n: number): Annotation {
+  return { id: `hl${n}`, color: 'yellow', cfi: `epubcfi(/6/8!/4/${n * 2},/1:0,/1:9)`, text: `quote ${n}`, createdAt: n, updatedAt: n }
+}
+
+/** A library with one book holding three highlights, saved and read once (so its copy exists). */
+async function libraryWithNotes(): Promise<{ id: string; data: string }> {
+  const store = open()
+  const { added } = await store.importFiles([file('Alice.epub', 'alice')])
+  const id = added[0].id
+  store.saveBookData(id, { location: 'epubcfi(/6/8)', annotations: [1, 2, 3].map(highlight) })
+  store.flushAll()
+  // the next session reads the file and keeps its last good copy
+  open().getBookData(id)
+  return { id, data: join(dir, 'data', `${id}.json`) }
+}
+
+describe("a book's highlights that can't be read are never written over", () => {
+  it('a damaged file is moved aside, its last good copy is shown, and nothing is saved this session', async () => {
+    const { id, data } = await libraryWithNotes()
+    const good = readFileSync(data, 'utf8')
+    writeFileSync(data, good.slice(0, good.length >> 1)) // a torn write
+
+    const store = open()
+    const shown = store.getBookData(id)
+    expect(shown.annotations.map((a) => a.id)).toEqual(['hl1', 'hl2', 'hl3'])
+    const issue = store.bookDataIssue(id)!
+    expect(issue.kind).toBe('damaged')
+    expect(issue.keptAs).toMatch(new RegExp(`^${id}\\.json\\.corrupt-\\d+$`))
+    expect(issue.recoveredAt).toBeTypeOf('number')
+    // the damaged bytes are kept as they were
+    expect(readFileSync(join(dir, 'data', issue.keptAs!), 'utf8')).toBe(good.slice(0, good.length >> 1))
+
+    // the reader turns a page: nothing is written for this book this session
+    store.saveBookData(id, { location: 'epubcfi(/6/10)', progress: 0.3 })
+    store.flushAll()
+    expect(existsSync(data)).toBe(false)
+
+    // the next session starts from the good copy, and saves again
+    const next = open()
+    expect(next.getBookData(id).annotations).toHaveLength(3)
+    expect(next.bookDataIssue(id)).toBeNull()
+    next.saveBookData(id, { progress: 0.4 })
+    next.flushAll()
+    expect(JSON.parse(readFileSync(data, 'utf8')).annotations).toHaveLength(3)
+  })
+
+  it('a file that cannot be read at all (in use, a cloud file offline) is left alone', async () => {
+    const { id, data } = await libraryWithNotes()
+    rmSync(data)
+    mkdirSync(data) // reading it fails, as a locked or offline file does
+    const store = open()
+    expect(store.getBookData(id).annotations).toHaveLength(3)
+    expect(store.bookDataIssue(id)).toMatchObject({ kind: 'unreadable' })
+    expect(store.bookDataIssue(id)!.keptAs).toBeUndefined()
+    store.saveBookData(id, { annotations: [] })
+    store.flushAll()
+    expect(statSync(data).isDirectory()).toBe(true)
+  })
+
+  it('a damaged file with no copy shows nothing, keeps the file, and still saves nothing', async () => {
+    const store = open()
+    const { added } = await store.importFiles([file('Bob.epub', 'bob')])
+    store.flushAll()
+    const id = added[0].id
+    const data = join(dir, 'data', `${id}.json`)
+    writeFileSync(data, '{"annotations":[{"id":"x"')
+    const reopened = open()
+    expect(reopened.getBookData(id).annotations).toEqual([])
+    expect(reopened.bookDataIssue(id)!.kind).toBe('damaged')
+    expect(reopened.bookDataIssue(id)!.recoveredAt).toBeUndefined()
+    reopened.saveBookData(id, { progress: 0.1 })
+    reopened.flushAll()
+    expect(existsSync(data)).toBe(false)
+    expect(readdirSync(join(dir, 'data')).some((f) => f.startsWith(`${id}.json.corrupt-`))).toBe(true)
+  })
+
+  it('a copy that holds nothing never replaces one that holds highlights', async () => {
+    const { id, data } = await libraryWithNotes()
+    writeFileSync(data, JSON.stringify({ annotations: [], bookmarks: [] }))
+    open().getBookData(id)
+    expect(JSON.parse(readFileSync(`${data}.bak`, 'utf8')).annotations).toHaveLength(3)
+  })
+})
+
+describe('library.json that cannot be read', () => {
+  async function twoBooks(): Promise<void> {
+    const store = open()
+    await store.importFiles([file('a.epub', 'a'), file('b.epub', 'b')])
+    store.createCollection('Shelf')
+    store.flushAll()
+    open() // a second start keeps the last good copy
+  }
+
+  it('a damaged file is moved aside and the newest good copy is used, with a message', async () => {
+    await twoBooks()
+    writeFileSync(join(dir, 'library.json'), '{"books":[{"id"')
+    const store = open()
+    expect(store.getState().books).toHaveLength(2)
+    expect(store.getState().collections.map((c) => c.name)).toEqual(['Shelf'])
+    const health = store.getHealth()
+    expect(health).toMatchObject({ problem: 'damaged', recovered: { books: 2 } })
+    expect(health.readOnly).toBeUndefined()
+    expect(readdirSync(dir).some((f) => f === health.keptAs)).toBe(true)
+  })
+
+  it('valid JSON of the wrong shape is damaged too, and never copied over the backup', async () => {
+    await twoBooks()
+    writeFileSync(join(dir, 'library.json'), '[]')
+    const store = open()
+    expect(store.getState().books).toHaveLength(2)
+    expect(store.getHealth().problem).toBe('damaged')
+    expect(JSON.parse(readFileSync(join(dir, 'library.json.bak'), 'utf8')).books).toHaveLength(2)
+  })
+
+  it('an empty library never replaces a backup that has books', async () => {
+    await twoBooks()
+    writeFileSync(join(dir, 'library.json'), JSON.stringify({ books: [], collections: [] }))
+    open()
+    expect(JSON.parse(readFileSync(join(dir, 'library.json.bak'), 'utf8')).books).toHaveLength(2)
+  })
+
+  it('a file that cannot be read opens the library read-only from its copy, and is never written', async () => {
+    await twoBooks()
+    const main = join(dir, 'library.json')
+    const before = readFileSync(main, 'utf8')
+    rmSync(main)
+    mkdirSync(main) // reading fails, as a locked file's read does
+    const started = Date.now()
+    const store = open()
+    expect(Date.now() - started).toBeGreaterThanOrEqual(250) // it was tried again first
+    expect(store.getHealth()).toMatchObject({ readOnly: true, problem: 'unreadable', recovered: { books: 2 } })
+    expect(store.getState().books).toHaveLength(2)
+    const id = store.getState().books[0].id
+    store.updateBook(id, { finished: true })
+    store.flushAll()
+    expect(statSync(main).isDirectory()).toBe(true)
+    rmSync(main, { recursive: true })
+    writeFileSync(main, before)
+    expect(JSON.parse(readFileSync(main, 'utf8')).books[0].finished).toBe(false)
+  })
+
+  it('a first session keeps a copy too, and a missing file comes back from it', async () => {
+    const store = open()
+    await store.importFiles([file('first.epub', 'first')])
+    store.flushAll()
+    const today = join(backups, dayKey(), 'library.json')
+    expect(JSON.parse(readFileSync(today, 'utf8')).books).toHaveLength(1)
+    rmSync(join(dir, 'library.json'))
+    const next = open()
+    expect(next.getState().books).toHaveLength(1)
+    expect(next.getHealth()).toMatchObject({ problem: 'missing', recovered: { books: 1 } })
+  })
+
+  it('a new library says nothing', () => {
+    expect(open().getHealth()).toEqual({})
+  })
+})
+
+describe('daily copies', () => {
+  it('copy library.json and the data files, and keep seven days', async () => {
+    for (let d = 1; d <= 9; d++) mkdirSync(join(backups, `2026-11-0${d}`), { recursive: true })
+    const store = open()
+    const { added } = await store.importFiles([file('c.epub', 'c')])
+    store.saveBookData(added[0].id, { annotations: [highlight(1)] })
+    store.flushAll()
+    const today = join(backups, dayKey())
+    expect(existsSync(join(today, 'library.json'))).toBe(true)
+    expect(JSON.parse(readFileSync(join(today, 'data', `${added[0].id}.json`), 'utf8')).annotations).toHaveLength(1)
+    const days = readdirSync(backups).sort()
+    expect(days).toHaveLength(7)
+    expect(days[days.length - 1]).toBe(dayKey())
+  })
+
+  it('a damaged data file with no copy of its own comes back from a daily copy', async () => {
+    const store = open()
+    const { added } = await store.importFiles([file('d.epub', 'd')])
+    const id = added[0].id
+    store.saveBookData(id, { annotations: [highlight(1), highlight(2)] })
+    store.flushAll()
+    const data = join(dir, 'data', `${id}.json`)
+    writeFileSync(data, 'garbage')
+    // the daily copy is older than now
+    const copy = join(backups, dayKey(), 'data', `${id}.json`)
+    utimesSync(copy, new Date(Date.now() - 60_000), new Date(Date.now() - 60_000))
+    const next = open()
+    expect(next.getBookData(id).annotations).toHaveLength(2)
+    expect(next.bookDataIssue(id)).toMatchObject({ kind: 'damaged' })
+  })
+})
+
+describe('a save that fails', () => {
+  it('is reported, and cleared when a save works again', async () => {
+    const store = open()
+    await store.importFiles([file('e.epub', 'e')])
+    store.flushAll()
+    const changes: unknown[] = []
+    store.onHealthChange = () => changes.push(store.getHealth().saveFailure)
+    const main = join(dir, 'library.json')
+    rmSync(main)
+    mkdirSync(main) // nothing can be written in its place
+    store.updateBook(store.getState().books[0].id, { finished: true })
+    store.flushLibrary()
+    expect(store.getHealth().saveFailure).toBeDefined()
+    expect(store.retrySave()).toBe(false)
+    rmSync(main, { recursive: true })
+    expect(store.retrySave()).toBe(true)
+    expect(store.getHealth().saveFailure).toBeUndefined()
+    expect(changes).toHaveLength(2)
+    expect(JSON.parse(readFileSync(main, 'utf8')).books[0].finished).toBe(true)
+  })
+})

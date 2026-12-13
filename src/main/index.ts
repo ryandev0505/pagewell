@@ -32,6 +32,7 @@ import {
   BookData,
   BookRecord,
   IPC,
+  Language,
   LegalDocument,
   StoreGetRequest,
   SyncInfo,
@@ -943,6 +944,25 @@ function registerIpc(): void {
   ipcMain.on(IPC.closeWindow, (event) => senderWindow(event)?.close())
 }
 
+// ---- your data is safe and yours ------------------------------------------------
+
+/** Where a library keeps its daily copies: on this PC, never in the sync folder. */
+function backupDirFor(root: string): string {
+  const backups = join(app.getPath('userData'), 'backups')
+  if (resolve(root).toLowerCase() === resolve(localLibraryPath()).toLowerCase()) return backups
+  return join(backups, `synced-${createHash('sha1').update(resolve(root).toLowerCase()).digest('hex').slice(0, 8)}`)
+}
+
+function openStore(root: string, language: Language): LibraryStore {
+  const opened = new LibraryStore(root, language, { backupDir: backupDirFor(root) })
+  try {
+    opened.userName = userInfo().username
+  } catch {
+    opened.userName = ''
+  }
+  return opened
+}
+
 // ---------------------------------------------------------------------------
 // What the windows may load and do
 
@@ -982,7 +1002,7 @@ if (gotLock) {
     // a first start speaks the system's language; a library that has one keeps it
     const language = languageFromLocales([app.getLocale(), ...app.getPreferredSystemLanguages()])
     if (synced && existsSync(synced)) {
-      store = new LibraryStore(synced, language)
+      store = openStore(synced, language)
       syncState = { enabled: true, path: synced }
       // another PC changed the shared folder: reload and refresh every window
       store.watchExternalChanges((change) => {
@@ -990,13 +1010,8 @@ if (gotLock) {
         if (change.bookId) broadcastBookData(change.bookId, store.getBookData(change.bookId))
       })
     } else {
-      store = new LibraryStore(localLibraryPath(), language)
+      store = openStore(localLibraryPath(), language)
       syncState = { enabled: false, path: store.root, unavailable: synced ?? undefined }
-    }
-    try {
-      store.userName = userInfo().username
-    } catch {
-      store.userName = ''
     }
 
     protocol.handle('folio', async (request) => {

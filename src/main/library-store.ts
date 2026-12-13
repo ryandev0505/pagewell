@@ -5,8 +5,10 @@ import {
   existsSync,
   FSWatcher,
   mkdirSync,
+  readdirSync,
   readFileSync,
   renameSync,
+  rmSync,
   statSync,
   unlinkSync,
   watch,
@@ -14,6 +16,24 @@ import {
 } from 'fs'
 import { copyFile, readFile, rm, stat, writeFile } from 'fs/promises'
 import { basename, extname, join } from 'path'
+import {
+  BookDataIssue,
+  errorCode,
+  LibraryHealth,
+  SaveFailure,
+  saveFailureOf
+} from '../shared/data-safety'
+import {
+  BACKUP_DAY,
+  backupsToPrune,
+  bookDataItemCount,
+  isBookDataShape,
+  isLibraryShape,
+  libraryBookCount,
+  mayReplaceBackup,
+  parseJson,
+  readTextFile
+} from './library-files'
 import {
   AppSettings,
   BookData,
@@ -46,6 +66,14 @@ interface LibraryFile {
 }
 
 const EMPTY_BOOK_DATA = (): BookData => ({ annotations: [], bookmarks: [] })
+
+/** A book's data as parsed from its file, with lists that hold only records. */
+function bookDataFrom(value: unknown): BookData {
+  const data = { ...EMPTY_BOOK_DATA(), ...(value as BookData) }
+  data.annotations = data.annotations.filter((a) => !!a && typeof a === 'object')
+  data.bookmarks = data.bookmarks.filter((b) => !!b && typeof b === 'object')
+  return data
+}
 
 /** Fields a renderer is allowed to change on a book record. */
 const EDITABLE_BOOK_FIELDS: (keyof BookRecord)[] = [
@@ -87,20 +115,20 @@ function sleepSync(ms: number): void {
 /**
  * Write JSON via a temp file + rename. On Windows the rename can fail with
  * EPERM/EBUSY while antivirus or the indexer holds the target, so retry and
- * finally fall back to copying over it. Never throws.
+ * finally fall back to copying over it. Never throws: returns why it failed, or null.
  */
-function writeJsonSafe(path: string, json: string): boolean {
+function writeJsonSafe(path: string, json: string): SaveFailure | null {
   const tmp = `${path}.tmp`
   try {
     writeFileSync(tmp, json, 'utf8')
   } catch (err) {
     console.error('Failed to write', tmp, err)
-    return false
+    return saveFailureOf(errorCode(err))
   }
   for (let attempt = 0; attempt < 4; attempt++) {
     try {
       renameSync(tmp, path)
-      return true
+      return null
     } catch {
       sleepSync(40 * (attempt + 1))
     }
@@ -108,12 +136,41 @@ function writeJsonSafe(path: string, json: string): boolean {
   try {
     copyFileSync(tmp, path)
     unlinkSync(tmp)
-    return true
+    return null
   } catch (err) {
     console.error('Failed to save', path, err)
-    return false
+    return saveFailureOf(errorCode(err))
   }
 }
+
+/** Moves an unreadable file out of the way as `<name>.corrupt-<time>`; its new path, or null if it can't be moved. */
+function setAside(path: string): string | null {
+  const kept = `${path}.corrupt-${Date.now()}`
+  try {
+    renameSync(path, kept)
+    return kept
+  } catch (err) {
+    console.error('Could not set aside', path, err)
+    return null
+  }
+}
+
+export interface LibraryStoreOptions {
+  /**
+   * Where the daily copies of library.json and data/ are kept (the last seven days).
+   * Without one there are none (a library opened only to merge another into it).
+   */
+  backupDir?: string
+  /** how long an unreadable library.json is tried again at start-up before the library opens read-only */
+  readRetryMs?: number
+}
+
+/** How long a library.json held by another program is tried again at start-up. */
+const READ_RETRY_MS = 5000
+/** How often the day's copy of the library is refreshed after a save. */
+const SNAPSHOT_EVERY_MS = 2 * 60_000
+/** How many days of copies are kept. */
+const BACKUP_DAYS = 7
 
 /**
  * Book ids and file names become paths (books/<fileName>, covers/<id>.jpg,
@@ -324,14 +381,49 @@ export class LibraryStore {
 
   /** the interface language for a library that has none yet: the system's */
   private readonly defaultLanguage: Language
+  private readonly backupDir: string | null
+  private readonly readRetryMs: number
 
-  constructor(root: string, defaultLanguage: Language = DEFAULT_SETTINGS.language) {
+  /**
+   * library.json couldn't be read (or a damaged one couldn't be moved aside) at start-up:
+   * it is never written this session, so nothing it holds is lost.
+   */
+  private readOnly = false
+  private health: LibraryHealth = {}
+  /** books whose data file couldn't be read: their data is never written this session */
+  private bookDataIssues = new Map<string, BookDataIssue>()
+  /** called when the health of the library's files changes (a save fails or works again) */
+  onHealthChange: (() => void) | null = null
+
+  constructor(root: string, defaultLanguage: Language = DEFAULT_SETTINGS.language, options: LibraryStoreOptions = {}) {
     this.root = root
     this.defaultLanguage = defaultLanguage
+    this.backupDir = options.backupDir ?? null
+    this.readRetryMs = options.readRetryMs ?? READ_RETRY_MS
     for (const dir of [root, this.booksDir, this.coversDir, this.dataDir]) {
       if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
     }
     this.state = this.load()
+    if (this.readOnly) this.health.readOnly = true
+  }
+
+  /** What went wrong with the library's files, if anything. */
+  getHealth(): LibraryHealth {
+    return { ...this.health }
+  }
+
+  /** What went wrong reading a book's highlights and notes, if anything. */
+  bookDataIssue(id: string): BookDataIssue | null {
+    if (!this.getBook(id)) return null
+    this.getBookData(id)
+    return this.bookDataIssues.get(id) ?? null
+  }
+
+  private setSaveFailure(failure: SaveFailure | null): void {
+    if ((this.health.saveFailure ?? null) === failure) return
+    if (failure) this.health.saveFailure = failure
+    else delete this.health.saveFailure
+    this.onHealthChange?.()
   }
 
   get booksDir(): string {
@@ -347,54 +439,160 @@ export class LibraryStore {
     return join(this.root, 'library.json')
   }
 
-  private parseLibrary(path: string): LibraryFile | null {
-    if (!existsSync(path)) return null
-    try {
-      const parsed = JSON.parse(readFileSync(path, 'utf8')) as Partial<LibraryFile>
-      if (!parsed || typeof parsed !== 'object') return null
-      return {
-        version: 1,
-        // Records are kept even if their file is missing so nothing is lost
-        // silently; opening such a book shows an error and it can be removed.
-        // (store-only entries from an earlier version have no file of their own: dropped)
-        books: (Array.isArray(parsed.books) ? parsed.books : []).filter(isBookRecord).filter((b) => !(b as { storeOnly?: boolean }).storeOnly),
-        collections: (Array.isArray(parsed.collections) ? parsed.collections : []).filter(isCollection),
-        settings: mergeSettings(parsed.settings, this.defaultLanguage),
-        stats: parseStats(parsed.stats)
-      }
-    } catch (err) {
-      console.error('Failed to parse', path, err)
-      return null
+/** A library from the text of a library.json, or null when it isn't one (not JSON, or the wrong shape). */
+  private libraryFromText(text: string): LibraryFile | null {
+    const parsed = parseJson(text) as Partial<LibraryFile> | undefined
+    if (!isLibraryShape(parsed)) return null
+    return {
+      version: 1,
+      // Records are kept even if their file is missing so nothing is lost
+      // silently; opening such a book shows an error and it can be removed.
+      // (store-only entries from an earlier version have no file of their own: dropped)
+      books: parsed!.books!.filter(isBookRecord).filter((b) => !(b as { storeOnly?: boolean }).storeOnly),
+      collections: (Array.isArray(parsed!.collections) ? parsed!.collections : []).filter(isCollection),
+      settings: mergeSettings(parsed!.settings, this.defaultLanguage),
+      stats: parseStats(parsed!.stats)
     }
   }
 
-  private load(): LibraryFile {
-    const main = this.parseLibrary(this.libraryFile)
-    if (main) {
-      // last known good copy, used if the main file is ever corrupted
-      try {
-        copyFileSync(this.libraryFile, `${this.libraryFile}.bak`)
-      } catch {
-        // best effort
-      }
-      return main
-    }
-    if (existsSync(this.libraryFile)) {
-      // Keep the unreadable file for manual recovery instead of overwriting it.
-      try {
-        renameSync(this.libraryFile, `${this.libraryFile}.corrupt-${Date.now()}`)
-      } catch {
-        // ignore
-      }
-    }
-    for (const candidate of [`${this.libraryFile}.tmp`, `${this.libraryFile}.bak`]) {
-      const recovered = this.parseLibrary(candidate)
-      if (recovered) {
-        console.warn('Recovered library from', candidate)
-        return recovered
-      }
-    }
+  private parseLibrary(path: string): LibraryFile | null {
+    const read = readTextFile(path)
+    return read.kind === 'ok' ? this.libraryFromText(read.text) : null
+  }
+
+  private emptyLibrary(): LibraryFile {
     return { version: 1, books: [], collections: [], settings: mergeSettings(undefined, this.defaultLanguage), stats: emptyStats() }
+  }
+
+  /**
+   * Reads library.json, telling apart "not there", "can't be read" and "damaged". A file
+   * held by another program is tried again for a few seconds, then the library opens
+   * read-only from its last good copy; a damaged one is moved aside and the last good copy
+   * is used. Nothing that couldn't be read is ever written over.
+   */
+  private load(): LibraryFile {
+    const file = this.libraryFile
+    let read = readTextFile(file)
+    // a sync client, a backup tool or antivirus can hold the file for a moment
+    const until = Date.now() + this.readRetryMs
+    while (read.kind === 'unreadable' && Date.now() < until) {
+      sleepSync(250)
+      read = readTextFile(file)
+    }
+    if (read.kind === 'ok') {
+      const main = this.libraryFromText(read.text)
+      if (main) {
+        // the last good copy, for the day this one is damaged
+        this.refreshCopy(`${file}.bak`, read.text, libraryBookCount)
+        return main
+      }
+      console.error('library.json is damaged:', file)
+      this.health.problem = 'damaged'
+      const kept = setAside(file)
+      if (kept) this.health.keptAs = basename(kept)
+      // a damaged file that can't be moved aside is never written over either
+      else this.readOnly = true
+    } else if (read.kind === 'unreadable') {
+      console.error('library.json cannot be read:', file, read.code)
+      this.health.problem = 'unreadable'
+      this.readOnly = true
+    }
+    const recovered = this.lastGoodLibrary()
+    if (recovered) {
+      const { books, collections } = recovered.file
+      // a missing file whose copies hold nothing is a new library
+      if (this.health.problem || books.length || collections.length) {
+        this.health.problem ??= 'missing'
+        this.health.recovered = { savedAt: recovered.savedAt, books: books.length }
+        console.warn('Recovered the library from', recovered.path)
+      }
+      return recovered.file
+    }
+    return this.emptyLibrary()
+  }
+
+  /** The newest good copy of library.json; one holding books is preferred to an empty one. */
+  private lastGoodLibrary(): { file: LibraryFile; savedAt: number; path: string } | null {
+    let empty: { file: LibraryFile; savedAt: number; path: string } | null = null
+    for (const { path, savedAt } of this.copiesOf('library.json')) {
+      const file = this.parseLibrary(path)
+      if (!file) continue
+      if (file.books.length) return { file, savedAt, path }
+      empty ??= { file, savedAt, path }
+    }
+    return empty
+  }
+
+  /** The copies kept of a file of the library (`library.json`, `data/<id>.json`), newest first. */
+  private copiesOf(rel: string): { path: string; savedAt: number }[] {
+    const paths = [`${join(this.root, rel)}.bak`]
+    if (this.backupDir) {
+      for (const day of this.backupDays()) paths.push(join(this.backupDir, day, rel))
+    }
+    const copies: { path: string; savedAt: number }[] = []
+    for (const path of paths) {
+      try {
+        copies.push({ path, savedAt: statSync(path).mtimeMs })
+      } catch {
+        // no copy there
+      }
+    }
+    return copies.sort((a, b) => b.savedAt - a.savedAt)
+  }
+
+  private backupDays(): string[] {
+    if (!this.backupDir) return []
+    try {
+      return readdirSync(this.backupDir).filter((name) => BACKUP_DAY.test(name))
+    } catch {
+      return []
+    }
+  }
+
+  /**
+   * Writes `text` as a backup copy at `path`, unless the copy there is the same, or holds
+   * something while `text` holds nothing (what a bad read leaves behind).
+   */
+  private refreshCopy(path: string, text: string, count: (text: string) => number): void {
+    const old = readTextFile(path)
+    if (old.kind === 'ok' && (old.text === text || !mayReplaceBackup(count(text), count(old.text)))) return
+    writeJsonSafe(path, text)
+  }
+
+  private snapshotAt = 0
+
+  /**
+   * Refreshes today's copy of library.json and of the changed data files, and keeps the
+   * last seven days. Run after saves (at most every two minutes) and when the app quits.
+   */
+  snapshot(): void {
+    if (!this.backupDir || this.readOnly) return
+    this.snapshotAt = Date.now()
+    const dir = join(this.backupDir, dayKey())
+    try {
+      mkdirSync(join(dir, 'data'), { recursive: true })
+      const library = readTextFile(this.libraryFile)
+      if (library.kind === 'ok' && this.libraryFromText(library.text)) {
+        this.refreshCopy(join(dir, 'library.json'), library.text, libraryBookCount)
+      }
+      for (const name of readdirSync(this.dataDir)) {
+        if (!/^[\w-]+\.json$/.test(name)) continue
+        const from = join(this.dataDir, name)
+        const to = join(dir, 'data', name)
+        try {
+          if (statSync(from).mtimeMs <= statSync(to).mtimeMs) continue
+        } catch {
+          // no copy yet today
+        }
+        const data = readTextFile(from)
+        if (data.kind === 'ok' && isBookDataShape(parseJson(data.text))) this.refreshCopy(to, data.text, bookDataItemCount)
+      }
+      for (const old of backupsToPrune(this.backupDays(), BACKUP_DAYS)) {
+        rmSync(join(this.backupDir, old), { recursive: true, force: true })
+      }
+    } catch (err) {
+      console.warn('Could not back up the library', err)
+    }
   }
 
   /** Schedule a debounced write of library.json */
@@ -408,7 +606,15 @@ export class LibraryStore {
       clearTimeout(this.saveTimer)
       this.saveTimer = null
     }
+    // the file on disk couldn't be read: it may hold more than this session knows
+    if (this.readOnly) return
     this.writeJson(this.libraryFile, this.state)
+  }
+
+  /** Tries the saves again (after the reader freed space, say); true when everything was saved. */
+  retrySave(): boolean {
+    this.flushAll()
+    return !this.health.saveFailure
   }
 
   /** JSON this process last wrote to each file, so the sync watcher can skip its own writes. */
@@ -416,10 +622,13 @@ export class LibraryStore {
   private watcher: FSWatcher | null = null
   private watchTimers = new Map<string, NodeJS.Timeout>()
 
-  private writeJson(path: string, data: unknown): void {
+  private writeJson(path: string, data: unknown): boolean {
     const json = JSON.stringify(data)
     this.written.set(path, json)
-    writeJsonSafe(path, json)
+    const failure = writeJsonSafe(path, json)
+    this.setSaveFailure(failure)
+    if (!failure && Date.now() - this.snapshotAt > SNAPSHOT_EVERY_MS) this.snapshot()
+    return !failure
   }
 
   /**
@@ -471,12 +680,18 @@ export class LibraryStore {
       return false
     }
     if (json === this.written.get(this.libraryFile)) return false
-    const next = this.parseLibrary(this.libraryFile)
+    const next = this.libraryFromText(json)
     if (!next) return false
     // reading time from either PC is never lost
     mergeStats(next.stats, this.state.stats)
     this.state = next
     this.written.set(this.libraryFile, json)
+    if (this.readOnly && this.health.problem === 'unreadable') {
+      // the file that couldn't be read at start-up has been read now: saving is safe again
+      this.readOnly = false
+      this.health = this.health.saveFailure ? { saveFailure: this.health.saveFailure } : {}
+      this.onHealthChange?.()
+    }
     return true
   }
 
@@ -574,6 +789,7 @@ export class LibraryStore {
     // book data first: it holds the most recent edits (position, highlights)
     for (const id of [...this.dataTimers.keys()]) this.flushBookData(id)
     this.flushLibrary()
+    this.snapshot()
   }
 
   userName = ''
@@ -726,7 +942,8 @@ export class LibraryStore {
       if (timer) clearTimeout(timer)
       this.dataTimers.delete(book.id)
       this.bookData.delete(book.id)
-      const files = [this.coverPath(book.id), join(this.dataDir, `${book.id}.json`)]
+      this.bookDataIssues.delete(book.id)
+      const files = [this.coverPath(book.id), join(this.dataDir, `${book.id}.json`), join(this.dataDir, `${book.id}.json.bak`)]
       // streaming audiobooks have no file of their own (empty fileName)
       if (book.fileName && !book.fileName.includes('/') && !book.fileName.includes('\\')) {
         files.push(join(this.booksDir, book.fileName))
@@ -890,17 +1107,56 @@ export class LibraryStore {
     if (!this.getBook(id)) return EMPTY_BOOK_DATA()
     const cached = this.bookData.get(id)
     if (cached) return cached
-    let data = EMPTY_BOOK_DATA()
-    const file = join(this.dataDir, `${id}.json`)
-    try {
-      if (existsSync(file)) {
-        data = { ...EMPTY_BOOK_DATA(), ...(JSON.parse(readFileSync(file, 'utf8')) as BookData) }
-      }
-    } catch (err) {
-      console.error('Failed to read book data', id, err)
-    }
+    const data = this.readBookData(id)
     this.bookData.set(id, data)
     return data
+  }
+
+  /**
+   * A book's data from its file. No file is a book without highlights yet (or, when a copy
+   * of it was kept, one whose file went missing: the copy is used). A file that can't be
+   * read (in use, a cloud file offline) or can't be parsed is never written over this
+   * session: a damaged one is moved aside, and the last good copy, if any, is shown.
+   */
+  private readBookData(id: string): BookData {
+    const file = join(this.dataDir, `${id}.json`)
+    const read = readTextFile(file)
+    this.bookDataIssues.delete(id)
+    if (read.kind === 'ok') {
+      const value = parseJson(read.text)
+      if (isBookDataShape(value)) {
+        // the last good copy, for the day this one is damaged
+        this.refreshCopy(`${file}.bak`, read.text, bookDataItemCount)
+        return bookDataFrom(value)
+      }
+    }
+    const copy = this.lastGoodBookData(id)
+    if (read.kind === 'missing') return copy?.data ?? EMPTY_BOOK_DATA()
+    const issue: BookDataIssue = { kind: read.kind === 'ok' ? 'damaged' : 'unreadable' }
+    if (read.kind === 'ok') {
+      console.error('Book data is damaged:', file)
+      const kept = setAside(file)
+      if (kept) issue.keptAs = basename(kept)
+    } else {
+      console.error('Book data cannot be read:', file, read.code)
+    }
+    if (copy) issue.recoveredAt = copy.savedAt
+    this.bookDataIssues.set(id, issue)
+    return copy?.data ?? EMPTY_BOOK_DATA()
+  }
+
+  /** The newest good copy of a book's data; one holding highlights or bookmarks is preferred. */
+  private lastGoodBookData(id: string): { data: BookData; savedAt: number } | null {
+    let empty: { data: BookData; savedAt: number } | null = null
+    for (const { path, savedAt } of this.copiesOf(join('data', `${id}.json`))) {
+      const read = readTextFile(path)
+      const value = read.kind === 'ok' ? parseJson(read.text) : undefined
+      if (!isBookDataShape(value)) continue
+      const data = bookDataFrom(value)
+      if (data.annotations.length || data.bookmarks.length) return { data, savedAt }
+      empty ??= { data, savedAt }
+    }
+    return empty
   }
 
   saveBookData(id: string, patch: Partial<BookData>): BookData | undefined {
@@ -921,6 +1177,7 @@ export class LibraryStore {
     if (timer) clearTimeout(timer)
     this.dataTimers.delete(id)
     const data = this.bookData.get(id)
-    if (data && this.getBook(id)) this.writeJson(join(this.dataDir, `${id}.json`), data)
+    // a data file that couldn't be read is never written over this session
+    if (data && this.getBook(id) && !this.bookDataIssues.has(id)) this.writeJson(join(this.dataDir, `${id}.json`), data)
   }
 }
