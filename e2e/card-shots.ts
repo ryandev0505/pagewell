@@ -153,8 +153,9 @@ async function main(): Promise<void> {
         </style><body>${images}</body>`
       )
       // the page at its exact size, as the cards are: a window can't be larger than the screen
+      // (in a session of its own: the app's windows may load no file: URL outside the app)
       const jpeg = await app.evaluate(async ({ BrowserWindow }, page) => {
-        const win = new BrowserWindow({ show: false, width: 800, height: 400, webPreferences: { offscreen: true } })
+        const win = new BrowserWindow({ show: false, width: 800, height: 400, webPreferences: { offscreen: true, partition: 'card-shots' } })
         try {
           await win.loadFile(page)
           const dbg = win.webContents.debugger

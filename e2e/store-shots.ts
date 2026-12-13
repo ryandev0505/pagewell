@@ -214,12 +214,15 @@ const beforeAfter = (text: string, reader: string, box: { width: number }): stri
   appWindow(reader, box, 1140, 'left:704px;top:300px') +
   `<div class="arrow" style="left:622px;top:626px">${ARROW}</div>`
 
-/** Draws a page as a picture of 3840×2160, through the app's own Chromium. */
+/**
+ * Draws a page as a picture of 3840×2160, through the app's own Chromium: in a session of its
+ * own, since the app's windows may load no file: URL outside the app (main/file-guard.ts).
+ */
 async function draw(app: ElectronApplication, html: string, listing: Listing): Promise<void> {
   const source = join(WORK, `${listing}.html`)
   writeFileSync(source, html)
   const png = await app.evaluate(async ({ BrowserWindow }, source) => {
-    const win = new BrowserWindow({ show: false, width: 800, height: 400, webPreferences: { offscreen: true } })
+    const win = new BrowserWindow({ show: false, width: 800, height: 400, webPreferences: { offscreen: true, partition: 'store-shots' } })
     try {
       await win.loadFile(source)
       const dbg = win.webContents.debugger
