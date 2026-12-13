@@ -3,8 +3,10 @@
 //   zh-TW: a TXT file in Simplified characters, and the file open in Traditional ones, in
 //          vertical lines
 //   zh-CN: a TXT file, and the file open as a book, its chapters found
-//   en-US: a spread of Pride and Prejudice; and the listing's second picture, a library of
-//          English books (the README's holds Chinese ones too)
+//   en-US: a spread of Pride and Prejudice; and the listing's library picture, a library
+//          of English books (the README's holds Chinese ones too)
+// The page is as a new reader has it (the white paper, As published); only what a picture
+// shows is set: vertical lines and Traditional characters.
 // Drawn off screen (PAGEWELL_HIDDEN=1), so nothing shows on the desktop. After
 // `npm run build`: `npx tsx e2e/store-shots.ts [zh-TW] [zh-CN] [en-US]` writes
 // release/store-screenshots/<listing>/01-first.png (3840×2160) and en-US/02-library.png.
@@ -27,7 +29,8 @@ const WORK = mkdtempSync(join(tmpdir(), 'pagewell-store-'))
 const SCALE = 2.5
 /** The height of the app's title bar (TITLEBAR_HEIGHT in the main process). */
 const TITLE_BAR = 48
-const TAIWAN_WINDOW = { width: 900, height: 590 }
+// (a window this small draws the page's default type large in the picture)
+const TAIWAN_WINDOW = { width: 820, height: 538 }
 const MAINLAND_WINDOW = { width: 1080, height: 708 }
 const ENGLISH_WINDOW = { width: 1240, height: 820 }
 
@@ -150,7 +153,7 @@ async function openText(
   await importAll(library, [file])
   await library.evaluate(
     async ({ book, language, reader, chinese }) => {
-      await window.folio.updateSettings({ language, reader: { paper: 'rice', typeStyle: 'ming', ...reader } as any })
+      await window.folio.updateSettings({ language, appearance: 'light', reader: reader as any })
       const { books } = await window.folio.getLibrary()
       await window.folio.updateBook(books[0].id, book)
       await window.folio.saveBookData(books[0].id, { chinese: { asked: true, ...chinese } })
@@ -256,7 +259,7 @@ async function taiwan(app: ElectronApplication, library: Page): Promise<void> {
   const original = await threeKingdoms('第三十八回：', '第四十一回：')
   const text = mainland(original)
   const book = { title: '三國演義', author: '羅貫中' }
-  const reader = await openText(app, library, text, book, 'zh-TW', { fontSize: 110, customizations: { ming: { margins: 0 } } }, { traditional: true, vertical: true })
+  const reader = await openText(app, library, text, book, 'zh-TW', {}, { traditional: true, vertical: true })
   const file = await capture(app, reader, 'reader', TAIWAN_WINDOW, async () => {
     await readerReady(reader)
     await turnTo(reader, '玄德訪孔明兩次不遇', 'ArrowLeft')
@@ -281,7 +284,7 @@ async function taiwan(app: ElectronApplication, library: Page): Promise<void> {
 
 async function china(app: ElectronApplication, library: Page): Promise<void> {
   const text = mainland(await threeKingdoms('第一回：', '第四十一回：'))
-  const reader = await openText(app, library, text, { title: '三国演义', author: '罗贯中' }, 'zh-CN', { fontSize: 100, customizations: { ming: { margins: 1 } } }, {})
+  const reader = await openText(app, library, text, { title: '三国演义', author: '罗贯中' }, 'zh-CN', {}, {})
   const file = await capture(app, reader, 'reader', MAINLAND_WINDOW, async () => {
     await readerReady(reader)
     await turnTo(reader, '滚滚长江东逝水', 'ArrowRight')
@@ -315,8 +318,7 @@ async function english(app: ElectronApplication, library: Page): Promise<void> {
     await window.folio.updateSettings({
       language: 'en',
       appearance: 'light',
-      goals: { enabled: true, dailyMinutes: 30, yearlyBooks: 12 },
-      reader: { paper: 'rice', typeStyle: 'book' } as any
+      goals: { enabled: true, dailyMinutes: 30, yearlyBooks: 12 }
     })
     const { books } = await window.folio.getLibrary()
     const now = Date.now()
