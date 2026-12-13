@@ -85,10 +85,6 @@ const ABOUT: Record<number, [string, string]> = {
     "記山川地理與神話異獸的先秦古籍。",
     "记山川地理与神话异兽的先秦古籍。"
   ],
-  27166: [
-    "魯迅第一部小說集，收〈狂人日記〉、〈孔乙己〉、〈阿Q正傳〉等篇。",
-    "鲁迅第一部小说集，收《狂人日记》《孔乙己》《阿Q正传》等篇。"
-  ],
   51828: [
     "近五百篇談狐說鬼的文言短篇小說。",
     "近五百篇谈狐说鬼的文言短篇小说。"
@@ -103,7 +99,12 @@ const c = (gutenberg: number, hant: string, hans: string, authorHant: string, au
   about: { hant: ABOUT[gutenberg]?.[0] ?? '', hans: ABOUT[gutenberg]?.[1] ?? '' }
 })
 
-/** In the order of the shelf: the four great novels first, then the rest by how widely they're read. */
+/**
+ * In the order of the shelf: the four great novels first, then the rest by how widely they're
+ * read. 吶喊 (27166) is not on it: Project Gutenberg's edition makes every line of the printed
+ * page a paragraph of its own and lists no stories in its contents, and the reader can't
+ * join its lines again without changing the book's markup.
+ */
 export const CHINESE_CLASSICS: Classic[] = [
   c(23962, '西遊記', '西游记', '吳承恩', '吴承恩', "Wu, Cheng'en"),
   c(24264, '紅樓夢', '红楼梦', '曹雪芹', '曹雪芹', 'Cao, Xueqin'),
@@ -113,7 +114,6 @@ export const CHINESE_CLASSICS: Classic[] = [
   c(7337, '道德經', '道德经', '老子', '老子', 'Laozi'),
   c(51828, '聊齋志異', '聊斋志异', '蒲松齡', '蒲松龄', 'Pu, Songling'),
   c(24032, '儒林外史', '儒林外史', '吳敬梓', '吴敬梓', 'Wu, Jingzi'),
-  c(27166, '吶喊', '呐喊', '魯迅', '鲁迅', 'Lu, Xun'),
   c(25271, '朝花夕拾', '朝花夕拾', '魯迅', '鲁迅', 'Lu, Xun'),
   c(25192, '浮生六記', '浮生六记', '沈復', '沈复', 'Shen, Fu'),
   c(25124, '老殘遊記', '老残游记', '劉鶚', '刘鹗', 'Liu, E'),
