@@ -5,6 +5,8 @@ import { useAppStore } from '../lib/app-store'
 import { getLanguage } from '../lib/i18n'
 import { shownScript } from './chinese'
 import type { BookNote, ReaderEngine, Relocation, SearchResult, SelectionInfo, TocItem } from './engine/types'
+import type { EpubEngine } from './engine/epub-engine'
+import type { PdfEngine } from './engine/pdf-engine'
 
 export type ReaderPanel = 'toc' | 'appearance' | 'search' | null
 export type NotesTab = 'notes' | 'bookmarks'
@@ -126,6 +128,19 @@ export function getEngine(): ReaderEngine | null {
 
 export function setEngine(e: ReaderEngine | null): void {
   engine = e
+}
+
+/**
+ * Which engine shows the book. Each engine is loaded with the book that needs it
+ * (ReaderApp), with its library (epub.js, pdf.js), so they are told apart by kind, not
+ * by instanceof.
+ */
+export function isEpub(e: ReaderEngine | null | undefined): e is EpubEngine {
+  return e?.kind === 'epub'
+}
+
+export function isPdf(e: ReaderEngine | null | undefined): e is PdfEngine {
+  return e?.kind === 'pdf'
 }
 
 function currentTarget(): JumpTarget | undefined {

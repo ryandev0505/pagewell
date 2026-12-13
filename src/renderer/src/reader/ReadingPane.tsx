@@ -5,8 +5,8 @@ import { useDialogFocus } from '../components/dialog-focus'
 import { IconCheck, IconChevronDown, IconX } from '../components/Icons'
 import { ToggleSwitch } from '../components/ToggleSwitch'
 import { resetTypeStyle, updateReaderSettings, updateTypeStyle, useAppStore, useT } from '../lib/app-store'
-import { PdfEngine } from './engine/pdf-engine'
-import { getEngine, isChineseStyled, setPanel, updateChineseDisplay, usePageScript, useReader } from './reader-store'
+import type { PdfEngine } from './engine/pdf-engine'
+import { getEngine, isChineseStyled, isPdf, setPanel, updateChineseDisplay, usePageScript, useReader } from './reader-store'
 import {
   FONT_CHOICES,
   FONT_SIZES,
@@ -29,7 +29,7 @@ const SAMPLE_PX = 17
 
 function pdfEngine(): PdfEngine | null {
   const e = getEngine()
-  return e instanceof PdfEngine ? e : null
+  return isPdf(e) ? e : null
 }
 
 /** A slider that previews locally while dragging and commits on release. */

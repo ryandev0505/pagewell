@@ -58,15 +58,6 @@ import type {
 applyEpubPatches()
 
 const CHARS_PER_LOCATION = 1024
-/**
- * The version of the chapter markup that saved locations were taken on. Raise it when a
- * spine hook changes the structure of chapters (1.7: Chinese paragraphs split), or plain
- * text is made into other chapters (1.8: wrapped lines joined into paragraphs, Project
- * Gutenberg's notice and licence chapters of their own), or chapters are parsed in another
- * way (1.8.1: the empty elements of XHTML in a .html file), so the locations are generated
- * again.
- */
-export const LOCATIONS_VERSION = 4
 const XML_NS = 'http://www.w3.org/XML/1998/namespace'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -1794,6 +1785,15 @@ export class EpubEngine implements ReaderEngine {
   /** Whether the pages scroll rather than turn (a book in vertical lines, or of fixed pages, always turns them). */
   get scrolled(): boolean {
     return this.settings.scrolled
+  }
+
+  /** The section of the spine a CFI is in; -1 for none. */
+  sectionOf(cfi: string): number {
+    try {
+      return new EpubCFI(cfi).spinePos
+    } catch {
+      return -1
+    }
   }
 
   /** The contents entry a place is in, to tell when reading aloud goes on into the next chapter. */

@@ -2,9 +2,8 @@ import { RefObject, useEffect, useRef, useState } from 'react'
 import { Popover } from '../components/Popover'
 import { IconBookmark, IconX } from '../components/Icons'
 import { useT } from '../lib/app-store'
-import { PdfEngine } from './engine/pdf-engine'
 import type { TocItem } from './engine/types'
-import { getEngine, recordJump, removeBookmark, setPanel, useReader } from './reader-store'
+import { getEngine, isPdf, recordJump, removeBookmark, setPanel, useReader } from './reader-store'
 
 type Tab = 'toc' | 'thumbs'
 
@@ -44,7 +43,7 @@ function Thumbnail({ page, current }: { page: number; current: boolean }): React
       if (done || !entries.some((e) => e.isIntersecting)) return
       done = true
       const engine = getEngine()
-      if (engine instanceof PdfEngine && ref.current) void engine.renderThumbnail(page, ref.current, 118)
+      if (isPdf(engine) && ref.current) void engine.renderThumbnail(page, ref.current, 118)
       io.disconnect()
     })
     io.observe(box)

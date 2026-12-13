@@ -23,6 +23,7 @@ import type {
   SelectionInfo,
   TocItem
 } from './types'
+import { PDF_PASSWORD_REFUSED } from './types'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type PDFDocumentProxy = pdfjsLib.PDFDocumentProxy
@@ -42,9 +43,6 @@ export interface PdfEngineOptions {
    */
   askPassword?(wrong: boolean): Promise<string | null>
 }
-
-/** The engine's error when a PDF locked by a password was not opened: none was given. */
-export const PDF_PASSWORD_REFUSED = 'pdf-password-refused'
 
 interface OutlineNode {
   title: string

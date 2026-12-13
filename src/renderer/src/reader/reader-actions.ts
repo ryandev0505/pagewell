@@ -4,13 +4,13 @@ import type { MenuItem } from '../components/Menu'
 import type { Translate } from '../lib/app-store'
 import { getLanguage } from '../lib/i18n'
 import type { ContextInfo, SelectionInfo } from './engine/types'
-import { EpubEngine } from './engine/epub-engine'
-import { PdfEngine } from './engine/pdf-engine'
 import { claimSpeech, onOtherWindowSpeaks, readAloud, startReadAloud, stopReadAloud, useReadAloud } from './read-aloud/controller'
 import { runSearch } from './SearchPanel'
 import {
   addHighlight,
   getEngine,
+  isEpub,
+  isPdf,
   pageScript,
   removeAnnotation,
   toggleBookmark,
@@ -90,7 +90,7 @@ export function stopSpeaking(): void {
 export async function speakPage(): Promise<void> {
   const engine = getEngine()
   if (!engine) return
-  if (engine instanceof PdfEngine) await engine.prepareVisibleText()
+  if (isPdf(engine)) await engine.prepareVisibleText()
   speak(engine.visibleText())
 }
 
@@ -150,7 +150,7 @@ export function readAloudKey(e: KeyboardEvent): boolean {
     e.preventDefault()
     // vertical lines, and a book whose pages turn right to left: the left goes on
     const engine = getEngine()
-    const leftGoesOn = (engine instanceof EpubEngine && engine.vertical) || useReader.getState().rtlBook
+    const leftGoesOn = (isEpub(engine) && engine.vertical) || useReader.getState().rtlBook
     void readAloud.step((e.key === 'ArrowRight') !== leftGoesOn ? 1 : -1)
     return true
   }

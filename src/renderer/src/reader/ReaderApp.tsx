@@ -14,16 +14,17 @@ import { isChineseText, loadDisplayConverter, loadSimplified, loadTraditional, l
 import '../styles/reader.css'
 import { CardComposer } from './CardComposer'
 import { ReadingPane } from './ReadingPane'
-import { EpubEngine, LOCATIONS_VERSION } from './engine/epub-engine'
 import { LOCKED_BOOK } from './engine/drm'
-import { PDF_PASSWORD_REFUSED, PdfEngine } from './engine/pdf-engine'
 import type { EngineEvents, ReaderEngine, Relocation } from './engine/types'
+import { PDF_PASSWORD_REFUSED } from './engine/types'
 import { NotesSidebar } from './NotesSidebar'
 import { pixelRatio, usePixelRatio } from './pixel-ratio'
 import {
   clearJump,
   getEngine,
   isChineseStyled,
+  isEpub,
+  isPdf,
   pageScript,
   recordJump,
   saveLocation,
@@ -48,7 +49,7 @@ import { isReadingAloud, readAloud, readAloudTestApi, stopReadAloud } from './re
 import { ReadAloudBar } from './read-aloud/ReadAloudBar'
 import { JumpHistory } from './JumpHistory'
 import { RatingAsk } from './RatingAsk'
-import { ReadingPace } from './pages'
+import { LOCATIONS_VERSION, ReadingPace } from './pages'
 import { Toolbar } from './Toolbar'
 import { BOOK_FILE_MISSING } from '@shared/data-safety'
 import { MissingBookFile } from './MissingBookFile'
@@ -181,7 +182,7 @@ function handleWheel(e: WheelEvent): void {
   const settings = useAppStore.getState().settings.reader
   if (e.ctrlKey) {
     e.preventDefault()
-    if (engine instanceof PdfEngine) engine.zoom(e.deltaY < 0 ? 1 : -1)
+    if (isPdf(engine)) engine.zoom(e.deltaY < 0 ? 1 : -1)
     else void updateReaderSettings({ fontSize: stepFontSize(settings.fontSize, e.deltaY < 0 ? 1 : -1) })
     return
   }
@@ -189,7 +190,7 @@ function handleWheel(e: WheelEvent): void {
   const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY
   const dir: 1 | -1 = delta > 0 ? 1 : -1
   // Zoomed-in PDF pages scroll first, then turn at the edge.
-  if (engine instanceof PdfEngine && engine.overflows && engine.canScrollFurther(dir)) return
+  if (isPdf(engine) && engine.overflows && engine.canScrollFurther(dir)) return
   e.preventDefault()
   if (wheelLocked) {
     if (wheelUnlockTimer) clearTimeout(wheelUnlockTimer)
@@ -234,15 +235,15 @@ function handleKey(e: KeyboardEvent): void {
     const lower = key.toLowerCase()
     if (key === '=' || key === '+') {
       e.preventDefault()
-      if (engine instanceof PdfEngine) engine.zoom(1)
+      if (isPdf(engine)) engine.zoom(1)
       else void updateReaderSettings({ fontSize: stepFontSize(settings.fontSize, 1) })
     } else if (key === '-' || key === '_') {
       e.preventDefault()
-      if (engine instanceof PdfEngine) engine.zoom(-1)
+      if (isPdf(engine)) engine.zoom(-1)
       else void updateReaderSettings({ fontSize: stepFontSize(settings.fontSize, -1) })
     } else if (key === '0') {
       e.preventDefault()
-      if (engine instanceof PdfEngine) engine.setScale(settings.scrollMode === 'vertical' ? 'auto' : 'page-fit')
+      if (isPdf(engine)) engine.setScale(settings.scrollMode === 'vertical' ? 'auto' : 'page-fit')
       else void updateReaderSettings({ fontSize: 100 })
     } else if (lower === 'f' && !e.shiftKey) {
       e.preventDefault()
@@ -288,7 +289,7 @@ function handleKey(e: KeyboardEvent): void {
   if (!onThePage(e) && key !== 'F11' && key !== 'Escape') return
 
   // vertical text, and a book whose pages turn right to left: the left arrow goes on
-  const rtl = engine instanceof EpubEngine && (engine.vertical || useReader.getState().rtlBook)
+  const rtl = isEpub(engine) && (engine.vertical || useReader.getState().rtlBook)
   switch (key) {
     case 'ArrowRight':
     case 'PageDown':
@@ -320,7 +321,7 @@ function handleKey(e: KeyboardEvent): void {
       e.preventDefault()
       const dir = key === 'ArrowDown' ? 1 : -1
       if (settings.scrollMode !== 'paged') {
-        if (engine instanceof PdfEngine || engine instanceof EpubEngine) engine.scrollBy(dir * 80)
+        if (isPdf(engine) || isEpub(engine)) engine.scrollBy(dir * 80)
       } else {
         clearJump()
         if (dir > 0) engine.next()
@@ -593,6 +594,8 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
       // fonts then have the right faces from the first page)
       useReader.setState({ book: record, simplifiedBook: /^zh[-_](cn|hans|sg)\b/i.test(record.language ?? '') })
       document.title = record.title
+      // only the engine the book needs, with its library (pdf.js or epub.js): fetched while the file is read
+      void (record.format === 'pdf' ? import('./engine/pdf-engine') : import('./engine/epub-engine')).catch(() => undefined)
       let data = await window.folio.getBookData(bookId)
       const file = await window.folio.readBookFile(bookId)
       // a Kindle book is read as the EPUB made from it
@@ -610,6 +613,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
       const events = makeEvents(bookId)
       const container = viewportRef.current
       if (record.format === 'pdf') {
+        const { PdfEngine } = await import('./engine/pdf-engine')
         created = new PdfEngine({
           data: file,
           container,
@@ -620,7 +624,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
           initialScale: data.pdfScale,
           onScaleChange: (scale) => {
             const engine = getEngine()
-            if (engine instanceof PdfEngine) useReader.setState({ pdfZoom: engine.scalePercent })
+            if (isPdf(engine)) useReader.setState({ pdfZoom: engine.scalePercent })
             void window.folio.saveBookData(bookId, { pdfScale: scale })
           },
           askPassword: (wrong) =>
@@ -646,6 +650,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
           cjk = converted.book.cjk
           textStart = converted.start
         }
+        const { EpubEngine } = await import('./engine/epub-engine')
         created = new EpubEngine({
           data: epubData,
           container,
@@ -667,7 +672,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
       created.setAnnotations(data.annotations)
       useReader.setState({ status: 'ready', toc: created.getToc() })
       void detectChinese(created, data.chinese)
-      if (created instanceof PdfEngine) useReader.setState({ pdfZoom: created.scalePercent })
+      if (isPdf(created)) useReader.setState({ pdfZoom: created.scalePercent })
       if (!record.metadataReady) {
         const md = created.getMetadata()
         const patch: Partial<BookRecord> = { metadataReady: true }

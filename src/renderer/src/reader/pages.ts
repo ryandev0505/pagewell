@@ -11,6 +11,16 @@
  * Page numbers are therefore exact inside a chapter and stable across turns.
  */
 
+/**
+ * The version of the chapter markup that saved locations were taken on. Raise it when a
+ * spine hook changes the structure of chapters (1.7: Chinese paragraphs split), or plain
+ * text is made into other chapters (1.8: wrapped lines joined into paragraphs, Project
+ * Gutenberg's notice and licence chapters of their own), or chapters are parsed in another
+ * way (1.8.1: the empty elements of XHTML in a .html file), so the locations are generated
+ * again.
+ */
+export const LOCATIONS_VERSION = 4
+
 export interface LayoutGeometry {
   textWidth: number
   textHeight: number

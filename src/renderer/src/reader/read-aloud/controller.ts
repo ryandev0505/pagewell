@@ -8,13 +8,12 @@
  * The voice is a VoiceSource (voices.ts): Windows' voices today, others later.
  */
 
-import { EpubCFI } from 'epubjs'
 import { create } from 'zustand'
 import { SPEECH_SETTINGS_URI } from '@shared/speech'
 import { showToast } from '../../components/Dialogs'
 import { t } from '../../lib/i18n'
-import { EpubEngine, type ShownSection } from '../engine/epub-engine'
-import { getEngine, pageScript, useReader } from '../reader-store'
+import type { EpubEngine, ShownSection } from '../engine/epub-engine'
+import { getEngine, isEpub, pageScript, useReader } from '../reader-store'
 import { blockRange, isLive, readChapter, sentenceAt, sentenceRange, sentenceText, type ChapterText } from './chapter-text'
 import { FakeVoices, type FakeVoiceOptions } from './fake-voices'
 import { readingLanguage, voicesFor, WebSpeechVoices, type VoiceInfo, type VoiceSource } from './voices'
@@ -738,16 +737,12 @@ class ReadAloudController {
 
 function epub(): EpubEngine | null {
   const engine = getEngine()
-  return engine instanceof EpubEngine ? engine : null
+  return isEpub(engine) ? engine : null
 }
 
 /** The section of the spine a CFI is in. */
 function spineOf(cfi: string): number {
-  try {
-    return new EpubCFI(cfi).spinePos
-  } catch {
-    return -1
-  }
+  return epub()?.sectionOf(cfi) ?? -1
 }
 
 /**

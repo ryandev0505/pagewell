@@ -1,9 +1,8 @@
 import { createElement, ReactNode } from 'react'
 import { Popover } from '../components/Popover'
 import { useAppStore, useT } from '../lib/app-store'
-import { EpubEngine } from './engine/epub-engine'
 import { NOTE_TAGS, NoteNode } from './engine/notes'
-import { getEngine, recordJump, usePageScript, useReader } from './reader-store'
+import { getEngine, isEpub, recordJump, usePageScript, useReader } from './reader-store'
 import { BOOK_FONT, fontCss, textStyle } from './themes'
 
 function close(): void {
@@ -35,7 +34,7 @@ export function BookNotePopover(): React.JSX.Element | null {
   // the slip keeps to the page its mark is on, clear of the facing page
   const stage = document.querySelector('.reader-viewport')?.getBoundingClientRect()
   const engine = getEngine()
-  const across = engine instanceof EpubEngine ? engine.pagesAcross : 1
+  const across = isEpub(engine) ? engine.pagesAcross : 1
   const middle = stage ? stage.left + stage.width / 2 : 0
   const onLeft = note.rect.left + note.rect.width / 2 < middle
   const within = !stage

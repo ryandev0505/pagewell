@@ -2,6 +2,9 @@ import type { Annotation, Bookmark } from '@shared/types'
 import type { EngineSettings, ThemeColors } from '../themes'
 import type { NoteNode } from './notes'
 
+/** The engine's error when a PDF locked by a password was not opened: none was given. */
+export const PDF_PASSWORD_REFUSED = 'pdf-password-refused'
+
 export interface TocItem {
   id: string
   label: string
