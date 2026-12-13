@@ -363,10 +363,16 @@ function cleanName(name: string): { name: string; author?: string } {
   return { name: tidy(s) ?? '', author }
 }
 
-/** An author as the opening of a book names one: a name, without the labels that follow it on its line. */
+/**
+ * An author as the opening of a book names one: a name, without the labels that follow it on
+ * its line; not a sentence (作者按：…。) or a label, known by its stop or its colon before they
+ * are tidied away.
+ */
 function authorName(value: string | undefined): string | undefined {
-  const s = tidy(value?.split(NEXT_LABEL)[0].split(/\s{2,}|　/)[0].replace(/\s*著$/, ''))
-  return s && [...s].length <= 20 && !/[。！？!?]/.test(s) ? s : undefined
+  const name = value?.split(NEXT_LABEL)[0].split(/\s{2,}|　/)[0]
+  if (!name || /[。！？!?：:]/.test(name)) return undefined
+  const s = tidy(name.replace(/\s*著$/, ''))
+  return s && [...s].length <= 20 ? s : undefined
 }
 
 /**
@@ -457,7 +463,9 @@ export function txtMetadata(text: string, fileName: string): { title?: string; a
   }
   for (const line of head.split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 12)) {
     title ??= tidy(/^(?:書名|书名)\s*[：:]\s*(.+)$/.exec(line)?.[1])
-    author ??= authorName(/^作\s*者\s*[：:]\s*(.+)$/.exec(line)?.[1])
+    // (a labelled author is taken whole when it isn't a plain name: 作者：[英] 阿加莎·克里斯蒂 (Agatha Christie))
+    const labelled = /^作\s*者\s*[：:]\s*(.+)$/.exec(line)?.[1]
+    author ??= authorName(labelled) ?? tidy(labelled)
   }
   const opening = openingMetadata(head)
   title ??= opening.title

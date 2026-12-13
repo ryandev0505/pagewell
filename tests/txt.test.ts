@@ -301,6 +301,20 @@ describe("a TXT book's title and author", () => {
     expect(txtMetadata('作  者：魯迅\n正文', '吶喊')).toEqual({ author: '魯迅' })
   })
 
+  it('take a labelled author whole, however long, and leave out only the labels after a plain name', () => {
+    expect(txtMetadata('書名：東方快車謀殺案\n作者：[英] 阿加莎·克里斯蒂 (Agatha Christie)\n', 'a')).toEqual({
+      title: '東方快車謀殺案',
+      author: '[英] 阿加莎·克里斯蒂 (Agatha Christie)'
+    })
+    expect(txtMetadata('作者：F. Scott Fitzgerald（史考特．費茲傑羅）\n', 'a')).toEqual({ author: 'F. Scott Fitzgerald（史考特．費茲傑羅）' })
+    expect(txtMetadata('作者：猫腻　　类别：玄幻\n', 'a')).toEqual({ author: '猫腻' })
+  })
+
+  it("don't take an author's note under the first line for its author", () => {
+    expect(txtMetadata('雜記\n作者 按：此文寫於一九九零年，今略作修改。\n', 'a')).toEqual({})
+    expect(txtMetadata('雜記\n作者 按此文寫於一九九零年，今略作修改。\n', 'a')).toEqual({})
+  })
+
   it("come from a Chinese file name's usual forms", () => {
     expect(txtMetadata('', '《三體》作者：劉慈欣')).toEqual({ title: '三體', author: '劉慈欣' })
     expect(txtMetadata('', '【三體】劉慈欣')).toEqual({ title: '三體', author: '劉慈欣' })
