@@ -1836,10 +1836,11 @@ export class EpubEngine implements ReaderEngine {
     // marks are kept by their range: a highlight of the reader's own on the same words stays
     if (!cfi || !this.rendition || this.annotations.some((a) => a.cfi === cfi)) return
     try {
-      // a wash of the page's own ink: not the blue of a selection, nor a highlighter's colour
+      // a wash of the page's own ink: not the blue of a selection, nor a highlighter's colour;
+      // strong enough to find at a glance from across the room
       this.rendition.annotations.highlight(cfi, {}, undefined, 'folio-speech', {
         fill: this.theme.text,
-        'fill-opacity': this.theme.dark ? '0.15' : '0.09',
+        'fill-opacity': this.theme.dark ? '0.22' : '0.16',
         'mix-blend-mode': this.theme.dark ? 'normal' : 'multiply'
       })
       this.speechMark = cfi
