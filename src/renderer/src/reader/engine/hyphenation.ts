@@ -32,22 +32,72 @@ export async function loadHyphenator(language: string | undefined): Promise<Hyph
   const mod = await load()
   const fn = mod.hyphenateSync ?? mod.default?.hyphenateSync
   if (!fn) return null
-  return (text) => fn(text, { hyphenChar: SHY, minWordLength: 6 })
+  return (text) => tameHyphens(fn(text, { hyphenChar: SHY, minWordLength: 6 }))
+}
+
+/** A word as the hyphenator leaves it: letters, its soft hyphens, and what joins its parts (well-known, www.gutenberg.org). */
+const WORD = /[\p{L}\p{M}\u00ad'’]+(?:[-‐./@_][\p{L}\p{M}\u00ad'’]+)*/gu
+const LETTER = /[\p{L}\p{M}]/u
+
+/**
+ * The soft hyphens a book's page keeps, of those the patterns put in: a word breaks with at
+ * least two letters before the hyphen and three after it (peri-od, a two-letter end, reads
+ * as a slip), and not at all where its first letter is a capital (Eliz-abeth: a name), it
+ * is joined to another by a hyphen (draw-ing-room), or it is part of an address
+ * (www.guten-berg.org).
+ */
+export function tameHyphens(text: string): string {
+  return text.replace(WORD, (word) => {
+    if (!word.includes(SHY)) return word
+    if (/[-‐./@_]/.test(word) || /^\p{Lu}/u.test(word)) return word.replaceAll(SHY, '')
+    const chars = [...word]
+    let before = 0
+    return chars
+      .map((c, i) => {
+        if (c !== SHY) {
+          if (LETTER.test(c)) before++
+          return c
+        }
+        const after = chars.slice(i + 1).filter((x) => LETTER.test(x)).length
+        return before >= 2 && after >= 3 ? c : ''
+      })
+      .join('')
+  })
 }
 
 const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'PRE', 'CODE', 'KBD', 'SAMP', 'TT', 'TEXTAREA', 'SVG', 'MATH', 'TITLE'])
 const HYPHENATABLE = /[A-Za-zÀ-ÖØ-öø-ÿĀ-ž]{6}/
+/** Headings, and blocks set as a title is (centred, or a third larger than the text): their words stay whole. */
+const HEADINGS = 'h1, h2, h3, h4, h5, h6, [data-folio-heading]'
+const BLOCK = 'p, div, li, dd, dt, td, th, blockquote, figcaption, caption, section, body'
 
 /** Inserts soft hyphens into the text of a content document (once). */
 export function hyphenateDocument(doc: Document, hyphenate: Hyphenator): void {
   const body = doc.body
   if (!body || body.hasAttribute('data-folio-hyphenated')) return
+  const view = doc.defaultView
+  const textSize = parseFloat(view?.getComputedStyle(body).fontSize ?? '') || 16
+  const titles = new Map<Element, boolean>()
+  /** Whether a block is set as a title: centred, or large. */
+  const isTitle = (block: Element): boolean => {
+    let title = titles.get(block)
+    if (title === undefined) {
+      const style = view?.getComputedStyle(block)
+      title = !!style && block !== body && (style.textAlign === 'center' || parseFloat(style.fontSize) >= textSize * 1.3)
+      titles.set(block, title)
+    }
+    return title
+  }
   const walker = doc.createTreeWalker(body, NodeFilter.SHOW_TEXT, {
     acceptNode(node) {
       for (let el = node.parentElement; el && el !== body; el = el.parentElement) {
         if (SKIP_TAGS.has(el.tagName.toUpperCase())) return NodeFilter.FILTER_REJECT
       }
-      return HYPHENATABLE.test((node as Text).data) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP
+      if (!HYPHENATABLE.test((node as Text).data)) return NodeFilter.FILTER_SKIP
+      const parent = node.parentElement
+      if (parent?.closest(HEADINGS)) return NodeFilter.FILTER_REJECT
+      const block = parent?.closest(BLOCK)
+      return block && isTitle(block) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
     }
   })
   const nodes: Text[] = []
