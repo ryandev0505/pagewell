@@ -153,6 +153,32 @@ describe('backups', () => {
     expect(readdirSync(dir).filter((f) => f.startsWith('library.before-restore-'))).toHaveLength(2)
   })
 
+  it("leave out a book's notes that can't be read, rather than the copy this session shows", async () => {
+    const root = join(dir, 'library')
+    writeFileSync(join(dir, 'a.epub'), 'a')
+    const first = new LibraryStore(root, 'en')
+    const { added } = await first.importFiles([join(dir, 'a.epub')])
+    const id = added[0].id
+    first.saveBookData(id, { annotations: [{ id: 'h', color: 'yellow', text: 'q', createdAt: 1, updatedAt: 1 }] })
+    first.flushAll()
+    const data = join(root, 'data', `${id}.json`)
+    rmSync(data)
+    mkdirSync(data) // can't be read, as a locked or offline file can't
+    const store = new LibraryStore(root, 'en')
+    expect(store.getBookData(id).annotations).toEqual([]) // no copy to show
+    const leftOut: string[] = []
+    expect(store.backupSources(false, leftOut).map((s) => s.name)).toEqual(['library.json'])
+    expect(leftOut).toEqual([id])
+
+    // readable again: the file itself goes in, not what the session shows
+    rmSync(data, { recursive: true })
+    writeFileSync(data, JSON.stringify({ annotations: [{ id: 'h', color: 'yellow', text: 'q', createdAt: 1, updatedAt: 1 }], bookmarks: [] }))
+    const again: string[] = []
+    const entry = store.backupSources(false, again).find((s) => s.name === `data/${id}.json`)
+    expect(JSON.parse(entry!.data!.toString()).annotations).toHaveLength(1)
+    expect(again).toEqual([])
+  })
+
   it('edits made while a restore runs never reach the restored library', async () => {
     const root = join(dir, 'library')
     const src = join(dir, 'src')

@@ -64,6 +64,8 @@ export interface BackupResult {
   path?: string
   books?: number
   bytes?: number
+  /** books whose highlights and notes couldn't be read, and are not in the backup */
+  notesLeftOut?: number
   error?: BackupError
 }
 

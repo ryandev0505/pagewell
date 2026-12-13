@@ -550,7 +550,9 @@ const zh = {
   restoreUndoneTitle: '上次的還原沒有完成',
   restoreUndoneBody: '書櫃維持還原前的樣子。',
   backupErrorDamaged: '這個備份檔已損毀或不完整',
-  restoreSyncedWarning: '這個書櫃在同步資料夾裡。請先關閉其他電腦上的頁頁，否則它們可能把原本的書櫃再存回來。'
+  restoreSyncedWarning: '這個書櫃在同步資料夾裡。請先關閉其他電腦上的頁頁，否則它們可能把原本的書櫃再存回來。',
+  backupNotesLeftOutOne: '；1 本書的畫線與筆記暫時無法讀取，沒有放進這份備份',
+  backupNotesLeftOutMany: '；{n} 本書的畫線與筆記暫時無法讀取，沒有放進這份備份'
 }
 
 export type I18nKey = keyof typeof zh
@@ -1101,7 +1103,9 @@ const en: Record<I18nKey, string> = {
   restoreUndoneTitle: 'The last restore didn’t finish',
   restoreUndoneBody: 'Your library is as it was before.',
   backupErrorDamaged: 'the backup file is damaged or incomplete',
-  restoreSyncedWarning: 'This library is in a sync folder. Close Pagewell on your other PCs first, or they may save the library from before back over it.'
+  restoreSyncedWarning: 'This library is in a sync folder. Close Pagewell on your other PCs first, or they may save the library from before back over it.',
+  backupNotesLeftOutOne: '. The highlights and notes of 1 book couldn’t be read and aren’t in this backup.',
+  backupNotesLeftOutMany: '. The highlights and notes of {n} books couldn’t be read and aren’t in this backup.'
 }
 
 const dictionaries: Record<Language, Record<I18nKey, string>> = { 'zh-TW': zh, 'zh-CN': zhCN, en }

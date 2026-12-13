@@ -1170,8 +1170,9 @@ function registerDataIpc(): void {
     try {
       const withBooks = includeBooks === true
       const manifest = { app: 'Pagewell' as const, version: app.getVersion(), createdAt: Date.now(), books, includesBooks: withBooks }
-      const bytes = await writeBackup(path, manifest, store.backupSources(withBooks))
-      return { path, books, bytes }
+      const notesLeftOut: string[] = []
+      const bytes = await writeBackup(path, manifest, store.backupSources(withBooks, notesLeftOut))
+      return { path, books, bytes, notesLeftOut: notesLeftOut.length }
     } catch (err) {
       console.error('Backup failed', err)
       return { error: backupError(err) }

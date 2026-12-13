@@ -553,5 +553,7 @@ export const zhCN: Record<I18nKey, string> = {
   restoreUndoneTitle: '上次的恢复没有完成',
   restoreUndoneBody: '书库保持恢复前的样子。',
   backupErrorDamaged: '这个备份文件已损坏或不完整',
-  restoreSyncedWarning: '这个书库在同步文件夹里。请先关闭其他电脑上的页页，否则它们可能把原来的书库再保存回来。'
+  restoreSyncedWarning: '这个书库在同步文件夹里。请先关闭其他电脑上的页页，否则它们可能把原来的书库再保存回来。',
+  backupNotesLeftOutOne: '；1 本书的划线和笔记暂时无法读取，没有放进这份备份',
+  backupNotesLeftOutMany: '；{n} 本书的划线和笔记暂时无法读取，没有放进这份备份'
 }

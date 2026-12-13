@@ -67,7 +67,12 @@ export function DataSettings(): React.JSX.Element {
       const result = await window.folio.backupLibrary(includeBooks)
       if (!result) return
       if (result.error || !result.path) showToast(t('backupFailed', { reason: t(BACKUP_ERRORS[result.error ?? 'other']) }), 6000)
-      else showToast(t('backupDone', { name: fileName(result.path) }), 4000)
+      else {
+        // notes that couldn't be read this session are left out, and the reader is told
+        const n = result.notesLeftOut ?? 0
+        const leftOut = n ? t(n === 1 ? 'backupNotesLeftOutOne' : 'backupNotesLeftOutMany', { n }) : ''
+        showToast(t('backupDone', { name: fileName(result.path) }) + leftOut, n ? 8000 : 4000)
+      }
     } finally {
       setBusy(null)
     }
