@@ -1,5 +1,5 @@
 import type { CardSpec } from './quote-card'
-import type { BookDataIssue, ImportRejectReason, LibraryHealth } from './data-safety'
+import type { BookDataIssue, ImportRejectReason, LibraryHealth, NotesFormat } from './data-safety'
 // Types shared between the main process, preload and renderer.
 
 export type BookFormat = 'epub' | 'pdf' | 'txt' | 'mobi' | 'audio'
@@ -398,6 +398,12 @@ export interface FolioApi {
   getBookDataIssue(id: string): Promise<BookDataIssue | null>
   /** pick the missing file of a book; true when the book has its file again */
   locateBookFile(id: string): Promise<boolean>
+  /** every book's highlights, by book id, for exporting them all */
+  getAllAnnotations(): Promise<Record<string, Annotation[]>>
+  /** save text where the reader chooses: the file's path, or null when cancelled */
+  saveTextFile(name: string, text: string, format: NotesFormat): Promise<string | null>
+  /** put text on the clipboard */
+  copyText(text: string): Promise<void>
 }
 
 export const IPC = {
@@ -455,7 +461,10 @@ export const IPC = {
   libraryHealthChanged: 'event:data-health',
   retrySave: 'data:retry-save',
   bookDataIssue: 'data:book-issue',
-  locateBookFile: 'data:locate-book'
+  locateBookFile: 'data:locate-book',
+  allAnnotations: 'data:all-annotations',
+  saveTextFile: 'data:save-text',
+  copyText: 'data:copy-text'
 } as const
 
 export interface SyncInfo {

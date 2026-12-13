@@ -38,6 +38,9 @@ export interface BookDataIssue {
 /** The error a book whose file has gone missing fails to open with. */
 export const BOOK_FILE_MISSING = 'BOOK_FILE_MISSING'
 
+/** The text formats highlights and notes are exported in. */
+export type NotesFormat = 'md' | 'txt'
+
 /** The error code of a failed file operation ('' when there is none). */
 export function errorCode(err: unknown): string {
   const code = (err as { code?: unknown } | null)?.code

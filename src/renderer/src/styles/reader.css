@@ -1646,3 +1646,29 @@
 .reader-overlay.missing-file > span {
   max-width: 34em;
 }
+
+/* "Export…" at the top of the notes, like a notebook's own command */
+.notes-tools {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 0 2px;
+}
+.notes-export {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--r-text);
+  font-size: 13px;
+}
+.notes-export svg {
+  width: 16px;
+  height: 16px;
+}
+.notes-export:hover {
+  background: var(--tb-hover);
+}

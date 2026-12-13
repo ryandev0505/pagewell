@@ -72,7 +72,10 @@ const api: FolioApi = {
   onLibraryHealth: (cb) => subscribe<[LibraryHealth]>(IPC.libraryHealthChanged, cb),
   retrySave: () => ipcRenderer.invoke(IPC.retrySave),
   getBookDataIssue: (id) => ipcRenderer.invoke(IPC.bookDataIssue, id),
-  locateBookFile: (id) => ipcRenderer.invoke(IPC.locateBookFile, id)
+  locateBookFile: (id) => ipcRenderer.invoke(IPC.locateBookFile, id),
+  getAllAnnotations: () => ipcRenderer.invoke(IPC.allAnnotations),
+  saveTextFile: (name, text, format) => ipcRenderer.invoke(IPC.saveTextFile, name, text, format),
+  copyText: (text) => ipcRenderer.invoke(IPC.copyText, text)
 }
 
 contextBridge.exposeInMainWorld('folio', api)

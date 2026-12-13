@@ -53,7 +53,7 @@ import { UpdateChecker } from './updates'
 import { migrateLegacyData, syncTarget } from './legacy-data'
 import { formatFromPath, LibraryStore } from './library-store'
 import { allowedFileUrl } from './file-guard'
-import type { LibraryHealth } from '../shared/data-safety'
+import type { LibraryHealth, NotesFormat } from '../shared/data-safety'
 
 /** Height of the title bar area (the Windows caption buttons are drawn in it). */
 const TITLEBAR_HEIGHT = 48
@@ -994,6 +994,12 @@ function adoptOrphanedBooks(): void {
   })
 }
 
+/** A file name Windows accepts, from a book title. */
+function safeFileName(name: string): string {
+  const clean = name.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '')
+  return [...clean].slice(0, 120).join('') || APP_NAME.en
+}
+
 function registerDataIpc(): void {
   const parentOf = (event: IpcMainInvokeEvent): BrowserWindow | undefined => senderWindow(event) ?? undefined
   const title = (): string => APP_NAME[store.getSettings().language]
@@ -1005,6 +1011,7 @@ function registerDataIpc(): void {
     return ok
   })
   ipcMain.handle(IPC.bookDataIssue, (_e, id: unknown) => store.bookDataIssue(str(id)))
+  ipcMain.handle(IPC.allAnnotations, () => store.allAnnotations())
 
   ipcMain.handle(IPC.locateBookFile, async (event, id: unknown) => {
     const book = store.getBook(str(id))
@@ -1026,6 +1033,31 @@ function registerDataIpc(): void {
     const relinked = await store.relinkBookFile(book.id, path)
     if (relinked) broadcastLibrary()
     return !!relinked
+  })
+
+  ipcMain.handle(IPC.saveTextFile, async (event, name: unknown, text: unknown, format: unknown) => {
+    const ext: NotesFormat = format === 'txt' ? 'txt' : 'md'
+    const fileName = `${safeFileName(str(name))}.${ext}`
+    let path = isTest ? process.env.PAGEWELL_SAVE_PATH : undefined
+    if (!path) {
+      const options: Electron.SaveDialogOptions = {
+        title: title(),
+        defaultPath: join(app.getPath('documents'), fileName),
+        filters: [ext === 'md' ? { name: 'Markdown', extensions: ['md'] } : { name: 'Text', extensions: ['txt'] }]
+      }
+      const win = parentOf(event)
+      const res = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options)
+      if (res.canceled || !res.filePath) return null
+      path = res.filePath
+    }
+    writeFileSync(path, str(text), 'utf8')
+    return path
+  })
+
+  ipcMain.handle(IPC.copyText, (_e, text: unknown) => {
+    // a hidden test run leaves the clipboard of whoever is using the PC alone
+    if (hiddenWindows) (globalThis as { __pagewellClipboard?: string }).__pagewellClipboard = str(text)
+    else clipboard.writeText(str(text))
   })
 }
 

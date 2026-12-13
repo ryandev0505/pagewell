@@ -468,6 +468,25 @@ const zh = {
   locateFile: '找出檔案…',
   removeFromLibrary: '從書櫃移除',
   locateFailed: '無法使用這個檔案',
+  exportNotes: '匯出畫線與筆記',
+  exportMarkdownFile: 'Markdown 檔案…',
+  exportTextFile: '純文字檔案…',
+  copyAsMarkdown: '複製為 Markdown',
+  copyAsText: '複製為純文字',
+  exportNothing: '這本書還沒有畫線或筆記',
+  exportNothingAll: '還沒有任何畫線或筆記',
+  exportedTo: '已匯出到「{name}」',
+  copiedNotesOne: '已複製 1 則畫線',
+  copiedNotesMany: '已複製 {n} 則畫線',
+  notesFileName: '{title} 畫線與筆記',
+  allNotesFileName: '頁頁 畫線與筆記 {date}',
+  notesExportTitle: '我的畫線與筆記',
+  notesExportedOn: '{date} 從頁頁匯出',
+  noteLabel: '筆記',
+  yourData: '你的資料',
+  exportAllNotes: '匯出所有畫線與筆記',
+  exportAllNotesDesc: '存成一個 Markdown 或純文字檔，每本書一節。',
+  exportAction: '匯出…'
 }
 
 export type I18nKey = keyof typeof zh
@@ -936,6 +955,25 @@ const en: Record<I18nKey, string> = {
   locateFile: 'Locate file…',
   removeFromLibrary: 'Remove from library',
   locateFailed: 'That file couldn’t be used',
+  exportNotes: 'Export highlights and notes',
+  exportMarkdownFile: 'Markdown file…',
+  exportTextFile: 'Plain text file…',
+  copyAsMarkdown: 'Copy as Markdown',
+  copyAsText: 'Copy as plain text',
+  exportNothing: 'This book has no highlights or notes yet',
+  exportNothingAll: 'There are no highlights or notes yet',
+  exportedTo: 'Exported to “{name}”',
+  copiedNotesOne: 'Copied 1 highlight',
+  copiedNotesMany: 'Copied {n} highlights',
+  notesFileName: '{title} - highlights and notes',
+  allNotesFileName: 'Pagewell highlights and notes {date}',
+  notesExportTitle: 'My highlights and notes',
+  notesExportedOn: 'Exported from Pagewell on {date}',
+  noteLabel: 'Note',
+  yourData: 'Your data',
+  exportAllNotes: 'Export all highlights and notes',
+  exportAllNotesDesc: 'One Markdown or plain text file, with a section for each book.',
+  exportAction: 'Export…'
 }
 
 const dictionaries: Record<Language, Record<I18nKey, string>> = { 'zh-TW': zh, 'zh-CN': zhCN, en }

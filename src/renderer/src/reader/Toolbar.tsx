@@ -12,6 +12,7 @@ import {
 import { openMenuBelow } from '../components/Menu'
 import { useT } from '../lib/app-store'
 import { toggleBookmark, togglePanel, useReader } from './reader-store'
+import { exportMenuItems } from './export-notes'
 
 export interface ToolbarRefs {
   toc: RefObject<HTMLButtonElement | null>
@@ -57,6 +58,11 @@ export function Toolbar({ refs, title, bookmarked, onHoverChange }: ToolbarProps
         onSelect: () => void window.folio.openExternal(`mailto:?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(text)}`)
       },
       { label: t('showInExplorer'), onSelect: () => void window.folio.showInFolder(book.id) },
+      {
+        // its own menu in the same place: a submenu would open over this one at the window's edge
+        label: `${t('exportNotes')}…`,
+        onSelect: () => setTimeout(() => openMenuBelow(el, exportMenuItems(t, true)), 0)
+      },
       { separator: true },
       { label: t('fullScreen'), onSelect: () => window.folio.toggleFullScreen() }
     ])

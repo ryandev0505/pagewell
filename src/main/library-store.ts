@@ -39,6 +39,7 @@ import {
 } from './library-files'
 import { booksInFolder, copyWhole, firstLine, SAVE_EVERY_FILES } from './import-files'
 import {
+  Annotation,
   AppSettings,
   BookData,
   BookFormat,
@@ -1296,6 +1297,17 @@ export class LibraryStore {
       empty ??= { data, savedAt }
     }
     return empty
+  }
+
+  /** Every book's highlights, for exporting them all (books without any are left out). */
+  allAnnotations(): Record<string, Annotation[]> {
+    const out: Record<string, Annotation[]> = {}
+    for (const book of this.state.books) {
+      if (!this.bookData.has(book.id) && !existsSync(join(this.dataDir, `${book.id}.json`))) continue
+      const { annotations } = this.getBookData(book.id)
+      if (annotations.length) out[book.id] = annotations
+    }
+    return out
   }
 
   saveBookData(id: string, patch: Partial<BookData>): BookData | undefined {

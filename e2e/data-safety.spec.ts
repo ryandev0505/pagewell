@@ -43,6 +43,13 @@ async function seedAlice(userData: string): Promise<string> {
   }
 }
 
+/** Settings in the library window (Ctrl+,), once the library is showing. */
+async function openSettings(library: Page): Promise<void> {
+  await expect(library.locator('.page-title')).toBeVisible()
+  await library.keyboard.press('Control+,')
+  await expect(library.locator('.settings-page')).toBeVisible()
+}
+
 async function bookCount(library: Page): Promise<number> {
   return library.evaluate(async () => (await window.folio.getLibrary()).books.length)
 }
@@ -333,5 +340,70 @@ test.describe.serial('Pagewell your data is safe and yours', () => {
       await app.close()
     }
     rmSync(userData, { recursive: true, force: true })
+  })
+
+  test.describe.serial('export', () => {
+    let userData = ''
+    let out = ''
+    let id = ''
+    let opened: Awaited<ReturnType<typeof launchApp>>
+
+    test.beforeAll(async () => {
+      userData = tempDir('pagewell-e2e-export-')
+      out = tempDir('pagewell-e2e-export-out-')
+      id = await seedAlice(userData)
+      opened = await launchApp(userData)
+    })
+
+    test.afterAll(async () => {
+      await opened?.app.close()
+      rmSync(userData, { recursive: true, force: true })
+      rmSync(out, { recursive: true, force: true })
+    })
+
+    test("a book's highlights and notes, to a Markdown file and to the clipboard", async () => {
+      const { app, library } = opened
+      const reader = await openReader(app, library, 'Alice')
+      await reader.waitForFunction(() => (window as any).__folioReader?.useReader.getState().status === 'ready', null, { timeout: 60_000 })
+      const file = join(out, 'alice.md')
+      await app.evaluate((_electron, path) => {
+        process.env.PAGEWELL_SAVE_PATH = path
+      }, file)
+      await reader.locator('.tb-btn[aria-label="筆記與書籤"]').click()
+      await reader.locator('.notes-export:has-text("匯出…")').click()
+      await reader.locator('.menu-item:has-text("Markdown 檔案…")').click()
+      await expect(reader.locator('.toast')).toContainText('已匯出到「alice.md」')
+      const md = readFileSync(file, 'utf8')
+      expect(md).toContain("# Alice's Adventures in Wonderland")
+      expect(md).toContain('Lewis Carroll')
+      expect(md).toContain('## Down the Rabbit-Hole\n\n> Down, down, down.\n\n*黃色 · 2026年12月13日*')
+      expect(md).toContain('> Would the fall never come to an end?\n\n**筆記**：她一直往下掉\n\n*藍色 · 2026年12月13日*')
+      expect(md).toContain('## The Pool of Tears\n\n> Curiouser and curiouser!\n\n*底線 · 2026年12月13日*')
+
+      // plain text, to the clipboard, from the More menu
+      await reader.locator('.more-btn').click()
+      await reader.locator('.menu-item:has-text("匯出畫線與筆記…")').click()
+      await expect(reader.locator('.menu .menu-header')).toHaveText('匯出畫線與筆記')
+      await reader.locator('.menu-item:has-text("複製為純文字")').click()
+      await expect(reader.locator('.toast')).toContainText('已複製 3 則畫線')
+      const copied = await app.evaluate(() => (globalThis as { __pagewellClipboard?: string }).__pagewellClipboard)
+      expect(copied).toContain('「Would the fall never come to an end?」\n筆記：她一直往下掉\n藍色 · 2026年12月13日')
+      await reader.evaluate(() => window.folio.closeWindow())
+    })
+
+    test('every book’s highlights and notes in one file, from Settings', async () => {
+      const { app, library } = opened
+      const file = join(out, 'all.md')
+      await app.evaluate((_electron, path) => {
+        process.env.PAGEWELL_SAVE_PATH = path
+      }, file)
+      await openSettings(library)
+      await library.locator('.settings-card:has-text("匯出所有畫線與筆記") button').click()
+      await library.locator('.menu-item:has-text("Markdown 檔案…")').click()
+      await expect(library.locator('.toast')).toContainText('已匯出到「all.md」')
+      const md = readFileSync(file, 'utf8')
+      expect(md).toMatch(/^# 我的畫線與筆記\n\n\*\d{4}年\d{1,2}月\d{1,2}日 從頁頁匯出\*\n/)
+      expect(md).toContain("## Alice's Adventures in Wonderland\n\nLewis Carroll\n\n### Down the Rabbit-Hole")
+    })
   })
 })

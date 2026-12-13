@@ -23,9 +23,10 @@ import { ToggleSwitch } from '../components/ToggleSwitch'
 import { updateReaderSettings, updateSettings, useAppStore, useT } from '../lib/app-store'
 import { checkForUpdatesNow, useUpdateStatus } from '../lib/updates'
 import { useStoreApp } from '../lib/store-app'
+import { DataSettings } from './DataSettings'
 
 /** One row of the settings page (a WinUI "settings card"): icon, title, description, control. */
-function SettingsCard({
+export function SettingsCard({
   icon,
   title,
   description,
@@ -159,6 +160,8 @@ export function SettingsPage(): React.JSX.Element {
       <SettingsCard icon={<IconSync />} title={t('syncToggle')} description={syncHint}>
         <ToggleSwitch on={!!sync?.enabled} label={t('syncToggle')} onChange={(v) => void toggleSync(v)} />
       </SettingsCard>
+
+      <DataSettings />
 
       <h2 className="settings-group">{t('about')}</h2>
       <SettingsCard

@@ -1,7 +1,8 @@
 import type { Annotation, Language } from '@shared/types'
 import { languageLocale } from '@shared/language'
-import { IconNotes, IconX } from '../components/Icons'
-import { openMenu } from '../components/Menu'
+import { IconExport, IconNotes, IconX } from '../components/Icons'
+import { openMenu, openMenuBelow } from '../components/Menu'
+import { exportMenuItems } from './export-notes'
 import { useAppStore, useT } from '../lib/app-store'
 import { getEngine, openCard, recordJump, removeAnnotation, updateAnnotation, useReader } from './reader-store'
 import { BookmarkList } from './TocPanel'
@@ -95,6 +96,20 @@ export function NotesSidebar(): React.JSX.Element {
         </div>
       ) : (
       <div className="notes-scroll" role="tabpanel">
+        {annotations.length > 0 && (
+          // the reader's notes, to take anywhere: Markdown, plain text, the clipboard
+          <div className="notes-tools">
+            <button
+              className="notes-export"
+              title={t('exportNotes')}
+              aria-haspopup="menu"
+              onClick={(e) => openMenuBelow(e.currentTarget, exportMenuItems(t, true), true)}
+            >
+              <IconExport />
+              <span>{t('exportAction')}</span>
+            </button>
+          </div>
+        )}
         {!annotations.length && (
           <div className="panel-empty">
             <IconNotes />
