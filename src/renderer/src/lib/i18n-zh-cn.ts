@@ -547,5 +547,9 @@ export const zhCN: Record<I18nKey, string> = {
   storyEnded: '读完了',
   storyEndedAfter: '读完了 · 共读 {time}',
   hoursMinutes: '{h} 小时 {m} 分钟',
-  restoring: '正在恢复书库…'
+  restoring: '正在恢复书库…',
+  restoreStuckTitle: '书库没能恢复，也没能放回原处',
+  restoreStuckBody: '为了不覆盖任何东西，这次不会保存更改。请关闭页页再打开，页页会再试一次；恢复前的书库在这个文件夹里。',
+  restoreUndoneTitle: '上次的恢复没有完成',
+  restoreUndoneBody: '书库保持恢复前的样子。'
 }

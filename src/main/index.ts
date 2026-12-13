@@ -56,7 +56,17 @@ import { migrateLegacyData, syncTarget } from './legacy-data'
 import { formatFromPath, LibraryStore } from './library-store'
 import { allowedFileUrl } from './file-guard'
 import { errorCode, fileErrorReason, type BackupError, type LibraryHealth, type LibraryInfo, type NotesFormat } from '../shared/data-safety'
-import { backupFileName, freeFileName, readBackup, RestoreBusyError, restoreLibrary, writeBackup } from './backup'
+import {
+  backupFileName,
+  finishInterruptedRestore,
+  freeFileName,
+  readBackup,
+  removeStaleStaging,
+  RestoreBusyError,
+  restoreLibrary,
+  RestoreStuckError,
+  writeBackup
+} from './backup'
 import { packagedPath } from './library-files'
 
 /** Height of the title bar area (the Windows caption buttons are drawn in it). */
@@ -978,8 +988,14 @@ function backupDirFor(root: string): string {
   return join(backups, `synced-${createHash('sha1').update(resolve(root).toLowerCase()).digest('hex').slice(0, 8)}`)
 }
 
-function openStore(root: string, language: Language): LibraryStore {
-  const opened = new LibraryStore(root, language, { backupDir: backupDirFor(root) })
+/** Where a restore keeps its journal while it swaps folders (beside the user data, never in a sync folder). */
+function restoreJournalPath(): string {
+  return join(app.getPath('userData'), 'restore-journal.json')
+}
+
+/** `frozen`: nothing is written (a restore could neither finish nor put the library back). */
+function openStore(root: string, language: Language, frozen = false): LibraryStore {
+  const opened = new LibraryStore(root, language, { backupDir: backupDirFor(root), frozen })
   try {
     opened.userName = userInfo().username
   } catch {
@@ -1006,11 +1022,18 @@ let restoredInfo: LibraryHealth['restored']
 let restoring = false
 let quitAfterRestore = false
 
+/** A restore cut short was undone at start-up. */
+let restoreUndone = false
+/** A restore could neither finish nor put the library back: the folder the library from before is in. */
+let restoreStuck: string | undefined
+
 function libraryHealth(): LibraryHealth {
   return {
     ...store.getHealth(),
     ...(syncState.unavailable ? { syncUnavailable: syncState.unavailable } : {}),
-    ...(restoredInfo ? { restored: restoredInfo } : {})
+    ...(restoredInfo ? { restored: restoredInfo } : {}),
+    ...(restoreUndone ? { restoreUndone } : {}),
+    ...(restoreStuck ? { restoreStuck } : {})
   }
 }
 
@@ -1123,7 +1146,7 @@ function registerDataIpc(): void {
   })
   // only these two folders: never a path a window names
   ipcMain.handle(IPC.openLibraryFolder, async (_e, which: unknown) => {
-    const path = which === 'restoredAside' ? restoredInfo?.aside : store.root
+    const path = which === 'restoredAside' ? (restoredInfo?.aside ?? restoreStuck) : store.root
     if (path && !isTest) await shell.openPath(folderShown(path))
   })
 
@@ -1190,9 +1213,16 @@ function registerDataIpc(): void {
       await store.close()
       let aside: string
       try {
-        aside = await restoreLibrary(file, root)
+        aside = await restoreLibrary(file, root, { journal: restoreJournalPath() })
       } catch (err) {
         console.error('Restore failed', err)
+        if (err instanceof RestoreStuckError) {
+          // neither the backup nor the library is in place: save nothing; the next start tries again
+          store = openStore(root, language, true)
+          restoreStuck = err.aside
+          broadcastHealth()
+          return { error: 'stuck' }
+        }
         // the library is as it was: open it again
         store = openStore(root, language)
         if (syncState.enabled) watchSyncedLibrary()
@@ -1247,17 +1277,24 @@ if (gotLock) {
     Menu.setApplicationMenu(null)
     guardSession()
     migrateFromFolio()
+    // a restore cut short (a crash, a power cut): finish it, or put the library back
+    const recovery = finishInterruptedRestore(restoreJournalPath())
+    const stuckAt = (root: string): boolean => recovery?.outcome === 'stuck' && resolve(recovery.root).toLowerCase() === resolve(root).toLowerCase()
     const synced = syncedLibraryPath()
     // a first start speaks the system's language; a library that has one keeps it
     const language = languageFromLocales([app.getLocale(), ...app.getPreferredSystemLanguages()])
     if (synced && existsSync(synced)) {
-      store = openStore(synced, language)
+      store = openStore(synced, language, stuckAt(synced))
       syncState = { enabled: true, path: synced }
       watchSyncedLibrary()
     } else {
-      store = openStore(localLibraryPath(), language)
+      store = openStore(localLibraryPath(), language, stuckAt(localLibraryPath()))
       syncState = { enabled: false, path: store.root, unavailable: synced ?? undefined }
     }
+    if (recovery?.outcome === 'finished') restoredInfo = { books: store.getState().books.length, aside: recovery.aside }
+    else if (recovery?.outcome === 'undone') restoreUndone = true
+    else if (recovery?.outcome === 'stuck') restoreStuck = recovery.aside
+    else removeStaleStaging(store.root)
 
     protocol.handle('folio', async (request) => {
       const url = new URL(request.url)

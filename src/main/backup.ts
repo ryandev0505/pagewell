@@ -1,10 +1,10 @@
 // "Back up library…" and "Restore from backup…": the library as one zip in a folder the
 // reader picks, and that zip put back in place of the library (the one before is kept aside).
-import { existsSync, linkSync, copyFileSync, mkdirSync, renameSync, rmSync } from 'fs'
+import { copyFileSync, existsSync, linkSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from 'fs'
 import { rename } from 'fs/promises'
-import { join } from 'path'
+import { basename, dirname, join } from 'path'
 import { formatFromPath } from './library-store'
-import { isLibraryShape, parseJson } from './library-files'
+import { isLibraryShape, parseJson, readTextFile } from './library-files'
 import { writeZip, ZipReader, type ZipSource } from './zip'
 
 /** The file every backup starts with: what it is and what it holds. */
@@ -106,44 +106,197 @@ function linkOrCopy(from: string, to: string): void {
   }
 }
 
-/**
- * Replaces the library folder `root` with a backup. The library there is first moved
- * aside, whole, to `<root>.before-restore-<time>`; the backup's files are written into a
- * new folder, and book files the backup leaves out are taken from the library set aside.
- * If anything fails, the library is put back as it was. Returns the folder set aside.
- */
-export async function restoreLibrary(file: string, root: string): Promise<string> {
-  const zip = await ZipReader.open(file)
-  const aside = `${root}.before-restore-${Date.now()}`
+/** Removes a folder if it can; what can't be removed now is left for later. */
+function removeIfPossible(path: string): void {
   try {
-    try {
-      renameSync(root, aside)
-    } catch (err) {
-      // something holds a file in the folder (File Explorer, antivirus): nothing has changed
-      console.error('Cannot move the library aside', err)
-      throw new RestoreBusyError()
+    rmSync(path, { recursive: true, force: true })
+  } catch (err) {
+    console.warn('Could not remove', path, err)
+  }
+}
+
+/**
+ * Where a restore is, kept beside the user data while it swaps folders, so a restore cut
+ * short is finished or undone at the next start.
+ */
+export interface RestoreJournal {
+  root: string
+  /** the backup, unpacked and checked, beside the library */
+  staging: string
+  /** where the library from before the restore goes */
+  aside: string
+  /** staged: unpacked and checked; aside: the library has moved aside; swapped: done */
+  step: 'staged' | 'aside' | 'swapped'
+}
+
+function writeJournal(path: string, journal: RestoreJournal): void {
+  writeFileSync(`${path}.tmp`, JSON.stringify(journal), 'utf8')
+  renameSync(`${path}.tmp`, path)
+}
+
+/** The restore could neither finish nor put the library back; the library is in `aside`. */
+export class RestoreStuckError extends Error {
+  constructor(readonly aside: string) {
+    super(`The library could not be put back from ${aside}`)
+  }
+}
+
+export interface RestoreOptions {
+  /** the journal's file, beside the user data */
+  journal: string
+  /** renames a folder (tests make it fail) */
+  rename?: (from: string, to: string) => void
+  /** tests: stop as a crash would, right after the journal reaches this step */
+  crashAt?: RestoreJournal['step']
+}
+
+/** Unpacks a backup into `staging`: its files, and the book files it leaves out, from `root`. */
+async function unpack(file: string, root: string, staging: string): Promise<void> {
+  const zip = await ZipReader.open(file)
+  try {
+    for (const dir of ['', 'books', 'covers', 'data']) mkdirSync(join(staging, dir), { recursive: true })
+    for (const entry of zip.entries) {
+      const rel = restoredPath(entry.name)
+      if (rel) await zip.extract(entry, join(staging, rel))
     }
-    try {
-      for (const dir of ['', 'books', 'covers', 'data']) mkdirSync(join(root, dir), { recursive: true })
-      for (const entry of zip.entries) {
-        const rel = restoredPath(entry.name)
-        if (rel) await zip.extract(entry, join(root, rel))
-      }
-      const library = parseJson((await zip.read(zip.find('library.json')!)).toString('utf8')) as { books?: { fileName?: unknown }[] }
-      for (const book of library.books ?? []) {
-        const name = typeof book.fileName === 'string' ? book.fileName : ''
-        if (!name || !restoredPath(`books/${name}`)) continue
-        const target = join(root, 'books', name)
-        const before = join(aside, 'books', name)
-        if (!existsSync(target) && existsSync(before)) linkOrCopy(before, target)
-      }
-    } catch (err) {
-      rmSync(root, { recursive: true, force: true })
-      renameSync(aside, root)
-      throw err
+    const library = parseJson((await zip.read(zip.find('library.json')!)).toString('utf8')) as { books?: { fileName?: unknown }[] }
+    for (const book of library.books ?? []) {
+      const name = typeof book.fileName === 'string' ? book.fileName : ''
+      if (!name || !restoredPath(`books/${name}`)) continue
+      const target = join(staging, 'books', name)
+      const before = join(root, 'books', name)
+      if (!existsSync(target) && existsSync(before)) linkOrCopy(before, target)
     }
-    return aside
   } finally {
     await zip.close()
+  }
+}
+
+/**
+ * Replaces the library folder `root` with a backup. The backup is unpacked and checked in
+ * `<root>.restoring-<time>` first, with the book files it leaves out taken from the library,
+ * while nothing in the library changes. Then two renames swap the folders, the library going
+ * to `<root>.before-restore-<time>`, each step written to a journal so that a restore cut
+ * short is finished or undone at the next start. If the second rename fails, the library is
+ * put back. Returns the folder set aside.
+ */
+export async function restoreLibrary(file: string, root: string, options: RestoreOptions): Promise<string> {
+  const rename = options.rename ?? renameSync
+  const stamp = Date.now()
+  const journal: RestoreJournal = { root, staging: `${root}.restoring-${stamp}`, aside: `${root}.before-restore-${stamp}`, step: 'staged' }
+  const reach = (step: RestoreJournal['step']): void => {
+    journal.step = step
+    writeJournal(options.journal, journal)
+    if (options.crashAt === step) throw new Error(`stopped at ${step}`)
+  }
+  try {
+    await unpack(file, root, journal.staging)
+  } catch (err) {
+    removeIfPossible(journal.staging)
+    throw err
+  }
+  reach('staged')
+  try {
+    rename(root, journal.aside)
+  } catch (err) {
+    // something holds a file in the library (File Explorer, antivirus): nothing has changed
+    console.error('Cannot move the library aside', err)
+    removeIfPossible(journal.staging)
+    rmSync(options.journal, { force: true })
+    throw new RestoreBusyError()
+  }
+  reach('aside')
+  try {
+    rename(journal.staging, root)
+  } catch (err) {
+    console.error('Cannot move the restored library in place', err)
+    try {
+      rename(journal.aside, root)
+    } catch {
+      // the journal stays: the next start finishes the restore or puts the library back
+      throw new RestoreStuckError(journal.aside)
+    }
+    removeIfPossible(journal.staging)
+    rmSync(options.journal, { force: true })
+    throw new RestoreBusyError()
+  }
+  reach('swapped')
+  rmSync(options.journal, { force: true })
+  return journal.aside
+}
+
+function isEmptyFolder(path: string): boolean {
+  try {
+    return readdirSync(path).length === 0
+  } catch {
+    return false
+  }
+}
+
+/** What a start did with a restore that was cut short. */
+export interface RestoreRecovery {
+  outcome: 'finished' | 'undone' | 'stuck'
+  root: string
+  /** the library from before the restore */
+  aside: string
+}
+
+/**
+ * Finishes or undoes a restore cut short (a crash, a power cut, a folder that couldn't be
+ * renamed), from its journal: a backup unpacked and checked whole is put in place; one whose
+ * library never moved is dropped. Null when no restore was under way.
+ */
+export function finishInterruptedRestore(journalPath: string, rename: (from: string, to: string) => void = renameSync): RestoreRecovery | null {
+  const read = readTextFile(journalPath)
+  if (read.kind === 'missing') return null
+  const j = (read.kind === 'ok' ? parseJson(read.text) : undefined) as Partial<RestoreJournal> | undefined
+  if (!j || typeof j.root !== 'string' || typeof j.staging !== 'string' || typeof j.aside !== 'string' || !j.step) {
+    rmSync(journalPath, { force: true })
+    return null
+  }
+  const { root, staging, aside } = j as RestoreJournal
+  const result = (outcome: RestoreRecovery['outcome']): RestoreRecovery => {
+    if (outcome !== 'stuck') rmSync(journalPath, { force: true })
+    return { outcome, root, aside }
+  }
+  try {
+    if (j.step === 'swapped') return result('finished')
+    if (j.step === 'staged' && existsSync(root)) {
+      // the library never moved: what was unpacked goes
+      removeIfPossible(staging)
+      return result('undone')
+    }
+    if (existsSync(staging)) {
+      // the backup was unpacked and checked whole: put it in place
+      if (existsSync(root)) {
+        if (!isEmptyFolder(root)) return result('stuck')
+        rmSync(root, { recursive: true })
+      }
+      rename(staging, root)
+      return result('finished')
+    }
+    if (existsSync(root)) return result('finished')
+    if (existsSync(aside)) {
+      rename(aside, root)
+      return result('undone')
+    }
+    return result('stuck')
+  } catch (err) {
+    console.error('Could not finish the restore', err)
+    return result('stuck')
+  }
+}
+
+/** Removes what a restore cut short while unpacking left beside the library (it has no journal). */
+export function removeStaleStaging(root: string): void {
+  const prefix = `${basename(root)}.restoring-`
+  let names: string[] = []
+  try {
+    names = readdirSync(dirname(root))
+  } catch {
+    return
+  }
+  for (const name of names) {
+    if (name.startsWith(prefix) && /^\d+$/.test(name.slice(prefix.length))) removeIfPossible(join(dirname(root), name))
   }
 }

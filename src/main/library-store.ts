@@ -167,6 +167,11 @@ export interface LibraryStoreOptions {
   backupDir?: string
   /** how long an unreadable library.json is tried again at start-up before the library opens read-only */
   readRetryMs?: number
+  /**
+   * Nothing is written to the folder, not even a missing subfolder: a restore could
+   * neither finish nor put the library back, and the next start tries again.
+   */
+  frozen?: boolean
 }
 
 /** How long a library.json held by another program is tried again at start-up. */
@@ -418,11 +423,16 @@ export class LibraryStore {
     this.defaultLanguage = defaultLanguage
     this.backupDir = options.backupDir ?? null
     this.readRetryMs = options.readRetryMs ?? READ_RETRY_MS
-    for (const dir of [root, this.booksDir, this.coversDir, this.dataDir]) {
-      if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
+    if (options.frozen) {
+      this.closing = this.closed = this.readOnly = true
+      this.readRetryMs = 0
+    } else {
+      for (const dir of [root, this.booksDir, this.coversDir, this.dataDir]) {
+        if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
+      }
     }
     this.state = this.load()
-    if (this.readOnly) this.health.readOnly = true
+    if (this.readOnly && !options.frozen) this.health.readOnly = true
   }
 
   /** What went wrong with the library's files, if anything. */

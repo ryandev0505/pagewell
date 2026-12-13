@@ -17,7 +17,8 @@ const BACKUP_ERRORS: Record<BackupError, I18nKey> = {
   busy: 'backupErrorBusy',
   diskFull: 'reasonDiskFull',
   noPermission: 'reasonNoPermission',
-  other: 'backupErrorOther'
+  other: 'backupErrorOther',
+  stuck: 'restoreStuckTitle'
 }
 
 function fileName(path: string): string {
@@ -89,7 +90,8 @@ export function DataSettings(): React.JSX.Element {
     // done: the window starts again on the restored library
     if (result.error) {
       setBusy(null)
-      showToast(t('restoreFailed', { reason: t(BACKUP_ERRORS[result.error]) }), 6000)
+      // a restore that could neither finish nor go back has its own lasting banner
+      if (result.error !== 'stuck') showToast(t('restoreFailed', { reason: t(BACKUP_ERRORS[result.error]) }), 6000)
     }
   }
 

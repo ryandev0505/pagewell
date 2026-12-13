@@ -5,6 +5,8 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 import JSZip from 'jszip'
 import { FIXTURES, importFixtures, launchApp, openReader } from './launch'
+import { restoreLibrary, writeBackup } from '../src/main/backup'
+import { LibraryStore } from '../src/main/library-store'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -346,6 +348,33 @@ test.describe.serial('Pagewell your data is safe and yours', () => {
     } finally {
       await app.close()
     }
+    rmSync(userData, { recursive: true, force: true })
+  })
+
+  test('a restore cut short after the library moved aside is finished at the next start', async () => {
+    const userData = tempDir('pagewell-e2e-cutshort-')
+    await seedAlice(userData)
+    const root = join(userData, 'library')
+    const zip = join(userData, 'backup.zip')
+    // a backup of Alice; then another book; then a restore that stops as a crash would
+    const store = new LibraryStore(root, 'zh-TW')
+    await writeBackup(zip, { app: 'Pagewell', version: 'x', createdAt: Date.now(), books: 1, includesBooks: true }, store.backupSources(true))
+    await store.importFiles([join(FIXTURES, 'xiyouji.epub')])
+    await store.close()
+    await expect(restoreLibrary(zip, root, { journal: join(userData, 'restore-journal.json'), crashAt: 'aside' })).rejects.toThrow()
+    expect(existsSync(root)).toBe(false)
+
+    const { app, library } = await launchApp(userData)
+    try {
+      await expect(library.locator('.info-bar[data-notice="restored"]')).toContainText('還原了 1 本書')
+      expect(await bookCount(library)).toBe(1)
+      const data = await library.evaluate(async () => window.folio.getBookData((await window.folio.getLibrary()).books[0].id))
+      expect(data.annotations).toHaveLength(3)
+    } finally {
+      await app.close()
+    }
+    expect(existsSync(join(userData, 'restore-journal.json'))).toBe(false)
+    expect(readdirSync(userData).filter((f) => f.startsWith('library.before-restore-'))).toHaveLength(1)
     rmSync(userData, { recursive: true, force: true })
   })
 

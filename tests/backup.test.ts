@@ -1,9 +1,20 @@
 import { execFileSync } from 'child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { backupFileName, freeFileName, readBackup, restoredPath, restoreLibrary, writeBackup } from '../src/main/backup'
+import {
+  backupFileName,
+  finishInterruptedRestore,
+  freeFileName,
+  readBackup,
+  removeStaleStaging,
+  RestoreBusyError,
+  restoredPath,
+  restoreLibrary,
+  RestoreStuckError,
+  writeBackup
+} from '../src/main/backup'
 import { LibraryStore } from '../src/main/library-store'
 import { writeZip, ZipReader } from '../src/main/zip'
 
@@ -125,7 +136,7 @@ describe('backups', () => {
     // the reader removes a book and its notes, then restores the backup without book files
     await store.removeBooks([added[0].id])
     store.flushAll()
-    const aside = await restoreLibrary(notesOnly, root)
+    const aside = await restoreLibrary(notesOnly, root, { journal: join(dir, 'journal.json') })
     expect(existsSync(join(aside, 'library.json'))).toBe(true)
     const restored = new LibraryStore(root, 'en')
     expect(restored.getState().books.map((b) => b.id).sort()).toEqual(added.map((b) => b.id).sort())
@@ -136,7 +147,7 @@ describe('backups', () => {
     await expect(restored.readBookFile(added[0].id)).rejects.toThrow('BOOK_FILE_MISSING')
 
     // the full backup brings the book files too
-    await restoreLibrary(full, root)
+    await restoreLibrary(full, root, { journal: join(dir, 'journal.json') })
     const again = new LibraryStore(root, 'en')
     expect((await again.readBookFile(added[0].id)).toString()).toBe('book a')
     expect(readdirSync(dir).filter((f) => f.startsWith('library.before-restore-'))).toHaveLength(2)
@@ -156,7 +167,7 @@ describe('backups', () => {
     // after the backup the reader adds a book, then restores it (as the app does: the library closes first)
     await store.importFiles([join(src, 'Later.epub')])
     await store.close()
-    const restoring = restoreLibrary(zip, root)
+    const restoring = restoreLibrary(zip, root, { journal: join(dir, 'journal.json') })
     // the window is still live: an edit, an import and a quit's last save land on the closed library
     store.updateBook(added[0].id, { title: 'edited while restoring' })
     const late = await store.importFiles([join(src, 'Later.epub')])
@@ -165,5 +176,105 @@ describe('backups', () => {
     await new Promise((r) => setTimeout(r, 400))
     expect(late.added).toEqual([])
     expect(new LibraryStore(root, 'en').getState().books.map((b) => b.title)).toEqual(['Big'])
+  })
+})
+
+describe('a restore cut short', () => {
+  let root: string
+  let zip: string
+  let journal: string
+
+  /** A library of one book (Kept), backed up; then a second book (Later) is added. */
+  beforeEach(async () => {
+    root = join(dir, 'library')
+    zip = join(dir, 'backup.zip')
+    journal = join(dir, 'restore-journal.json')
+    writeFileSync(join(dir, 'Kept.epub'), 'kept')
+    writeFileSync(join(dir, 'Later.epub'), 'later')
+    const store = new LibraryStore(root, 'en')
+    await store.importFiles([join(dir, 'Kept.epub')])
+    store.flushAll()
+    await writeBackup(zip, { app: 'Pagewell', version: 'x', createdAt: 1, books: 1, includesBooks: true }, store.backupSources(true))
+    await store.importFiles([join(dir, 'Later.epub')])
+    await store.close()
+  })
+
+  const titles = (): string[] => new LibraryStore(root, 'en').getState().books.map((b) => b.title).sort()
+  const folders = (): string[] => readdirSync(dir).filter((f) => f.startsWith('library')).map((f) => f.replace(/\d+$/, '#')).sort()
+  const stopAt = (step: 'staged' | 'aside' | 'swapped'): Promise<string> => restoreLibrary(zip, root, { journal, crashAt: step })
+
+  it('before the library moved: undone at the next start, the unpacked copy removed', async () => {
+    await expect(stopAt('staged')).rejects.toThrow()
+    expect(finishInterruptedRestore(journal)).toMatchObject({ outcome: 'undone' })
+    expect(titles()).toEqual(['Kept', 'Later'])
+    expect(folders()).toEqual(['library'])
+    expect(existsSync(journal)).toBe(false)
+  })
+
+  it('after the library moved aside: finished at the next start, from the copy unpacked and checked whole', async () => {
+    await expect(stopAt('aside')).rejects.toThrow()
+    expect(existsSync(root)).toBe(false)
+    expect(finishInterruptedRestore(journal)).toMatchObject({ outcome: 'finished', root })
+    expect(titles()).toEqual(['Kept'])
+    expect(folders()).toEqual(['library', 'library.before-restore-#'])
+    expect(finishInterruptedRestore(journal)).toBeNull()
+  })
+
+  it('after the swap, before the journal was removed: nothing left to do', async () => {
+    await expect(stopAt('swapped')).rejects.toThrow()
+    expect(finishInterruptedRestore(journal)).toMatchObject({ outcome: 'finished' })
+    expect(titles()).toEqual(['Kept'])
+  })
+
+  it('while unpacking (no journal yet): the library is untouched, and the next start removes the copy', async () => {
+    const staging = `${root}.restoring-1797000000000`
+    mkdirSync(join(staging, 'books'), { recursive: true })
+    writeFileSync(join(staging, 'books', 'half.epub'), 'ha')
+    expect(finishInterruptedRestore(journal)).toBeNull()
+    removeStaleStaging(root)
+    expect(folders()).toEqual(['library'])
+    expect(titles()).toEqual(['Kept', 'Later'])
+  })
+
+  it('a library that cannot be moved aside: nothing changes', async () => {
+    const busy = (from: string): void => {
+      if (from === root) throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' })
+    }
+    await expect(restoreLibrary(zip, root, { journal, rename: (a, b) => (busy(a), renameSync(a, b)) })).rejects.toBeInstanceOf(RestoreBusyError)
+    expect(titles()).toEqual(['Kept', 'Later'])
+    expect(folders()).toEqual(['library'])
+    expect(existsSync(journal)).toBe(false)
+  })
+
+  it('a restored copy that cannot be moved in: the library goes back, whole', async () => {
+    const rename = (from: string, to: string): void => {
+      if (from.includes('.restoring-')) throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' })
+      renameSync(from, to)
+    }
+    await expect(restoreLibrary(zip, root, { journal, rename })).rejects.toBeInstanceOf(RestoreBusyError)
+    expect(titles()).toEqual(['Kept', 'Later'])
+    expect(folders()).toEqual(['library'])
+    expect(existsSync(journal)).toBe(false)
+  })
+
+  it('neither can be moved: the journal stays, and the next start finishes the restore', async () => {
+    const stuck = (from: string, to: string): void => {
+      if (to === root) throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' })
+      renameSync(from, to)
+    }
+    const failure = await restoreLibrary(zip, root, { journal, rename: stuck }).catch((err: unknown) => err)
+    expect(failure).toBeInstanceOf(RestoreStuckError)
+    expect((failure as RestoreStuckError).aside).toMatch(/library\.before-restore-\d+$/)
+    expect(existsSync(journal)).toBe(true)
+    // the library from before is whole where the error says
+    expect(readdirSync(join((failure as RestoreStuckError).aside, 'books'))).toHaveLength(2)
+    // nothing writes in the meantime, not even the folder
+    const frozen = new LibraryStore(root, 'en', { frozen: true })
+    frozen.updateBook('x', { title: 'y' })
+    frozen.flushAll()
+    expect(existsSync(root)).toBe(false)
+    expect(finishInterruptedRestore(journal, stuck)).toMatchObject({ outcome: 'stuck' })
+    expect(finishInterruptedRestore(journal)).toMatchObject({ outcome: 'finished' })
+    expect(titles()).toEqual(['Kept'])
   })
 })

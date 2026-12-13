@@ -25,6 +25,13 @@ export interface LibraryHealth {
   syncUnavailable?: string
   /** the library has just been restored from a backup; the one before was kept in `aside` */
   restored?: { books: number; aside: string }
+  /** a restore cut short was undone at start-up: the library is as it was */
+  restoreUndone?: boolean
+  /**
+   * a restore could neither finish nor put the library back: nothing is saved, and the
+   * next start tries again; the library from before is in this folder
+   */
+  restoreStuck?: string
 }
 
 /** A book's highlights and notes couldn't be read: nothing is saved for it this session. */
@@ -51,7 +58,7 @@ export interface LibraryInfo {
   removedWithApp: boolean
 }
 
-export type BackupError = 'notBackup' | 'busy' | 'diskFull' | 'noPermission' | 'other'
+export type BackupError = 'notBackup' | 'busy' | 'diskFull' | 'noPermission' | 'other' | 'stuck'
 
 export interface BackupResult {
   path?: string

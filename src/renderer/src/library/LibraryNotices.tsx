@@ -87,6 +87,19 @@ export function LibraryNotices(): React.JSX.Element | null {
       action: { label: t('openFolder'), run: () => void window.folio.openLibraryFolder('restoredAside') }
     })
   }
+  if (health.restoreStuck) {
+    notices.push({
+      key: 'restoreStuck',
+      severity: 'error',
+      title: t('restoreStuckTitle'),
+      body: t('restoreStuckBody'),
+      lasting: true,
+      action: { label: t('openFolder'), run: () => void window.folio.openLibraryFolder('restoredAside') }
+    })
+  }
+  if (health.restoreUndone) {
+    notices.push({ key: 'restoreUndone', severity: 'info', title: t('restoreUndoneTitle'), body: t('restoreUndoneBody') })
+  }
   if (health.adopted) {
     notices.push({ key: 'adopted', severity: 'info', title: t('healthAdoptedTitle', { books: booksText(health.adopted, t) }), body: t('healthAdoptedBody') })
   }
