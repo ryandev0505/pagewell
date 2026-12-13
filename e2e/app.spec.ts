@@ -736,7 +736,7 @@ test.describe.serial('Pagewell', () => {
       'notosans',
       'huninn'
     ])
-    await expect(reader.locator('.rp-font[data-font="original"]')).toHaveText('出版者字型')
+    await expect(reader.locator('.rp-font[data-font="original"]')).toHaveText('原書字型')
     const bodyFont = (family: string): Promise<{ family: string; loaded: boolean }> =>
       reader.evaluate((name) => {
         for (const iframe of document.querySelectorAll('.reader-viewport iframe')) {
