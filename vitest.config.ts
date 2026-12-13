@@ -10,6 +10,9 @@ export default defineConfig({
   },
   test: {
     include: ['tests/**/*.test.ts'],
-    environment: 'node'
+    environment: 'node',
+    // A reused module cache sometimes fails every file at its first describe
+    // ("reading 'config'"); the suite is fast enough without it.
+    fsModuleCache: false
   }
 })
