@@ -1,0 +1,224 @@
+/**
+ * Read aloud: a chapter's text as the page shows it (in the other characters, when the
+ * book is shown so), in blocks and sentences, each sentence a range of the page. The page
+ * is only read: nothing in it changes.
+ */
+
+import { isNoteMark, linkKind } from '../engine/notes'
+import { joinPieces, splitSentences } from './sentences'
+
+/** A paragraph, a heading, a list item: text read in one breath. */
+export interface Block {
+  /** the text as it is read */
+  text: string
+  /** for each character of text, the piece it came from: an index into nodes */
+  piece: Int32Array
+  /** for each character of text, its offset in that piece */
+  offset: Int32Array
+  /** the text nodes the block's text is in (null: a line break, read as a space) */
+  nodes: (Text | null)[]
+}
+
+export interface Sentence {
+  block: number
+  /** where it starts and ends in its block's text */
+  start: number
+  end: number
+}
+
+export interface ChapterText {
+  /** the chapter's place in the book's spine */
+  section: number
+  document: Document
+  blocks: Block[]
+  sentences: Sentence[]
+  /** Project Gutenberg's licence starts in this chapter: the book's own text ends here */
+  endsBook: boolean
+}
+
+const EPUB_NS = 'http://www.idpf.org/2007/ops'
+/** elements whose text is not read: ruby's readings, code, pictures and forms */
+const UNREAD = new Set([
+  'rt', 'rp', 'script', 'style', 'noscript', 'template', 'svg', 'math', 'img', 'audio', 'video', 'object', 'iframe',
+  'canvas', 'select', 'textarea', 'input', 'button'
+])
+/** notes (read where they are linked from, not in the middle of the text) and page numbers */
+const UNREAD_ROLES = /\b(footnote|endnote|endnotes|rearnote|rearnotes|doc-footnote|doc-endnote|doc-endnotes|pagebreak|doc-pagebreak)\b/
+/** Project Gutenberg's last line, which starts its licence: the book's text ends before it */
+const GUTENBERG_END = /^\*{3}\s*end of (the|this) project gutenberg/i
+
+function roles(el: Element): string {
+  const type = el.getAttributeNS(EPUB_NS, 'type') ?? el.getAttribute('epub:type') ?? ''
+  return `${type} ${el.getAttribute('role') ?? ''}`.toLowerCase()
+}
+
+/** Reads the text of a chapter on the screen. */
+export function readChapter(doc: Document, section: number): ChapterText {
+  const chapter: ChapterText = { section, document: doc, blocks: [], sentences: [], endsBook: false }
+  const body = doc.body
+  const win = doc.defaultView
+  if (!body || !win) return chapter
+  const styles = new Map<Element, CSSStyleDeclaration>()
+  const style = (el: Element): CSSStyleDeclaration => {
+    let s = styles.get(el)
+    if (!s) {
+      s = win.getComputedStyle(el)
+      styles.set(el, s)
+    }
+    return s
+  }
+  const blockOf = new Map<Element, Element>()
+  /** the paragraph (or other block) an element's text is part of */
+  const blockElement = (el: Element): Element => {
+    const known = blockOf.get(el)
+    if (known) return known
+    let block: Element = body
+    for (let e: Element | null = el; e && e !== body; e = e.parentElement) {
+      const display = style(e).display
+      if (!display.startsWith('inline') && !display.startsWith('ruby') && display !== 'contents') {
+        block = e
+        break
+      }
+    }
+    blockOf.set(el, block)
+    return block
+  }
+  /** whether an element (and all in it) is left unread: hidden, off the page, a note or a page number */
+  const unread = (el: Element): boolean => {
+    if (UNREAD.has(el.localName)) return true
+    if (el.getAttribute('aria-hidden') === 'true' || el.id === 'pg-header') return true
+    if (UNREAD_ROLES.test(roles(el))) return true
+    // the number of a note, linked or raised (a capital letter or a word is the text's own)
+    if (el.localName === 'a' && el.hasAttribute('href') && linkKind(el) !== 'jump') return true
+    if (el.localName === 'sup' && isNoteMark(el.textContent ?? '')) return true
+    const s = style(el)
+    if (s.display === 'none' || s.visibility === 'hidden' || s.visibility === 'collapse') return true
+    if (s.position === 'absolute' || s.position === 'fixed') {
+      // kept for screen readers and moved off the page (or clipped to a pixel)
+      const r = el.getBoundingClientRect()
+      if (r.right <= 0 || r.bottom <= 0 || (r.width <= 1 && r.height <= 1)) return true
+    }
+    return false
+  }
+
+  let current: { el: Element; pieces: string[]; nodes: (Text | null)[] } | null = null
+  const flush = (): void => {
+    if (!current) return
+    const { pieces, nodes } = current
+    current = null
+    const joined = joinPieces(pieces)
+    if (!joined.text) return
+    if (GUTENBERG_END.test(joined.text)) {
+      chapter.endsBook = true
+      return
+    }
+    chapter.blocks.push({ ...joined, nodes })
+  }
+
+  const walker = doc.createTreeWalker(body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+    acceptNode: (node) => {
+      if (node.nodeType === Node.TEXT_NODE) return NodeFilter.FILTER_ACCEPT
+      const el = node as Element
+      if (el.id === 'pg-footer') return NodeFilter.FILTER_ACCEPT
+      if (unread(el)) return NodeFilter.FILTER_REJECT
+      return el.localName === 'br' ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP
+    }
+  })
+  for (let node = walker.nextNode(); node && !chapter.endsBook; node = walker.nextNode()) {
+    if (node.nodeType !== Node.TEXT_NODE) {
+      const el = node as Element
+      if (el.id === 'pg-footer') {
+        flush()
+        chapter.endsBook = true
+        break
+      }
+      // a line break: a space between the lines
+      if (current) {
+        current.pieces.push(' ')
+        current.nodes.push(null)
+      }
+      continue
+    }
+    const text = node as Text
+    if (!text.data) continue
+    const parent = text.parentElement
+    if (!parent) continue
+    const block = blockElement(parent)
+    if (!current || current.el !== block) {
+      flush()
+      if (chapter.endsBook) break
+      current = { el: block, pieces: [], nodes: [] }
+    }
+    current.pieces.push(text.data)
+    current.nodes.push(text)
+  }
+  if (!chapter.endsBook) flush()
+
+  chapter.blocks.forEach((block, b) => {
+    for (const s of splitSentences(block.text)) chapter.sentences.push({ block: b, start: s.start, end: s.end })
+  })
+  return chapter
+}
+
+/** A stretch of a block's text on the page, or null when it has nothing on the page. */
+export function blockRange(chapter: ChapterText, b: number, start: number, end: number): Range | null {
+  const block = chapter.blocks[b]
+  if (!block) return null
+  let s = Math.max(0, start)
+  let e = Math.min(block.text.length, end) - 1
+  // a line break read as a space has no text node: begin and end on characters that do
+  while (s <= e && !block.nodes[block.piece[s]]) s++
+  while (e >= s && !block.nodes[block.piece[e]]) e--
+  if (s > e) return null
+  const first = block.nodes[block.piece[s]]!
+  const last = block.nodes[block.piece[e]]!
+  if (!first.isConnected || !last.isConnected) return null
+  try {
+    const range = chapter.document.createRange()
+    range.setStart(first, block.offset[s])
+    range.setEnd(last, Math.min(last.length, block.offset[e] + 1))
+    return range
+  } catch {
+    return null
+  }
+}
+
+/** A sentence on the page. */
+export function sentenceRange(chapter: ChapterText, i: number): Range | null {
+  const s = chapter.sentences[i]
+  return s ? blockRange(chapter, s.block, s.start, s.end) : null
+}
+
+/** The text of a sentence as it is read. */
+export function sentenceText(chapter: ChapterText, i: number): string {
+  const s = chapter.sentences[i]
+  return s ? chapter.blocks[s.block].text.slice(s.start, s.end) : ''
+}
+
+/**
+ * The sentence a point of the page is in, or the first after it: the first sentence that
+ * does not end before the point. sentences.length when every sentence ends before it.
+ */
+export function sentenceAt(chapter: ChapterText, node: Node, offset: number): number {
+  let lo = 0
+  let hi = chapter.sentences.length
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    const range = sentenceRange(chapter, mid)
+    let endsBefore = false
+    try {
+      endsBefore = !!range && range.comparePoint(node, offset) > 0
+    } catch {
+      endsBefore = false
+    }
+    if (endsBefore) lo = mid + 1
+    else hi = mid
+  }
+  return lo
+}
+
+/** Whether the chapter's text is still on the page (a new layout replaces the chapter's document). */
+export function isLive(chapter: ChapterText): boolean {
+  const first = chapter.blocks[0]?.nodes.find((n) => n)
+  return !!first?.isConnected && first.ownerDocument === chapter.document
+}

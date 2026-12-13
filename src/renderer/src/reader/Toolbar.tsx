@@ -4,6 +4,7 @@ import {
   IconBookmark,
   IconEllipsis,
   IconGoBack,
+  IconHeadphones,
   IconHighlightsPanel,
   IconSearch,
   IconTextSizeAA,
@@ -11,6 +12,8 @@ import {
 } from '../components/Icons'
 import { openMenuBelow } from '../components/Menu'
 import { useT } from '../lib/app-store'
+import { useReadAloud } from './read-aloud/controller'
+import { toggleReadAloud } from './reader-actions'
 import { toggleBookmark, togglePanel, useReader } from './reader-store'
 import { exportMenuItems } from './export-notes'
 
@@ -40,6 +43,10 @@ export function Toolbar({ refs, title, bookmarked, onHoverChange }: ToolbarProps
   const chromeVisible = useReader((s) => s.chromeVisible)
   const ready = useReader((s) => s.status === 'ready')
   const book = useReader((s) => s.book)
+  // reading aloud: a book read on and on, or a PDF's page
+  const speakingPdf = useReader((s) => s.engineKind === 'pdf' && s.speaking)
+  const readingAloud = useReadAloud((s) => s.phase !== 'off')
+  const reading = speakingPdf || readingAloud
 
   const more = (el: HTMLElement): void => {
     if (!book) return
@@ -107,6 +114,11 @@ export function Toolbar({ refs, title, bookmarked, onHoverChange }: ToolbarProps
           active: notesOpen
         })}
         <span className="tb-sep" aria-hidden="true" />
+        {command(reading ? t('stopReadAloud') : t('readAloudTip'), <IconHeadphones />, toggleReadAloud, {
+          className: 'read-aloud-btn',
+          active: reading,
+          pressed: reading
+        })}
         {command(bookmarked ? t('removeBookmark') : t('addBookmark'), <IconBookmark filled={bookmarked} />, () => void toggleBookmark(), {
           className: `bookmark-btn${bookmarked ? ' on' : ''}`,
           pressed: bookmarked

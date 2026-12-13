@@ -38,7 +38,9 @@ import { NoteEditor, SelectionMenu } from './SelectionMenu'
 import { publishedLayout, REFLOWABLE } from './published-layout'
 import { engineSettings, FIXED_PAGE_MARGIN, marginPx, readerThemeColors, readingMarginPx, singleLine, stepFontSize, textStyle, verticalPageBox } from './themes'
 import { TocPanel } from './TocPanel'
-import { contextMenuItems, stopSpeaking } from './reader-actions'
+import { contextMenuItems, readAloudKey, stopSpeaking } from './reader-actions'
+import { isReadingAloud, readAloud, readAloudTestApi, stopReadAloud } from './read-aloud/controller'
+import { ReadAloudBar } from './read-aloud/ReadAloudBar'
 import { JumpHistory } from './JumpHistory'
 import { RatingAsk } from './RatingAsk'
 import { ReadingPace } from './pages'
@@ -214,6 +216,7 @@ function closeTransient(): boolean {
 
 function handleKey(e: KeyboardEvent): void {
   if (isTyping(e)) return
+  if (readAloudKey(e)) return
   const engine = getEngine()
   const ctrl = e.ctrlKey || e.metaKey
   const settings = useAppStore.getState().settings.reader
@@ -347,7 +350,9 @@ function makeEvents(bookId: string): EngineEvents {
     onRelocate: (r) => {
       pace.record(r.pageRight ?? r.pageLeft, Date.now())
       useReader.setState({ relocation: r })
-      scheduleSave(bookId, r)
+      // reading aloud, the place is where the sentence being read begins (perhaps a page back)
+      scheduleSave(bookId, { ...r, location: readAloud.place() ?? r.location })
+      readAloud.relocated()
       // Books adds a book to Finished automatically at its end — only when the
       // reader actually reaches it (not when a book opens on its last page).
       const book = useReader.getState().book
@@ -656,6 +661,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
     })
     return () => {
       disposed = true
+      stopReadAloud()
       created?.destroy()
       stopSpeaking()
       setEngine(null)
@@ -753,7 +759,8 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
   }, [])
 
   // Reading time for Reading Goals: counted while the window is focused and
-  // the reader is active. Also keeps the display awake while reading.
+  // the reader is active, or while a voice reads the book aloud (as an audiobook's
+  // listening time is). Also keeps the display awake while reading.
   useEffect(() => {
     const unsub = useReader.subscribe((s, prev) => {
       if (s.relocation !== prev.relocation) markActivity()
@@ -764,7 +771,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
     window.addEventListener('wheel', onActivity)
     const tick = setInterval(() => {
       const ready = useReader.getState().status === 'ready'
-      if (ready && document.hasFocus() && Date.now() - lastActivity < ACTIVE_WINDOW_MS) {
+      if (ready && ((document.hasFocus() && Date.now() - lastActivity < ACTIVE_WINDOW_MS) || isReadingAloud())) {
         window.folio.addReadingTime(TICK_SECONDS, useReader.getState().bookId)
       }
     }, TICK_SECONDS * 1000)
@@ -859,6 +866,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
             </>
           )}
           {status === 'ready' && <Footer />}
+          {status === 'ready' && <ReadAloudBar />}
           {status === 'ready' && <JumpHistory />}
           {status === 'ready' && <RatingAsk />}
           {status === 'loading' && (
@@ -902,5 +910,6 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
 ;(window as unknown as { __folioReader: unknown }).__folioReader = {
   getEngine,
   useReader,
-  translate
+  translate,
+  readAloud: readAloudTestApi
 }

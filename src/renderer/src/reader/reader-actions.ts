@@ -4,7 +4,9 @@ import type { MenuItem } from '../components/Menu'
 import type { Translate } from '../lib/app-store'
 import { getLanguage } from '../lib/i18n'
 import type { ContextInfo, SelectionInfo } from './engine/types'
+import { EpubEngine } from './engine/epub-engine'
 import { PdfEngine } from './engine/pdf-engine'
+import { readAloud, startReadAloud, stopReadAloud, useReadAloud } from './read-aloud/controller'
 import { runSearch } from './SearchPanel'
 import {
   addHighlight,
@@ -83,6 +85,69 @@ export async function speakPage(): Promise<void> {
   speak(engine.visibleText())
 }
 
+/** Whether reading aloud is on: a book that reflows read on and on, or a PDF's page. */
+export function readingAloud(): boolean {
+  return getEngine()?.kind === 'pdf' ? useReader.getState().speaking : useReadAloud.getState().phase !== 'off'
+}
+
+/**
+ * Read aloud (the toolbar's headphones, Ctrl+Shift+U): from the page in view to the end
+ * of the book, or stop. A PDF's page is read on its own, as before.
+ */
+export function toggleReadAloud(): void {
+  const engine = getEngine()
+  if (!engine || useReader.getState().status !== 'ready') return
+  if (engine.kind === 'pdf') {
+    if (useReader.getState().speaking) stopSpeaking()
+    else void speakPage()
+    return
+  }
+  if (useReadAloud.getState().phase !== 'off') stopReadAloud()
+  else startReadAloud({ page: true })
+}
+
+/** Reads aloud from a place in the book (a selection, a highlight). */
+export function readAloudFrom(cfi: string): void {
+  getEngine()?.clearSelection()
+  useReader.setState({ selection: null, activeAnnotation: null })
+  startReadAloud({ cfi })
+}
+
+/**
+ * The keys of reading aloud: Ctrl+Shift+U starts and stops it (as in Windows' browsers);
+ * while it is on, Space pauses and goes on (as in the audiobook player), and Ctrl+← and
+ * Ctrl+→ go to the sentence before and after. True when the key was taken.
+ */
+export function readAloudKey(e: KeyboardEvent): boolean {
+  const ctrl = e.ctrlKey || e.metaKey
+  if (ctrl && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'u') {
+    e.preventDefault()
+    toggleReadAloud()
+    return true
+  }
+  const { phase } = useReadAloud.getState()
+  if (phase === 'off' || phase === 'novoice' || e.altKey) return false
+  // a menu or a field takes its own keys
+  const target = e.target as HTMLElement | null
+  if (target?.closest?.('[role="menu"], input, textarea, select')) return false
+  if (e.key === ' ' && !ctrl && !e.shiftKey) {
+    // a button of the bar presses itself (play, pause), and the page does not turn
+    if (target?.closest?.('.read-aloud-bar')) return true
+    e.preventDefault()
+    readAloud.toggle()
+    return true
+  }
+  if (ctrl && !e.shiftKey && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
+    e.preventDefault()
+    // vertical lines, and a book whose pages turn right to left: the left goes on
+    const engine = getEngine()
+    const leftGoesOn = (engine instanceof EpubEngine && engine.vertical) || useReader.getState().rtlBook
+    void readAloud.step((e.key === 'ArrowRight') !== leftGoesOn ? 1 : -1)
+    return true
+  }
+  return false
+}
+
 // ------------------------------------------------------------- utilities
 
 export async function copyText(text: string, t: Translate): Promise<void> {
@@ -126,7 +191,13 @@ function colorItems(t: Translate, current: HighlightColor | undefined, pick: (c:
   }))
 }
 
-function textItems(text: string, t: Translate): MenuItem[] {
+/** Reading aloud from text: in a book that reflows, from there to the end of the book; in a PDF, the text itself. */
+function readItem(text: string, t: Translate, cfi: string | undefined): MenuItem {
+  if (cfi && getEngine()?.kind === 'epub') return { label: t('readAloudFromHere'), onSelect: () => readAloudFrom(cfi) }
+  return useReader.getState().speaking ? { label: t('stopSpeaking'), onSelect: stopSpeaking } : { label: t('speak'), onSelect: () => speak(text) }
+}
+
+function textItems(text: string, t: Translate, cfi?: string): MenuItem[] {
   return [
     { label: t('copy'), onSelect: () => void copyText(text, t) },
     {
@@ -139,9 +210,7 @@ function textItems(text: string, t: Translate): MenuItem[] {
     { label: t('translate', { q: shortQuote(text) }), onSelect: () => translateText(text) },
     { label: t('searchWeb'), onSelect: () => searchWeb(text) },
     { separator: true },
-    useReader.getState().speaking
-      ? { label: t('stopSpeaking'), onSelect: stopSpeaking }
-      : { label: t('speak'), onSelect: () => speak(text) }
+    readItem(text, t, cfi)
   ]
 }
 
@@ -164,7 +233,7 @@ export function contextMenuItems(info: ContextInfo, t: Translate): MenuItem[] {
         }
       },
       { separator: true },
-      ...textItems(sel.text, t)
+      ...textItems(sel.text, t, sel.cfi)
     ]
   }
   const annotation = annotationId ? useReader.getState().data.annotations.find((a) => a.id === annotationId) : undefined
@@ -186,14 +255,18 @@ export function contextMenuItems(info: ContextInfo, t: Translate): MenuItem[] {
         onSelect: () => removeAnnotation(annotation.id)
       },
       { separator: true },
-      ...textItems(annotation.text, t)
+      ...textItems(annotation.text, t, annotation.cfi)
     ]
   }
   const bookmarked = !!visibleBookmark()
-  const speaking = useReader.getState().speaking
+  const pdf = getEngine()?.kind === 'pdf'
+  const reading = readingAloud()
   return [
     { label: bookmarked ? t('removeBookmark') : t('addBookmark'), onSelect: () => void toggleBookmark() },
-    { label: speaking ? t('stopSpeaking') : t('speakPage'), onSelect: () => (speaking ? stopSpeaking() : void speakPage()) },
+    {
+      label: reading ? t(pdf ? 'stopSpeaking' : 'stopReadAloud') : t(pdf ? 'speakPage' : 'readAloudFromPage'),
+      onSelect: toggleReadAloud
+    },
     { separator: true },
     { label: t('tableOfContents'), onSelect: () => togglePanel('toc') },
     { label: t('showBookmarks'), onSelect: () => toggleNotes('bookmarks') },

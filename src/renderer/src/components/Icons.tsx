@@ -41,6 +41,7 @@ import {
   Info20Filled,
   Info20Regular,
   PersonFeedback20Regular,
+  PersonVoice20Regular,
   Library20Regular,
   List20Regular,
   LocalLanguage20Regular,
@@ -59,6 +60,7 @@ import {
   SkipBack1520Regular,
   SkipForward1520Regular,
   Speaker220Regular,
+  Stop20Filled,
   Target20Regular,
   TextBulletListLtr20Regular,
   TextFont20Regular,
@@ -171,3 +173,7 @@ export const IconSuccessFilled = (p: IconProps): React.JSX.Element => <Checkmark
 export const IconExport = (p: IconProps): React.JSX.Element => <ArrowExportLtr20Regular {...p} />
 export const IconBackup = (p: IconProps): React.JSX.Element => <Archive20Regular {...p} />
 export const IconRestore = (p: IconProps): React.JSX.Element => <ArchiveArrowBack20Regular {...p} />
+
+/* read aloud */
+export const IconVoice = (p: IconProps): React.JSX.Element => <PersonVoice20Regular {...p} />
+export const IconStop = (p: IconProps): React.JSX.Element => <Stop20Filled {...p} />

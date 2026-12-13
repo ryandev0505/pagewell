@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import type { HighlightColor } from '@shared/types'
 import { showToast } from '../components/Dialogs'
-import { IconCopy, IconGlobe, IconNote, IconQuoteCard, IconSearch, IconTrash, IconUnderline } from '../components/Icons'
+import { IconCopy, IconGlobe, IconHeadphones, IconNote, IconQuoteCard, IconSearch, IconTrash, IconUnderline } from '../components/Icons'
 import { Popover } from '../components/Popover'
 import { useT } from '../lib/app-store'
-import { searchWeb } from './reader-actions'
+import { readAloudFrom, searchWeb } from './reader-actions'
 import { runSearch } from './SearchPanel'
 import {
   addHighlight,
@@ -64,6 +64,7 @@ async function copyText(text: string, t: ReturnType<typeof useT>): Promise<void>
 export function SelectionMenu(): React.JSX.Element | null {
   const t = useT()
   const selection = useReader((s) => s.selection)
+  const kind = useReader((s) => s.engineKind)
   const active = useReader((s) => s.activeAnnotation)
   const annotations = useReader((s) => s.data.annotations)
   const annotation = active ? annotations.find((a) => a.id === active.id) : undefined
@@ -121,6 +122,13 @@ export function SelectionMenu(): React.JSX.Element | null {
             <IconGlobe />
             {t('searchWeb')}
           </button>
+          {/* a book that reflows is read on from here to its end (a PDF keeps its right-click Speak) */}
+          {selection.cfi && kind === 'epub' && (
+            <button onClick={() => readAloudFrom(selection.cfi!)}>
+              <IconHeadphones />
+              {t('readAloudFromHere')}
+            </button>
+          )}
         </div>
       </Popover>
     )

@@ -511,7 +511,32 @@ const zh = {
   resumeTitle: '繼續讀《{title}》',
   defaultReader: '預設電子書閱讀器',
   defaultReaderDesc: '在 Windows 設定裡把頁頁設為 EPUB、MOBI、AZW3、PDF、TXT 檔的預設 App，在檔案總管點兩下就用頁頁開啟。',
-  makeDefault: '設為預設…'
+  makeDefault: '設為預設…',
+  // read aloud (聽書)
+  readAloud: '朗讀',
+  readAloudTip: '朗讀（Ctrl+Shift+U）',
+  stopReadAloud: '停止朗讀',
+  readAloudFromHere: '從這裡朗讀',
+  readAloudFromPage: '從這一頁朗讀',
+  readAloudControls: '朗讀控制',
+  previousSentence: '上一句',
+  nextSentence: '下一句',
+  playTip: '播放（空白鍵）',
+  pauseTip: '暫停（空白鍵）',
+  readAloudSpeed: '語速',
+  readAloudVoice: '語音',
+  otherLanguageVoices: '其他語言的語音',
+  addVoices: '新增語音…',
+  noVoiceFor: '這台電腦沒有安裝{lang}語音。',
+  openSpeechSettings: '開啟 Windows 的語音設定',
+  useAnotherVoice: '改用其他語音',
+  sleepEndOfChapter: '讀完本章',
+  minutesLeft: '{n} 分',
+  readAloudSleepIn: '{n} 分鐘後暫停朗讀',
+  readAloudSleepChapter: '讀完這一章就暫停',
+  readAloudEnd: '已讀到書末',
+  readAloudNothing: '這裡沒有可朗讀的文字',
+  readAloudStuck: '語音沒有回應，已暫停朗讀。'
 }
 
 export type I18nKey = keyof typeof zh
@@ -1023,7 +1048,32 @@ const en: Record<I18nKey, string> = {
   resumeTitle: 'Resume {title}',
   defaultReader: 'Default e-book reader',
   defaultReaderDesc: 'Make Pagewell the default for EPUB, MOBI, AZW3, PDF and TXT files in Windows Settings, so a double-click in File Explorer opens them here.',
-  makeDefault: 'Make default…'
+  makeDefault: 'Make default…',
+  // read aloud
+  readAloud: 'Read aloud',
+  readAloudTip: 'Read aloud (Ctrl+Shift+U)',
+  stopReadAloud: 'Stop reading aloud',
+  readAloudFromHere: 'Read aloud from here',
+  readAloudFromPage: 'Read aloud from this page',
+  readAloudControls: 'Read-aloud controls',
+  previousSentence: 'Previous sentence',
+  nextSentence: 'Next sentence',
+  playTip: 'Play (Space)',
+  pauseTip: 'Pause (Space)',
+  readAloudSpeed: 'Speed',
+  readAloudVoice: 'Voice',
+  otherLanguageVoices: 'Voices for other languages',
+  addVoices: 'Add voices…',
+  noVoiceFor: 'No {lang} voice is installed on this PC.',
+  openSpeechSettings: 'Opens Windows speech settings',
+  useAnotherVoice: 'Use another voice',
+  sleepEndOfChapter: 'End of chapter',
+  minutesLeft: '{n} min',
+  readAloudSleepIn: 'Pauses in {n} minutes',
+  readAloudSleepChapter: 'Pauses at the end of this chapter',
+  readAloudEnd: 'Read to the end of the book',
+  readAloudNothing: 'There’s no text here to read',
+  readAloudStuck: 'The voice stopped responding, so reading aloud is paused.'
 }
 
 const dictionaries: Record<Language, Record<I18nKey, string>> = { 'zh-TW': zh, 'zh-CN': zhCN, en }

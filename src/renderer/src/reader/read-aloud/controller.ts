@@ -1,0 +1,719 @@
+/**
+ * Read aloud (聽書): reads the book from the page in view, or from a selection, to its end.
+ * The sentence being read is marked, the pages turn (and scroll) with it, and chapters
+ * follow one another. A paragraph is handed to the voice at a time, so there is no pause
+ * between its sentences; where the voice has got to (its word boundaries) tells which
+ * sentence is being read. A voice that does not tell is given one sentence at a time.
+ *
+ * The voice is a VoiceSource (voices.ts): Windows' voices today, others later.
+ */
+
+import { EpubCFI } from 'epubjs'
+import { create } from 'zustand'
+import { SPEECH_SETTINGS_URI } from '@shared/speech'
+import { showToast } from '../../components/Dialogs'
+import { useAppStore } from '../../lib/app-store'
+import { t } from '../../lib/i18n'
+import { EpubEngine, type ShownSection } from '../engine/epub-engine'
+import { getEngine, pageScript, useReader } from '../reader-store'
+import { blockRange, isLive, readChapter, sentenceAt, sentenceRange, sentenceText, type ChapterText } from './chapter-text'
+import { FakeVoices, type FakeVoiceOptions } from './fake-voices'
+import { readingLanguage, voicesFor, WebSpeechVoices, type VoiceInfo, type VoiceSource } from './voices'
+
+export type ReadAloudPhase = 'off' | 'starting' | 'playing' | 'paused' | 'novoice'
+
+/** Off, a time to pause at, or the end of the chapter being read. */
+export type SleepTimer = { kind: 'minutes'; minutes: number; until: number } | { kind: 'chapter' } | null
+
+export const READ_ALOUD_RATES = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]
+export const SLEEP_MINUTES = [15, 30, 60]
+
+interface ReadAloudState {
+  phase: ReadAloudPhase
+  /** 0.5 to 2 */
+  rate: number
+  /** the language the book is read in (BCP 47) */
+  lang: string
+  /** the voice reading it */
+  voice: VoiceInfo | null
+  /** every voice there is, for the voice menu */
+  voices: VoiceInfo[]
+  sleep: SleepTimer
+  /** the sentence being read */
+  sentence: { section: number; index: number; text: string } | null
+}
+
+const RATE_KEY = 'folio:read-aloud-rate'
+const VOICE_KEY = 'folio:read-aloud-voice:'
+
+function savedRate(): number {
+  const rate = Number(localStorage.getItem(RATE_KEY))
+  return READ_ALOUD_RATES.includes(rate) ? rate : 1
+}
+
+export const useReadAloud = create<ReadAloudState>(() => ({
+  phase: 'off',
+  rate: savedRate(),
+  lang: '',
+  voice: null,
+  voices: [],
+  sleep: null,
+  sentence: null
+}))
+
+/** how much text is handed to the voice at once, at most */
+const MOST_CHARS = 1500
+/** the most sentences queued at once for a voice that doesn't tell where it is */
+const MOST_QUEUED = 12
+/** the bar over the foot of a scrolled page: text under it is out of view */
+const BAR_COVER = 76
+
+/** Where reading starts: the page in view, or a place in the book (a selection's CFI). */
+export type StartPoint = { page: true } | { cfi: string }
+
+class ReadAloudController {
+  private source: VoiceSource = new WebSpeechVoices()
+  private chapter: ChapterText | null = null
+  private index = 0
+  /** each utterance belongs to a generation; those of an older one are ignored */
+  private gen = 0
+  /** each start (and restart) is numbered: a slower one that finishes after a newer one gives up */
+  private starting = 0
+  /** whether a voice tells where it is (its word boundaries): unknown until it has spoken */
+  private boundaryVoices = new Map<string, boolean>()
+  /** the CFIs of the chapter's sentences: the range (for the mark), and its start (the place) */
+  private cfis = new Map<number, { range: string; start: string }>()
+  private lastHeard = 0
+  private heardSince = false
+  private queuedSentences = false
+  private restarts = 0
+  private failures = 0
+  /** the page is being turned (or scrolled) by reading aloud, not by the reader */
+  private moving = false
+  private movedAt = 0
+  private watchdog: ReturnType<typeof setInterval> | null = null
+  /** where to start once a voice is chosen (no voice read the book's language) */
+  private waiting: StartPoint | null = null
+  /** the chapter the sleep timer pauses at the end of */
+  private sleepChapter: string | null = null
+
+  // ----------------------------------------------------------------- voices
+
+  /** Puts another voice source in place (the fake one, from tests). */
+  useSource(source: VoiceSource): void {
+    this.stop()
+    this.source = source
+    this.boundaryVoices.clear()
+  }
+
+  get voiceSource(): VoiceSource {
+    return this.source
+  }
+
+  private async chooseVoice(sample: string): Promise<boolean> {
+    const book = useReader.getState().book
+    const engine = epub()
+    const lang = readingLanguage({ bookLanguage: book?.language || engine?.getMetadata().language, text: sample, script: pageScript() })
+    const voices = await this.source.voices()
+    const fitting = voicesFor(lang, voices)
+    const saved = localStorage.getItem(VOICE_KEY + lang)
+    const current = useReadAloud.getState().voice
+    // the voice chosen for this language before, or the one in use when it reads it, or the best
+    const voice =
+      fitting.find((v) => v.id === saved) ?? (current && fitting.some((v) => v.id === current.id) ? current : null) ?? fitting[0] ?? null
+    // a voice of another language chosen by hand for this language
+    const chosen = !voice && saved ? voices.find((v) => v.id === saved) ?? null : null
+    useReadAloud.setState({ lang, voices, voice: voice ?? chosen })
+    return !!(voice ?? chosen)
+  }
+
+  /** Reads with another voice, from now on for books in this language. */
+  setVoice(voice: VoiceInfo): void {
+    const { lang, phase } = useReadAloud.getState()
+    if (lang) localStorage.setItem(VOICE_KEY + lang, voice.id)
+    useReadAloud.setState({ voice })
+    if (phase === 'novoice') {
+      const from = this.waiting ?? { page: true }
+      this.waiting = null
+      void this.start(from)
+    } else if (phase === 'playing') this.speakFrom(this.index)
+  }
+
+  setRate(rate: number): void {
+    localStorage.setItem(RATE_KEY, String(rate))
+    useReadAloud.setState({ rate })
+    if (useReadAloud.getState().phase === 'playing') this.speakFrom(this.index)
+  }
+
+  /** Looks for a fitting voice again (the reader may have added one in Windows' settings). */
+  async retryVoices(): Promise<void> {
+    if (useReadAloud.getState().phase !== 'novoice') return
+    const voices = await this.source.voices()
+    const { lang } = useReadAloud.getState()
+    if (voicesFor(lang, voices).length) {
+      const from = this.waiting ?? { page: true }
+      this.waiting = null
+      void this.start(from)
+    }
+  }
+
+  openSpeechSettings(): void {
+    void window.folio.openExternal(SPEECH_SETTINGS_URI)
+  }
+
+  // ------------------------------------------------------------ start, stop
+
+  /** Starts reading: from the page in view, or from a place (a selection). */
+  async start(from: StartPoint): Promise<void> {
+    const engine = epub()
+    if (!engine) return
+    const token = ++this.starting
+    this.silence()
+    useReadAloud.setState({ phase: 'starting' })
+    const place = engine.pagesInView()
+    // a page with nothing to read (a picture, the end of a chapter): the chapters after it
+    const found = this.findStart(engine, from) ?? (place ? await this.findAfter(engine, place.start.index, token) : null)
+    if (token !== this.starting) return
+    if (!found) {
+      this.stop()
+      showToast(t('readAloudNothing'))
+      return
+    }
+    this.useChapter(found.chapter)
+    const voiced = await this.chooseVoice(this.sample(found.chapter, found.index))
+    if (token !== this.starting) return
+    if (!voiced) return this.noVoice(from)
+    this.begin()
+    this.speakFrom(found.index)
+  }
+
+  private noVoice(from: StartPoint): void {
+    this.waiting = from
+    this.chapter = null
+    useReadAloud.setState({ phase: 'novoice', sentence: null })
+  }
+
+  /** The chapter and the sentence to start at, or null when the page has no text to read. */
+  private findStart(engine: EpubEngine, from: StartPoint): { chapter: ChapterText; index: number } | null {
+    const shown = engine.shownSections()
+    if ('cfi' in from) {
+      const section = spineOf(from.cfi)
+      const view = shown.find((s) => s.index === section)
+      const range = view?.range(from.cfi)
+      if (!view || !range) return null
+      const chapter = readChapter(view.document, view.index)
+      const index = sentenceAt(chapter, range.startContainer, range.startOffset)
+      return index < chapter.sentences.length ? { chapter, index } : null
+    }
+    // where reading aloud stopped, when that is on the page in view
+    const saved = useReader.getState().data.readAloud
+    if (saved) {
+      const view = shown.find((s) => s.index === spineOf(saved))
+      const range = view?.range(saved)
+      if (view && range && engine.placeOfRange(expand(range), view.index, BAR_COVER) === 0) {
+        const chapter = readChapter(view.document, view.index)
+        const index = sentenceAt(chapter, range.startContainer, range.startOffset)
+        if (index < chapter.sentences.length) return { chapter, index }
+      }
+    }
+    const place = engine.pagesInView()
+    const view = place && shown.find((s) => s.index === place.start.index)
+    const start = view && place ? view.range(place.start.cfi) : null
+    if (!view || !start) return null
+    const chapter = readChapter(view.document, view.index)
+    let index = sentenceAt(chapter, start.startContainer, start.startOffset)
+    if (index >= chapter.sentences.length) return null
+    // a sentence begun on the page before: from the first that begins on this one, if one does
+    const first = sentenceRange(chapter, index)
+    if (first && start.comparePoint(first.startContainer, first.startOffset) < 0) {
+      const next = sentenceRange(chapter, index + 1)
+      if (next && engine.placeOfRange(next, view.index, BAR_COVER) === 0) index++
+    }
+    return { chapter, index }
+  }
+
+  /** The first chapter after a section with something to read, turned to, and its first sentence. */
+  private async findAfter(engine: EpubEngine, section: number, token: number): Promise<{ chapter: ChapterText; index: number } | null> {
+    for (let next = engine.sectionBeside(section, 1); next >= 0; next = engine.sectionBeside(next, 1)) {
+      // a page of pictures is passed by without being turned to (a comic's are all)
+      const shown = engine.shownSections().some((s) => s.index === next)
+      if (!shown && !(await engine.sectionHasText(next))) continue
+      if (token !== this.starting) return null
+      const view = await this.open(engine, next)
+      if (token !== this.starting) return null
+      if (!view) continue
+      const chapter = readChapter(view.document, view.index)
+      if (chapter.sentences.length) return { chapter, index: 0 }
+      if (chapter.endsBook) return null
+    }
+    return null
+  }
+
+  /** The first words to be read, which tell the language. */
+  private sample(chapter: ChapterText, index: number): string {
+    let text = ''
+    for (let i = index; i < chapter.sentences.length && text.length < 400; i++) text += sentenceText(chapter, i)
+    return text
+  }
+
+  private begin(): void {
+    this.restarts = 0
+    this.failures = 0
+    useReadAloud.setState({ phase: 'playing' })
+    if (!this.watchdog) this.watchdog = setInterval(() => this.check(), 1000)
+  }
+
+  /** Stops reading: the mark goes, and the place stays where it was. */
+  stop(): void {
+    this.starting++
+    this.silence()
+    this.chapter = null
+    this.waiting = null
+    this.sleepChapter = null
+    if (this.watchdog) clearInterval(this.watchdog)
+    this.watchdog = null
+    epub()?.showSpeechMark(null)
+    useReadAloud.setState({ phase: 'off', sentence: null, sleep: null })
+  }
+
+  pause(): void {
+    const { phase } = useReadAloud.getState()
+    if (phase !== 'playing' && phase !== 'starting') return
+    this.starting++
+    this.silence()
+    useReadAloud.setState({ phase: 'paused' })
+  }
+
+  /** Goes on: from the sentence it paused at, or from the page in view when the reader went elsewhere. */
+  resume(): void {
+    if (useReadAloud.getState().phase !== 'paused') return
+    const engine = epub()
+    if (!engine) return
+    if (!this.refresh() || !this.inView(this.index)) {
+      void this.start({ page: true })
+      return
+    }
+    this.begin()
+    this.speakFrom(this.index)
+  }
+
+  toggle(): void {
+    const { phase } = useReadAloud.getState()
+    if (phase === 'paused') this.resume()
+    else if (phase === 'playing' || phase === 'starting') this.pause()
+  }
+
+  /** The next sentence (1) or the one before (-1), into the next or the previous chapter. */
+  async step(by: 1 | -1): Promise<void> {
+    const engine = epub()
+    const chapter = this.chapter
+    const { phase } = useReadAloud.getState()
+    if (!engine || !chapter || (phase !== 'playing' && phase !== 'paused')) return
+    const target = this.index + by
+    if (target >= 0 && target < chapter.sentences.length) return this.goTo(target)
+    if (by > 0) {
+      if (phase === 'playing') return this.goOn(chapter.section, this.starting)
+      return
+    }
+    // the last sentence of the chapter before
+    const token = ++this.starting
+    this.silence()
+    for (let section = engine.sectionBeside(chapter.section, -1); section >= 0; section = engine.sectionBeside(section, -1)) {
+      if (!engine.shownSections().some((s) => s.index === section) && !(await engine.sectionHasText(section))) continue
+      if (token !== this.starting) return
+      const view = await this.open(engine, section)
+      if (token !== this.starting) return
+      if (!view) continue
+      const before = readChapter(view.document, view.index)
+      if (!before.sentences.length) continue
+      this.useChapter(before)
+      return this.goTo(before.sentences.length - 1)
+    }
+    this.goTo(0)
+  }
+
+  private goTo(index: number): void {
+    if (useReadAloud.getState().phase === 'playing') {
+      this.speakFrom(index)
+      return
+    }
+    this.arrive(index)
+    const s = this.chapter?.sentences[index]
+    if (s) this.follow(s.block, s.start)
+  }
+
+  setSleep(sleep: SleepTimer): void {
+    useReadAloud.setState({ sleep })
+    this.sleepChapter = sleep?.kind === 'chapter' ? this.chapterKey(this.index) : null
+  }
+
+  // --------------------------------------------------------------- speaking
+
+  /** Stops the voice; what it was saying is forgotten. */
+  private silence(): void {
+    this.gen++
+    this.source.cancel()
+  }
+
+  private heard(): void {
+    this.lastHeard = Date.now()
+    this.heardSince = true
+  }
+
+  /** Reads from sentence i to the end of its paragraph, then on. */
+  private speakFrom(i: number): void {
+    const chapter = this.chapter
+    const { voice, lang, rate } = useReadAloud.getState()
+    if (!chapter || !voice) return
+    this.silence()
+    const gen = this.gen
+    if (!this.arrive(i)) return
+    const first = chapter.sentences[i]
+    const block = chapter.blocks[first.block]
+    const tells = this.boundaryVoices.get(voice.id)
+    // the sentences of this paragraph that go with it (only it, until the voice is known to tell where it is)
+    let last = i
+    const most = tells === false ? MOST_QUEUED : tells ? Infinity : 1
+    while (
+      last + 1 < chapter.sentences.length &&
+      last + 1 - i < most &&
+      chapter.sentences[last + 1].block === first.block &&
+      chapter.sentences[last + 1].end - first.start <= MOST_CHARS
+    )
+      last++
+    this.lastHeard = Date.now()
+    this.heardSince = false
+    this.queuedSentences = tells === false
+    const failed = (error: string): void => {
+      if (gen !== this.gen || error === 'interrupted' || error === 'canceled') return
+      console.warn('read aloud: the voice failed', error)
+      this.stalled()
+    }
+
+    if (tells === false) {
+      // one sentence after another
+      for (let k = i; k <= last; k++) {
+        const s = chapter.sentences[k]
+        this.source.speak({
+          text: block.text.slice(s.start, s.end),
+          lang,
+          voice,
+          rate,
+          onStart: () => {
+            if (gen !== this.gen) return
+            this.heard()
+            if (k !== this.index && !this.arrive(k)) return
+            this.follow(s.block, s.start)
+          },
+          onBoundary: () => gen === this.gen && this.heard(),
+          onEnd: () => {
+            if (gen !== this.gen) return
+            this.heard()
+            this.restarts = 0
+            this.failures = 0
+            if (k === last) this.after(last)
+          },
+          onError: failed
+        })
+      }
+      return
+    }
+
+    const from = first.start
+    const text = block.text.slice(from, chapter.sentences[last].end)
+    let told = false
+    this.source.speak({
+      text,
+      lang,
+      voice,
+      rate,
+      onStart: () => gen === this.gen && this.heard(),
+      onBoundary: (charIndex) => {
+        if (gen !== this.gen) return
+        this.heard()
+        told = true
+        this.boundaryVoices.set(voice.id, true)
+        const at = from + charIndex
+        let k = this.index
+        while (k + 1 <= last && chapter.sentences[k + 1].start <= at) k++
+        if (k !== this.index && !this.arrive(k)) return
+        this.follow(first.block, at)
+      },
+      onEnd: () => {
+        if (gen !== this.gen) return
+        this.heard()
+        this.restarts = 0
+        this.failures = 0
+        // a voice that read a sentence of some length without telling where it was never will
+        if (!told && tells === undefined && text.replace(/\s/g, '').length >= 4) this.boundaryVoices.set(voice.id, false)
+        this.after(last)
+      },
+      onError: failed
+    })
+  }
+
+  /** Sentence `last` has been read: the next one, or the next chapter. */
+  private after(last: number): void {
+    const chapter = this.chapter
+    if (!chapter) return
+    if (last + 1 < chapter.sentences.length) this.speakFrom(last + 1)
+    else if (chapter.endsBook) this.finish()
+    else void this.goOn(chapter.section, this.starting)
+  }
+
+  /** Goes on into the chapters after a section, past those with nothing to read. */
+  private async goOn(section: number, token: number): Promise<void> {
+    const engine = epub()
+    if (!engine) return
+    this.silence()
+    const found = await this.findAfter(engine, section, token)
+    if (token !== this.starting) return
+    if (!found) return this.finish()
+    this.useChapter(found.chapter)
+    // the sleep timer set to the end of the chapter: stop before this one
+    if (this.sleepChapter !== null && this.chapterKey(0) !== this.sleepChapter) {
+      this.arrive(0)
+      this.pauseForSleep()
+      return
+    }
+    this.speakFrom(0)
+  }
+
+  /** A section on the screen, turned to when it isn't (a picture-only one is turned past). */
+  private async open(engine: EpubEngine, section: number): Promise<ShownSection | null> {
+    const shown = engine.shownSections().find((s) => s.index === section)
+    if (shown) return shown
+    this.moving = true
+    try {
+      if (!(await engine.openSection(section))) return null
+    } finally {
+      this.moving = false
+      this.movedAt = Date.now()
+    }
+    return engine.shownSections().find((s) => s.index === section) ?? null
+  }
+
+  private finish(): void {
+    this.stop()
+    showToast(t('readAloudEnd'))
+  }
+
+  private useChapter(chapter: ChapterText): void {
+    this.chapter = chapter
+    this.cfis.clear()
+  }
+
+  // ------------------------------------------------- the sentence and the page
+
+  /**
+   * Sentence i is being read: it is marked, and where it starts is the place to come back
+   * to. False when the sleep timer pauses here instead.
+   */
+  private arrive(i: number): boolean {
+    const chapter = this.chapter
+    if (!chapter || !chapter.sentences[i]) return false
+    this.refresh()
+    this.index = i
+    const cfi = this.cfiOf(i)
+    epub()?.showSpeechMark(cfi?.range ?? null)
+    useReadAloud.setState({ sentence: { section: chapter.section, index: i, text: sentenceText(chapter, i) } })
+    if (cfi) this.remember(cfi.start)
+    const { sleep, phase } = useReadAloud.getState()
+    if (phase !== 'playing') return true
+    if ((sleep?.kind === 'minutes' && Date.now() >= sleep.until) || (sleep?.kind === 'chapter' && this.chapterKey(i) !== this.sleepChapter)) {
+      this.pauseForSleep()
+      return false
+    }
+    return true
+  }
+
+  private pauseForSleep(): void {
+    this.setSleep(null)
+    this.pause()
+  }
+
+  /** The chapter a sentence is in: its contents entry, or its section when the contents don't say. */
+  private chapterKey(i: number): string | null {
+    const chapter = this.chapter
+    if (!chapter) return null
+    const cfi = this.cfiOf(i)?.start
+    return epub()?.chapterAt(chapter.section, cfi) ?? `section-${chapter.section}`
+  }
+
+  private cfiOf(i: number): { range: string; start: string } | undefined {
+    const chapter = this.chapter
+    const known = this.cfis.get(i)
+    if (known || !chapter) return known
+    const view = epub()?.shownSections().find((s) => s.index === chapter.section && s.document === chapter.document)
+    const range = sentenceRange(chapter, i)
+    if (!view || !range) return undefined
+    try {
+      const start = range.cloneRange()
+      start.collapse(true)
+      const cfi = { range: view.cfiFromRange(range), start: view.cfiFromRange(start) }
+      this.cfis.set(i, cfi)
+      return cfi
+    } catch {
+      return undefined
+    }
+  }
+
+  /** Remembers where reading aloud is, so that the book reopens there and reading goes on from there. */
+  private remember(cfi: string): void {
+    const { bookId, data } = useReader.getState()
+    if (!bookId || data.readAloud === cfi) return
+    useReader.setState((s) => ({ data: { ...s.data, readAloud: cfi } }))
+    void window.folio.saveBookData(bookId, { readAloud: cfi })
+  }
+
+  /** The chapter's page was laid out again (new type, new size): read its text from the new page. */
+  private refresh(): boolean {
+    const chapter = this.chapter
+    if (!chapter) return false
+    if (isLive(chapter)) return true
+    const view = epub()?.shownSections().find((s) => s.index === chapter.section)
+    if (!view) return false
+    const again = readChapter(view.document, view.index)
+    // the text is the same (the layout changed, not the words): the sentences keep their numbers
+    this.chapter = again.sentences.length === chapter.sentences.length ? again : chapter
+    this.cfis.clear()
+    return this.chapter === again
+  }
+
+  private inView(i: number): boolean {
+    const chapter = this.chapter
+    const range = chapter && sentenceRange(chapter, i)
+    return !!range && epub()?.placeOfRange(range, chapter.section, BAR_COVER) === 0
+  }
+
+  /** Keeps the place being read (a character of a paragraph) on the pages in view. */
+  private follow(block: number, at: number): void {
+    const engine = epub()
+    const chapter = this.chapter
+    if (!engine || !chapter || this.moving || !this.refresh()) return
+    const range = blockRange(this.chapter!, block, at, at + 1)
+    if (!range) return
+    // a scrolled page is scrolled on before the words read reach its last quarter (and the bar)
+    const place = engine.placeOfRange(range, chapter.section, Math.max(BAR_COVER, window.innerHeight / 4))
+    if (place === 0) return
+    // a sentence begun on the page before, still being read on this one: stay
+    if (place < 0 && this.inView(this.index)) return
+    const view = engine.shownSections().find((s) => s.index === chapter.section)
+    if (!view) return
+    let cfi: string
+    try {
+      cfi = view.cfiFromRange(range)
+    } catch {
+      return
+    }
+    this.moving = true
+    void engine.showReadingPlace(range, cfi).finally(() => {
+      this.moving = false
+      this.movedAt = Date.now()
+    })
+  }
+
+  /**
+   * The page moved. When the reader moved it (turned a page, went to a chapter) and the
+   * sentence being read is no longer in view, reading goes on from the page they went to.
+   */
+  relocated(): void {
+    if (useReadAloud.getState().phase !== 'playing' || this.moving) return
+    // a page turned or scrolled by reading aloud tells where it is a moment later
+    const scrolled = useAppStore.getState().settings.reader.scrollMode !== 'paged'
+    if (Date.now() - this.movedAt < (scrolled ? 1500 : 400)) return
+    if (!this.chapter || this.inView(this.index)) return
+    void this.start({ page: true })
+  }
+
+  /** The place to save while reading aloud: the start of the sentence, not of the page. */
+  place(): string | undefined {
+    if (useReadAloud.getState().phase === 'off' || !this.chapter) return undefined
+    return this.cfis.get(this.index)?.start
+  }
+
+  // --------------------------------------------------------------- watchdog
+
+  /** A voice that has stopped telling where it is has stalled: start the sentence again. */
+  private check(): void {
+    const { phase, sleep, rate } = useReadAloud.getState()
+    if (phase !== 'playing' || this.moving || !this.chapter) return
+    if (sleep?.kind === 'minutes' && Date.now() >= sleep.until + 20_000) return this.pauseForSleep()
+    const s = this.chapter.sentences[this.index]
+    if (!s) return
+    const slow = 1 / Math.min(1, rate)
+    const limit = !this.heardSince ? 6000 : this.queuedSentences ? ((s.end - s.start) * 300 + 6000) * slow : 8000 * slow
+    if (Date.now() - this.lastHeard < limit) return
+    this.stalled()
+  }
+
+  private stalled(): void {
+    this.restarts++
+    if (this.restarts <= 2) {
+      this.speakFrom(this.index)
+      return
+    }
+    // the same sentence fails again and again: leave it out, and after a few, give up
+    this.restarts = 0
+    this.failures++
+    if (this.failures >= 3) {
+      this.pause()
+      showToast(t('readAloudStuck'), 4000)
+      return
+    }
+    this.after(this.index)
+  }
+}
+
+function epub(): EpubEngine | null {
+  const engine = getEngine()
+  return engine instanceof EpubEngine ? engine : null
+}
+
+/** The section of the spine a CFI is in. */
+function spineOf(cfi: string): number {
+  try {
+    return new EpubCFI(cfi).spinePos
+  } catch {
+    return -1
+  }
+}
+
+/** A point, as a range one character long (a collapsed range has no box on the page). */
+function expand(range: Range): Range {
+  if (!range.collapsed) return range
+  const node = range.startContainer
+  const r = range.cloneRange()
+  if (node.nodeType === Node.TEXT_NODE && range.startOffset < (node as Text).length) r.setEnd(node, range.startOffset + 1)
+  return r
+}
+
+export const readAloud = new ReadAloudController()
+
+/** Reads from the page in view, or from a place. */
+export function startReadAloud(from: StartPoint): void {
+  void readAloud.start(from)
+}
+
+export function stopReadAloud(): void {
+  readAloud.stop()
+}
+
+/** Whether a voice is reading now (the time counts toward the reading goals). */
+export function isReadingAloud(): boolean {
+  return useReadAloud.getState().phase === 'playing'
+}
+
+/** For the reader's test hook (window.__folioReader.readAloud). */
+export const readAloudTestApi = {
+  useFakeVoices(options?: FakeVoiceOptions): void {
+    readAloud.useSource(new FakeVoices(options))
+  },
+  spoken(): unknown[] {
+    const source = readAloud.voiceSource
+    return source instanceof FakeVoices ? source.spoken : []
+  },
+  state: () => useReadAloud.getState(),
+  start: startReadAloud,
+  stop: stopReadAloud
+}

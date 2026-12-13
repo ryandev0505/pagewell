@@ -1718,3 +1718,223 @@
 .notes-export:hover {
   background: var(--tb-hover);
 }
+
+/* ------------------------------------------------------------- read aloud */
+
+/* The read-aloud bar: in the footer's band at the foot of the page, between the chapter
+   and the page number, in the page's own paper and ink, raised a little as a flyout is. */
+.read-aloud-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 27px;
+  z-index: 8;
+  width: fit-content;
+  max-width: calc(100% - 24px);
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 44px;
+  padding: 0 6px;
+  border: 1px solid color-mix(in srgb, var(--r-text) 13%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--r-text) 3%, var(--r-bg));
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.07), 0 1px 3px rgba(0, 0, 0, 0.05);
+  color: var(--r-text);
+  font-size: 13px;
+  white-space: nowrap;
+  animation: read-aloud-in 0.2s cubic-bezier(0, 0, 0, 1);
+}
+:root[data-appearance='dark'] .read-aloud-bar {
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3), 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+@keyframes read-aloud-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.ra-btn {
+  height: 32px;
+  min-width: 36px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--tb-icon);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font: inherit;
+  transition: background-color 0.1s, color 0.1s;
+}
+.ra-btn:hover {
+  background: var(--tb-hover);
+  color: var(--tb-icon-hover);
+}
+.ra-btn:active {
+  background: var(--tb-pressed);
+}
+.ra-btn svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+.ra-btn.ra-wide {
+  padding: 0 10px 0 8px;
+}
+/* play and pause: the one filled control, in the page's ink */
+.ra-btn.ra-play {
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
+  margin: 0 2px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--r-text);
+  color: var(--r-bg);
+}
+.ra-btn.ra-play:hover {
+  background: color-mix(in srgb, var(--r-text) 84%, var(--r-bg));
+  color: var(--r-bg);
+}
+.ra-btn.ra-play:active {
+  background: color-mix(in srgb, var(--r-text) 72%, var(--r-bg));
+}
+.ra-btn.ra-play:focus-visible {
+  border-radius: 50%;
+}
+/* at night the disc is the page's ink a little dimmed, not the brightest thing on the screen */
+:root[data-appearance='dark'] .ra-btn.ra-play {
+  background: color-mix(in srgb, var(--r-text) 80%, var(--r-bg));
+}
+:root[data-appearance='dark'] .ra-btn.ra-play:hover {
+  background: color-mix(in srgb, var(--r-text) 70%, var(--r-bg));
+}
+/* the contrast paper: full ink */
+.reader-root[class*='paper-contrast'] .ra-btn:not(.ra-play) {
+  color: var(--r-text);
+}
+.ra-value {
+  color: var(--r-text);
+  font-variant-numeric: tabular-nums;
+}
+/* as wide at 1.75× as at 1×: the bar keeps its place */
+.ra-btn.ra-speed {
+  min-width: 76px;
+}
+.ra-voice .ra-value {
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* a sleep timer is set: on, as the toolbar shows an open pane */
+.ra-btn.on {
+  position: relative;
+  background: var(--tb-active);
+  color: var(--tb-icon-hover);
+}
+.ra-btn.on::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 2px;
+  width: 14px;
+  height: 3px;
+  margin-left: -7px;
+  border-radius: 2px;
+  background: var(--r-accent);
+}
+.ra-sep {
+  width: 1px;
+  height: 20px;
+  margin: 0 4px;
+  background: var(--r-separator);
+}
+/* no voice reads the book's language: say so, and the way to add one */
+.read-aloud-bar.novoice {
+  gap: 4px;
+  padding: 0 6px 0 14px;
+}
+.ra-info {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  margin-right: 4px;
+  color: var(--r-secondary);
+}
+.ra-message {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-right: 8px;
+  color: var(--r-text);
+}
+.ra-text-btn {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid color-mix(in srgb, var(--r-text) 40%, transparent);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--r-text);
+  font: inherit;
+  white-space: nowrap;
+}
+.ra-text-btn:hover {
+  background: var(--tb-hover);
+}
+.ra-text-btn:active {
+  background: var(--tb-pressed);
+}
+/* the next step: add a voice for the book's language */
+.ra-text-btn.primary {
+  border-color: transparent;
+  background: var(--r-text);
+  color: var(--r-bg);
+}
+.ra-text-btn.primary:hover {
+  background: color-mix(in srgb, var(--r-text) 84%, var(--r-bg));
+}
+.ra-text-btn.primary:active {
+  background: color-mix(in srgb, var(--r-text) 72%, var(--r-bg));
+}
+/* while it reads, the footer keeps only the page number */
+.reader-stage:has(.read-aloud-bar) .footer-chapter,
+.reader-stage:has(.read-aloud-bar) .footer-left,
+.reader-stage:has(.read-aloud-bar) .zh-prompt {
+  visibility: hidden;
+}
+/* a scrolled page runs on under the bar, fading into its paper there (the scroll bar and
+   the footer's percentage stay over it) */
+.is-scrolled .read-aloud-bar {
+  bottom: 16px;
+}
+.ra-fade {
+  display: none;
+}
+.is-scrolled .ra-fade {
+  display: block;
+  position: absolute;
+  left: 0;
+  right: 14px;
+  bottom: 0;
+  z-index: 3;
+  height: 112px;
+  pointer-events: none;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--r-bg) 0%, transparent), var(--r-bg) 48%);
+}
+/* a narrow window: the voice by its icon alone */
+@media (max-width: 620px) {
+  .ra-voice .ra-value {
+    display: none;
+  }
+  .ra-voice.ra-wide {
+    padding: 0 8px;
+  }
+}

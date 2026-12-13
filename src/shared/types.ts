@@ -273,6 +273,8 @@ export interface BookData {
   pdfScale?: string
   /** how this book's Chinese text is shown */
   chinese?: ChineseDisplay
+  /** where reading aloud was: the CFI of the start of the sentence it read last */
+  readAloud?: string
 }
 
 /** How a Chinese book is shown. Only the page changes, never the book file. */
