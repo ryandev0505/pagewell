@@ -146,6 +146,31 @@ test.describe.serial('Pagewell background work', () => {
     await expect.poll(() => complete(reader), { timeout: 120_000 }).toBe(true)
     await closeReader(reader)
   })
+
+  test("a Chinese book's chapters are counted at the pages the page shows them on", async () => {
+    // counted afresh: what the hidden page counts, before any chapter is shown
+    const id = await ctx.library.evaluate(async () => (await window.folio.getLibrary()).books.find((b) => b.title.includes('西遊記'))!.id)
+    await ctx.library.evaluate((bookId) => window.folio.saveBookData(bookId, { pageCounts: [] }), id)
+    const reader = await openReader(ctx.app, ctx.library, '西遊記')
+    await waitReady(reader)
+    await expect.poll(() => reader.evaluate(() => !!(window as any).__folioReader.getEngine().paginator?.done), { timeout: 120_000 }).toBe(true)
+    const counted: number[] = await reader.evaluate(() => (window as any).__folioReader.getEngine().estimator.measuredCounts())
+    // each chapter shown, and the pages it has on the page
+    const shown: number[] = []
+    for (let i = 0; i < counted.length; i++) {
+      const total: number = await reader.evaluate(async (index) => {
+        const engine = (window as any).__folioReader.getEngine()
+        await engine.rendition.display(engine.book.spine.spineItems[index].href)
+        await new Promise((r) => setTimeout(r, 1000))
+        return engine.location?.start?.index === index ? engine.location.start.displayed.total : -1
+      }, i)
+      // (a section outside the reading order isn't shown on its own)
+      shown.push(total < 0 ? counted[i] : total)
+    }
+    expect(counted.length).toBeGreaterThan(10)
+    expect(shown).toEqual(counted)
+    await closeReader(reader)
+  })
 })
 
 async function relocation(page: Page): Promise<{ location: string; progress: number }> {

@@ -26,6 +26,13 @@ import type { EngineSettings } from './themes'
  */
 export const LOCATIONS_VERSION = 4
 
+/**
+ * The version of the way a chapter's pages are counted. Raise it when counts saved before
+ * are wrong (2: the hidden chapter is prepared as the page shows it), so they are counted
+ * again.
+ */
+export const PAGE_COUNTS_VERSION = 2
+
 export interface LayoutGeometry {
   textWidth: number
   textHeight: number
@@ -61,7 +68,7 @@ const NOT_LAYOUT = new Set<keyof EngineSettings>(['scrollMode', 'scrolled'])
 
 /** What a book's pages are laid out in. */
 export interface PaginationLayout {
-  /** the app's version and the chapter markup's (LOCATIONS_VERSION): its type and markup */
+  /** the app's, the chapter markup's (LOCATIONS_VERSION) and the counting's (PAGE_COUNTS_VERSION) */
   version: string
   /** the room the pages are laid out in, in CSS px */
   width: number

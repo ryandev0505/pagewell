@@ -7,6 +7,7 @@ import {
   estimateCharsPerPage,
   LOCATIONS_VERSION,
   locationCountsBySection,
+  PAGE_COUNTS_VERSION,
   PageEstimator,
   paginationKey,
   rememberedPageCounts,
@@ -670,19 +671,33 @@ export class EpubEngine implements ReaderEngine {
 
   private prepareContents(contents: Contents): void {
     const doc = contents.document
-    let style = doc.getElementById(STYLE_ID) as HTMLStyleElement | null
-    if (!style) {
-      style = doc.createElement('style')
-      style.id = STYLE_ID
-      doc.head.appendChild(style)
-    }
-    style.textContent = this.readerCss()
+    this.prepareChapter(doc, this.readerCss())
     this.listenTo(contents)
     // a fixed page is drawn as its publisher made it: none of the text is reset
     if (this.opts.fixedLayout) {
       this.reattachMarks(contents)
       return
     }
+    if (!this.theme.dark) this.inkPictures.apply(doc)
+    this.reattachMarks(contents)
+    this.whenTypeSet(contents)
+  }
+
+  /**
+   * A chapter's type and text as the page sets them, before it is laid out: for the page
+   * shown, and for the hidden one its pages are counted on, which has to break its pages
+   * where the page shown does (converted characters, tidied spaces and soft hyphens move
+   * the breaks too).
+   */
+  private prepareChapter(doc: Document, css: string): void {
+    let style = doc.getElementById(STYLE_ID) as HTMLStyleElement | null
+    if (!style) {
+      style = doc.createElement('style')
+      style.id = STYLE_ID
+      doc.head.appendChild(style)
+    }
+    style.textContent = css
+    if (this.opts.fixedLayout) return
     doc.documentElement.classList.toggle(IMAGE_PAGE_CLASS, isImagePage(doc))
     this.markPage(doc)
     if (this.chineseParagraphs()) markUnindented(doc)
@@ -698,9 +713,6 @@ export class EpubEngine implements ReaderEngine {
     }
     if (this.cjk) tidyDocumentSpaces(doc)
     if (this.settings.hyphenate && this.hyphenator) hyphenateDocument(doc, this.hyphenator)
-    if (!this.theme.dark) this.inkPictures.apply(doc)
-    this.reattachMarks(contents)
-    this.whenTypeSet(contents)
   }
 
   /** What the reader's CSS can't tell of a chapter by itself, marked once it is laid out (page-marks.ts). */
@@ -1875,7 +1887,7 @@ export class EpubEngine implements ReaderEngine {
   private layoutKey(): string {
     const rect = this.opts.container.getBoundingClientRect()
     return paginationKey({
-      version: `${__APP_VERSION__}/${LOCATIONS_VERSION}`,
+      version: `${__APP_VERSION__}/${LOCATIONS_VERSION}/${PAGE_COUNTS_VERSION}`,
       width: Math.round(rect.width),
       height: Math.round(rect.height),
       pixelRatio: window.devicePixelRatio,
@@ -1980,13 +1992,8 @@ export class EpubEngine implements ReaderEngine {
     ;(this.book as any).rendition = visible
     spineHooks.hooks = hooksBefore
     const css = this.readerCss(false)
-    const hyphenator = this.settings.hyphenate ? this.hyphenator : null
     hidden.hooks.content.register((contents: Contents) => {
-      const style = contents.document.createElement('style')
-      style.textContent = css
-      contents.document.head.appendChild(style)
-      this.markPage(contents.document)
-      if (hyphenator) hyphenateDocument(contents.document, hyphenator)
+      this.prepareChapter(contents.document, css)
       this.whenTypeSet(contents)
     })
     const cancel = (): void => {
