@@ -59,7 +59,8 @@ export const TYPE_STYLE_TYPOGRAPHY: Record<TypeStyleId, Required<Typography>> = 
   book: { fontFamily: 'original', bold: false, lineSpacing: 0, characterSpacing: 0, wordSpacing: 0, margins: 2, justify: false, multipleColumns: true },
   classic: { fontFamily: 'georgia', bold: false, lineSpacing: 1.55, characterSpacing: 0, wordSpacing: 0, margins: 2, justify: true, multipleColumns: true },
   elegant: { fontFamily: 'palatino', bold: false, lineSpacing: 1.6, characterSpacing: 0, wordSpacing: 0, margins: 2, justify: false, multipleColumns: true },
-  clear: { fontFamily: 'inter', bold: true, lineSpacing: 1.5, characterSpacing: 0, wordSpacing: 0, margins: 2, justify: false, multipleColumns: true },
+  // (regular weight: a page set bold throughout tires the eye; Bold text is there to turn on)
+  clear: { fontFamily: 'inter', bold: false, lineSpacing: 1.5, characterSpacing: 0, wordSpacing: 0, margins: 2, justify: false, multipleColumns: true },
   // Chinese text reads better with more leading and justified lines
   ming: { fontFamily: 'notoserif', bold: false, lineSpacing: 1.8, characterSpacing: 0.02, wordSpacing: 0, margins: 2, justify: true, multipleColumns: true },
   hei: { fontFamily: 'notosans', bold: false, lineSpacing: 1.75, characterSpacing: 0.02, wordSpacing: 0, margins: 2, justify: true, multipleColumns: true }

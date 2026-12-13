@@ -233,7 +233,8 @@ const THEMES_1_0: Record<string, { paper: PaperId; typeStyle: TypeStyleId; typog
     typography: { ...TYPE_STYLE_TYPOGRAPHY.book, fontFamily: 'charis', lineSpacing: 1.6 }
   },
   paper: { paper: 'rice', typeStyle: 'classic', typography: TYPE_STYLE_TYPOGRAPHY.classic },
-  strong: { paper: 'contrast', typeStyle: 'clear', typography: TYPE_STYLE_TYPOGRAPHY.clear },
+  // (in bold, which Clear no longer is by default)
+  strong: { paper: 'contrast', typeStyle: 'clear', typography: { ...TYPE_STYLE_TYPOGRAPHY.clear, bold: true } },
   warm: { paper: 'kraft', typeStyle: 'elegant', typography: TYPE_STYLE_TYPOGRAPHY.elegant },
   airy: {
     paper: 'rice',

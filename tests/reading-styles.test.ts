@@ -52,7 +52,8 @@ describe('settings from 1.0', () => {
   it('become a paper and a type style', () => {
     expect(migrateReaderSettings({ theme: 'paper' } as never)).toMatchObject({ paper: 'rice', typeStyle: 'classic', customizations: {} })
     expect(migrateReaderSettings({ theme: 'warm' } as never)).toMatchObject({ paper: 'kraft', typeStyle: 'elegant', customizations: {} })
-    expect(migrateReaderSettings({ theme: 'strong' } as never)).toMatchObject({ paper: 'contrast', typeStyle: 'clear', customizations: {} })
+    // 1.0's Strong was bold, which Clear is no longer by default
+    expect(migrateReaderSettings({ theme: 'strong' } as never)).toMatchObject({ paper: 'contrast', typeStyle: 'clear', customizations: { clear: { bold: true } } })
     expect(migrateReaderSettings({ theme: 'standard' } as never)).toMatchObject({ paper: 'white', typeStyle: 'book', customizations: {} })
     const migrated = migrateReaderSettings({ theme: 'warm', background: 'auto', fontSize: 120, scrollMode: 'vertical' } as never)
     expect(migrated).toMatchObject({ background: 'auto', fontSize: 120, scrollMode: 'vertical' })
@@ -144,6 +145,10 @@ describe('type styles by script', () => {
   it('are stored, and a style that is not one is dropped', () => {
     expect(migrateReaderSettings({ typeStyle: 'classic', chineseTypeStyle: 'hei' } as never)).toMatchObject({ typeStyle: 'classic', chineseTypeStyle: 'hei' })
     expect(migrateReaderSettings({ typeStyle: 'classic', chineseTypeStyle: 'gothic' } as never).chineseTypeStyle).toBeUndefined()
+  })
+
+  it('set Clear in its regular weight', () => {
+    expect(TYPE_STYLE_TYPOGRAPHY.clear.bold).toBe(false)
   })
 })
 
