@@ -233,11 +233,13 @@ describe('As published', () => {
     // a page whose publisher names no font: justified, its lines at least 1.75 apart, in whole characters
     expect(css).toContain(':where(html[data-folio-plain]) :where(p:not(:lang(en))) { text-align: justify; }')
     expect(css).toContain('html[data-folio-leading]')
-    expect(css).toContain('html[data-folio-plain] p:not(:is(table, li, figure, aside) p) { box-sizing: border-box; width: round(down, 100%, 1em);')
+    // (only the paragraphs whose publisher sets no margins beside them: a quotation keeps its own)
+    expect(css).toContain('html[data-folio-plain] p[data-folio-measure]:not(:is(table, li, figure, aside) p) { box-sizing: border-box; width: round(down, 100%, 1em);')
+    expect(css).not.toMatch(/html\[data-folio-plain\] p:not[^{]*\{[^}]*margin-inline/)
     // a Chinese type style sets its own leading; its lines are whole characters too (with its letter spacing)
     const ming = buildEpubCss(engineSettings({ ...DEFAULT_READER_SETTINGS, typeStyle: 'ming' }, 'epub', undefined, 'hant'), theme, false, true, true)
     expect(ming).not.toContain('data-folio-leading')
-    expect(ming).toContain('html p:not(:is(table, li, figure, aside) p) { box-sizing: border-box; width: round(down, 100%, 1.02em);')
+    expect(ming).toContain('html p[data-folio-measure]:not(:is(table, li, figure, aside) p) { box-sizing: border-box; width: round(down, 100%, 1.02em);')
     // a book in Latin letters gets none of it
     expect(buildEpubCss(settings, theme, false, false, false)).not.toContain('data-folio-soft')
   })

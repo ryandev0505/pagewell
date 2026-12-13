@@ -3,7 +3,7 @@ import type { ChineseDisplay, HighlightColor, Language, PaperId, ReaderSettings,
 import { isDarkPage, PageColors, PAPER_COLORS, PAPERS, TYPE_STYLE_TYPOGRAPHY, TYPE_STYLES } from '@shared/reader-themes'
 import type { I18nKey } from '../lib/i18n'
 import { chineseHeadingCss, chineseParagraphCss, CREDIT_ATTR, HEADING_ATTR, SOFT_BREAK_ATTR } from './chinese-paragraphs'
-import { CHINESE_LEADING, INITIAL_ATTR, LEADING_ATTR, PLAIN_ATTR } from './page-marks'
+import { CHINESE_LEADING, INITIAL_ATTR, LEADING_ATTR, MEASURE_ATTR, PLAIN_ATTR } from './page-marks'
 import { INK_ATTR, INK_VAR } from './engine/ink-pictures'
 
 /**
@@ -622,10 +622,11 @@ function chineseBookCss(settings: EngineSettings, theme: ThemeColors, asPublishe
     }
   }
   if (!settings.vertical && (asPublished || chineseParagraphs)) {
-    // (not a paragraph in a table, a list or a figure, which is as wide as its box allows)
+    // (only a paragraph its publisher sets no margins beside, page-marks.ts: a quotation or a
+    // signature keeps its own; not one in a table, a list or a figure, as wide as its box allows)
     const page = chineseParagraphs ? 'html' : `html[${PLAIN_ATTR}]`
     rules.push(
-      `${page} p:not(:is(table, li, figure, aside) p) { box-sizing: border-box; width: round(down, 100%, ${1 + settings.characterSpacing}em); margin-inline: auto !important; }`
+      `${page} p[${MEASURE_ATTR}]:not(:is(table, li, figure, aside) p) { box-sizing: border-box; width: round(down, 100%, ${1 + settings.characterSpacing}em); margin-inline: auto !important; }`
     )
   }
   return rules

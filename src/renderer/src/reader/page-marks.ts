@@ -1,8 +1,8 @@
 /**
  * What the reader's CSS (themes.ts) can't tell of a chapter by itself, marked on it once it
  * is laid out in the book's own style: the language its pages are in, which paragraphs open
- * with a large letter, and for a Chinese book, whether its publisher names a font and how
- * close it sets its lines. Attributes and a custom property only, so no CFI moves. The pages
+ * with a large letter, and for a Chinese book, whether its publisher names a font, how
+ * close it sets its lines, and which paragraphs it sets with no margins. Attributes and a custom property only, so no CFI moves. The pages
  * in view and the pages counted in the background are marked alike.
  */
 
@@ -16,6 +16,8 @@ export const PLAIN_ATTR = 'data-folio-plain'
 export const LEADING_ATTR = 'data-folio-leading'
 /** a paragraph that opens with a large letter of text (a drop cap), not a picture of one */
 export const INITIAL_ATTR = 'data-folio-initial'
+/** a paragraph of a Chinese page as wide as its box, with no margins of its publisher's: its lines can be made whole characters long */
+export const MEASURE_ATTR = 'data-folio-measure'
 /** the leading of a Chinese page's paragraphs, a multiple of their size: headings and poems take whole lines of it */
 export const LEADING_VAR = '--folio-leading'
 /** The least leading Chinese text is set at: a book that sets it closer gets CHINESE_LEADING. */
@@ -47,6 +49,7 @@ export function markPage(doc: Document, opts: PageMarkOptions): void {
   if (lang && !root.getAttribute('lang') && !root.getAttributeNS(XML_NS, 'lang')) root.setAttribute('lang', lang)
   if (!opts.vertical) markInitials(doc, view)
   if (!opts.chinese) return
+  if (!opts.vertical) markMeasures(doc, view)
   const sample = textParagraph(doc)
   if (!sample) return
   // the book's own setting, before the marks change it
@@ -75,6 +78,20 @@ function textParagraph(doc: Document): Element | undefined {
   return Array.from(doc.getElementsByTagNameNS('*', 'p')).find(
     (p) => !p.hasAttribute(HEADING_ATTR) && !p.hasAttribute(CREDIT_ATTR) && hasHan(p.textContent ?? '') && (p.textContent ?? '').trim().length > 12
   )
+}
+
+/**
+ * Marks the paragraphs whose publisher sets no margin beside them: the reader may narrow
+ * them to a whole number of characters (themes.ts). A quotation set in from both sides, or a
+ * signature set to the right, keeps the margins its publisher gave it. A paragraph is only
+ * ever marked, never unmarked: once marked, the reader's own margins are what it shows.
+ */
+function markMeasures(doc: Document, view: Window): void {
+  for (const p of Array.from(doc.getElementsByTagNameNS('*', 'p'))) {
+    if (p.hasAttribute(MEASURE_ATTR)) continue
+    const style = view.getComputedStyle(p)
+    if (parseFloat(style.marginLeft) === 0 && parseFloat(style.marginRight) === 0) p.setAttribute(MEASURE_ATTR, '')
+  }
 }
 
 /** Line height as a multiple of the text's size ('normal' is about 1.2). */

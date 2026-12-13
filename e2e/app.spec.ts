@@ -3539,4 +3539,36 @@ test.describe.serial('Pagewell typesetting of a publisher’s Chinese book', () 
       await expect.poll(lines, { timeout: 20_000, message: style }).toEqual({ jingyesi: 4, kangqiao: 4, jinliu: 4, address: 3, hidden: 0 })
     })
   })
+
+  test('keeps the margins its publisher sets beside a quotation and a signature', async () => {
+    await inStyles(async (reader, style) => {
+      const set = (): Promise<Record<string, number> | null> =>
+        reader.evaluate(() => {
+          for (const frame of document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')) {
+            const doc = frame.contentDocument
+            if (!doc?.getElementById('quote')) continue
+            const view = doc.defaultView!
+            const em = parseFloat(view.getComputedStyle(doc.getElementById('prose')!).fontSize)
+            const quote = view.getComputedStyle(doc.getElementById('quote')!)
+            const sign = doc.getElementById('sign')!
+            const prose = view.getComputedStyle(doc.getElementById('prose')!)
+            return {
+              // in ems, and the signature's margin as a share of the column (the quotation's box and margins)
+              quote: Math.round((parseFloat(quote.marginLeft) / em) * 10) / 10,
+              quoteRight: Math.round((parseFloat(quote.marginRight) / em) * 10) / 10,
+              sign: Math.round((parseFloat(view.getComputedStyle(sign).marginLeft) / (parseFloat(quote.width) + parseFloat(quote.marginLeft) + parseFloat(quote.marginRight))) * 100) / 100,
+              // a paragraph with no margins of its own is a whole number of characters wide
+              prose: Math.round((parseFloat(prose.width) / parseFloat(prose.fontSize)) * 1000) / 1000
+            }
+          }
+          return null
+        })
+      await expect.poll(set, { timeout: 20_000, message: style }).not.toBeNull()
+      const measured = (await set())!
+      // (明體 and 黑體 set every paragraph of a Chinese book flush, as they did in 1.8.1, and space its letters)
+      if (style !== 'book') return
+      expect(measured).toMatchObject({ quote: 4, quoteRight: 4, sign: 0.6 })
+      expect(measured.prose).toBe(Math.round(measured.prose))
+    })
+  })
 })
