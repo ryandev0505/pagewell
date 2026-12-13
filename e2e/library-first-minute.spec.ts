@@ -497,3 +497,23 @@ test.describe.serial('Pagewell without samples', () => {
     }
   })
 })
+
+test.describe.serial('Pagewell on Windows', () => {
+  test("Settings has a button to make Pagewell the default, which opens Windows' Default apps", async () => {
+    const { app, library } = await launchApp(undefined, { PAGEWELL_HIDDEN: '1' })
+    try {
+      await expect(library.locator('.welcome')).toBeVisible()
+      await library.keyboard.press('Control+,')
+      const card = library.locator('.settings-card', { hasText: '預設電子書閱讀器' })
+      await expect(card).toContainText('EPUB')
+      await card.getByRole('button', { name: '設為預設…' }).click()
+      // (a test records the page instead of opening Settings; on this PC no installer registered Pagewell)
+      await expect
+        .poll(() => app.evaluate(() => (globalThis as { pagewellDefaultAppsOpened?: string }).pagewellDefaultAppsOpened))
+        .toMatch(/^ms-settings:defaultapps(\?registeredAppUser=Pagewell)?$/)
+    } finally {
+      await app.close()
+    }
+  })
+})
+

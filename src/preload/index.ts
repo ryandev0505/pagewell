@@ -41,6 +41,7 @@ const api: FolioApi = {
   openFeedback: (kind) => ipcRenderer.invoke(IPC.openFeedback, kind),
   isStoreApp: () => ipcRenderer.invoke(IPC.isStoreApp),
   openStoreReview: () => ipcRenderer.invoke(IPC.openStoreReview),
+  openDefaultApps: () => ipcRenderer.invoke(IPC.openDefaultApps),
   getUpdateStatus: () => ipcRenderer.invoke(IPC.updateStatus),
   checkForUpdates: () => ipcRenderer.invoke(IPC.checkForUpdates),
   onUpdateStatus: (cb) => subscribe<[UpdateStatus]>(IPC.updateStatusChanged, cb),

@@ -508,7 +508,10 @@ const zh = {
   emptyCollectionTitle: '這個收藏還沒有書',
   emptyCollectionHelp: '把書的封面拖到左邊的收藏名稱上，或在書上按右鍵選「加入收藏」。',
   goToAll: '查看全部書籍',
-  resumeTitle: '繼續讀《{title}》'
+  resumeTitle: '繼續讀《{title}》',
+  defaultReader: '預設電子書閱讀器',
+  defaultReaderDesc: '在 Windows 設定裡把頁頁設為 EPUB、MOBI、AZW3、PDF、TXT 檔的預設 App，在檔案總管點兩下就用頁頁開啟。',
+  makeDefault: '設為預設…'
 }
 
 export type I18nKey = keyof typeof zh
@@ -1017,7 +1020,10 @@ const en: Record<I18nKey, string> = {
   emptyCollectionTitle: 'This collection is empty',
   emptyCollectionHelp: 'Drag a book\'s cover onto the collection\'s name at the left, or right-click a book and choose Add to collection.',
   goToAll: 'Go to Library',
-  resumeTitle: 'Resume {title}'
+  resumeTitle: 'Resume {title}',
+  defaultReader: 'Default e-book reader',
+  defaultReaderDesc: 'Make Pagewell the default for EPUB, MOBI, AZW3, PDF and TXT files in Windows Settings, so a double-click in File Explorer opens them here.',
+  makeDefault: 'Make default…'
 }
 
 const dictionaries: Record<Language, Record<I18nKey, string>> = { 'zh-TW': zh, 'zh-CN': zhCN, en }

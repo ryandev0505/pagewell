@@ -5,6 +5,7 @@ import type { AppearanceMode, Language, LegalDocument, SyncInfo } from '@shared/
 import { confirmDialog } from '../components/Dialogs'
 import {
   IconAppTheme,
+  IconDefaultApp,
   IconFeedback,
   IconHeart,
   IconGoal,
@@ -125,6 +126,11 @@ export function SettingsPage(): React.JSX.Element {
       </SettingsCard>
 
       <h2 className="settings-group">{t('reading')}</h2>
+      <SettingsCard icon={<IconDefaultApp />} title={t('defaultReader')} description={t('defaultReaderDesc')}>
+        <button className="btn" onClick={() => void window.folio.openDefaultApps()}>
+          {t('makeDefault')}
+        </button>
+      </SettingsCard>
       <SettingsCard icon={<IconHyphenation />} title={t('autoHyphenation')} description={t('autoHyphenationDesc')}>
         <ToggleSwitch
           on={settings.reader.autoHyphenation}

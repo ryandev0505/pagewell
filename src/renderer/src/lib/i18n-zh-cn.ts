@@ -511,5 +511,8 @@ export const zhCN: Record<I18nKey, string> = {
   emptyCollectionTitle: '这个收藏夹还没有书',
   emptyCollectionHelp: '把书的封面拖到左边的收藏夹名称上，或在书上点右键选“加入收藏夹”。',
   goToAll: '查看全部图书',
-  resumeTitle: '继续读《{title}》'
+  resumeTitle: '继续读《{title}》',
+  defaultReader: '默认电子书阅读器',
+  defaultReaderDesc: '在 Windows 设置中把页页设为 EPUB、MOBI、AZW3、PDF、TXT 文件的默认应用，在文件资源管理器中双击即可用页页打开。',
+  makeDefault: '设为默认…'
 }

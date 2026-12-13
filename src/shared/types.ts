@@ -354,6 +354,8 @@ export interface FolioApi {
   isStoreApp(): Promise<boolean>
   /** opens Pagewell's ratings and reviews in the Microsoft Store app */
   openStoreReview(): Promise<void>
+  /** opens Windows' Default apps settings, at Pagewell's own page where Windows knows it */
+  openDefaultApps(): Promise<void>
   getUpdateStatus(): Promise<UpdateStatus>
   /** ask GitHub now; resolves with the new status */
   checkForUpdates(): Promise<UpdateStatus>
@@ -446,6 +448,7 @@ export const IPC = {
   openFeedback: 'shell:open-feedback',
   isStoreApp: 'app:is-store',
   openStoreReview: 'shell:open-store-review',
+  openDefaultApps: 'shell:open-default-apps',
   updateStatus: 'updates:status',
   checkForUpdates: 'updates:check',
   updateStatusChanged: 'event:update-status',
