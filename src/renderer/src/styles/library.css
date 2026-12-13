@@ -1624,3 +1624,10 @@
 .dialog-body.restoring h3 {
   margin: 0;
 }
+/* it blocks the window from the first moment, but shows only when the restore takes a while:
+   a quick one doesn't flash a dialog */
+.dialog-backdrop.restoring,
+.dialog-backdrop.restoring > .dialog {
+  animation-delay: 0.4s;
+  animation-fill-mode: both;
+}

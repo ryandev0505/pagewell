@@ -119,7 +119,7 @@ export function DataSettings(): React.JSX.Element {
     <>
       {busy === 'restore' && (
         // nothing in the library can be changed or opened while it is being replaced
-        <div className="dialog-backdrop">
+        <div className="dialog-backdrop restoring">
           <div className="dialog" role="alertdialog" aria-busy="true" aria-label={t('restoring')}>
             <div className="dialog-body restoring">
               <div className="spinner" />
