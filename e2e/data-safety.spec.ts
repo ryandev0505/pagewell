@@ -224,7 +224,9 @@ test.describe.serial('Pagewell your data is safe and yours', () => {
     await seedAlice(userData)
     const root = join(userData, 'library')
     const user = process.env.USERNAME!
-    execFileSync('icacls', [root, '/inheritance:r', '/grant:r', `${user}:(OI)(CI)RX`], { stdio: 'ignore' })
+    // a deny entry, of writing only: granting just read and run didn't stop the CI runner
+    // (an administrator) from writing, and denying W denies reading too (it holds SYNCHRONIZE)
+    execFileSync('icacls', [root, '/deny', `${user}:(OI)(CI)(WD,AD,WEA,WA,DE,DC)`], { stdio: 'ignore' })
     try {
       const { app, library } = await launchApp(userData)
       try {
@@ -248,6 +250,7 @@ test.describe.serial('Pagewell your data is safe and yours', () => {
         await app.close()
       }
     } finally {
+      execFileSync('icacls', [root, '/remove:d', user, '/T'], { stdio: 'ignore' })
       execFileSync('icacls', [root, '/reset', '/T'], { stdio: 'ignore' })
     }
     rmSync(userData, { recursive: true, force: true })

@@ -386,9 +386,23 @@ test.describe.serial('Pagewell read aloud', () => {
     await expect.poll(async () => (await aloud(reader)).section).toBe(chapterTwo - 1)
     await reader.keyboard.press('Control+Shift+U')
     await expect.poll(async () => (await aloud(reader)).phase).toBe('playing')
+    // set while paused in chapter I: the last page of a chapter can be read before a menu is
+    // opened (on a small screen it holds a few lines)
+    await reader.keyboard.press('Space')
+    await expect.poll(async () => (await aloud(reader)).phase).toBe('paused')
+    expect((await aloud(reader)).sentence.section).toBe(chapterTwo - 1)
     await bar(reader).locator('button[aria-label="睡眠計時器"]').click()
     await reader.click('.menu-item:has-text("讀完本章")')
-    await expect.poll(async () => (await aloud(reader)).phase, { timeout: 30_000 }).toBe('paused')
+    await reader.keyboard.press('Space')
+    await expect
+      .poll(
+        async () => {
+          const now = await aloud(reader)
+          return `${now.phase} ${now.sentence?.section}`
+        },
+        { timeout: 30_000 }
+      )
+      .toBe(`paused ${chapterTwo}`)
     const paused = await aloud(reader)
     // paused at the first sentence of the next chapter, which it had not read
     expect(paused.sentence.section).toBe(chapterTwo)
