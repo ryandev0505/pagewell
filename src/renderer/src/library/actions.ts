@@ -20,6 +20,9 @@ export function reportImport(result: ImportResult, t: Translate): void {
 export async function addBooksViaDialog(t: Translate): Promise<void> {
   const result = await window.folio.importFiles()
   reportImport(result, t)
+  // one book picked: it opens, as a book opened from File Explorer does
+  const books = [...result.added, ...result.duplicates]
+  if (books.length === 1 && !result.rejected.length) openBook(books[0].id)
 }
 
 export async function importPaths(paths: string[], t: Translate): Promise<void> {

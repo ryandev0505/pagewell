@@ -270,6 +270,34 @@ test.describe.serial('Pagewell, the first minute', () => {
       await ctx.app.close()
     }
   })
+
+  test('one book added through Add books opens; several stay in the library', async () => {
+    const ctx = await launchApp(undefined, { PAGEWELL_HIDDEN: '1' })
+    try {
+      const { app, library } = ctx
+      const pick = (paths: string[]): Promise<void> =>
+        app.evaluate(({ dialog }, p) => {
+          ;(dialog as unknown as { showOpenDialog: () => Promise<unknown> }).showOpenDialog = async () => ({ canceled: false, filePaths: p })
+        }, paths)
+      await pick([join(FIXTURES, 'hongloumeng.txt')])
+      await library.click('.welcome-add .btn.accent')
+      await expect.poll(() => readers(ctx).length, { timeout: 30_000 }).toBe(1)
+      await expect.poll(() => shownText(readers(ctx)[0])).toContain('第一回')
+      await closeReaders(ctx)
+      // two at once: they are added, and the library says so
+      await pick([join(FIXTURES, 'alice.epub'), join(FIXTURES, 'sample.pdf')])
+      await library.click('.command-bar .btn.accent')
+      await expect(library.locator('.toast')).toContainText('2')
+      await library.waitForTimeout(800)
+      expect(readers(ctx)).toHaveLength(0)
+      // the same file again: it is there already, and opens
+      await pick([join(FIXTURES, 'hongloumeng.txt')])
+      await library.click('.command-bar .btn.accent')
+      await expect.poll(() => readers(ctx).length).toBe(1)
+    } finally {
+      await ctx.app.close()
+    }
+  })
 })
 
 test.describe.serial('Pagewell without samples', () => {
