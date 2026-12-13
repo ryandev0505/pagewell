@@ -53,11 +53,11 @@ Add books with **Add books**, `Ctrl+O`, or by dragging files into the window, an
 **Reading**
 - Two pages side by side on a wide window; a single column keeps to about 70 characters a line. Turn pages with the arrows, the keyboard or the mouse wheel. A running footer shows the chapter, the pages left in it and about how long they take at your pace, and the page number.
 - Scroll through an EPUB continuously across chapters; scroll a PDF vertically or horizontally.
-- Pick the paper and the type separately. Six papers, each with a light and a dark page (or automatic): White, Rice Paper (with a fibre texture), Mist, Kraft, Celadon and High Contrast. Six type styles, each previewed with the book's own title: As Published, Classic, Elegant, Clear, and a Chinese serif and sans with more leading for Chinese text.
+- Pick the paper and the type separately. Six papers, each with a light and a dark page (or automatic): White, Rice Paper (with a fiber texture), Mist, Kraft, Celadon and High Contrast. Six type styles, each previewed with the book's own title: As Published, Classic, Elegant, Clear, and a Chinese serif and sans with more leading for Chinese text.
 - Adjust any type style: font, bold, line spacing, character and word spacing, margins, justification and columns. Each style remembers its own changes.
 - Fonts: the publisher's, Windows fonts (Georgia, Palatino Linotype, Microsoft JhengHei and more), and bundled open fonts (Charis SIL, Crimson Pro, Source Serif 4, Inter, Fira Sans, Noto Serif, Noto Sans, jf open huninn). Chinese text in a Latin serif falls back to Noto Serif, except in Classic (Georgia), which sets it in PMingLiU, and Elegant (Palatino), in DFKai-SB, where Windows has them. Simplified characters are set in the faces drawn for them (Noto Serif SC, Microsoft YaHei, SimSun, KaiTi), with punctuation where mainland China puts it; Traditional ones in the Taiwan faces (Noto Serif TC, Microsoft JhengHei, PMingLiU, DFKai-SB).
 - **Chinese books**: set any Chinese book in **vertical lines**, read right to left, in lines that run the height of the window, up to the 40 characters of a printed column. Show a Simplified book in **Traditional** characters, or a Traditional book in **Simplified** ones (Pagewell asks once, and remembers per book); highlights and notes stay on their words, and a search finds the book's own characters too. Taiwan or mainland terms are an option. A narrow space sets Chinese apart from Latin letters and digits, and the stray spaces that scanned and plain-text books leave between characters are taken out. Chinese books from Project Gutenberg are set as a printed book: paragraphs indented two characters, with no space between them, and when their contents list no chapters, the chapters (第一回…) are found in the text.
-- Highlight in five marker colours or underline, and add notes; a selection made with the mouse keeps whole words. The notes pane lists them by chapter, with your bookmarks on a second tab.
+- Highlight in five marker colors or underline, and add notes; a selection made with the mouse keeps whole words. The notes pane lists them by chapter, with your bookmarks on a second tab.
 - **Quote cards**: set a passage as a page of a book: the frame of an old book's page, ruled lines when it runs vertically, the title in the last line, your note in the margin in vermilion, and the 頁頁 seal. On your paper and in your type, horizontal or vertical, as a post (4:5), a story (9:16) or a square; copy it or save it as a PNG.
 - Contents with page numbers, PDF thumbnails, and search for words, phrases or a page number. After a jump, a "Back to page N" button in the footer takes you back.
 - **Notes**: click a note's mark in the text and the note opens there, on a slip over the page, instead of sending you to the back of the book; "Go to note" opens it where the book has it. Any other link in the book goes where it points, and the footer offers the way back.
@@ -130,7 +130,7 @@ Every push runs [CI](.github/workflows/ci.yml) on Windows: typecheck, unit tests
 ### Project structure
 
 ```
-src/main/            main process: windows (title bar, paper colours), IPC, library storage, book file streaming
+src/main/            main process: windows (title bar, paper colors), IPC, library storage, book file streaming
 src/preload/         the window.folio API exposed through contextBridge (sandboxed)
 src/shared/          types, IPC channel names, papers and type styles shared by both sides
 src/renderer/src/
@@ -139,7 +139,7 @@ src/renderer/src/
     engine/          reading engines: EPUB (epub.js, patched, with background pagination) and PDF (pdf.js)
   audio/             audiobook player
   components/        shared components (Fluent icons, menus, popovers, dialogs, toggle switch)
-  lib/               i18n, catalogues, TXT and Kindle to EPUB, ID3 tags, reading goals, pdf.js setup, settings store
+  lib/               i18n, catalogs, TXT and Kindle to EPUB, ID3 tags, reading goals, pdf.js setup, settings store
 tests/               unit tests (vitest)
 e2e/                 end-to-end tests (Playwright for Electron), screenshot scripts and test books
 scripts/             build helpers: fonts, pdf.js assets, icons, the sample PDF, third-party notices
@@ -153,7 +153,7 @@ Pagewell used to be called Folio. On its first start it copies the library from 
 ## Limitations
 
 - Auto-hyphenation uses TeX hyphenation patterns, because Electron doesn't support CSS hyphenation on Windows.
-- Books with DRM, and MOBI/AZW files, are not supported.
+- Books with DRM, and Amazon’s KFX format, are not supported.
 
 ## Contributing
 
@@ -162,7 +162,7 @@ Bug reports and pull requests are welcome; please read [CONTRIBUTING.md](CONTRIB
 ## License
 
 - Pagewell is free software under the GNU General Public License, version 3 or (at your option) any later version. See [LICENSE](LICENSE). It comes with absolutely no warranty.
-- The libraries, fonts and data included in the app keep their own licences, listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and under Settings → About in the app. `npm run notices` generates that file from what the build actually bundles.
+- The libraries, fonts and data included in the app keep their own licenses, listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and under Settings → About in the app. `npm run notices` generates that file from what the build actually bundles.
 - The test books in `e2e/fixtures/` are public-domain works from Project Gutenberg and a PDF made from one of them; see [e2e/fixtures/README.md](e2e/fixtures/README.md). They are not part of the app.
 - The interface icons are Microsoft's Fluent UI System Icons (MIT). The app icon, the 頁 seal, is original to this project (`build/icon.svg`); its glyph is from Noto Serif TC (SIL Open Font License).
 - Free Books and Free Audiobooks use the public APIs of Gutendex (Project Gutenberg) and LibriVox. Pagewell is not affiliated with Project Gutenberg or LibriVox. Project Gutenberg is a registered trademark of the Project Gutenberg Literary Archive Foundation. Windows is a trademark of Microsoft Corporation.
