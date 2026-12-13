@@ -569,5 +569,8 @@ export const zhCN: Record<I18nKey, string> = {
   minutesNOne: '1 分钟',
   chaptersNOne: '1 章',
   downloadsNOne: '1 次下载',
-  playbackPosition: '播放位置'
+  playbackPosition: '播放位置',
+  // the engines loaded with each book (1.9 performance)
+  openAppDamaged: '页页缺少打开这本书所需的文件',
+  openAppDamagedBody: '这本书没有问题，是页页自己的文件不完整。请在 Windows 设置的“应用”中修复页页，或重新安装页页。'
 }

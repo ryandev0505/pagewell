@@ -568,7 +568,10 @@ const zh = {
   minutesNOne: '1 分鐘',
   chaptersNOne: '1 章',
   downloadsNOne: '1 次下載',
-  playbackPosition: '播放位置'
+  playbackPosition: '播放位置',
+  // the engines loaded with each book (1.9 performance): when one won't load
+  openAppDamaged: '頁頁缺少開啟這本書需要的檔案',
+  openAppDamagedBody: '這本書沒有問題，是頁頁自己的檔案不完整。請在 Windows 設定的「應用程式」中修復頁頁，或重新安裝頁頁。'
 }
 
 export type I18nKey = keyof typeof zh
@@ -1135,7 +1138,10 @@ const en: Record<I18nKey, string> = {
   minutesNOne: '1 minute',
   chaptersNOne: '1 chapter',
   downloadsNOne: '1 download',
-  playbackPosition: 'Position'
+  playbackPosition: 'Position',
+  // the engines loaded with each book (1.9 performance)
+  openAppDamaged: 'Pagewell is missing a file it needs to open this book',
+  openAppDamagedBody: 'The book is fine: Pagewell’s own files are incomplete. Repair Pagewell in Windows Settings under Apps, or install it again.'
 }
 
 const dictionaries: Record<Language, Record<I18nKey, string>> = { 'zh-TW': zh, 'zh-CN': zhCN, en }

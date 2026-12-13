@@ -57,6 +57,22 @@ import { ReaderNotice } from './ReaderNotice'
 
 const CHROME_IDLE_MS = 2600
 
+/** The error a reader window fails with when a file of the app's own (an engine) won't load. */
+const APP_FILES_DAMAGED = 'app-files-damaged'
+
+/**
+ * The engine for a book, loaded with it. When it won't load, the app's own files are missing
+ * or damaged, not the book: the reader is told to repair or reinstall the app.
+ */
+async function loadEngine<T>(load: () => Promise<T>): Promise<T> {
+  try {
+    return await load()
+  } catch (err) {
+    console.error('The reading engine could not be loaded', err)
+    throw new Error(APP_FILES_DAMAGED)
+  }
+}
+
 // ---------------------------------------------------------------- helpers
 
 // The main process keeps book data in memory and debounces disk writes, so
@@ -625,7 +641,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
       const events = makeEvents(bookId)
       const container = viewportRef.current
       if (record.format === 'pdf') {
-        const { PdfEngine } = await import('./engine/pdf-engine')
+        const { PdfEngine } = await loadEngine(() => import('./engine/pdf-engine'))
         created = new PdfEngine({
           data: file,
           container,
@@ -662,7 +678,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
           cjk = converted.book.cjk
           textStart = converted.start
         }
-        const { EpubEngine } = await import('./engine/epub-engine')
+        const { EpubEngine } = await loadEngine(() => import('./engine/epub-engine'))
         created = new EpubEngine({
           data: epubData,
           container,
@@ -924,11 +940,12 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
           {status === 'error' && error !== BOOK_FILE_MISSING && (
             <div className="reader-overlay error">
               {/* a book locked by DRM, a PDF by a password, or a Kindle book in KFX is no damaged file: say why it is not open */}
+              {/* (nor is a book the app can't open because its own files are damaged) */}
               <strong>
-                {withAppName(t(error === LOCKED_BOOK ? 'openLocked' : error === PDF_PASSWORD_REFUSED ? 'pdfPasswordTitle' : error === OTHER_KINDLE ? 'openOtherKindle' : 'openFailed'))}
+                {withAppName(t(error === APP_FILES_DAMAGED ? 'openAppDamaged' : error === LOCKED_BOOK ? 'openLocked' : error === PDF_PASSWORD_REFUSED ? 'pdfPasswordTitle' : error === OTHER_KINDLE ? 'openOtherKindle' : 'openFailed'))}
               </strong>
               <span>
-                {withAppName(t(error === LOCKED_BOOK ? 'openLockedBody' : error === PDF_PASSWORD_REFUSED ? 'pdfPasswordRefused' : error === OTHER_KINDLE ? 'openOtherKindleBody' : 'openFailedBody'))}
+                {withAppName(t(error === APP_FILES_DAMAGED ? 'openAppDamagedBody' : error === LOCKED_BOOK ? 'openLockedBody' : error === PDF_PASSWORD_REFUSED ? 'pdfPasswordRefused' : error === OTHER_KINDLE ? 'openOtherKindleBody' : 'openFailedBody'))}
               </span>
               <button className="btn" onClick={() => void window.folio.showLibrary()}>
                 {t('backToLibrary')}

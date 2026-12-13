@@ -452,4 +452,24 @@ test.describe.serial('Pagewell reader windows', () => {
       await ctx.app.close()
     }
   })
+
+  test("an engine that won't load is the app's files to repair, not a damaged book", async () => {
+    const ctx = await launchApp()
+    try {
+      await importFixtures(ctx.library, ['alice.epub'])
+      // the EPUB engine's file can't be read (a damaged or partly removed install)
+      await ctx.app.evaluate(({ session }) => {
+        session.defaultSession.webRequest.onBeforeRequest({ urls: ['file://*/*'] }, (details, callback) =>
+          callback({ cancel: /\/assets\/epub-engine-[^/]*\.js$/.test(details.url) })
+        )
+      })
+      const reader = await openReader(ctx.app, ctx.library, 'Alice')
+      const overlay = reader.locator('.reader-overlay.error')
+      await expect(overlay).toContainText('頁頁缺少開啟這本書需要的檔案')
+      await expect(overlay).toContainText('修復頁頁')
+      await expect(overlay).not.toContainText('損毀')
+    } finally {
+      await ctx.app.close()
+    }
+  })
 })
