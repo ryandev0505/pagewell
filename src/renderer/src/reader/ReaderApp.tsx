@@ -81,15 +81,17 @@ function isTyping(e: KeyboardEvent): boolean {
 }
 
 /**
- * Whether a key was pressed on the page: in the book, on the stage around it (its page
- * arrows too), or with nothing focused. A focused control keeps its keys: Space presses a
- * button, the arrows move through a group of choices.
+ * Whether a key was pressed on the page: in the book (its frame, or a PDF's own layers, which
+ * take focus when clicked), on the stage around it (its page arrows too), or with nothing
+ * focused. A focused control keeps its keys: Space presses a button, the arrows move through
+ * a group of choices.
  */
 function onThePage(e: KeyboardEvent): boolean {
   const el = e.target as HTMLElement | null
   // the book's own page, in its frame
   if (!el || el.ownerDocument !== document) return true
   if (el === document.body || el === document.documentElement || el.closest('.page-arrow')) return true
+  if (el.closest('.reader-viewport')) return !el.closest('input, textarea, select')
   return !!el.closest('.reader-stage') && !el.closest('button, a, input, select, textarea, [role], [tabindex]')
 }
 
@@ -759,10 +761,14 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
       if ((e.target as HTMLElement).closest?.('.popover, .notes-sidebar')) return
       handleWheel(e)
     }
-    // a click on the toolbar or a page arrow leaves the keys with the page: a button that
-    // kept the focus would keep the arrows and Space too (the keyboard still reaches it with Tab)
+    // a click on the toolbar or a button on the stage (a page arrow, the way back) leaves the
+    // keys with the page: a button that kept the focus would keep the arrows and Space too
+    // (the keyboard still reaches it with Tab)
     const onPointerDown = (e: MouseEvent): void => {
-      if ((e.target as HTMLElement).closest?.('.reader-toolbar button, .page-arrow')) e.preventDefault()
+      // ...and so does a choice picked with the mouse in Reading settings (a paper, a style)
+      if ((e.target as HTMLElement).closest?.('.reader-toolbar button, .reader-stage button, .reading-pane [role="radio"], .reading-pane [role="option"]')) {
+        e.preventDefault()
+      }
     }
     window.addEventListener('keydown', onKey)
     window.addEventListener('mousemove', onMove)

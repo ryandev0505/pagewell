@@ -649,5 +649,56 @@ test.describe.serial('Pagewell, keys and clicks that act on what they should', (
     expect(readers(ctx)).toHaveLength(1)
     await closeReaders(ctx)
   })
+
+  test('in a PDF, the keys turn pages after a click on the page', async () => {
+    const { app, library } = ctx
+    await importFixtures(library, ['alice.epub', 'xiyouji.epub', 'hongloumeng.txt', 'sample.pdf'])
+    const reader = await openReader(app, library, 'Sample PDF')
+    await waitReady(reader)
+    await reader.waitForSelector('.textLayer span', { timeout: 30_000 })
+    const page = (): Promise<number> => reader.evaluate(() => (window as any).__folioReader.useReader.getState().relocation.pageLeft as number)
+    const box = await reader.evaluate(() => {
+      const spans = [...document.querySelectorAll('.textLayer span')].filter((s) => {
+        const r = s.getBoundingClientRect()
+        return r.width > 20 && r.top > 0 && r.left > 0 && r.bottom < innerHeight && r.right < innerWidth
+      })
+      const r = spans[0].getBoundingClientRect()
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+    })
+    await reader.mouse.click(box.x, box.y)
+    for (const key of ['ArrowRight', 'PageDown', 'Space']) {
+      const before = await page()
+      await reader.keyboard.press(key)
+      await expect.poll(page, { message: key }).toBeGreaterThan(before)
+    }
+    await reader.close()
+  })
+
+  test('after a mouse pick in Reading settings, or a click on the way back, the arrows turn the page', async () => {
+    const { app, library } = ctx
+    const reader = await openReader(app, library, 'Alice')
+    await waitReady(reader)
+    const place = (): Promise<string> => reader.evaluate(() => (window as any).__folioReader.useReader.getState().relocation.location)
+    const paper = (): Promise<string> => library.evaluate(async () => (await window.folio.getLibrary()).settings.reader.paper)
+    await reader.click('button[aria-label="閱讀設定"]')
+    await reader.click('.paper-row [role="radio"] >> nth=1')
+    await expect.poll(paper).toBe(await reader.locator('.paper-row [role="radio"] >> nth=1').getAttribute('data-paper'))
+    const picked = await paper()
+    const here = await place()
+    await reader.keyboard.press('ArrowRight')
+    await expect.poll(place).not.toBe(here)
+    expect(await paper()).toBe(picked)
+    await library.evaluate(() => window.folio.updateSettings({ reader: { paper: 'white' } as never }))
+    // the way back after a jump: clicked, it leaves the keys with the page too
+    await reader.keyboard.press('Control+t')
+    await reader.click('.toc-row:has-text("CHAPTER V.")')
+    await reader.keyboard.press('Control+t')
+    await reader.click('.toc-row:has-text("CHAPTER VIII.")')
+    await reader.locator('.jump-btn').first().click()
+    const back = await place()
+    await reader.keyboard.press('ArrowRight')
+    await expect.poll(place).not.toBe(back)
+    await reader.close()
+  })
 })
 
