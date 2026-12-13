@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { hasLatinQuote, pageLang, sameFamilies } from '../src/renderer/src/reader/page-marks'
+import { hasLatinQuote, LATIN_QUOTES_ATTR, pageLang, sameFamilies, textParagraph } from '../src/renderer/src/reader/page-marks'
+
+/** A chapter of paragraphs (text, and whether it is marked as quoting English), as textParagraph reads one. */
+const chapter = (paragraphs: [string, boolean][]): Pick<Document, 'getElementsByTagNameNS'> =>
+  ({
+    getElementsByTagNameNS: () =>
+      paragraphs.map(([textContent, quoting]) => ({ textContent, hasAttribute: (name: string) => quoting && name === LATIN_QUOTES_ATTR }))
+  }) as unknown as Pick<Document, 'getElementsByTagNameNS'>
 
 describe('page marks', () => {
   it('tell the fonts a page is set in from those a publisher names', () => {
@@ -20,5 +27,15 @@ describe('page marks', () => {
     for (const text of ['怎么叫做‘未入流’？', '老孙便是。’却', '“那个是妖仙？”', '‘ 1999 ’', 'Project Gutenberg-tm']) expect(hasLatinQuote(text), text).toBe(false)
     // (a node that starts after an element: <em>It</em>’s)
     expect(hasLatinQuote('’s goals')).toBe(true)
+  })
+
+  it('measure a chapter on a paragraph without English quotation marks, or on one with them where all have them', () => {
+    const plain = '玉帝垂帘问曰：“那个是妖仙？”悟空却才躬身答应道'
+    const quoting = '老师说：It’s a fine day，我们一起去公园散步吧'
+    expect(textParagraph(chapter([[quoting, true], [plain, false]]))?.textContent).toBe(plain)
+    // a bilingual reader's chapter, every paragraph with an apostrophe: still measured, so the
+    // page is marked plain and its apostrophes keep their fonts
+    expect(textParagraph(chapter([[quoting, true], [quoting.replace('It’s', 'Don’t'), true]]))?.textContent).toBe(quoting)
+    expect(textParagraph(chapter([['It’s short', true]]))).toBeUndefined()
   })
 })

@@ -78,16 +78,21 @@ export function pageLang(opts: Pick<PageMarkOptions, 'language' | 'chinese' | 's
   return lang || undefined
 }
 
-/** A paragraph of the chapter's Chinese text, not a heading or a credit (nor one with English quotation marks, set in other fonts), to measure. */
-function textParagraph(doc: Document): Element | undefined {
-  return Array.from(doc.getElementsByTagNameNS('*', 'p')).find(
-    (p) =>
-      !p.hasAttribute(HEADING_ATTR) &&
-      !p.hasAttribute(CREDIT_ATTR) &&
-      !p.hasAttribute(LATIN_QUOTES_ATTR) &&
-      hasHan(p.textContent ?? '') &&
-      (p.textContent ?? '').trim().length > 12
-  )
+/**
+ * A paragraph of the chapter's Chinese text, not a heading or a credit, to measure: one
+ * without English quotation marks where there is one, as a page marked plain sets those in
+ * other fonts (themes.ts); else one with them (a bilingual reader's, all of them): measured
+ * before the page is marked plain, it is set as the rest of the page is.
+ */
+export function textParagraph(doc: Pick<Document, 'getElementsByTagNameNS'>): Element | undefined {
+  let quoting: Element | undefined
+  for (const p of Array.from(doc.getElementsByTagNameNS('*', 'p'))) {
+    const text = p.textContent ?? ''
+    if (p.hasAttribute(HEADING_ATTR) || p.hasAttribute(CREDIT_ATTR) || !hasHan(text) || text.trim().length <= 12) continue
+    if (!p.hasAttribute(LATIN_QUOTES_ATTR)) return p
+    quoting ??= p
+  }
+  return quoting
 }
 
 /** ‘ or ’ beside a Latin letter: an English apostrophe or quotation mark (It’s, ‘good’), not a Chinese quotation mark. */
