@@ -972,7 +972,9 @@ if (gotLock) {
   pendingOpenPaths = bookPathsFromArgv(process.argv)
 
   app.whenReady().then(async () => {
-    app.setAppUserModelId('com.pagewell.reader')
+    // a packaged (Store) app has the AppUserModelID Windows gave it; setting another one
+    // splits its taskbar button and hides its jump list
+    if (!process.windowsStore) app.setAppUserModelId('com.pagewell.reader')
     Menu.setApplicationMenu(null)
     guardSession()
     migrateFromFolio()
