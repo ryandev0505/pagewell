@@ -255,7 +255,7 @@ test.describe.serial('Pagewell', () => {
     await expect(dialog).toHaveCount(0)
     // updates (not checked: the test run gives no release server) and feedback
     await expect(settings.locator('.settings-card', { hasText: '自動檢查更新' }).getByRole('switch')).toBeChecked()
-    await expect(settings.locator('.settings-card', { hasText: '查看有沒有新版本' })).toBeVisible()
+    await expect(settings.locator('.settings-card', { hasText: '檢查是否有新版本' })).toBeVisible()
     await expect(settings.getByRole('button', { name: '回報問題' })).toBeVisible()
     await expect(settings.getByRole('button', { name: '提出建議' })).toBeVisible()
     await library.click('nav >> text="全部"')
@@ -2303,7 +2303,7 @@ test.describe.serial('Pagewell books it cannot open', () => {
     await expect(dialog.locator('input')).toHaveAttribute('type', 'password')
     await dialog.locator('input').fill('wrong')
     await dialog.locator('button[type="submit"]').click()
-    await expect(dialog).toContainText('密碼不對')
+    await expect(dialog).toContainText('密碼錯誤')
     await expect(dialog.locator('input')).toHaveValue('')
     await dialog.locator('input').fill('pagewell')
     await dialog.locator('button[type="submit"]').click()
