@@ -312,7 +312,7 @@ async function simplifiedShots(app: ElectronApplication, library: Page): Promise
     const simplified: [string, string, string][] = [
       ['紅樓夢', '红楼梦', '曹雪芹'],
       ['水滸傳', '水浒传', '施耐庵'],
-      ['三國志演義', '三国志演义', '罗贯中'],
+      ['三國', '三国演义', '罗贯中'],
       ['論語', '论语', '孔子'],
       ['浮生六記', '浮生六记', '沈复'],
       ['吶喊', '呐喊', '鲁迅']
@@ -593,10 +593,22 @@ async function main(): Promise<void> {
     }
 
     // ---------------------------------------------------------------- library
-    // a Taiwanese reader's shelf: a Chinese classic first in Continue reading
+    // a Taiwanese reader's shelf: Chinese classics first in Continue reading, and 三國演義 by
+    // the name Taiwan knows it by (Project Gutenberg's is 三國志演義)
     await library.evaluate(async () => {
-      const book = (await window.folio.getLibrary()).books.find((b) => b.title.includes('西遊記'))
-      if (book) await window.folio.updateBook(book.id, { lastOpenedAt: Date.now() + 1000 })
+      const { books } = await window.folio.getLibrary()
+      const now = Date.now()
+      const day = 86_400_000
+      const patches: [string, Record<string, unknown>][] = [
+        ['西遊記', { lastOpenedAt: now + 1000 }],
+        ['浮生六記', { progress: 0.35, lastOpenedAt: now - 2 * day }],
+        ['Pride and Prejudice', { lastOpenedAt: now - 4 * day }],
+        ['三國志演義', { title: '三國演義' }]
+      ]
+      for (const [part, patch] of patches) {
+        const book = books.find((b) => b.title.includes(part))
+        if (book) await window.folio.updateBook(book.id, patch)
+      }
     })
     await library.click('nav >> text="首頁"')
     await shot(library, 'library')
@@ -611,7 +623,10 @@ async function main(): Promise<void> {
     await shot(library, 'settings')
     await library.click('nav >> text="免費書庫"')
     await library.locator('[data-shelf="gutenberg-popular"] .store-tile').first().waitFor({ timeout: 180_000 })
+    await library.locator('[data-shelf="gutenberg-zh"] .store-tile').first().waitFor({ timeout: 180_000 })
     await coversIn(library, '[data-shelf="gutenberg-popular"]')
+    // down to the popular shelf's heading, so the row of Chinese classics is seen whole
+    await library.evaluate(() => document.querySelector('[data-shelf="gutenberg-popular"]')!.scrollIntoView({ block: 'start' }))
     await library.waitForTimeout(1500)
     await shot(library, 'free-books')
     // --no-search keeps the search shot there is: its Free books results come from
@@ -689,22 +704,31 @@ async function main(): Promise<void> {
       await selectText(r)
       await mark(r, color)
     }
-    // ...made over the past weeks, as a reader's are (saved from the library window, so the
-    // reader hears of it)
+    // ...made over the past weeks, as a reader's are, one of them with a note (saved from the
+    // library window, so the reader hears of it)
     await library.evaluate(async () => {
       const { books } = await window.folio.getLibrary()
       const book = books.find((b) => b.title.includes('Pride and Prejudice'))!
       const data = await window.folio.getBookData(book.id)
       const count = data.annotations.length
-      const annotations = data.annotations.map((a, i) => ({ ...a, createdAt: Date.now() - (count - i) * 5 * 86_400_000 }))
+      const annotations = data.annotations.map((a, i) => ({
+        ...a,
+        createdAt: Date.now() - (count - i) * 5 * 86_400_000,
+        ...(i === 0 ? { note: '夏綠蒂的婚姻觀。後來她嫁給了柯林斯。' } : {})
+      }))
       await window.folio.saveBookData(book.id, { annotations })
     })
     await r.waitForTimeout(500)
     await r.click('button[aria-label="筆記與書籤"]')
     await r.waitForTimeout(800)
-    // to the second mark, so the page beside the list shows marks too
+    // to the second mark, so the page beside the list shows marks too; then a page on and
+    // back with the page's arrows, so no "Back to page N" is left in the footer
     await r.click('.note-card >> nth=1')
     await r.waitForTimeout(1500)
+    await r.click('.page-arrow.right')
+    await r.waitForTimeout(900)
+    await r.click('.page-arrow.left')
+    await r.waitForTimeout(1200)
     await wake(r)
     await shot(r, 'notes')
     await r.click('button[aria-label="筆記與書籤"]')
