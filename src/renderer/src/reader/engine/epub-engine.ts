@@ -2,8 +2,17 @@ import { Book, EpubCFI, Rendition } from 'epubjs'
 import type Contents from 'epubjs/types/contents'
 import type Section from 'epubjs/types/section'
 import type { NavItem } from 'epubjs/types/navigation'
-import type { Annotation, Bookmark } from '@shared/types'
-import { estimateCharsPerPage, locationCountsBySection, PageEstimator } from '../pages'
+import type { Annotation, Bookmark, PageCounts } from '@shared/types'
+import {
+  estimateCharsPerPage,
+  LOCATIONS_VERSION,
+  locationCountsBySection,
+  PageEstimator,
+  paginationKey,
+  rememberedPageCounts,
+  rememberPageCounts,
+  savedPageCounts
+} from '../pages'
 import { scriptLang } from '@shared/language'
 import { isGeneratedGutenbergCover } from '../../lib/covers'
 import { openEpub } from '../../lib/epub-files'
@@ -99,6 +108,8 @@ export interface EpubEngineOptions {
   theme: ThemeColors
   initialLocation?: string
   cachedLocations?: string
+  /** the book's pages counted in the layouts it was read in before (BookData.pageCounts) */
+  cachedPageCounts?: PageCounts[]
   /** Hint for page estimation; detected from the book language when omitted. */
   cjk?: boolean
   /** the publisher set the book in vertical lines, its pages turning right to left */
@@ -199,11 +210,14 @@ export class EpubEngine implements ReaderEngine {
    * after its last character, and how far into the book that is, once the book is measured.
    */
   private storyEnd: { index: number; cfi: string; share?: number } | null = null
+  /** the book's pages counted in the layouts it was read in (BookData.pageCounts), newest first */
+  private pageCounts: PageCounts[]
 
   constructor(opts: EpubEngineOptions) {
     this.opts = opts
     this.settings = opts.settings
     this.theme = opts.theme
+    this.pageCounts = rememberedPageCounts(opts.cachedPageCounts)
     this.blendMarks()
   }
 
@@ -993,23 +1007,9 @@ export class EpubEngine implements ReaderEngine {
           lineHeight: this.settings.lineSpacing,
           cjk: this.cjk
         })
-        const key = [
-          Math.round(geom.textWidth),
-          Math.round(geom.textHeight),
-          geom.divisor,
-          this.settings.fontSize,
-          this.settings.fontFamily,
-          this.settings.script,
-          this.settings.lineSpacing,
-          this.settings.characterSpacing,
-          this.settings.wordSpacing,
-          this.settings.bold,
-          this.settings.justify,
-          this.settings.hyphenate,
-          this.settings.vertical,
-          this.chineseParagraphs()
-        ].join('|')
-        this.estimator.setLayout(cpp, key)
+        const key = this.layoutKey()
+        // a layout the book was read in before has its pages counted already
+        if (this.estimator.setLayout(cpp, key)) this.restorePageCounts(key)
         this.schedulePagination(key)
         if (sd?.total) this.estimator.measure(loc.start.index, sd.total)
         const before = this.estimator.pagesBefore(loc.start.index)
@@ -1844,6 +1844,47 @@ export class EpubEngine implements ReaderEngine {
   private paginationTimer: ReturnType<typeof setTimeout> | null = null
 
   /**
+   * The layout the pages are counted in, as a key for the counts saved with the book: the
+   * room the hidden rendition is given (startPagination), the type, the reader's settings
+   * and the book's own.
+   */
+  private layoutKey(): string {
+    const rect = this.opts.container.getBoundingClientRect()
+    return paginationKey({
+      version: `${__APP_VERSION__}/${LOCATIONS_VERSION}`,
+      width: Math.round(rect.width),
+      height: Math.round(rect.height),
+      pixelRatio: window.devicePixelRatio,
+      book: {
+        language: this.metadata.language,
+        cjk: this.cjk,
+        chinese: this.chinese,
+        gutenberg: this.gutenberg,
+        verticalBook: !!this.opts.verticalBook
+      },
+      settings: this.settings
+    })
+  }
+
+  /** Takes the pages saved for a layout as measured: a book read so before isn't counted again. */
+  private restorePageCounts(key: string): void {
+    const estimator = this.estimator
+    if (!estimator) return
+    const pages = savedPageCounts(this.pageCounts, key, estimator.sectionCount)
+    pages?.forEach((count, section) => {
+      if (count > 0) estimator.measure(section, count)
+    })
+  }
+
+  /** Saves the pages counted in a layout with the book's data, for the next time it is read so. */
+  private savePageCounts(key: string): void {
+    const estimator = this.estimator
+    if (!estimator) return
+    this.pageCounts = rememberPageCounts(this.pageCounts, { key, pages: estimator.measuredCounts() })
+    this.opts.events.onPageCounts?.(this.pageCounts)
+  }
+
+  /**
    * Real page numbers: Lay out every chapter once in a hidden
    * rendition of the same size and typography and record its page count; the
    * estimator then reports exact numbers. Restarted when the layout changes.
@@ -1853,6 +1894,11 @@ export class EpubEngine implements ReaderEngine {
     this.paginator?.cancel()
     this.paginator = null
     if (this.paginationTimer) clearTimeout(this.paginationTimer)
+    // every page of this layout is known (saved the last time it was read so): nothing to count
+    if (this.estimator?.complete) {
+      this.paginator = { key, cancel: () => undefined, done: true }
+      return
+    }
     this.paginationTimer = setTimeout(() => this.startPagination(key), 1500)
   }
 
@@ -1924,6 +1970,7 @@ export class EpubEngine implements ReaderEngine {
       job.done = true
       cancel()
       job.cancel = () => undefined
+      this.savePageCounts(key)
       this.emitRelocation()
     })()
   }

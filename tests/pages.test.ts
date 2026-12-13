@@ -1,5 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { estimateCharsPerPage, locationCountsBySection, PageEstimator, ReadingPace } from '../src/renderer/src/reader/pages'
+import { DEFAULT_READER_SETTINGS } from '../src/shared/types'
+import {
+  estimateCharsPerPage,
+  locationCountsBySection,
+  PAGE_COUNT_LAYOUTS,
+  PageEstimator,
+  paginationKey,
+  ReadingPace,
+  rememberedPageCounts,
+  rememberPageCounts,
+  savedPageCounts,
+  type PaginationLayout
+} from '../src/renderer/src/reader/pages'
+import { engineSettings } from '../src/renderer/src/reader/themes'
 
 describe('estimateCharsPerPage', () => {
   it('fits more Latin characters than CJK characters on a page', () => {
@@ -48,6 +61,75 @@ describe('PageEstimator', () => {
     expect(est.total()).toBe(11)
     est.setLayout(500, 'b')
     expect(est.total()).toBe(8)
+  })
+})
+
+describe('page counts kept with the book', () => {
+  const layout = (): PaginationLayout => ({
+    version: '1.9.0/4',
+    width: 1100,
+    height: 760,
+    pixelRatio: 1.5,
+    book: { language: 'zh-TW', cjk: true, chinese: true, gutenberg: false, verticalBook: false },
+    settings: engineSettings(DEFAULT_READER_SETTINGS, 'epub', { traditional: false }, 'hant', 1.5)
+  })
+
+  it('counts again when any setting that moves a page break changes', () => {
+    const base = layout()
+    const before = paginationKey(base)
+    expect(paginationKey(layout())).toBe(before)
+    const names = Object.keys(base.settings)
+    // every setting the engine is given, including ones added later
+    expect(names.length).toBeGreaterThanOrEqual(20)
+    for (const name of names) {
+      const value = (base.settings as unknown as Record<string, unknown>)[name]
+      const changed = typeof value === 'boolean' ? !value : typeof value === 'number' ? value + 1 : `${String(value)}-other`
+      const key = paginationKey({ ...base, settings: { ...base.settings, [name]: changed } })
+      // pages are counted only when they turn: how a scrolled book scrolls moves no page break
+      if (name === 'scrollMode' || name === 'scrolled') expect(key, name).toBe(before)
+      else expect(key, name).not.toBe(before)
+    }
+  })
+
+  it('counts again in another window size, pixel ratio, version or book', () => {
+    const base = layout()
+    const before = paginationKey(base)
+    expect(paginationKey({ ...base, width: 1101 })).not.toBe(before)
+    expect(paginationKey({ ...base, height: 761 })).not.toBe(before)
+    expect(paginationKey({ ...base, pixelRatio: 1 })).not.toBe(before)
+    expect(paginationKey({ ...base, version: '1.9.1/4' })).not.toBe(before)
+    for (const [name, value] of Object.entries(base.book)) {
+      expect(paginationKey({ ...base, book: { ...base.book, [name]: typeof value === 'boolean' ? !value : 'en' } }), name).not.toBe(before)
+    }
+  })
+
+  it('keeps the last few layouts, the newest first', () => {
+    let list = rememberPageCounts([], { key: 'a', pages: [1] })
+    for (const key of ['b', 'c', 'a', 'd', 'e']) list = rememberPageCounts(list, { key, pages: [2] })
+    expect(PAGE_COUNT_LAYOUTS).toBe(4)
+    expect(list.map((c) => c.key)).toEqual(['e', 'd', 'a', 'c'])
+  })
+
+  it('takes saved counts only when they fit the book', () => {
+    const list = rememberedPageCounts([null, 'x', { key: 'k', pages: [3, 0, 5] }, { key: 'bad', pages: 'no' }, { key: 'half', pages: [1.5, 2, 2] }])
+    expect(list.map((c) => c.key)).toEqual(['k', 'half'])
+    expect(rememberedPageCounts(undefined)).toEqual([])
+    expect(savedPageCounts(list, 'k', 3)).toEqual([3, 0, 5])
+    expect(savedPageCounts(list, 'k', 4)).toBeNull() // another edition of the book
+    expect(savedPageCounts(list, 'half', 3)).toBeNull()
+    expect(savedPageCounts(list, 'other', 3)).toBeNull()
+  })
+
+  it('gives back what it measured, and says when the layout changed', () => {
+    const est = new PageEstimator([2, 2, 2], 1000)
+    expect(est.setLayout(1000, 'a')).toBe(true)
+    expect(est.setLayout(900, 'a')).toBe(false)
+    est.measure(0, 4)
+    est.measure(2, 6)
+    expect(est.measuredCounts()).toEqual([4, 0, 6])
+    expect(est.complete).toBe(false)
+    est.measure(1, 1)
+    expect(est.complete).toBe(true)
   })
 })
 

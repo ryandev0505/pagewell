@@ -1,4 +1,4 @@
-import type { Annotation, Bookmark } from '@shared/types'
+import type { Annotation, Bookmark, PageCounts } from '@shared/types'
 import type { EngineSettings, ThemeColors } from '../themes'
 import type { NoteNode } from './notes'
 
@@ -106,6 +106,8 @@ export interface EngineEvents {
   onContextMenu(info: ContextInfo): void
   /** the contents changed after opening (chapters found in the text) */
   onTocChanged?(toc: TocItem[]): void
+  /** pages were counted in a layout: the book's page counts to save, newest first */
+  onPageCounts?(counts: PageCounts[]): void
 }
 
 export interface BookmarkSnapshot {

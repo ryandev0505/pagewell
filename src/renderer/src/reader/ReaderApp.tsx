@@ -397,7 +397,8 @@ function makeEvents(bookId: string): EngineEvents {
     // a link in the text went elsewhere in the book: the footer offers the way back
     onLinkJump: () => recordJump(),
     onLocationsReady: (serialized) => void window.folio.saveBookData(bookId, { locations: serialized, locationsVersion: LOCATIONS_VERSION }),
-    onTocChanged: (toc) => useReader.setState({ toc })
+    onTocChanged: (toc) => useReader.setState({ toc }),
+    onPageCounts: (pageCounts) => void window.folio.saveBookData(bookId, { pageCounts })
   }
 }
 
@@ -660,6 +661,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
           initialLocation: data.location ?? textStart,
           // locations taken on an older version of the chapter markup are generated again
           cachedLocations: data.locationsVersion === LOCATIONS_VERSION ? data.locations : undefined,
+          cachedPageCounts: data.pageCounts,
           cjk,
           verticalBook: layout.vertical,
           fixedLayout: layout.fixed

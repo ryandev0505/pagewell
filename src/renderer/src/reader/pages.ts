@@ -1,3 +1,6 @@
+import type { PageCounts } from '@shared/types'
+import type { EngineSettings } from './themes'
+
 /**
  * Page-number estimation for reflowable books.
  *
@@ -9,6 +12,8 @@
  *   - the real page count of every section the reader has actually displayed
  *     in the current layout (measured, overrides the estimate).
  * Page numbers are therefore exact inside a chapter and stable across turns.
+ * Every section is then laid out once in the background to count its pages,
+ * and the counts are saved with the book for that layout (paginationKey).
  */
 
 /**
@@ -48,6 +53,59 @@ export function locationCountsBySection(spinePositions: number[], sectionCount: 
   return counts
 }
 
+/** How many layouts' page counts a book keeps: the window sizes and type it is read in. */
+export const PAGE_COUNT_LAYOUTS = 4
+
+/** The reader's settings that don't move a page break: pages are counted only when they turn. */
+const NOT_LAYOUT = new Set<keyof EngineSettings>(['scrollMode', 'scrolled'])
+
+/** What a book's pages are laid out in. */
+export interface PaginationLayout {
+  /** the app's version and the chapter markup's (LOCATIONS_VERSION): its type and markup */
+  version: string
+  /** the room the pages are laid out in, in CSS px */
+  width: number
+  height: number
+  /** device pixels to a CSS px: type is set on whole device pixels */
+  pixelRatio: number
+  /** what is known of the book that picks its type and paragraphs (its language, its source) */
+  book: Record<string, string | number | boolean | undefined>
+  settings: EngineSettings
+}
+
+/**
+ * Everything a book's page breaks depend on, as a key for its saved page counts. Each of
+ * the reader's settings counts unless it is known not to (NOT_LAYOUT): a setting added
+ * later then has its pages counted again, rather than show page numbers that are wrong.
+ */
+export function paginationKey(layout: PaginationLayout): string {
+  const sorted = (record: object): [string, unknown][] =>
+    Object.entries(record).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+  const settings = sorted(layout.settings).filter(([name]) => !NOT_LAYOUT.has(name as keyof EngineSettings))
+  return JSON.stringify([layout.version, layout.width, layout.height, layout.pixelRatio, sorted(layout.book), settings])
+}
+
+/**
+ * A book's saved page counts, as far as they are well formed: they come from its data file,
+ * which another PC may have written.
+ */
+export function rememberedPageCounts(list: unknown): PageCounts[] {
+  if (!Array.isArray(list)) return []
+  return list.filter((c): c is PageCounts => typeof c?.key === 'string' && Array.isArray(c.pages)).slice(0, PAGE_COUNT_LAYOUTS)
+}
+
+/** A book's saved page counts with one layout's new ones, newest first, the last few layouts only. */
+export function rememberPageCounts(list: readonly PageCounts[], counts: PageCounts, keep = PAGE_COUNT_LAYOUTS): PageCounts[] {
+  return [counts, ...list.filter((c) => c.key !== counts.key)].slice(0, keep)
+}
+
+/** The pages of each section saved for a layout, if they fit the book: a whole count for each of its sections. */
+export function savedPageCounts(list: readonly PageCounts[], key: string, sections: number): number[] | null {
+  const pages = list.find((c) => c.key === key)?.pages
+  if (!pages || pages.length !== sections) return null
+  return pages.every((n) => Number.isInteger(n) && n >= 0) ? pages : null
+}
+
 export class PageEstimator {
   private readonly counts: number[]
   private readonly charsPerLocation: number
@@ -77,9 +135,10 @@ export class PageEstimator {
     return sum
   }
 
-  /** Update the layout; measurements from a different layout are discarded. */
-  setLayout(charsPerPage: number, key: string): void {
-    if (key !== this.layoutKey) {
+  /** Update the layout; measurements from a different layout are discarded. True when the layout changed. */
+  setLayout(charsPerPage: number, key: string): boolean {
+    const changed = key !== this.layoutKey
+    if (changed) {
       this.layoutKey = key
       this.measured.clear()
       this.prefix = null
@@ -88,6 +147,7 @@ export class PageEstimator {
       this.charsPerPage = Math.max(1, charsPerPage)
       this.prefix = null
     }
+    return changed
   }
 
   /** Record the real number of pages of a displayed section. */
@@ -101,6 +161,11 @@ export class PageEstimator {
 
   isMeasured(section: number): boolean {
     return this.measured.has(section)
+  }
+
+  /** The real number of pages of each section, 0 for one not measured, to save them. */
+  measuredCounts(): number[] {
+    return this.counts.map((_, section) => this.measured.get(section) ?? 0)
   }
 
   /** true once every section has a real page count for the current layout */

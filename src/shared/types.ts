@@ -280,6 +280,16 @@ export interface BookData {
   chinese?: ChineseDisplay
   /** where reading aloud was: the CFI of the start of the sentence it read last */
   readAloud?: string
+  /** the pages of each chapter file in the last few layouts the book was read in, newest first */
+  pageCounts?: PageCounts[]
+}
+
+/** A book's pages counted in one layout, so they aren't counted again when it is read so again. */
+export interface PageCounts {
+  /** the window size, type and settings they were counted in (reader/pages.ts paginationKey) */
+  key: string
+  /** the pages of each section of the book, in reading order; 0 for one not counted yet */
+  pages: number[]
 }
 
 /** How a Chinese book is shown. Only the page changes, never the book file. */
