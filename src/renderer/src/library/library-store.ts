@@ -27,6 +27,26 @@ interface LibraryUiState {
   setAnchor(id: string | null): void
 }
 
+/**
+ * The books of a library sent again, with the records that haven't changed kept as they were
+ * (the same objects, and the same list when none changed): a book's tile is drawn again only
+ * when its book changes.
+ */
+export function keepUnchanged(before: BookRecord[], after: BookRecord[]): BookRecord[] {
+  const known = new Map(before.map((b) => [b.id, b]))
+  let changed = before.length !== after.length
+  const books = after.map((book, i) => {
+    const old = known.get(book.id)
+    if (old && JSON.stringify(old) === JSON.stringify(book)) {
+      if (before[i] !== old) changed = true
+      return old
+    }
+    changed = true
+    return book
+  })
+  return changed ? books : before
+}
+
 export const useLibrary = create<LibraryUiState>((set) => ({
   loaded: false,
   books: [],

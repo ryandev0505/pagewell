@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, IpcRendererEvent, webUtils } from 'electron'
 import { IPC } from '../shared/types'
-import type { AppSettings, BookData, FolioApi, LibraryState, UpdateStatus } from '../shared/types'
+import type { AppSettings, BookData, FolioApi, LibraryState, ReadingStats, UpdateStatus } from '../shared/types'
 import type { LibraryHealth } from '../shared/data-safety'
 
 
@@ -53,6 +53,7 @@ const api: FolioApi = {
   closeWindow: () => ipcRenderer.send(IPC.closeWindow),
   onLibraryChanged: (cb) => subscribe<[LibraryState]>(IPC.libraryChanged, cb),
   onBookProgress: (cb) => subscribe<[string, number]>(IPC.bookProgress, cb),
+  onStatsChanged: (cb) => subscribe<[ReadingStats]>(IPC.statsChanged, cb),
   onSettingsChanged: (cb) => subscribe<[AppSettings]>(IPC.settingsChanged, cb),
   onBookDataChanged: (cb) => subscribe<[string, BookData]>(IPC.bookDataChanged, cb),
   onFullScreenChanged: (cb) => subscribe<[boolean]>(IPC.fullScreenChanged, cb),

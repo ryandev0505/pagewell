@@ -391,6 +391,8 @@ export interface FolioApi {
   onLibraryChanged(cb: (state: LibraryState) => void): () => void
   /** how far a book is read changed (a page turned): sent alone, not with the library */
   onBookProgress(cb: (id: string, progress: number) => void): () => void
+  /** reading time was added: the reading statistics alone, not with the library */
+  onStatsChanged(cb: (stats: ReadingStats) => void): () => void
   onSettingsChanged(cb: (settings: AppSettings) => void): () => void
   onBookDataChanged(cb: (id: string, data: BookData) => void): () => void
   onFullScreenChanged(cb: (full: boolean) => void): () => void
@@ -487,6 +489,7 @@ export const IPC = {
   settingsChanged: 'event:settings-changed',
   bookDataChanged: 'event:bookdata-changed',
   bookProgress: 'event:book-progress',
+  statsChanged: 'event:stats-changed',
   fullScreenChanged: 'event:fullscreen-changed',
   addReadingTime: 'stats:add',
   renderCard: 'card:render',

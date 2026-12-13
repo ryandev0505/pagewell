@@ -37,9 +37,11 @@ export function RatingAsk(): React.JSX.Element | null {
       if (live) stats.current = state.stats
     })
     const off = window.folio.onLibraryChanged((state) => (stats.current = state.stats))
+    const offStats = window.folio.onStatsChanged((next) => (stats.current = next))
     return () => {
       live = false
       off()
+      offStats()
     }
   }, [])
 

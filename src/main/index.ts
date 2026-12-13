@@ -622,7 +622,9 @@ function registerIpc(): void {
     const goals = store.getSettings().goals
     const before = store.todaySeconds()
     store.addReadingTime(seconds, new Date(), typeof bookId === 'string' ? bookId : undefined)
-    broadcastLibrary()
+    // every 15 s of reading: the reading time alone, not the whole library to every window
+    const stats = store.getState().stats
+    for (const win of allWindows()) win.webContents.send(IPC.statsChanged, stats)
     // Reading goal completion notification
     const goal = goals.dailyMinutes * 60
     if (goals.enabled && before < goal && store.todaySeconds() >= goal && Notification.isSupported() && !hiddenWindows) {

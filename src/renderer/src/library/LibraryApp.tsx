@@ -18,7 +18,7 @@ import type { SectionId } from './filter'
 import { HomeView } from './HomeView'
 import { queueMetadataExtraction } from './importer'
 import { LibraryNotices, useLibraryUnavailable } from './LibraryNotices'
-import { useLibrary } from './library-store'
+import { keepUnchanged, useLibrary } from './library-store'
 import { SearchView } from './SearchView'
 import { SettingsPage } from './SettingsPage'
 import { StoreView } from './StoreView'
@@ -46,7 +46,7 @@ function useLibrarySync(): void {
     })
     const offLib = window.folio.onLibraryChanged((state) => {
       useLibrary.setState((s) => ({
-        books: state.books,
+        books: keepUnchanged(s.books, state.books),
         collections: state.collections,
         stats: state.stats,
         userName: state.userName,
@@ -64,12 +64,15 @@ function useLibrarySync(): void {
         return { books }
       })
     })
+    // reading time added (every 15 s of reading): the goals and statistics change, not the books
+    const offStats = window.folio.onStatsChanged((stats) => useLibrary.setState({ stats }))
     const offSettings = window.folio.onSettingsChanged((settings) => useAppStore.getState().setSettings(settings))
     const offOpenSettings = window.folio.onOpenSettings(() => useLibrary.getState().setSection('settings'))
     return () => {
       disposed = true
       offLib()
       offProgress()
+      offStats()
       offSettings()
       offOpenSettings()
     }

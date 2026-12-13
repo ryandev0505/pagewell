@@ -722,6 +722,8 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
       useAppStore.getState().setSettings(state.settings)
       const record = state.books.find((b) => b.id === bookId)
       if (record) {
+        // (the library is sent whole when any book changes: this one may not have)
+        if (JSON.stringify(record) === JSON.stringify(useReader.getState().book)) return
         useReader.setState({ book: record })
         document.title = record.title
       } else {

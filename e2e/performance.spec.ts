@@ -211,9 +211,10 @@ test.describe.serial('Pagewell reading progress', () => {
       await reader.waitForTimeout(1500)
       await ctx.library.evaluate(() => {
         const w = window as any
-        w.__heard = { library: 0, progress: 0 }
+        w.__heard = { library: 0, progress: 0, stats: 0 }
         window.folio.onLibraryChanged(() => w.__heard.library++)
         window.folio.onBookProgress(() => w.__heard.progress++)
+        window.folio.onStatsChanged(() => w.__heard.stats++)
       })
       // every write of library.json while the pages turn
       let writtenAt = statSync(libraryFile(ctx.userData)).mtimeMs
@@ -230,13 +231,17 @@ test.describe.serial('Pagewell reading progress', () => {
       clearInterval(watch)
       const heard = await ctx.library.evaluate(() => (window as any).__heard)
       expect(heard.progress).toBeGreaterThanOrEqual(8)
-      // (reading time is sent with the library every 15 s)
-      expect(heard.library).toBeLessThanOrEqual(1)
+      expect(heard.library).toBe(0)
       // at most one write in 10 s (it was one a turn)
       expect(writes).toBeLessThanOrEqual(Math.ceil((Date.now() - start) / 10_000))
       // the book's tile shows how far it is read
       const { progress } = await relocation(reader)
       await expect(ctx.library.locator(`.book-tile[data-book-id="${id}"] .progress-text`)).toHaveText(`${Math.max(1, Math.floor(progress * 100))}%`)
+      // reading time, added every 15 s of reading, is sent alone too
+      const stats = await ctx.library.evaluate(() => (window as any).__heard.stats)
+      await reader.evaluate((bookId) => window.folio.addReadingTime(15, bookId), id)
+      await expect.poll(() => ctx.library.evaluate(() => (window as any).__heard.stats)).toBe(stats + 1)
+      expect(await ctx.library.evaluate(() => (window as any).__heard.library)).toBe(0)
       await expect
         .poll(() => JSON.parse(readFileSync(libraryFile(ctx.userData), 'utf8')).books[0].progress, { timeout: 15_000 })
         .toBe(progress)
