@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import {
   bitmapNudge,
   buildEpubCss,
+  bundledFamilyCssUrl,
   engineSettings,
   fontCss,
   FONT_CHOICES,
@@ -256,5 +257,43 @@ describe('As published', () => {
     expect(css).toContain('p[data-folio-initial]::first-letter { initial-letter: 2;')
     expect(css).toContain('h1, h2, h3, h4, h5, h6 { break-after: avoid; }')
     expect(css).toMatch(/:has\(> figcaption, > \.caption[^{]*\{ break-inside: avoid; \}/)
+  })
+})
+
+describe("a chapter's bundled fonts", () => {
+  const theme = paperColors('white', false)
+  const settings = engineSettings(DEFAULT_READER_SETTINGS, 'epub', undefined, 'hant')
+  const imports = (css: string): string[] => css.split('\n').filter((line) => line.startsWith('@import'))
+
+  it('are imported family by family, only those its style names, before its other rules', () => {
+    // all 556 faces in every chapter left about 2 MB in the reader for each chapter laid out
+    const css = buildEpubCss(settings, theme, false, false, true)
+    expect(imports(css)).toEqual([
+      '@import url("fonts/folio-fonts-punctuation-serif-tc.css");',
+      '@import url("fonts/folio-fonts-charis.css");',
+      '@import url("fonts/folio-fonts-noto-serif-tc.css");'
+    ])
+    expect(css.split('\n').slice(0, 3)).toEqual(imports(css))
+    expect(imports(buildEpubCss({ ...settings, fontFamily: 'huninn' }, theme, false, false, true))).toContain(
+      '@import url("fonts/folio-fonts-huninn.css");'
+    )
+    // a Windows font needs none of them
+    expect(imports(buildEpubCss({ ...settings, fontFamily: 'mingliu' }, theme, false, false, true))).toEqual([])
+    // every family the style names is imported, whatever the font and the characters
+    for (const choice of FONT_CHOICES) {
+      for (const script of ['hant', 'hans'] as const) {
+        const reading = engineSettings({ ...DEFAULT_READER_SETTINGS, fontFamily: choice.key }, 'epub', undefined, script)
+        const style = buildEpubCss(reading, theme, false, true, true)
+        const named = new Set(Array.from(style.matchAll(/'(Folio [^']+)'/g), (m) => bundledFamilyCssUrl(m[1])))
+        expect(imports(style).map((line) => /"([^"]+)"/.exec(line)![1]).sort()).toEqual([...named].sort())
+      }
+    }
+  })
+
+  it('are each in a file of their own, as copy-fonts.mjs names it', () => {
+    const script = readFileSync(join(__dirname, '..', 'scripts', 'copy-fonts.mjs'), 'utf8')
+    expect(script).toContain("const file = `folio-fonts-${family.replace(/^Folio /, '').toLowerCase().replace(/ /g, '-')}.css`")
+    expect(bundledFamilyCssUrl('Folio Noto Serif TC')).toBe('fonts/folio-fonts-noto-serif-tc.css')
+    expect(bundledFamilyCssUrl('Folio Punctuation Song SC')).toBe('fonts/folio-fonts-punctuation-song-sc.css')
   })
 })

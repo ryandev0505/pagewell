@@ -417,9 +417,23 @@ export function fontLabel(choice: FontChoice, language: Language, script: Chines
   return typeof label === 'string' ? label : label[language]
 }
 
-/** URL of the bundled @font-face rules (absolute, so EPUB content documents can @import it). */
-export function bundledFontsCssUrl(): string {
-  return typeof document === 'undefined' ? 'fonts/folio-fonts.css' : new URL('fonts/folio-fonts.css', document.baseURI).href
+/**
+ * URL of one bundled family's @font-face rules (scripts/copy-fonts.mjs writes a file for each),
+ * absolute, so EPUB content documents can @import it.
+ */
+export function bundledFamilyCssUrl(family: string): string {
+  const file = `fonts/folio-fonts-${family.replace(/^Folio /, '').toLowerCase().replace(/ /g, '-')}.css`
+  return typeof document === 'undefined' ? file : new URL(file, document.baseURI).href
+}
+
+/**
+ * The @imports of the bundled fonts a chapter's style names, and of no others. Every family's
+ * faces in every chapter (556 of them, most slices of the Chinese fonts) left about 2 MB in
+ * the reader for each chapter laid out, which no garbage collection gave back.
+ */
+export function bundledFontImports(css: string): string[] {
+  const families = new Set(Array.from(css.matchAll(/'(Folio [^']+)'/g), (m) => m[1]))
+  return [...families].map((family) => `@import url("${bundledFamilyCssUrl(family)}");`)
 }
 
 export const FONT_SIZES = [70, 80, 90, 100, 110, 120, 135, 150, 170, 190, 215, 240]
@@ -650,7 +664,6 @@ export function buildEpubCss(
 ): string {
   const font = fontCss(settings.fontFamily, settings.script, chinese, settings.bitmapFree)
   const rules: string[] = [
-    `@import url("${bundledFontsCssUrl()}");`,
     `@namespace epub url("http://www.idpf.org/2007/ops");`,
     `html { font-size: ${textPercent(settings.fontSize)}% !important; color-scheme: ${theme.dark ? 'dark' : 'light'}; }`,
     // A raised note number or other superscript takes no room of its own above its line: set
@@ -785,7 +798,8 @@ export function buildEpubCss(
       `body { box-sizing: border-box !important; max-width: 38em !important; margin-left: auto !important; margin-right: auto !important; padding-left: 40px !important; padding-right: 40px !important; }`
     )
   }
-  return rules.join('\n')
+  // (@imports come first in a stylesheet)
+  return [...bundledFontImports(rules.join('\n')), ...rules].join('\n')
 }
 
 /**

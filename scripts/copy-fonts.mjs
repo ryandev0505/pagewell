@@ -102,4 +102,18 @@ for (const [family, dir, local] of [
 }
 
 writeFileSync(join(dest, 'folio-fonts.css'), css.join('\n') + '\n')
+
+// Each family's rules on their own as well, folio-fonts-<family>.css (themes.ts
+// bundledFamilyCssUrl): a chapter imports only the families its style names. All 556 faces
+// in every chapter left about 2 MB in the reader for each chapter laid out.
+const families = new Map()
+for (const rule of css.join('\n').match(/@font-face\s*\{[^}]*\}/g)) {
+  const family = /font-family:\s*'([^']+)'/.exec(rule)?.[1]
+  if (!family?.startsWith('Folio ')) throw new Error(`unexpected @font-face rule ${rule.slice(0, 80)}`)
+  families.set(family, [...(families.get(family) ?? []), rule])
+}
+for (const [family, rules] of families) {
+  const file = `folio-fonts-${family.replace(/^Folio /, '').toLowerCase().replace(/ /g, '-')}.css`
+  writeFileSync(join(dest, file), rules.join('\n') + '\n')
+}
 console.log('fonts copied to', dest)

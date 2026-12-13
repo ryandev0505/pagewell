@@ -1399,7 +1399,7 @@ test.describe.serial('Pagewell chapters in one file', () => {
       // after the text is first laid out, so here it is held back on purpose.
       await app.evaluate(({ session }) => {
         session.defaultSession.webRequest.onBeforeRequest((details, callback) => {
-          if (details.url.includes('folio-fonts.css')) setTimeout(() => callback({}), 300)
+          if (/\/fonts\/folio-fonts[\w-]*\.css/.test(details.url)) setTimeout(() => callback({}), 300)
           else callback({})
         })
       })
