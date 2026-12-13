@@ -629,7 +629,7 @@ function registerIpc(): void {
         inLanguage(store.getSettings().language, {
           'zh-TW': { title: '已達成今日閱讀目標', body: `你今天已閱讀 ${n} 分鐘。` },
           'zh-CN': { title: '已完成今日阅读目标', body: `你今天已阅读 ${n} 分钟。` },
-          en: { title: 'Reading goal met', body: `You read ${n} minutes today.` }
+          en: { title: 'Reading goal met', body: `You read ${n} minute${n === 1 ? '' : 's'} today.` }
         })
       ).show()
     }

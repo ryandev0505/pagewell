@@ -267,7 +267,7 @@ export function StoreDetail({ item, onClose }: { item: StoreItem; onClose(): voi
   const get = (): void => void read(item).then((ok) => ok && onClose())
 
   const progress = busy !== undefined ? (busy >= 0 ? `${Math.round(busy * 100)}%` : t('loadingStore')) : null
-  const meta = [bookLanguageName(item.language, language), item.durationText, item.downloads ? t('downloadsN', { n: item.downloads.toLocaleString() }) : '', t('publicDomain')]
+  const meta = [bookLanguageName(item.language, language), item.durationText, item.downloads ? (item.downloads === 1 ? t('downloadsNOne') : t('downloadsN', { n: item.downloads.toLocaleString() })) : '', t('publicDomain')]
 
   return (
     <div className="dialog-backdrop store-sheet-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -311,7 +311,7 @@ export function StoreDetail({ item, onClose }: { item: StoreItem; onClose(): voi
         )}
         {item.tracks && (
           <div className="store-tracks">
-            <div className="store-tracks-head">{t('chaptersN', { n: item.tracks.length })}</div>
+            <div className="store-tracks-head">{item.tracks.length === 1 ? t('chaptersNOne') : t('chaptersN', { n: item.tracks.length })}</div>
             {item.tracks.slice(0, 8).map((tr, i) => (
               <div key={i} className="store-track">
                 {tr.title}

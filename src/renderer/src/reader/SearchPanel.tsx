@@ -92,7 +92,7 @@ export function SearchPanel({ anchorRef }: { anchorRef: RefObject<HTMLElement | 
   let status = ''
   if (searching && !results.length) status = t('searching')
   else if (done && !results.length && query.trim()) status = t('noMatches', { q: query.trim() })
-  else if (results.length) status = results.length >= 1000 ? t('resultsCountMore', { n: 1000 }) : t('resultsCount', { n: results.length })
+  else if (results.length) status = results.length >= 1000 ? t('resultsCountMore', { n: 1000 }) : results.length === 1 ? t('resultsCountOne') : t('resultsCount', { n: results.length })
 
   return (
     <Popover

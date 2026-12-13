@@ -74,14 +74,14 @@ export function ReadingGoals({ books }: { books: BookRecord[] }): React.JSX.Elem
               <span className="goal-ring-text">{minutes}</span>
             </div>
             <div className="goal-today-text">
-              <div className="goal-main">{t('minutesOfGoal', { m: minutes, g: goals.dailyMinutes })}</div>
+              <div className="goal-main">{goals.dailyMinutes === 1 ? t('minutesOfGoalOne', { m: minutes }) : t('minutesOfGoal', { m: minutes, g: goals.dailyMinutes })}</div>
               <div className="goal-sub">
-                {met ? t('goalMet') : t('keepReadingToGoal', { n: goals.dailyMinutes - minutes })}
+                {met ? t('goalMet') : goals.dailyMinutes - minutes === 1 ? t('keepReadingToGoalOne') : t('keepReadingToGoal', { n: goals.dailyMinutes - minutes })}
               </div>
               <div className="goal-sub">
-                {t('currentStreak', { n: current })}
+                {current === 1 ? t('currentStreakOne') : t('currentStreak', { n: current })}
                 {t('listSeparator')}
-                {t('longestStreak', { n: longest })}
+                {longest === 1 ? t('longestStreakOne') : t('longestStreak', { n: longest })}
               </div>
             </div>
           </div>
@@ -104,7 +104,7 @@ export function ReadingGoals({ books }: { books: BookRecord[] }): React.JSX.Elem
               )
             )}
           </div>
-          <div className="goal-main">{t('booksOfGoal', { n: finished.length, g: goals.yearlyBooks })}</div>
+          <div className="goal-main">{goals.yearlyBooks === 1 ? t('booksOfGoalOne', { n: finished.length }) : t('booksOfGoal', { n: finished.length, g: goals.yearlyBooks })}</div>
         </div>
       </div>
     </section>

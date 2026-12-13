@@ -557,5 +557,16 @@ export const zhCN: Record<I18nKey, string> = {
   backupNotesLeftOutOne: '；1 本书的划线和笔记暂时无法读取，没有放进这份备份',
   backupNotesLeftOutMany: '；{n} 本书的划线和笔记暂时无法读取，没有放进这份备份',
   importCapped: '一次最多添加 {n} 本书，文件夹里其余的书没有添加',
-  exportFailed: '无法导出：{reason}'
+  exportFailed: '无法导出：{reason}',
+  // the copy and accessibility pass (1.9)
+  resultsCountOne: '1 个结果',
+  pagesLeftInChapterOne: '本章还剩 1 页',
+  currentStreakOne: '已连续 1 天',
+  longestStreakOne: '最长连续 1 天',
+  keepReadingToGoalOne: '再读 1 分钟即可完成目标',
+  minutesOfGoalOne: '{m} 分钟，目标 1 分钟',
+  booksOfGoalOne: '{n} 本，目标 1 本',
+  minutesNOne: '1 分钟',
+  chaptersNOne: '1 章',
+  downloadsNOne: '1 次下载'
 }

@@ -21,7 +21,7 @@ export function StoryEnd(): React.JSX.Element {
     }
   }, [bookId])
   const minutes = Math.round(seconds / 60)
-  const time = minutes >= 60 ? t('hoursMinutes', { h: Math.floor(minutes / 60), m: minutes % 60 }) : t('minutesN', { n: minutes })
+  const time = minutes >= 60 ? t('hoursMinutes', { h: Math.floor(minutes / 60), m: minutes % 60 }) : minutes === 1 ? t('minutesNOne') : t('minutesN', { n: minutes })
   return (
     <span className="footer-chapter footer-end" data-testid="story-end">
       {minutes ? t('storyEndedAfter', { time }) : t('storyEnded')}

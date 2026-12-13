@@ -554,7 +554,20 @@ const zh = {
   backupNotesLeftOutOne: '；1 本書的畫線與筆記暫時無法讀取，沒有放進這份備份',
   backupNotesLeftOutMany: '；{n} 本書的畫線與筆記暫時無法讀取，沒有放進這份備份',
   importCapped: '一次最多加入 {n} 本書，資料夾裡其餘的書沒有加入',
-  exportFailed: '無法匯出：{reason}'
+  exportFailed: '無法匯出：{reason}',
+  // the copy and accessibility pass (1.9): a count of one, worded apart (English needs it)
+  resultsCountOne: '1 個結果',
+  pagesLeftInChapterOne: '本章還剩 1 頁',
+  currentStreakOne: '目前連續 1 天',
+  longestStreakOne: '最長紀錄 1 天',
+  keepReadingToGoalOne: '再讀 1 分鐘就能達成目標',
+  /** a daily goal of one minute */
+  minutesOfGoalOne: '{m} 分鐘，目標 1 分鐘',
+  /** a goal of one book this year */
+  booksOfGoalOne: '{n} 本，目標 1 本',
+  minutesNOne: '1 分鐘',
+  chaptersNOne: '1 章',
+  downloadsNOne: '1 次下載'
 }
 
 export type I18nKey = keyof typeof zh
@@ -862,7 +875,7 @@ const en: Record<I18nKey, string> = {
   minutesOfGoal: "{m} of {g} minutes",
   booksOfGoal: "{n} of {g} books",
   currentStreak: "Current streak: {n} days",
-  longestStreak: "Record: {n} days",
+  longestStreak: "Longest streak: {n} days",
   goalMet: "You met your goal today!",
   keepReadingToGoal: "Read {n} more minutes to meet your goal",
   dailyGoalPrompt: "Daily reading goal (minutes)",
@@ -1109,7 +1122,18 @@ const en: Record<I18nKey, string> = {
   backupNotesLeftOutOne: '. The highlights and notes of 1 book couldn’t be read and aren’t in this backup.',
   backupNotesLeftOutMany: '. The highlights and notes of {n} books couldn’t be read and aren’t in this backup.',
   importCapped: 'One import takes at most {n} books, so the rest of the folder wasn’t added',
-  exportFailed: 'The notes couldn’t be exported: {reason}'
+  exportFailed: 'The notes couldn’t be exported: {reason}',
+  // the copy and accessibility pass (1.9)
+  resultsCountOne: '1 result',
+  pagesLeftInChapterOne: '1 page left in this chapter',
+  currentStreakOne: 'Current streak: 1 day',
+  longestStreakOne: 'Longest streak: 1 day',
+  keepReadingToGoalOne: 'Read 1 more minute to meet your goal',
+  minutesOfGoalOne: '{m} of 1 minute',
+  booksOfGoalOne: '{n} of 1 book',
+  minutesNOne: '1 minute',
+  chaptersNOne: '1 chapter',
+  downloadsNOne: '1 download'
 }
 
 const dictionaries: Record<Language, Record<I18nKey, string>> = { 'zh-TW': zh, 'zh-CN': zhCN, en }

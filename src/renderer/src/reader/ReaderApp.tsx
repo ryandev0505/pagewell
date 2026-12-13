@@ -442,7 +442,7 @@ function Footer(): React.JSX.Element | null {
       ? null
       : left === 0
         ? t('lastPageInChapter')
-        : [t('pagesLeftInChapter', { n: left }), minutes ? t('aboutMinutes', { n: minutes }) : null].filter(Boolean).join(t('listSeparator'))
+        : [left === 1 ? t('pagesLeftInChapterOne') : t('pagesLeftInChapter', { n: left }), minutes ? t('aboutMinutes', { n: minutes }) : null].filter(Boolean).join(t('listSeparator'))
   return (
     <footer className="reader-footer">
       {chapter}
