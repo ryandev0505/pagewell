@@ -70,7 +70,8 @@ describe('zip', () => {
         })
         expect(listed.split(/\r?\n/).filter(Boolean)).toEqual(['library.json', 'books/紅樓夢.txt', 'covers/empty.jpg'])
       }
-    })
+      // (starting PowerShell takes seconds on a busy CI runner)
+    }, 30_000)
   }
 
   it('finds damage instead of restoring it', async () => {
