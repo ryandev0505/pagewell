@@ -24,7 +24,7 @@ import { rm } from 'fs/promises'
 import { release, userInfo } from 'os'
 import { Readable } from 'stream'
 import { basename, dirname, join, resolve } from 'path'
-import { fileURLToPath, pathToFileURL } from 'url'
+import { fileURLToPath } from 'url'
 import {
   APP_NAME,
   AppSettings,
@@ -51,6 +51,7 @@ import { LATEST_RELEASE_API } from '../shared/updates'
 import { UpdateChecker } from './updates'
 import { migrateLegacyData, syncTarget } from './legacy-data'
 import { formatFromPath, LibraryStore } from './library-store'
+import { allowedFileUrl } from './file-guard'
 
 /** Height of the title bar area (the Windows caption buttons are drawn in it). */
 const TITLEBAR_HEIGHT = 48
@@ -463,7 +464,10 @@ function fileResponse(path: string, request: Request): Response {
     flac: 'audio/flac',
     pdf: 'application/pdf',
     epub: 'application/epub+zip',
-    txt: 'text/plain'
+    txt: 'text/plain',
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+    png: 'image/png'
   }
   const type = types[ext] ?? 'application/octet-stream'
   const range = /bytes=(\d*)-(\d*)/.exec(request.headers.get('range') ?? '')
@@ -940,6 +944,28 @@ function registerIpc(): void {
 }
 
 // ---------------------------------------------------------------------------
+// What the windows may load and do
+
+/** Browser permissions the app uses; a book's page gets no others (it can't run script either). */
+const ALLOWED_PERMISSIONS = new Set(['clipboard-sanitized-write', 'fullscreen'])
+
+/**
+ * Books are untrusted HTML. Their pages may load the app's own files and nothing else from
+ * the disk or the network share a file: URL can name (see file-guard.ts); and the session
+ * grants no permission the app doesn't use.
+ */
+function guardSession(): void {
+  const folders = [app.getAppPath(), process.resourcesPath]
+  session.defaultSession.webRequest.onBeforeRequest({ urls: ['file://*/*'] }, (details, callback) => {
+    const allowed = allowedFileUrl(details.url, folders)
+    if (!allowed) console.warn('Refused a file: URL outside the app:', details.url.slice(0, 200))
+    callback({ cancel: !allowed })
+  })
+  session.defaultSession.setPermissionRequestHandler((_contents, permission, callback) => callback(ALLOWED_PERMISSIONS.has(permission)))
+  session.defaultSession.setPermissionCheckHandler((_contents, permission) => ALLOWED_PERMISSIONS.has(permission))
+}
+
+// ---------------------------------------------------------------------------
 // App lifecycle
 
 if (gotLock) {
@@ -948,6 +974,7 @@ if (gotLock) {
   app.whenReady().then(async () => {
     app.setAppUserModelId('com.pagewell.reader')
     Menu.setApplicationMenu(null)
+    guardSession()
     migrateFromFolio()
     const synced = syncedLibraryPath()
     // a first start speaks the system's language; a library that has one keeps it
@@ -984,7 +1011,8 @@ if (gotLock) {
         const id = decodeURIComponent(url.pathname.replace(/^\//, ''))
         if (/^[\w-]+$/.test(id)) {
           const path = store.coverPath(id)
-          if (existsSync(path)) return net.fetch(pathToFileURL(path).toString())
+          // (streamed like a book: file: URLs outside the app are refused, see guardSession)
+          if (existsSync(path)) return fileResponse(path, request)
         }
       }
       return new Response('Not found', { status: 404 })

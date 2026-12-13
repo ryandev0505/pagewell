@@ -2465,6 +2465,61 @@ test.describe.serial('Pagewell home-made books', () => {
   })
 })
 
+test.describe.serial('Pagewell hostile books', () => {
+  test("a book can't load files from the PC or a network share", async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pagewell-e2e-hostile-'))
+    // a picture outside the app, which the book names by its file: URL
+    const picture = join(dir, 'secret.png')
+    writeFileSync(picture, readFileSync(join(ROOT, 'resources', 'icon.png')))
+    const local = `file:///${picture.replace(/\\/g, '/')}`
+    const chapter = `<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>c</title></head><body>
+      <p>Hostile book text.</p>
+      <img id="local" src="${local}" alt=""/>
+      <img id="share" src="file://pagewell-share.invalid/share/x.png" alt=""/>
+      <iframe id="file" src="${local}"></iframe>
+    </body></html>`
+    const zip = new JSZip()
+    zip.file('mimetype', 'application/epub+zip', { compression: 'STORE' })
+    zip.file(
+      'META-INF/container.xml',
+      '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>'
+    )
+    zip.file(
+      'OEBPS/content.opf',
+      '<?xml version="1.0" encoding="UTF-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="uid">hostile</dc:identifier><dc:title>Hostile</dc:title><dc:language>en</dc:language></metadata><manifest><item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="ch1"/></spine></package>'
+    )
+    zip.file('OEBPS/ch1.xhtml', chapter)
+    writeFileSync(join(dir, 'hostile.epub'), await zip.generateAsync({ type: 'nodebuffer' }))
+    const { app, library } = await launchApp()
+    try {
+      await library.evaluate((p) => window.folio.importFiles(p), [join(dir, 'hostile.epub')])
+      await expect.poll(() => library.evaluate(async () => (await window.folio.getLibrary()).books.some((b) => b.metadataReady && b.title === 'Hostile'))).toBe(true)
+      const reader = await openReader(app, library, 'Hostile')
+      await waitReady(reader)
+      const shown = (): Promise<string> => reader.evaluate(() => (window as any).__folioReader.getEngine().visibleText() as string)
+      await expect.poll(shown).toContain('Hostile book text.')
+      // (give the loads time to fail or, without the guard, to arrive)
+      await reader.waitForTimeout(1500)
+      const loaded = await reader.evaluate(() => {
+        const doc = document.querySelector<HTMLIFrameElement>('.reader-viewport iframe')?.contentDocument
+        const width = (id: string): number => (doc?.getElementById(id) as HTMLImageElement | null)?.naturalWidth ?? -1
+        let framed = ''
+        try {
+          framed = (doc?.getElementById('file') as HTMLIFrameElement | null)?.contentDocument?.body?.innerHTML ?? ''
+        } catch {
+          framed = ''
+        }
+        return { local: width('local'), share: width('share'), framed: framed.length }
+      })
+      expect(loaded).toEqual({ local: 0, share: 0, framed: 0 })
+      await reader.close()
+    } finally {
+      await app.close()
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
 test.describe.serial('Pagewell Kindle books', () => {
   // AZW3 (KF8), a .mobi carrying both MOBI and KF8 (as Calibre and kindlegen make them), and an
   // old MOBI, all made by Calibre from alice-one-file.epub; pictures and vertical lines too
