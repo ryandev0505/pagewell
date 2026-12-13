@@ -1831,6 +1831,22 @@ test.describe.serial('Pagewell books as publishers make them', () => {
       await expect(text).toHaveText(/^A note without EPUB's markup, as Project Gutenberg sets them/)
       await reader.keyboard.press('Escape')
 
+      // a turn of the page puts the slip away with its page: by the wheel, as by the keys
+      await goTo('chapter-1.xhtml')
+      await expect.poll(chapter).toMatch(/^CHAPTER I\./)
+      const turnedFrom = (await readerState(reader)).relocation.location
+      await page.locator('#fnref-1').click()
+      await expect(note).toHaveCount(1)
+      const open = (await note.boundingBox())!
+      const stageNow = (await reader.locator('.reader-viewport').boundingBox())!
+      const awayX = open.x + open.width / 2 < stageNow.x + stageNow.width / 2 ? 0.85 : 0.15
+      await reader.mouse.move(stageNow.x + stageNow.width * awayX, stageNow.y + stageNow.height / 2)
+      await reader.mouse.wheel(0, 300)
+      await expect.poll(async () => (await readerState(reader)).relocation.location).not.toBe(turnedFrom)
+      await expect(note).toHaveCount(0)
+      await reader.keyboard.press('ArrowLeft')
+      await expect.poll(async () => (await readerState(reader)).relocation.location).toBe(turnedFrom)
+
       // Go to note opens the note where the book has it; the footer leads back
       const before = (await readerState(reader)).relocation.location
       await page.locator('#noteref-1').click()

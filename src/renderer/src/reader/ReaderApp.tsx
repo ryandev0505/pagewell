@@ -374,7 +374,9 @@ function makeEvents(bookId: string): EngineEvents {
   return {
     onRelocate: (r) => {
       pace.record(r.pageRight ?? r.pageLeft, Date.now())
-      useReader.setState({ relocation: r })
+      // a note's slip stays with its page: a turn of the wheel or a scroll takes it away
+      const was = useReader.getState()
+      useReader.setState(was.bookNote && was.relocation?.location !== r.location ? { relocation: r, bookNote: null } : { relocation: r })
       // reading aloud, the place is where the sentence being read begins (perhaps a page back)
       scheduleSave(bookId, { ...r, location: readAloud.place() ?? r.location })
       readAloud.relocated()
