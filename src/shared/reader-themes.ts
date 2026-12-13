@@ -88,6 +88,16 @@ export function bookTypeStyle(settings: Pick<ReaderSettings, 'typeStyle' | 'chin
   return LATIN_TYPE_STYLES.includes(style) ? style : style === 'hei' ? 'clear' : 'classic'
 }
 
+/**
+ * The type style a card of reading (the year's review) is set in: the reader's choice for
+ * the script it is written in, Chinese or Latin, and for As published, which names no font
+ * of its own, 明體 or Classic.
+ */
+export function cardTypeStyle(settings: Pick<ReaderSettings, 'typeStyle' | 'chineseTypeStyle'>, chinese: boolean): TypeStyleId {
+  const style = bookTypeStyle(settings, chinese)
+  return style === 'book' ? (chinese ? 'ming' : 'classic') : style
+}
+
 /** The reader's settings as they apply to a book: its type style is the one for its script. */
 export function bookSettings(settings: ReaderSettings, chinese: boolean): ReaderSettings {
   const typeStyle = bookTypeStyle(settings, chinese)

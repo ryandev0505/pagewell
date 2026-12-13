@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { isChinese } from '@shared/language'
-import type { TypeStyleId } from '@shared/types'
-import { isDarkPage } from '@shared/reader-themes'
+import { cardTypeStyle, isDarkPage } from '@shared/reader-themes'
 import { CARD_SIZES, CardSize, ReviewCardSpec, ReviewFace } from '@shared/quote-card'
 import { readingReview, ReviewPeriod } from '@shared/review'
 import { periodHeading } from '../card/review-text'
@@ -72,7 +71,8 @@ export function ReviewDialog({ onClose }: { onClose(): void }): React.JSX.Elemen
 
   const shown: ReviewPeriod = byMonth ? { year: period.year, month: period.month ?? now.getMonth() + 1 } : { year: period.year }
   const review = useMemo(() => readingReview(stats, books, shown), [stats, books, shown.year, shown.month]) // eslint-disable-line react-hooks/exhaustive-deps
-  const typeStyle: TypeStyleId = reader.typeStyle === 'book' ? (isChinese(language) ? 'ming' : 'classic') : reader.typeStyle
+  // (in the reader's type style for the script the card is written in)
+  const typeStyle = cardTypeStyle(reader, isChinese(language))
   const spec: ReviewCardSpec = {
     kind: 'review',
     face,

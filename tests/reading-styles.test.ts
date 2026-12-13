@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { migrateReaderSettings } from '../src/main/library-store'
-import { bookSettings, bookTypeStyle, PAPER_COLORS, TYPE_STYLE_TYPOGRAPHY, typeStyleChoice } from '../src/shared/reader-themes'
+import { bookSettings, bookTypeStyle, cardTypeStyle, PAPER_COLORS, TYPE_STYLE_TYPOGRAPHY, typeStyleChoice } from '../src/shared/reader-themes'
 import { DEFAULT_READER_SETTINGS, ReaderSettings } from '../src/shared/types'
 import { HIGHLIGHT_ORDER, markStyle, textStyle } from '../src/renderer/src/reader/themes'
 
@@ -116,6 +116,17 @@ describe('current settings', () => {
 
 describe('type styles by script', () => {
   const reader = (patch: Partial<ReaderSettings>): ReaderSettings => ({ ...DEFAULT_READER_SETTINGS, ...patch })
+
+  it('set the year’s review in the choice for the script it is written in', () => {
+    // English books in Elegant, Chinese books in 黑體: a Chinese review in 黑體, an English one in Elegant
+    const chosen = reader({ typeStyle: 'elegant', chineseTypeStyle: 'hei' })
+    expect(cardTypeStyle(chosen, true)).toBe('hei')
+    expect(cardTypeStyle(chosen, false)).toBe('elegant')
+    // As published names no font: 明體 and Classic
+    expect(cardTypeStyle(reader({ typeStyle: 'book' }), true)).toBe('ming')
+    expect(cardTypeStyle(reader({ typeStyle: 'book' }), false)).toBe('classic')
+    expect(cardTypeStyle(reader({ typeStyle: 'classic', chineseTypeStyle: 'book' }), true)).toBe('ming')
+  })
 
   it('offer a Chinese book the styles made for Chinese text, and other books the others', () => {
     // a choice of one style for every book, from before: each book takes the nearest it is offered
