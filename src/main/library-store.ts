@@ -180,6 +180,12 @@ const READ_RETRY_MS = 5000
 const SNAPSHOT_EVERY_MS = 2 * 60_000
 /** How many days of copies are kept. */
 const BACKUP_DAYS = 7
+/**
+ * How long a change only of reading (how far a book is read, reading time) may wait to be
+ * written to library.json: it changes at every page turn. The place in the book is in its
+ * data file, written at once.
+ */
+export const READING_SAVE_MS = 10_000
 
 /**
  * Book ids and file names become paths (books/<fileName>, covers/<id>.jpg,
@@ -400,6 +406,10 @@ export class LibraryStore {
   private state: LibraryFile
   private bookData = new Map<string, BookData>()
   private saveTimer: NodeJS.Timeout | null = null
+  /** a write of library.json for reading alone (READING_SAVE_MS) */
+  private readingTimer: NodeJS.Timeout | null = null
+  /** how far books are read, as not written yet: kept when another PC's library.json is taken */
+  private pendingProgress = new Map<string, number>()
   private dataTimers = new Map<string, NodeJS.Timeout>()
 
   /** the interface language for a library that has none yet: the system's */
@@ -641,11 +651,28 @@ export class LibraryStore {
     this.saveTimer = setTimeout(() => this.flushLibrary(), 250)
   }
 
+  /** Schedules a write of library.json for a change only of reading: within READING_SAVE_MS, not each time. */
+  private scheduleReadingSave(): void {
+    // (a write already waiting takes it along)
+    if (this.closed || this.saveTimer || this.readingTimer) return
+    this.readingTimer = setTimeout(() => this.flushLibrary(), READING_SAVE_MS)
+  }
+
+  /** Writes library.json now if a change of reading waits for it (a reader window closed). */
+  flushReading(): void {
+    if (this.readingTimer) this.flushLibrary()
+  }
+
   flushLibrary(): void {
     if (this.saveTimer) {
       clearTimeout(this.saveTimer)
       this.saveTimer = null
     }
+    if (this.readingTimer) {
+      clearTimeout(this.readingTimer)
+      this.readingTimer = null
+    }
+    this.pendingProgress.clear()
     // the file on disk couldn't be read: it may hold more than this session knows
     if (this.readOnly || this.closed) return
     this.writeJson(this.libraryFile, this.state)
@@ -733,6 +760,11 @@ export class LibraryStore {
     if (!next) return false
     // reading time from either PC is never lost
     mergeStats(next.stats, this.state.stats)
+    // nor how far a book was read here, waiting to be written
+    for (const [id, progress] of this.pendingProgress) {
+      const book = next.books.find((b) => b.id === id)
+      if (book) book.progress = progress
+    }
     this.state = next
     this.written.set(this.libraryFile, json)
     if (this.readOnly && this.health.problem === 'unreadable') {
@@ -890,7 +922,7 @@ export class LibraryStore {
       const book = ((stats.books ??= {})[bookId] ??= {})
       book[key] = (book[key] ?? 0) + add
     }
-    this.scheduleSave()
+    this.scheduleReadingSave()
   }
 
   todaySeconds(date = new Date()): number {
@@ -1118,6 +1150,19 @@ export class LibraryStore {
     }
     if (adopted || relinked) this.flushLibrary()
     return adopted
+  }
+
+  /**
+   * How far a book is read, as its pages turn: written with the next other change or within
+   * READING_SAVE_MS, not at every turn (with library sync on, each write is an upload).
+   */
+  updateProgress(id: string, progress: number): BookRecord | undefined {
+    const book = this.getBook(id)
+    if (!book) return undefined
+    book.progress = Number.isFinite(progress) ? Math.min(1, Math.max(0, progress)) : 0
+    this.pendingProgress.set(id, book.progress)
+    this.scheduleReadingSave()
+    return book
   }
 
   updateBook(id: string, patch: Partial<BookRecord>): BookRecord | undefined {

@@ -330,6 +330,8 @@ function openReader(bookId: string): void {
   win.on('closed', () => {
     readerWindows.delete(bookId)
     store.flushBookData(bookId)
+    // how far the book was read, which waits to be written (updateProgress)
+    store.flushReading()
   })
   loadRenderer(win, { window: audio ? 'audio' : 'reader', bookId })
   store.updateBook(bookId, { lastOpenedAt: Date.now() })
@@ -916,7 +918,7 @@ function registerIpc(): void {
     const data = store.saveBookData(id, patch)
     if (!data) return
     if (typeof patch.progress === 'number') {
-      store.updateBook(id, { progress: patch.progress })
+      store.updateProgress(id, patch.progress)
       broadcastLibrary()
     }
     if (patch.annotations || patch.bookmarks) broadcastBookData(id, data, sender)

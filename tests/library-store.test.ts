@@ -1,8 +1,8 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { LibraryStore } from '../src/main/library-store'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { LibraryStore, READING_SAVE_MS } from '../src/main/library-store'
 
 let dir: string
 let src: string
@@ -172,5 +172,78 @@ describe('LibraryStore upgrades', () => {
     // removing books never touches files outside the library
     await reopened.removeBooks(['../../outside', 'ok-id'])
     expect(reopened.getState().books.map((b) => b.id)).toEqual([added[0].id])
+  })
+})
+
+describe('LibraryStore reading saves', () => {
+  /** A library with one book, written to disk, and the progress library.json holds for it. */
+  async function oneBook(): Promise<{ store: LibraryStore; id: string; saved(): number }> {
+    const store = new LibraryStore(dir)
+    const { added } = await store.importFiles([file('Book.epub', 'bytes')])
+    store.flushAll()
+    const saved = (): number => JSON.parse(readFileSync(join(dir, 'library.json'), 'utf8')).books[0].progress
+    return { store, id: added[0].id, saved }
+  }
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('writes how far a book is read within a while of the first turn, not at every turn', async () => {
+    const { store, id, saved } = await oneBook()
+    vi.useFakeTimers()
+    for (let i = 1; i <= 20; i++) {
+      store.updateProgress(id, i / 100)
+      vi.advanceTimersByTime(400)
+    }
+    // 8 s of turning: the window shows it, the file doesn't yet
+    expect(store.getBook(id)?.progress).toBe(0.2)
+    expect(saved()).toBe(0)
+    vi.advanceTimersByTime(READING_SAVE_MS - 8000)
+    expect(saved()).toBe(0.2)
+    store.updateProgress(id, 5)
+    expect(store.getBook(id)?.progress).toBe(1)
+  })
+
+  it('writes it at once with any other change, when a reader closes, and when the library closes', async () => {
+    const { store, id, saved } = await oneBook()
+    vi.useFakeTimers()
+    store.updateProgress(id, 0.3)
+    store.updateBook(id, { title: 'Renamed' })
+    vi.advanceTimersByTime(250)
+    expect(saved()).toBe(0.3)
+
+    store.updateProgress(id, 0.4)
+    store.flushReading()
+    expect(saved()).toBe(0.4)
+
+    store.updateProgress(id, 0.5)
+    await store.close()
+    expect(saved()).toBe(0.5)
+  })
+
+  it("keeps the progress waiting to be written when another PC's library.json is taken", async () => {
+    const { store, id, saved } = await oneBook()
+    vi.useFakeTimers()
+    store.updateProgress(id, 0.6)
+    const path = join(dir, 'library.json')
+    const json = JSON.parse(readFileSync(path, 'utf8'))
+    json.books[0].title = 'Renamed on the other PC'
+    writeFileSync(path, JSON.stringify(json))
+    expect(store.reloadLibrary()).toBe(true)
+    expect(store.getBook(id)).toMatchObject({ title: 'Renamed on the other PC', progress: 0.6 })
+    vi.advanceTimersByTime(READING_SAVE_MS)
+    expect(saved()).toBe(0.6)
+    expect(JSON.parse(readFileSync(path, 'utf8')).books[0].title).toBe('Renamed on the other PC')
+  })
+
+  it('writes reading time within a while too', async () => {
+    const { store } = await oneBook()
+    vi.useFakeTimers()
+    store.addReadingTime(15, new Date(2026, 11, 13))
+    vi.advanceTimersByTime(1000)
+    expect(JSON.parse(readFileSync(join(dir, 'library.json'), 'utf8')).stats.days['2026-12-13']).toBeUndefined()
+    vi.advanceTimersByTime(READING_SAVE_MS)
+    expect(JSON.parse(readFileSync(join(dir, 'library.json'), 'utf8')).stats.days['2026-12-13']).toBe(15)
   })
 })

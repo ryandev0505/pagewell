@@ -1,11 +1,14 @@
 import { expect, Page, test } from '@playwright/test'
+import { mkdtempSync, readFileSync } from 'fs'
+import { tmpdir } from 'os'
 import { join } from 'path'
 import { importFixtures, launchApp, Launched, openReader } from './launch'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 // Work the reader does in the background, and what a page turn costs elsewhere: page counts
-// kept for each layout and counted when the reader is idle.
+// kept for each layout and counted when the reader is idle; how far a book is read, written to
+// library.json within 10 s.
 
 async function waitReady(page: Page): Promise<void> {
   await page.waitForFunction(() => {
@@ -142,5 +145,91 @@ test.describe.serial('Pagewell background work', () => {
     expect(tooSoon, `turns ${turns.join(' ')}; chapters laid out at ${displays.join(' ')}`).toEqual([])
     await expect.poll(() => complete(reader), { timeout: 120_000 }).toBe(true)
     await closeReader(reader)
+  })
+})
+
+async function relocation(page: Page): Promise<{ location: string; progress: number }> {
+  return page.evaluate(() => {
+    const r = (window as any).__folioReader.useReader.getState().relocation
+    return { location: r.location, progress: r.progress }
+  })
+}
+
+async function turnPages(reader: Page, n: number): Promise<void> {
+  for (let i = 0; i < n; i++) {
+    const before = (await relocation(reader)).location
+    await reader.keyboard.press('ArrowRight')
+    await expect.poll(async () => (await relocation(reader)).location).not.toBe(before)
+    await reader.waitForTimeout(250)
+  }
+}
+
+async function libraryProgress(library: Page): Promise<number> {
+  return library.evaluate(async () => (await window.folio.getLibrary()).books[0].progress)
+}
+
+const libraryFile = (userData: string): string => join(userData, 'library', 'library.json')
+
+test.describe.serial('Pagewell reading progress', () => {
+  test('turning pages, quitting and opening the book again keeps the place', async () => {
+    const userData = mkdtempSync(join(tmpdir(), 'pagewell-e2e-progress-'))
+    let ctx = await launchApp(userData)
+    let place: { location: string; progress: number }
+    try {
+      await importFixtures(ctx.library, ['alice.epub'])
+      const reader = await openReader(ctx.app, ctx.library, 'Alice')
+      await waitReady(reader)
+      await turnPages(reader, 6)
+      place = await relocation(reader)
+    } finally {
+      await ctx.app.close()
+    }
+    ctx = await launchApp(userData)
+    try {
+      expect(await libraryProgress(ctx.library)).toBe(place.progress)
+      const reader = await openReader(ctx.app, ctx.library, 'Alice')
+      await waitReady(reader)
+      expect(await relocation(reader)).toEqual(place)
+    } finally {
+      await ctx.app.close()
+    }
+  })
+
+  test('after a crash the place in the book is kept, and the library has the progress of 10 s before', async () => {
+    const userData = mkdtempSync(join(tmpdir(), 'pagewell-e2e-crash-'))
+    let ctx = await launchApp(userData)
+    let written: number
+    let place: { location: string; progress: number }
+    try {
+      await importFixtures(ctx.library, ['alice.epub'])
+      const reader = await openReader(ctx.app, ctx.library, 'Alice')
+      await waitReady(reader)
+      await turnPages(reader, 4)
+      written = (await relocation(reader)).progress
+      // the progress waits at most 10 s to be written...
+      await expect
+        .poll(() => JSON.parse(readFileSync(libraryFile(userData), 'utf8')).books[0].progress, { timeout: 15_000 })
+        .toBe(written)
+      // ...and the place in the book less than a second
+      await turnPages(reader, 3)
+      place = await relocation(reader)
+      await reader.waitForTimeout(1000)
+    } finally {
+      // the app's own process, ended as a crash ends it (the process Playwright started is a shell)
+      const pid = await ctx.app.evaluate(() => process.pid)
+      const closed = ctx.app.waitForEvent('close')
+      process.kill(pid)
+      await closed
+    }
+    ctx = await launchApp(userData)
+    try {
+      expect(await libraryProgress(ctx.library)).toBe(written)
+      const reader = await openReader(ctx.app, ctx.library, 'Alice')
+      await waitReady(reader)
+      expect((await relocation(reader)).location).toBe(place.location)
+      await expect.poll(() => libraryProgress(ctx.library)).toBe(place.progress)
+    } finally {
+      await ctx.app.close()
+    }
   })
 })
