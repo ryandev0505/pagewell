@@ -1376,6 +1376,18 @@ if (gotLock) {
     app.quit()
   })
 
+  // Windows shutting down, restarting or signing out ends the app without before-quit: write
+  // what waits (the progress read, the windows' sizes) while there is time.
+  app.on('browser-window-created', (_event, win) => {
+    win.on('session-end', () => {
+      try {
+        store?.flushAll()
+      } catch (err) {
+        console.error('Failed to flush library at the end of the session', err)
+      }
+    })
+  })
+
   app.on('before-quit', (event) => {
     // a restore is replacing the library: quit once it is done, never halfway
     if (restoring) {

@@ -325,6 +325,41 @@ test.describe.serial('Pagewell reading progress', () => {
     expect(saved.settings.readerBounds.width).toBe(900)
   })
 
+  test('Windows signing out or shutting down writes the progress that waits', async () => {
+    const userData = mkdtempSync(join(tmpdir(), 'pagewell-e2e-session-'))
+    let ctx = await launchApp(userData)
+    let progress = 0
+    try {
+      await importFixtures(ctx.library, ['alice.epub'])
+      const reader = await openReader(ctx.app, ctx.library, 'Alice')
+      await waitReady(reader)
+      // pages turned since library.json was last written
+      for (let i = 0; i < 3 && JSON.parse(readFileSync(libraryFile(userData), 'utf8')).books[0].progress === progress; i++) {
+        await turnPages(reader, 1)
+        progress = (await relocation(reader)).progress
+      }
+      expect(JSON.parse(readFileSync(libraryFile(userData), 'utf8')).books[0].progress).not.toBe(progress)
+      // the session ends (Windows says so to every window), and the app is ended without a quit
+      await ctx.app.evaluate(({ BrowserWindow }) => {
+        for (const win of BrowserWindow.getAllWindows()) win.emit('session-end')
+      })
+      const pid = await ctx.app.evaluate(() => process.pid)
+      const closed = ctx.app.waitForEvent('close')
+      process.kill(pid)
+      await closed
+    } catch (err) {
+      await ctx.app.close()
+      throw err
+    }
+    expect(JSON.parse(readFileSync(libraryFile(userData), 'utf8')).books[0].progress).toBe(progress)
+    ctx = await launchApp(userData)
+    try {
+      expect(await libraryProgress(ctx.library)).toBe(progress)
+    } finally {
+      await ctx.app.close()
+    }
+  })
+
   test('after a crash the place in the book is kept, and the library has the progress of 10 s before', async () => {
     const userData = mkdtempSync(join(tmpdir(), 'pagewell-e2e-crash-'))
     let ctx = await launchApp(userData)
