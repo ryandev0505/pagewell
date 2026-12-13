@@ -389,6 +389,8 @@ export class EpubEngine implements ReaderEngine {
           // a heading without a CFI can't be found again; leave it out
         }
       }
+      // (a chapter held in memory costs megabytes in a long Chinese book; the page shown has its own copy)
+      section.unload()
     }
     if (this.destroyed || found.length < 2) return
     this.foundChapters = found
@@ -442,6 +444,7 @@ export class EpubEngine implements ReaderEngine {
           // an anchor without a CFI starts with its section, as before
         }
       }
+      section.unload()
     }
     if (this.destroyed || !this.anchorCfis.size) return
     this.buildToc(this.navItems)
