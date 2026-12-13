@@ -95,6 +95,17 @@ export function DataSettings(): React.JSX.Element {
 
   return (
     <>
+      {busy === 'restore' && (
+        // nothing in the library can be changed or opened while it is being replaced
+        <div className="dialog-backdrop">
+          <div className="dialog" role="alertdialog" aria-busy="true" aria-label={t('restoring')}>
+            <div className="dialog-body restoring">
+              <div className="spinner" />
+              <h3>{t('restoring')}</h3>
+            </div>
+          </div>
+        </div>
+      )}
       <h2 className="settings-group">{t('yourData')}</h2>
       <SettingsCard
         icon={<IconFolderOpen />}

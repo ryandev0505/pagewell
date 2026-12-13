@@ -588,7 +588,7 @@ export class LibraryStore {
    * last seven days. Run after saves (at most every two minutes) and when the app quits.
    */
   snapshot(): void {
-    if (!this.backupDir || this.readOnly) return
+    if (!this.backupDir || this.readOnly || this.closed) return
     this.snapshotAt = Date.now()
     const dir = join(this.backupDir, dayKey())
     try {
@@ -619,6 +619,7 @@ export class LibraryStore {
 
   /** Schedule a debounced write of library.json */
   private scheduleSave(): void {
+    if (this.closed) return
     if (this.saveTimer) clearTimeout(this.saveTimer)
     this.saveTimer = setTimeout(() => this.flushLibrary(), 250)
   }
@@ -629,7 +630,7 @@ export class LibraryStore {
       this.saveTimer = null
     }
     // the file on disk couldn't be read: it may hold more than this session knows
-    if (this.readOnly) return
+    if (this.readOnly || this.closed) return
     this.writeJson(this.libraryFile, this.state)
   }
 
@@ -645,6 +646,7 @@ export class LibraryStore {
   private watchTimers = new Map<string, NodeJS.Timeout>()
 
   private writeJson(path: string, data: unknown): boolean {
+    if (this.closed) return false
     const json = JSON.stringify(data)
     this.written.set(path, json)
     const failure = writeJsonSafe(path, json)
@@ -807,6 +809,28 @@ export class LibraryStore {
   }
 
 
+  /** imports are refused: the library is about to be closed */
+  private closing = false
+  /** nothing is written to the library's folder any more (a restore is replacing it) */
+  private closed = false
+
+  /**
+   * Closes the library for good before a restore replaces its folder: imports and the
+   * search for books without a record finish, what is pending is saved, and from then on
+   * nothing is written to the folder. Changes made afterwards are dropped.
+   */
+  async close(): Promise<void> {
+    this.closing = true
+    await this.importChain
+    this.stopWatching()
+    this.flushAll()
+    this.closed = true
+    if (this.saveTimer) clearTimeout(this.saveTimer)
+    this.saveTimer = null
+    for (const timer of this.dataTimers.values()) clearTimeout(timer)
+    this.dataTimers.clear()
+  }
+
   flushAll(): void {
     // book data first: it holds the most recent edits (position, highlights)
     for (const id of [...this.dataTimers.keys()]) this.flushBookData(id)
@@ -873,6 +897,7 @@ export class LibraryStore {
   private importChain: Promise<unknown> = Promise.resolve()
 
   importFiles(paths: string[]): Promise<ImportResult> {
+    if (this.closing) return Promise.resolve({ added: [], duplicates: [], rejected: [] })
     const run = this.importChain.then(() => this.importFilesNow(paths))
     this.importChain = run.catch(() => undefined)
     return run
@@ -978,8 +1003,16 @@ export class LibraryStore {
    * is the book's old id, so its cover and highlights come back with it. A file whose book
    * is already in the library is a leftover copy, and is deleted. Returns how many books
    * came back. `foundTitle` is the title a book gets until its own is read from the file.
+   * It waits for imports under way (and closing the library waits for it).
    */
-  async adoptOrphans(foundTitle = 'Found book'): Promise<number> {
+  adoptOrphans(foundTitle = 'Found book'): Promise<number> {
+    if (this.closing) return Promise.resolve(0)
+    const run = this.importChain.then(() => this.adoptOrphansNow(foundTitle))
+    this.importChain = run.catch(() => undefined)
+    return run
+  }
+
+  private async adoptOrphansNow(foundTitle: string): Promise<number> {
     let names: string[]
     try {
       names = await readdir(this.booksDir)
@@ -990,6 +1023,8 @@ export class LibraryStore {
     let adopted = 0
     let relinked = false
     for (const name of names) {
+      // the library is being closed for a restore: what is left waits for the next start
+      if (this.closing) break
       const path = join(this.booksDir, name)
       if (name.endsWith('.part')) {
         // a copy cut short: never a whole book
@@ -1067,6 +1102,7 @@ export class LibraryStore {
   }
 
   async removeBooks(ids: string[]): Promise<void> {
+    if (this.closed) return
     const set = new Set(ids)
     const removed = this.state.books.filter((b) => set.has(b.id))
     this.state.books = this.state.books.filter((b) => !set.has(b.id))
@@ -1109,7 +1145,7 @@ export class LibraryStore {
 
   async saveCover(id: string, bytes: Uint8Array): Promise<void> {
     const book = this.getBook(id)
-    if (!book) return
+    if (!book || this.closed) return
     await writeFile(this.coverPath(id), bytes)
     book.hasCover = true
     book.coverVersion = (book.coverVersion ?? 0) + 1
@@ -1119,7 +1155,7 @@ export class LibraryStore {
   /** Remove a book's cover picture; the library draws one in its place. */
   async clearCover(id: string): Promise<void> {
     const book = this.getBook(id)
-    if (!book) return
+    if (!book || this.closed) return
     await rm(this.coverPath(id), { force: true })
     book.hasCover = false
     book.coverVersion = (book.coverVersion ?? 0) + 1
@@ -1141,7 +1177,7 @@ export class LibraryStore {
   /** A book whose file went missing takes the file the reader found in its place. */
   async relinkBookFile(id: string, path: string): Promise<BookRecord | undefined> {
     const book = this.getBook(id)
-    if (!book?.fileName) return undefined
+    if (!book?.fileName || this.closed) return undefined
     const info = await stat(path)
     if (!info.isFile()) return undefined
     await copyWhole(path, join(this.booksDir, book.fileName))
@@ -1357,6 +1393,7 @@ export class LibraryStore {
     if (!this.getBook(id)) return undefined
     const data = { ...this.getBookData(id), ...patch }
     this.bookData.set(id, data)
+    if (this.closed) return data
     const timer = this.dataTimers.get(id)
     if (timer) clearTimeout(timer)
     this.dataTimers.set(

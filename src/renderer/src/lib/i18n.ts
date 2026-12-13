@@ -543,7 +543,8 @@ const zh = {
   keepAsItIs: '保持原樣',
   storyEnded: '讀完了',
   storyEndedAfter: '讀完了 · 共讀 {time}',
-  hoursMinutes: '{h} 小時 {m} 分鐘'
+  hoursMinutes: '{h} 小時 {m} 分鐘',
+  restoring: '正在還原書櫃…'
 }
 
 export type I18nKey = keyof typeof zh
@@ -1087,7 +1088,8 @@ const en: Record<I18nKey, string> = {
   keepAsItIs: 'Keep as it is',
   storyEnded: 'Finished',
   storyEndedAfter: 'Finished · {time} of reading',
-  hoursMinutes: '{h} h {m} min'
+  hoursMinutes: '{h} h {m} min',
+  restoring: 'Restoring your library…'
 }
 
 const dictionaries: Record<Language, Record<I18nKey, string>> = { 'zh-TW': zh, 'zh-CN': zhCN, en }

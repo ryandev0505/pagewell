@@ -275,6 +275,8 @@ function showLibraryWindow(): void {
 }
 
 function openReader(bookId: string): void {
+  // a restore is replacing the library: books open again once it is done
+  if (restoring) return
   const existing = readerWindows.get(bookId)
   if (existing && !existing.isDestroyed()) {
     if (hiddenWindows) return
@@ -775,6 +777,7 @@ function registerIpc(): void {
   })
 
   ipcMain.handle(IPC.importFiles, async (event, paths?: unknown) => {
+    if (restoring) return { added: [], duplicates: [], rejected: [] }
     let files: string[]
     if (paths === undefined || paths === null) {
       const win = senderWindow(event)
@@ -996,6 +999,12 @@ function watchSyncedLibrary(): void {
 
 /** The library was restored from a backup this session (shown once, in the library). */
 let restoredInfo: LibraryHealth['restored']
+/**
+ * A restore is replacing the library: the store that was open is closed, nothing is
+ * imported, no book opens, and quitting waits until the restore is done.
+ */
+let restoring = false
+let quitAfterRestore = false
 
 function libraryHealth(): LibraryHealth {
   return {
@@ -1174,22 +1183,32 @@ function registerDataIpc(): void {
     picked.delete(str(token))
     const root = store.root
     const language = store.getSettings().language
-    await settleForSwitch()
-    let aside: string
+    restoring = true
     try {
-      aside = await restoreLibrary(file, root)
-    } catch (err) {
-      console.error('Restore failed', err)
+      await settleForSwitch()
+      // the library that was open writes nothing more: not into the folder being restored
+      await store.close()
+      let aside: string
+      try {
+        aside = await restoreLibrary(file, root)
+      } catch (err) {
+        console.error('Restore failed', err)
+        // the library is as it was: open it again
+        store = openStore(root, language)
+        if (syncState.enabled) watchSyncedLibrary()
+        return { error: err instanceof RestoreBusyError ? 'busy' : backupError(err) }
+      }
+      store = openStore(root, language)
+      restoredInfo = { books: store.getState().books.length, aside }
       if (syncState.enabled) watchSyncedLibrary()
-      return { error: err instanceof RestoreBusyError ? 'busy' : backupError(err) }
+      applyAppTheme()
+      // the library window starts again on the restored library
+      setTimeout(() => libraryWindow?.webContents.reload(), 100)
+      return { books: restoredInfo.books, aside }
+    } finally {
+      restoring = false
+      if (quitAfterRestore) setTimeout(() => app.quit(), 0)
     }
-    store = openStore(root, language)
-    restoredInfo = { books: store.getState().books.length, aside }
-    if (syncState.enabled) watchSyncedLibrary()
-    applyAppTheme()
-    // the library window starts again on the restored library
-    setTimeout(() => libraryWindow?.webContents.reload(), 100)
-    return { books: restoredInfo.books, aside }
   })
 }
 
@@ -1284,7 +1303,13 @@ if (gotLock) {
     app.quit()
   })
 
-  app.on('before-quit', () => {
+  app.on('before-quit', (event) => {
+    // a restore is replacing the library: quit once it is done, never halfway
+    if (restoring) {
+      event.preventDefault()
+      quitAfterRestore = true
+      return
+    }
     try {
       store?.flushAll()
     } catch (err) {

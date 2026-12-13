@@ -546,5 +546,6 @@ export const zhCN: Record<I18nKey, string> = {
   keepAsItIs: '保持原样',
   storyEnded: '读完了',
   storyEndedAfter: '读完了 · 共读 {time}',
-  hoursMinutes: '{h} 小时 {m} 分钟'
+  hoursMinutes: '{h} 小时 {m} 分钟',
+  restoring: '正在恢复书库…'
 }

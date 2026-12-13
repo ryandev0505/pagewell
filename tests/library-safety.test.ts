@@ -318,3 +318,42 @@ describe('a book whose file is missing', () => {
     expect(store.getBook(added[0].id)!.fileSize).toBe(5)
   })
 })
+
+describe('a library closed for a restore', () => {
+  it('writes nothing more to its folder: no saves, imports, covers, removals or books taken back', async () => {
+    const store = open()
+    const { added } = await store.importFiles([file('a.epub', 'a')])
+    const id = added[0].id
+    store.saveBookData(id, { location: 'before' })
+    await store.close()
+    const main = join(dir, 'library.json')
+    const before = readFileSync(main, 'utf8')
+    // what was pending when it closed was saved
+    expect(JSON.parse(readFileSync(join(dir, 'data', `${id}.json`), 'utf8')).location).toBe('before')
+
+    store.updateBook(id, { title: 'changed after closing' })
+    store.saveBookData(id, { location: 'after' })
+    store.createCollection('after')
+    store.flushAll()
+    await store.saveCover(id, new Uint8Array([1]))
+    await store.removeBooks([id])
+    expect((await store.importFiles([file('b.epub', 'b')])).added).toEqual([])
+    writeFileSync(join(dir, 'books', 'stray.epub'), 'stray')
+    expect(await store.adoptOrphans()).toBe(0)
+    await new Promise((r) => setTimeout(r, 500)) // no timer writes later either
+
+    expect(readFileSync(main, 'utf8')).toBe(before)
+    expect(JSON.parse(readFileSync(join(dir, 'data', `${id}.json`), 'utf8')).location).toBe('before')
+    expect(existsSync(store.coverPath(id))).toBe(false)
+    expect(readdirSync(join(dir, 'books')).sort()).toEqual([added[0].fileName, 'stray.epub'].sort())
+  })
+
+  it('waits for an import under way, and keeps all of it', async () => {
+    const store = open()
+    const paths = Array.from({ length: 30 }, (_, i) => file(`n${i}.txt`, `novel ${i}`))
+    const importing = store.importFiles(paths)
+    await store.close()
+    expect((await importing).added).toHaveLength(30)
+    expect(JSON.parse(readFileSync(join(dir, 'library.json'), 'utf8')).books).toHaveLength(30)
+  })
+})

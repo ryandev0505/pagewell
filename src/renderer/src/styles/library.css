@@ -1611,3 +1611,12 @@
 .library-notices .info-bar-text span {
   overflow-wrap: anywhere;
 }
+/* "Restoring your library…", over the window while a restore runs */
+.dialog-body.restoring {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.dialog-body.restoring h3 {
+  margin: 0;
+}
