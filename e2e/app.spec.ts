@@ -3453,6 +3453,13 @@ test.describe.serial('Pagewell typesetting', () => {
     expect(end).toMatchObject({ storyEnded: true, atEnd: false, progress: 1 })
     // ...and its last page: 174 / 174, not 174 / 194
     expect(end.totalPages).toBe(end.pageRight ?? end.pageLeft)
+    // the licence after it, read on, counts the book's pages again: 175 / 194, not 175 / 175
+    await reader.keyboard.press('ArrowRight')
+    await expect.poll(async () => (await readerState(reader)).relocation.pageLeft).toBeGreaterThan(end.pageRight ?? end.pageLeft)
+    const licence = (await readerState(reader)).relocation
+    expect(licence.totalPages).toBeGreaterThan(licence.pageRight ?? licence.pageLeft)
+    await reader.keyboard.press('ArrowLeft')
+    await expect.poll(async () => (await readerState(reader)).relocation.pageLeft).toBe(end.pageLeft)
     // "THE END" is on the page; the licence is on the next
     expect(await reader.evaluate(() => (window as any).__folioReader.getEngine().visibleText())).toContain('THE END')
     await expect

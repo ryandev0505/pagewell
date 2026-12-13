@@ -394,6 +394,18 @@ export class EpubEngine implements ReaderEngine {
     }
   }
 
+  /** Whether the pages in view start after the end of the story: the licence, read on. */
+  private pastStory(loc: EpubLocation): boolean {
+    const end = this.storyEnd
+    if (!end) return false
+    if (loc.start.index !== end.index) return loc.start.index > end.index
+    try {
+      return this.cfiHelper.compare(loc.start.cfi, end.cfi) > 0
+    } catch {
+      return false
+    }
+  }
+
   private onLocationsLoaded(): void {
     const cfis: string[] = JSON.parse(this.book.locations.save())
     const positions = cfis.map((cfi) => {
@@ -1011,7 +1023,7 @@ export class EpubEngine implements ReaderEngine {
         // (the licence after it, read on, counts the book's)
         const shown = relocation.pageRight ?? relocation.pageLeft
         let total = this.estimator.total()
-        if (end) {
+        if (end && !this.pastStory(loc)) {
           const storyPages = storyEnded ? shown : this.pageAt(end.index, end.cfi)
           if (storyPages !== undefined && shown <= storyPages) total = storyPages
         }
