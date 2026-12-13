@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import type { BookRecord } from '@shared/types'
 import { coverUrl } from '../components/BookCover'
 
@@ -15,6 +15,14 @@ interface NowPlaying {
 }
 
 const SKIP_SECONDS = 15
+
+function setAction(session: MediaSession, action: MediaSessionAction, handler: MediaSessionActionHandler | null): void {
+  try {
+    session.setActionHandler(action, handler)
+  } catch {
+    // an action this Chromium doesn't know
+  }
+}
 
 /**
  * The audiobook in Windows' media flyout and on the lock screen: its title, author and
@@ -38,26 +46,32 @@ export function useMediaSession({ book, chapter, playing, audio, skip, previousC
     if (session) session.playbackState = playing ? 'playing' : 'paused'
   }, [session, playing])
 
+  // the player makes new functions each time it draws: the session's handlers call the latest
+  // ones, and are handed over again only when a chapter button comes or goes
+  const latest = useRef({ skip, previousChapter, nextChapter })
+  latest.current = { skip, previousChapter, nextChapter }
+  const hasPrevious = !!previousChapter
+  const hasNext = !!nextChapter
+
   useEffect(() => {
     if (!session || !audio) return
-    const set = (action: MediaSessionAction, handler: MediaSessionActionHandler | null): void => {
-      try {
-        session.setActionHandler(action, handler)
-      } catch {
-        // an action this Chromium doesn't know
-      }
-    }
+    const set = (action: MediaSessionAction, handler: MediaSessionActionHandler | null): void => setAction(session, action, handler)
     set('play', () => void audio.play())
     set('pause', () => audio.pause())
-    set('seekbackward', (d) => skip(-(d.seekOffset ?? SKIP_SECONDS)))
-    set('seekforward', (d) => skip(d.seekOffset ?? SKIP_SECONDS))
+    set('seekbackward', (d) => latest.current.skip(-(d.seekOffset ?? SKIP_SECONDS)))
+    set('seekforward', (d) => latest.current.skip(d.seekOffset ?? SKIP_SECONDS))
     set('seekto', (d) => {
       if (d.seekTime !== undefined) audio.currentTime = d.seekTime
     })
+  }, [session, audio])
+
+  useEffect(() => {
+    if (!session || !audio) return
+    const set = (action: MediaSessionAction, handler: MediaSessionActionHandler | null): void => setAction(session, action, handler)
     // no button for a chapter that isn't there
-    set('previoustrack', previousChapter ? () => previousChapter() : null)
-    set('nexttrack', nextChapter ? () => nextChapter() : null)
-  }, [session, audio, skip, previousChapter, nextChapter])
+    set('previoustrack', hasPrevious ? () => latest.current.previousChapter?.() : null)
+    set('nexttrack', hasNext ? () => latest.current.nextChapter?.() : null)
+  }, [session, audio, hasPrevious, hasNext])
 
   // where in the chapter, for the flyout's timeline
   useEffect(() => {

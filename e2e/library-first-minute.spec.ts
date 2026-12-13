@@ -560,10 +560,12 @@ test.describe.serial('Pagewell on Windows', () => {
       await app.context().addInitScript(() => {
         const handlers: Record<string, ((details: object) => void) | null> = {}
         ;(window as any).__media = handlers
+        ;(window as any).__mediaCalls = 0
         const session = navigator.mediaSession
         const original = session.setActionHandler.bind(session)
         session.setActionHandler = (action: MediaSessionAction, handler: MediaSessionActionHandler | null) => {
           handlers[action] = handler as ((details: object) => void) | null
+          ;(window as any).__mediaCalls++
           original(action, handler)
         }
       })
@@ -602,6 +604,11 @@ test.describe.serial('Pagewell on Windows', () => {
       await expect(player.locator('[data-testid="audio-chapter"]')).toContainText(/^2\//)
       await expect.poll(shown).toEqual(['秘密花園', 'Frances Hodgson Burnett', '第二章'])
       await expect.poll(buttons).toEqual(['pause', 'play', 'previoustrack', 'seekbackward', 'seekforward', 'seekto'])
+      // playing redraws the player many times a second; its handlers are handed over once
+      const handedOver = (): Promise<number> => player.evaluate(() => (window as any).__mediaCalls as number)
+      const before = await handedOver()
+      await player.waitForTimeout(1500)
+      expect(await handedOver()).toBe(before)
       await player.evaluate(() => (window as any).__media.pause({ action: 'pause' }))
       await expect.poll(() => player.evaluate(() => navigator.mediaSession.playbackState)).toBe('paused')
       await player.close()
