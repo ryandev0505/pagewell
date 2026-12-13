@@ -34,6 +34,16 @@ const BOOKS_HANS: [string, string][] = [
   ['浮生六记', '沈复']
 ]
 
+/** The year as an English-speaking reader has it: English books (the Store's US pictures show it). */
+const BOOKS_EN: [string, string][] = [
+  ['Pride and Prejudice', 'Jane Austen'],
+  ['Jane Eyre', 'Charlotte Brontë'],
+  ["Alice's Adventures in Wonderland", 'Lewis Carroll'],
+  ['The Great Gatsby', 'F. Scott Fitzgerald'],
+  ['Moby Dick', 'Herman Melville'],
+  ['Meditations', 'Marcus Aurelius']
+]
+
 /** A year of reading, made up the same way every run: about three days in five, mostly at night. */
 function madeUpYear(list: [string, string][]): { stats: ReadingStats; books: BookRecord[] } {
   let seed = 7
@@ -68,6 +78,8 @@ function cards(): Record<string, CardSpec> {
   const year = readingReview(made.stats, made.books, { year: 2026 })
   const madeHans = madeUpYear(BOOKS_HANS)
   const yearHans = readingReview(madeHans.stats, madeHans.books, { year: 2026 })
+  const madeEn = madeUpYear(BOOKS_EN)
+  const yearEn = readingReview(madeEn.stats, madeEn.books, { year: 2026 })
   const zh = { paper: 'rice', dark: false, typeStyle: 'ming', language: 'zh-TW' } as const
   const zhCN = { paper: 'rice', dark: false, typeStyle: 'ming', language: 'zh-CN' } as const
   const en = { paper: 'rice', dark: false, typeStyle: 'classic', language: 'en' } as const
@@ -75,7 +87,7 @@ function cards(): Record<string, CardSpec> {
     ...base,
     kind: 'review',
     face,
-    review: base === zhCN ? yearHans : year,
+    review: base === zhCN ? yearHans : base === en ? yearEn : year,
     size: 'portrait'
   })
   const quote: QuoteCardSpec = {
