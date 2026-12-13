@@ -23,7 +23,7 @@ const WORDS = {
     noneYet: '尚無',
     usually: '常讀',
     longestWith: '最久',
-    readingDays: '讀書日',
+    readingDays: '讀書日曆',
     readFor: '讀書',
     contents: '讀畢書目',
     noReading: '這段期間還沒有閱讀紀錄',
