@@ -55,7 +55,16 @@ import { UpdateChecker } from './updates'
 import { migrateLegacyData, syncTarget } from './legacy-data'
 import { formatFromPath, LibraryStore } from './library-store'
 import { allowedFileUrl } from './file-guard'
-import { errorCode, fileErrorReason, type BackupError, type LibraryHealth, type LibraryInfo, type NotesFormat } from '../shared/data-safety'
+import {
+  errorCode,
+  fileErrorReason,
+  saveFailureOf,
+  type BackupError,
+  type LibraryHealth,
+  type LibraryInfo,
+  type NotesFormat,
+  type SaveTextResult
+} from '../shared/data-safety'
 import {
   BackupRefusedError,
   backupFileName,
@@ -1111,7 +1120,7 @@ function registerDataIpc(): void {
     return !!relinked
   })
 
-  ipcMain.handle(IPC.saveTextFile, async (event, name: unknown, text: unknown, format: unknown) => {
+  ipcMain.handle(IPC.saveTextFile, async (event, name: unknown, text: unknown, format: unknown): Promise<SaveTextResult | null> => {
     const ext: NotesFormat = format === 'txt' ? 'txt' : 'md'
     const fileName = `${safeFileName(str(name))}.${ext}`
     let path = isTest ? process.env.PAGEWELL_SAVE_PATH : undefined
@@ -1126,8 +1135,13 @@ function registerDataIpc(): void {
       if (res.canceled || !res.filePath) return null
       path = res.filePath
     }
-    writeFileSync(path, str(text), 'utf8')
-    return path
+    try {
+      writeFileSync(path, str(text), 'utf8')
+    } catch (err) {
+      // a full disk, a folder the reader may not write to, a file open in another program
+      return { error: saveFailureOf(errorCode(err)) }
+    }
+    return { path }
   })
 
   ipcMain.handle(IPC.copyText, (_e, text: unknown) => {

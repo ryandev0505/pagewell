@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { sortLocale } from '@shared/language'
-import type { BackupError, LibraryInfo, NotesFormat } from '@shared/data-safety'
+import type { BackupError, LibraryInfo, NotesFormat, SaveFailure } from '@shared/data-safety'
 import { confirmDialog, showToast } from '../components/Dialogs'
 import { IconBackup, IconExport, IconFolderOpen, IconRestore } from '../components/Icons'
 import { openMenuBelow } from '../components/Menu'
 import { ToggleSwitch } from '../components/ToggleSwitch'
 import { useAppStore, useT, type Translate } from '../lib/app-store'
-import { booksText, formatBytes, formatDateTime } from '../lib/data-health'
+import { booksText, FILE_FAILURE_REASONS, formatBytes, formatDateTime } from '../lib/data-health'
 import type { I18nKey } from '../lib/i18n'
 import { allNotes } from '../lib/notes-export'
 import { useLibrary } from './library-store'
@@ -29,20 +29,31 @@ function fileName(path: string): string {
 /** Every book's highlights and notes in one file, a section for each book. */
 async function exportAllNotes(format: NotesFormat, t: Translate): Promise<void> {
   const lang = useAppStore.getState().settings.language
-  const notes = await window.folio.getAllAnnotations()
-  const books = useLibrary
-    .getState()
-    .books.filter((b) => notes[b.id]?.length)
-    .sort((a, b) => a.title.localeCompare(b.title, sortLocale(lang)))
-    .map((b) => ({ title: b.title, author: b.author, annotations: notes[b.id] }))
-  if (!books.length) {
-    showToast(t('exportNothingAll'))
-    return
+  let failure: SaveFailure = 'other'
+  try {
+    const notes = await window.folio.getAllAnnotations()
+    const books = useLibrary
+      .getState()
+      .books.filter((b) => notes[b.id]?.length)
+      .sort((a, b) => a.title.localeCompare(b.title, sortLocale(lang)))
+      .map((b) => ({ title: b.title, author: b.author, annotations: notes[b.id] }))
+    if (!books.length) {
+      showToast(t('exportNothingAll'))
+      return
+    }
+    const now = new Date()
+    const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+    const saved = await window.folio.saveTextFile(t('allNotesFileName', { date: day }), allNotes(books, lang, format), format)
+    if (!saved) return
+    if (saved.path) {
+      showToast(t('exportedTo', { name: fileName(saved.path) }), 3200)
+      return
+    }
+    failure = saved.error ?? 'other'
+  } catch {
+    // the main process failed: said like a file that couldn't be written
   }
-  const now = new Date()
-  const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
-  const path = await window.folio.saveTextFile(t('allNotesFileName', { date: day }), allNotes(books, lang, format), format)
-  if (path) showToast(t('exportedTo', { name: fileName(path) }), 3200)
+  showToast(t('exportFailed', { reason: t(FILE_FAILURE_REASONS[failure]) }), 6000)
 }
 
 /**

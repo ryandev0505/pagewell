@@ -1,6 +1,6 @@
 import { expect, Page, test } from '@playwright/test'
 import { execFileSync, spawn } from 'child_process'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import JSZip from 'jszip'
@@ -469,6 +469,15 @@ test.describe.serial('Pagewell your data is safe and yours', () => {
       await expect(reader.locator('.toast')).toContainText('已複製 3 則畫線')
       const copied = await app.evaluate(() => (globalThis as { __pagewellClipboard?: string }).__pagewellClipboard)
       expect(copied).toContain('「Would the fall never come to an end?」\n筆記：她一直往下掉\n藍色 · 2026年12月13日')
+
+      // a file that can't be written says so, rather than nothing at all
+      await app.evaluate((_electron, path) => {
+        process.env.PAGEWELL_SAVE_PATH = path
+      }, join(out, 'no such folder', 'alice.md'))
+      await reader.locator('.more-btn').click()
+      await reader.locator('.menu-item:has-text("匯出畫線與筆記…")').click()
+      await reader.locator('.menu-item:has-text("Markdown 檔案…")').click()
+      await expect(reader.locator('.toast')).toHaveText('無法匯出：發生錯誤')
       await reader.evaluate(() => window.folio.closeWindow())
     })
 
@@ -485,6 +494,17 @@ test.describe.serial('Pagewell your data is safe and yours', () => {
       const md = readFileSync(file, 'utf8')
       expect(md).toMatch(/^# 我的畫線與筆記\n\n\*\d{4}年\d{1,2}月\d{1,2}日 從頁頁匯出\*\n/)
       expect(md).toContain("## Alice's Adventures in Wonderland\n\nLewis Carroll\n\n### Down the Rabbit-Hole")
+
+      // a read-only file is not written over, and the reader is told why
+      chmodSync(file, 0o444)
+      try {
+        await library.locator('.settings-card:has-text("匯出所有畫線與筆記") button').click()
+        await library.locator('.menu-item:has-text("Markdown 檔案…")').click()
+        await expect(library.locator('.toast')).toHaveText('無法匯出：沒有權限')
+        expect(readFileSync(file, 'utf8')).toBe(md)
+      } finally {
+        chmodSync(file, 0o666)
+      }
     })
 
     test('Settings says where the library is', async () => {

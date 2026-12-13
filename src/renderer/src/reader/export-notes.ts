@@ -1,7 +1,8 @@
-import type { NotesFormat } from '@shared/data-safety'
+import type { NotesFormat, SaveFailure } from '@shared/data-safety'
 import { showToast } from '../components/Dialogs'
 import type { MenuItem } from '../components/Menu'
 import { useAppStore, type Translate } from '../lib/app-store'
+import { FILE_FAILURE_REASONS } from '../lib/data-health'
 import { bookNotes } from '../lib/notes-export'
 import { useReader } from './reader-store'
 
@@ -16,14 +17,25 @@ async function exportBookNotes(format: NotesFormat, to: 'file' | 'clipboard', t:
   // the title as shown (in Traditional when the book is shown so), like its quotes
   const title = shownTitle || book.title
   const text = bookNotes({ title, author: book.author, annotations: data.annotations }, useAppStore.getState().settings.language, format)
-  if (to === 'clipboard') {
-    await window.folio.copyText(text)
-    const n = data.annotations.length
-    showToast(n === 1 ? t('copiedNotesOne') : t('copiedNotesMany', { n }))
-    return
+  let failure: SaveFailure = 'other'
+  try {
+    if (to === 'clipboard') {
+      await window.folio.copyText(text)
+      const n = data.annotations.length
+      showToast(n === 1 ? t('copiedNotesOne') : t('copiedNotesMany', { n }))
+      return
+    }
+    const saved = await window.folio.saveTextFile(t('notesFileName', { title }), text, format)
+    if (!saved) return
+    if (saved.path) {
+      showToast(t('exportedTo', { name: saved.path.split(/[\\/]/).pop() ?? saved.path }), 3200)
+      return
+    }
+    failure = saved.error ?? 'other'
+  } catch {
+    // the clipboard or the main process failed: said like a file that couldn't be written
   }
-  const path = await window.folio.saveTextFile(t('notesFileName', { title }), text, format)
-  if (path) showToast(t('exportedTo', { name: path.split(/[\\/]/).pop() ?? path }), 3200)
+  showToast(t('exportFailed', { reason: t(FILE_FAILURE_REASONS[failure]) }), 6000)
 }
 
 /** "Export highlights and notes": to a Markdown or plain text file, or to the clipboard. */

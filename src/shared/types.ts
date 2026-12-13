@@ -7,7 +7,8 @@ import type {
   LibraryInfo,
   NotesFormat,
   RestorePreview,
-  RestoreResult
+  RestoreResult,
+  SaveTextResult
 } from './data-safety'
 // Types shared between the main process, preload and renderer.
 
@@ -418,8 +419,8 @@ export interface FolioApi {
   locateBookFile(id: string): Promise<boolean>
   /** every book's highlights, by book id, for exporting them all */
   getAllAnnotations(): Promise<Record<string, Annotation[]>>
-  /** save text where the reader chooses: the file's path, or null when cancelled */
-  saveTextFile(name: string, text: string, format: NotesFormat): Promise<string | null>
+  /** save text where the reader chooses: the file's path or why it failed, null when cancelled */
+  saveTextFile(name: string, text: string, format: NotesFormat): Promise<SaveTextResult | null>
   /** put text on the clipboard */
   copyText(text: string): Promise<void>
   getLibraryInfo(): Promise<LibraryInfo>

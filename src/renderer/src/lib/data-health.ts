@@ -47,3 +47,10 @@ export const SAVE_FAILURE_LABELS: Record<SaveFailure, I18nKey> = {
   noPermission: 'saveFailedNoPermission',
   other: 'saveFailedOther'
 }
+
+/** Why a file the reader chose couldn't be written, short enough to follow "couldn't export:". */
+export const FILE_FAILURE_REASONS: Record<SaveFailure, I18nKey> = {
+  diskFull: 'reasonDiskFull',
+  noPermission: 'reasonNoPermission',
+  other: 'backupErrorOther'
+}

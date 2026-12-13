@@ -69,6 +69,12 @@ export interface BackupResult {
   error?: BackupError
 }
 
+/** Text saved to a file the reader chose: where it went, or why it couldn't be written. */
+export interface SaveTextResult {
+  path?: string
+  error?: SaveFailure
+}
+
 /** A backup the reader picked, before they agree to restore it. */
 export interface RestorePreview {
   token: string
