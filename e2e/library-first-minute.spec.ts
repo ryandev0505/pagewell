@@ -616,6 +616,18 @@ test.describe.serial('Pagewell on Windows', () => {
       await app.close()
     }
   })
+
+  test('the portable copy, which Windows does not know, has no Default reader card', async () => {
+    const { library, app } = await launchApp(undefined, { PAGEWELL_HIDDEN: '1', PAGEWELL_PORTABLE: '1' })
+    try {
+      await expect(library.locator('.welcome')).toBeVisible()
+      await library.keyboard.press('Control+,')
+      await expect(library.locator('.settings-card', { hasText: '自動斷字' })).toBeVisible()
+      await expect(library.locator('.settings-card', { hasText: '預設電子書閱讀器' })).toHaveCount(0)
+    } finally {
+      await app.close()
+    }
+  })
 })
 
 test.describe.serial('Pagewell, keys and clicks that act on what they should', () => {

@@ -935,6 +935,9 @@ function registerIpc(): void {
     if (isTest) (globalThis as { pagewellDefaultAppsOpened?: string }).pagewellDefaultAppsOpened = uri
     else await shell.openExternal(uri)
   })
+  // the portable copy runs from wherever it was put, and registers nothing with Windows
+  // (electron-builder's portable launcher sets PORTABLE_EXECUTABLE_DIR; tests stand in for it)
+  ipcMain.handle(IPC.canBeDefault, () => !process.env.PORTABLE_EXECUTABLE_DIR && !(isTest && process.env.PAGEWELL_PORTABLE === '1'))
   ipcMain.handle(IPC.openFeedback, async (_e, kind: unknown) => {
     await shell.openExternal(feedbackUrl(kind === 'idea' ? 'idea' : 'bug', app.getVersion(), release()))
   })

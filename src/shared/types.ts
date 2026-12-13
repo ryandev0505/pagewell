@@ -362,6 +362,8 @@ export interface FolioApi {
   openStoreReview(): Promise<void>
   /** opens Windows' Default apps settings, at Pagewell's own page where Windows knows it */
   openDefaultApps(): Promise<void>
+  /** whether this copy can be the default app (the portable copy, which moves, can't) */
+  canBeDefault(): Promise<boolean>
   getUpdateStatus(): Promise<UpdateStatus>
   /** ask GitHub now; resolves with the new status */
   checkForUpdates(): Promise<UpdateStatus>
@@ -455,6 +457,7 @@ export const IPC = {
   isStoreApp: 'app:is-store',
   openStoreReview: 'shell:open-store-review',
   openDefaultApps: 'shell:open-default-apps',
+  canBeDefault: 'app:can-be-default',
   updateStatus: 'updates:status',
   checkForUpdates: 'updates:check',
   updateStatusChanged: 'event:update-status',

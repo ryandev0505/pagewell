@@ -60,8 +60,10 @@ export function SettingsPage(): React.JSX.Element {
   const storeApp = useStoreApp()
   const closeLegal = useCallback(() => setLegal(null), [])
 
+  const [canBeDefault, setCanBeDefault] = useState(false)
   useEffect(() => {
     void window.folio.getSyncInfo().then(setSync)
+    void window.folio.canBeDefault().then(setCanBeDefault)
   }, [])
 
   const toggleSync = async (on: boolean): Promise<void> => {
@@ -126,11 +128,13 @@ export function SettingsPage(): React.JSX.Element {
       </SettingsCard>
 
       <h2 className="settings-group">{t('reading')}</h2>
-      <SettingsCard icon={<IconDefaultApp />} title={t('defaultReader')} description={t('defaultReaderDesc')}>
-        <button className="btn" onClick={() => void window.folio.openDefaultApps()}>
-          {t('makeDefault')}
-        </button>
-      </SettingsCard>
+      {canBeDefault && (
+        <SettingsCard icon={<IconDefaultApp />} title={t('defaultReader')} description={t('defaultReaderDesc')}>
+          <button className="btn" onClick={() => void window.folio.openDefaultApps()}>
+            {t('makeDefault')}
+          </button>
+        </SettingsCard>
+      )}
       <SettingsCard icon={<IconHyphenation />} title={t('autoHyphenation')} description={t('autoHyphenationDesc')}>
         <ToggleSwitch
           on={settings.reader.autoHyphenation}
