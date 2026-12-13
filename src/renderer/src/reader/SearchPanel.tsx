@@ -130,7 +130,8 @@ export function SearchPanel({ anchorRef }: { anchorRef: RefObject<HTMLElement | 
           {query && (
             <button
               className="clear"
-              aria-label="clear"
+              aria-label={t('clearAction')}
+              title={t('clearAction')}
               onClick={() => {
                 onChange('')
                 inputRef.current?.focus()

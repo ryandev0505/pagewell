@@ -567,7 +567,8 @@ const zh = {
   booksOfGoalOne: '{n} 本，目標 1 本',
   minutesNOne: '1 分鐘',
   chaptersNOne: '1 章',
-  downloadsNOne: '1 次下載'
+  downloadsNOne: '1 次下載',
+  playbackPosition: '播放位置'
 }
 
 export type I18nKey = keyof typeof zh
@@ -1133,7 +1134,8 @@ const en: Record<I18nKey, string> = {
   booksOfGoalOne: '{n} of 1 book',
   minutesNOne: '1 minute',
   chaptersNOne: '1 chapter',
-  downloadsNOne: '1 download'
+  downloadsNOne: '1 download',
+  playbackPosition: 'Position'
 }
 
 const dictionaries: Record<Language, Record<I18nKey, string>> = { 'zh-TW': zh, 'zh-CN': zhCN, en }

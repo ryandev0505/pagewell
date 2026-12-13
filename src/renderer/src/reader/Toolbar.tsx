@@ -51,7 +51,7 @@ export function Toolbar({ refs, title, bookmarked, onHoverChange }: ToolbarProps
   const more = (el: HTMLElement): void => {
     if (!book) return
     // the title as shown (in Traditional when the book is shown so)
-    const text = book.author ? `${title}, ${book.author}` : title
+    const text = book.author ? `${title}${t('listSeparator')}${book.author}` : title
     openMenuBelow(el, [
       {
         label: t('copyBookTitle'),

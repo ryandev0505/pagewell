@@ -744,7 +744,7 @@ function registerIpc(): void {
   ipcMain.handle(IPC.syncEnable, async (event) => {
     const win = BrowserWindow.fromWebContents(event.sender)
     const options: Electron.OpenDialogOptions = {
-      title: APP_NAME[store.getSettings().language],
+      title: inLanguage(store.getSettings().language, { 'zh-TW': '選擇同步資料夾', 'zh-CN': '选择同步文件夹', en: 'Choose a sync folder' }),
       defaultPath: suggestedSyncFolder(),
       properties: ['openDirectory', 'createDirectory']
     }
@@ -811,15 +811,15 @@ function registerIpc(): void {
     if (paths === undefined || paths === null) {
       const win = senderWindow(event)
       const options: Electron.OpenDialogOptions = {
-        title: inLanguage(store.getSettings().language, { 'zh-TW': '加入書櫃', 'zh-CN': '添加到书库', en: 'Add to Library' }),
+        title: inLanguage(store.getSettings().language, { 'zh-TW': '加入書櫃', 'zh-CN': '添加到书库', en: 'Add to library' }),
         properties: ['openFile', 'multiSelections'],
         filters: [
-          { name: 'Books', extensions: [...SUPPORTED_EXTENSIONS] },
+          { name: inLanguage(store.getSettings().language, { 'zh-TW': '書籍', 'zh-CN': '图书', en: 'Books' }), extensions: [...SUPPORTED_EXTENSIONS] },
           { name: 'EPUB', extensions: ['epub'] },
           { name: 'PDF', extensions: ['pdf'] },
-          { name: 'Text', extensions: ['txt'] },
+          { name: inLanguage(store.getSettings().language, { 'zh-TW': '純文字', 'zh-CN': '纯文本', en: 'Text' }), extensions: ['txt'] },
           { name: 'Kindle (MOBI, AZW3)', extensions: ['mobi', 'azw3', 'azw', 'prc'] },
-          { name: 'Audiobooks', extensions: [...AUDIO_EXTENSIONS] }
+          { name: inLanguage(store.getSettings().language, { 'zh-TW': '有聲書', 'zh-CN': '有声书', en: 'Audiobooks' }), extensions: [...AUDIO_EXTENSIONS] }
         ]
       }
       // tests choose the files without the dialog
@@ -1096,7 +1096,7 @@ function safeFileName(name: string): string {
 
 function registerDataIpc(): void {
   const parentOf = (event: IpcMainInvokeEvent): BrowserWindow | undefined => senderWindow(event) ?? undefined
-  const title = (): string => APP_NAME[store.getSettings().language]
+  const said = <T,>(text: Record<Language, T>): T => inLanguage(store.getSettings().language, text)
 
   ipcMain.handle(IPC.libraryHealth, () => libraryHealth())
   ipcMain.handle(IPC.retrySave, () => {
@@ -1115,7 +1115,7 @@ function registerDataIpc(): void {
     let path = isTest ? process.env.PAGEWELL_LOCATE_FILE : undefined
     if (!path) {
       const options: Electron.OpenDialogOptions = {
-        title: title(),
+        title: said({ 'zh-TW': '找出檔案', 'zh-CN': '查找文件', en: 'Locate file' }),
         properties: ['openFile'],
         filters: [{ name: book.title, extensions: book.format === 'mobi' ? kindle : [ext] }]
       }
@@ -1135,9 +1135,9 @@ function registerDataIpc(): void {
     let path = isTest ? process.env.PAGEWELL_SAVE_PATH : undefined
     if (!path) {
       const options: Electron.SaveDialogOptions = {
-        title: title(),
+        title: said({ 'zh-TW': '匯出畫線與筆記', 'zh-CN': '导出划线和笔记', en: 'Export highlights and notes' }),
         defaultPath: join(app.getPath('documents'), fileName),
-        filters: [ext === 'md' ? { name: 'Markdown', extensions: ['md'] } : { name: 'Text', extensions: ['txt'] }]
+        filters: [ext === 'md' ? { name: 'Markdown', extensions: ['md'] } : { name: said({ 'zh-TW': '純文字', 'zh-CN': '纯文本', en: 'Text' }), extensions: ['txt'] }]
       }
       const win = parentOf(event)
       const res = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options)
@@ -1178,7 +1178,7 @@ function registerDataIpc(): void {
     let dir = isTest ? process.env.PAGEWELL_BACKUP_DIR : undefined
     if (!dir) {
       const options: Electron.OpenDialogOptions = {
-        title: title(),
+        title: said({ 'zh-TW': '選擇存放備份的資料夾', 'zh-CN': '选择存放备份的文件夹', en: 'Choose a folder for the backup' }),
         defaultPath: app.getPath('documents'),
         properties: ['openDirectory', 'createDirectory']
       }
@@ -1208,10 +1208,10 @@ function registerDataIpc(): void {
     let file = isTest ? process.env.PAGEWELL_RESTORE_FILE : undefined
     if (!file) {
       const options: Electron.OpenDialogOptions = {
-        title: title(),
+        title: said({ 'zh-TW': '選擇備份檔', 'zh-CN': '选择备份文件', en: 'Choose a backup' }),
         defaultPath: app.getPath('documents'),
         properties: ['openFile'],
-        filters: [{ name: 'Pagewell backup', extensions: ['zip'] }]
+        filters: [{ name: said({ 'zh-TW': '頁頁備份', 'zh-CN': '页页备份', en: 'Pagewell backup' }), extensions: ['zip'] }]
       }
       const win = parentOf(event)
       const res = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)

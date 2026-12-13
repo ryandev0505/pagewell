@@ -320,7 +320,8 @@ export default function AudioPlayerApp({ bookId }: { bookId: string }): React.JS
             max={total}
             step={1}
             value={shown}
-            aria-label={t('readingProgress', { p: total ? Math.round((shown / total) * 100) : 0 })}
+            aria-label={t('playbackPosition')}
+            aria-valuetext={`${formatTime(shown)} / ${formatTime(total)}`}
             onChange={(e) => setScrub(Number(e.target.value))}
             onPointerUp={() => {
               if (scrub !== null && audioRef.current) audioRef.current.currentTime = scrub

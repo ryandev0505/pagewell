@@ -568,5 +568,6 @@ export const zhCN: Record<I18nKey, string> = {
   booksOfGoalOne: '{n} 本，目标 1 本',
   minutesNOne: '1 分钟',
   chaptersNOne: '1 章',
-  downloadsNOne: '1 次下载'
+  downloadsNOne: '1 次下载',
+  playbackPosition: '播放位置'
 }
