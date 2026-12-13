@@ -1,17 +1,23 @@
-// The first picture of each Microsoft Store listing, the one shoppers see beside the name:
-// what Pagewell does, in real windows of the app.
+// The six pictures of each Microsoft Store listing, 3840×2160, in the listing's order.
+// The first, the one shoppers see beside the name, shows what Pagewell does in real windows
+// of the app:
 //   zh-TW: a TXT file in Simplified characters, and the file open in Traditional ones, in
 //          vertical lines
 //   zh-CN: a TXT file, and the file open as a book, its chapters found
-//   en-US: a spread of Pride and Prejudice; and the listing's library picture, a library
-//          of English books (the README's holds Chinese ones too)
+//   en-US: a spread of Pride and Prejudice
+// The other five frame one window each (or three cards) under a headline of their own, the
+// second being reading aloud (FRAMES below). Their windows are the README's shots taken again
+// at 2.5×, and the English library one of English books (the README's holds Chinese ones too).
 // The page is as a new reader has it (the white paper, As published); only what a picture
 // shows is set: vertical lines and Traditional characters.
 // Drawn off screen (PAGEWELL_HIDDEN=1), so nothing shows on the desktop. After
-// `npm run build`: `npx tsx e2e/store-shots.ts [zh-TW] [zh-CN] [en-US]` writes
-// release/store-screenshots/<listing>/01-first.png (3840×2160) and en-US/02-library.png.
+// `npm run build`:
+//   PAGEWELL_SHOT_SCALE=2.5 PAGEWELL_SHOT_DIR=release/store-screenshots/sources npx tsx e2e/docs-shots.ts
+//   npx tsx e2e/store-shots.ts [zh-TW] [zh-CN] [en-US] [--frames]
+// writes release/store-screenshots/<listing>/01-first.png … 06-….png; `--frames` draws only
+// the five framed ones again, from the windows already taken.
 import type { ElectronApplication, Page } from '@playwright/test'
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'fs'
 import JSZip from 'jszip'
 import { Converter } from 'opencc-js/t2cn'
 import { tmpdir } from 'os'
@@ -39,6 +45,11 @@ const outDir = (listing: Listing): string => {
   mkdirSync(dir, { recursive: true })
   return dir
 }
+/** The README's shots taken again at 2.5× (docs-shots with PAGEWELL_SHOT_SCALE), and the English library. */
+const SOURCES = join(ROOT, 'release', 'store-screenshots', 'sources')
+/** The cards, as card-shots draws them for the README (1080×1350). */
+const CARDS = join(ROOT, 'docs', 'screenshots')
+const LIBRARY_WINDOW = { width: 1240, height: 800 }
 
 // ------------------------------------------------------------------ the text files
 
@@ -234,8 +245,8 @@ const beforeAfter = (text: string, reader: string, box: { width: number }): stri
  * Draws a page as a picture of 3840×2160, through the app's own Chromium: in a session of its
  * own, since the app's windows may load no file: URL outside the app (main/file-guard.ts).
  */
-async function draw(app: ElectronApplication, html: string, listing: Listing): Promise<void> {
-  const source = join(WORK, `${listing}.html`)
+async function draw(app: ElectronApplication, html: string, listing: Listing, name = '01-first'): Promise<void> {
+  const source = join(WORK, `${listing}-${name}.html`)
   writeFileSync(source, html)
   const png = await app.evaluate(async ({ BrowserWindow }, source) => {
     const win = new BrowserWindow({ show: false, width: 800, height: 400, webPreferences: { offscreen: true, partition: 'store-shots' } })
@@ -260,9 +271,9 @@ async function draw(app: ElectronApplication, html: string, listing: Listing): P
   }, source)
   const bytes = Buffer.from(png, 'base64')
   const size = `${bytes.readUInt32BE(16)}×${bytes.readUInt32BE(20)}`
-  if (size !== '3840×2160') throw new Error(`${listing}: ${size}`)
-  writeFileSync(join(outDir(listing), '01-first.png'), bytes)
-  console.log(listing, size, `${(bytes.length / 1e6).toFixed(1)} MB`)
+  if (size !== '3840×2160') throw new Error(`${listing} ${name}: ${size}`)
+  writeFileSync(join(outDir(listing), `${name}.png`), bytes)
+  console.log(listing, name, size, `${(bytes.length / 1e6).toFixed(1)} MB`)
 }
 
 // -------------------------------------------------------------------- the listings
@@ -357,7 +368,8 @@ async function english(app: ElectronApplication, library: Page): Promise<void> {
     await library.mouse.move(1000, 22)
     await library.waitForTimeout(1000)
   })
-  writeFileSync(join(outDir('en-US'), '02-library.png'), readFileSync(home))
+  mkdirSync(SOURCES, { recursive: true })
+  writeFileSync(join(SOURCES, 'library-store-en.png'), readFileSync(home))
 
   const reader = await openReader(app, library, 'Pride and Prejudice')
   const file = await capture(app, reader, 'reader', ENGLISH_WINDOW, async () => {
@@ -383,13 +395,185 @@ async function english(app: ElectronApplication, library: Page): Promise<void> {
   )
 }
 
+// ------------------------------------------------------ the pictures after the first
+
+/** A window or three cards, under a headline of their own: what one thing gives a reader. */
+interface Frame {
+  name: string
+  title: string
+  sub: [string, string]
+  /** a window (a shot in SOURCES), or three cards (shots in CARDS) */
+  window?: { file: string; box: { width: number; height: number } }
+  cards?: [string, string, string]
+}
+
+const READER_BOX = ENGLISH_WINDOW
+const source = (name: string): string => join(SOURCES, `${name}.png`)
+
+/** Each listing's pictures 2 to 6, in the order the listing shows them (docs/store-listing.md). */
+const FRAMES: Record<Listing, Frame[]> = {
+  'zh-TW': [
+    {
+      name: '02-read-aloud',
+      title: '眼睛累了，就用聽的',
+      sub: ['唸到哪句、標到哪句，頁面自己翻', '睡眠計時，時間到就停'],
+      window: { file: source('read-aloud'), box: READER_BOX }
+    },
+    {
+      name: '03-cards',
+      title: '喜歡的句子，做成一張卡',
+      sub: ['書摘卡片與閱讀回顧，排成一頁古書', '蓋上藏書印，分享到 IG'],
+      cards: ['quote-card', 'review-summary', 'review-calendar']
+    },
+    {
+      name: '04-reading-settings',
+      title: '書的樣子，由你決定',
+      sub: ['六種紙、三種字體風格', '直排、簡繁轉換一鍵切換'],
+      window: { file: source('reading-settings'), box: READER_BOX }
+    },
+    {
+      name: '05-library',
+      title: '讀到哪裡，一眼就知道',
+      sub: ['繼續閱讀、想讀與收藏', '書和畫線都沒有數量上限'],
+      window: { file: source('library'), box: LIBRARY_WINDOW }
+    },
+    {
+      name: '06-free-books',
+      title: '經典名著，免費讀',
+      sub: ['西遊記、紅樓夢、水滸傳、論語等公版經典', '還有免費有聲書'],
+      window: { file: source('free-books'), box: LIBRARY_WINDOW }
+    }
+  ],
+  'en-US': [
+    {
+      name: '02-read-aloud',
+      title: 'Rest your eyes, keep reading',
+      sub: ['Read aloud marks each sentence and turns the pages', 'A sleep timer for bedtime'],
+      window: { file: source('read-aloud-en'), box: READER_BOX }
+    },
+    {
+      name: '03-library',
+      title: 'Pick up where you left off',
+      sub: ['Continue reading, books to read, your own collections', 'No limits on books or highlights'],
+      window: { file: source('library-store-en'), box: LIBRARY_WINDOW }
+    },
+    {
+      name: '04-footnotes',
+      title: 'Footnotes right where you read',
+      sub: ['A note opens on the page you’re on', 'No trip to the back of the book'],
+      window: { file: source('book-note-en'), box: READER_BOX }
+    },
+    {
+      name: '05-comics',
+      title: 'Comics and picture books too',
+      sub: ['Each page as it was drawn', 'Two side by side'],
+      window: { file: source('comic-en'), box: READER_BOX }
+    },
+    {
+      name: '06-cards',
+      title: 'Share the lines you love',
+      sub: ['Quote cards and a review of your year', 'Set as pages of a book'],
+      cards: ['quote-card-en', 'review-summary-en', 'review-calendar-en']
+    }
+  ],
+  'zh-CN': [
+    {
+      name: '02-read-aloud',
+      title: '眼睛累了，就用听的',
+      sub: ['念到哪句、标到哪句，页面自己翻', '定时关闭，时间到就停'],
+      window: { file: source('read-aloud-zh-CN'), box: READER_BOX }
+    },
+    {
+      name: '03-cards',
+      title: '喜欢的句子，做成一张卡',
+      sub: ['书摘卡片和阅读回顾，排成一页古书', '盖上藏书印，分享出去'],
+      cards: ['quote-card-zh-CN', 'review-summary-zh-CN', 'review-calendar-zh-CN']
+    },
+    {
+      name: '04-library',
+      title: '读到哪里，一眼就知道',
+      sub: ['继续阅读、想读和收藏夹', '书和划线都没有数量上限'],
+      window: { file: source('library-zh-CN'), box: LIBRARY_WINDOW }
+    },
+    {
+      name: '05-vertical',
+      title: '中文书，一键竖排',
+      sub: ['竖排从右往左翻页', '繁简转换也是一键'],
+      window: { file: source('vertical-zh-CN'), box: READER_BOX }
+    },
+    {
+      name: '06-reading-settings',
+      title: '书的样子，你说了算',
+      sub: ['六种纸、三种字体风格', '竖排、繁简转换一键切换'],
+      window: { file: source('reading-settings-zh-CN'), box: READER_BOX }
+    }
+  ]
+}
+
+/** The headline's and the line's type, as in each listing's first picture, a size smaller. */
+const FRAME_TYPE: Record<Listing, { lang: string; css: string }> = {
+  'zh-TW': {
+    lang: 'zh-TW',
+    css: `h1 { font: 700 92px/1.2 'Folio Noto Serif TC'; letter-spacing: .02em; }
+          .sub { font: 34px/1.4 'Folio Noto Sans TC', 'Microsoft JhengHei UI'; letter-spacing: .03em; }`
+  },
+  'zh-CN': {
+    lang: 'zh-CN',
+    // (the comma as in the first picture: half its width and a little room after it; squeezed
+    // alone it reads as a Latin one, at full width it leaves a hole)
+    css: `h1 { font: 700 92px/1.2 'Folio Noto Serif SC'; letter-spacing: .02em; font-feature-settings: 'halt'; }
+          h1 span { margin-right: .12em; }
+          .sub { font: 34px/1.4 'Microsoft YaHei UI', sans-serif; letter-spacing: .03em; }`
+  },
+  'en-US': {
+    lang: 'en',
+    css: `h1 { font: 700 88px/1.2 'Folio Source Serif', Georgia; letter-spacing: -.01em; }
+          .sub { font: 36px/1.4 'Segoe UI', sans-serif; }`
+  }
+}
+
+/** How wide a window is drawn: whole, its foot clear of the picture's (reading aloud's bar is there). */
+const FRAME_WIDTH = 1190
+const FRAME_TOP = 262
+
+const framePage = (listing: Listing, frame: Frame): string => {
+  let body: string
+  if (frame.window) {
+    const { file, box } = frame.window
+    if (!existsSync(file)) throw new Error(`${file} is missing: take the README's shots at 2.5× first (see the top of this file)`)
+    body = appWindow(file, box, FRAME_WIDTH, `left:${(1920 - FRAME_WIDTH) / 2}px;top:${FRAME_TOP}px`)
+  } else {
+    // three cards side by side, as they'd sit in a feed
+    body = `<div class="cards">${frame
+      .cards!.map((card) => `<img src="${pathToFileURL(join(CARDS, `${card}.png`)).href}">`)
+      .join('')}</div>`
+  }
+  return picture(
+    FRAME_TYPE[listing].lang,
+    `${FRAME_TYPE[listing].css}
+     h1, .sub { left: 0; right: 0; text-align: center; }
+     h1 { top: 40px; }
+     .sub { top: 170px; }
+     .cards { position: absolute; left: 0; right: 0; top: ${FRAME_TOP + 20}px; display: flex; justify-content: center; gap: 56px; }
+     .cards img { height: 672px; box-shadow: 0 4px 10px rgba(0, 0, 0, .25), 0 30px 70px rgba(0, 0, 0, .45); }`,
+    listing === 'zh-CN' ? frame.title.replace('，', '<span>，</span>') : frame.title,
+    frame.sub,
+    body
+  )
+}
+
+async function frames(app: ElectronApplication, listing: Listing): Promise<void> {
+  for (const frame of FRAMES[listing]) await draw(app, framePage(listing, frame), listing, frame.name)
+}
+
 async function main(): Promise<void> {
   const asked = LISTINGS.filter((l) => process.argv.includes(l))
   const make = { 'zh-TW': taiwan, 'zh-CN': china, 'en-US': english }
   for (const listing of asked.length ? asked : LISTINGS) {
     const { app, library } = await launchApp(undefined, { PAGEWELL_HIDDEN: '1' })
     try {
-      await make[listing](app, library)
+      if (!process.argv.includes('--frames')) await make[listing](app, library)
+      await frames(app, listing)
     } finally {
       await app.close()
     }

@@ -17,8 +17,10 @@ import { join } from 'path'
 import { FIXTURES, launchApp, openReader, ROOT } from './launch'
 import { importAll, littleNemoEpub, meditationsEpub, stageShelves, stageShowcase } from './showcase'
 
-const DOCS = join(ROOT, 'docs', 'screenshots')
-const SCALE = 1.5
+// PAGEWELL_SHOT_SCALE and PAGEWELL_SHOT_DIR take the same shots at another scale, into
+// another folder: the Store's pictures frame them at 2.5× (see store-shots.ts)
+const DOCS = process.env.PAGEWELL_SHOT_DIR ?? join(ROOT, 'docs', 'screenshots')
+const SCALE = Number(process.env.PAGEWELL_SHOT_SCALE ?? 1.5)
 const LIBRARY = { width: 1240, height: 800 }
 const READER = { width: 1240, height: 820 }
 const AUDIO = { width: 420, height: 700 }
