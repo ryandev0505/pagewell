@@ -625,7 +625,8 @@ export class EpubEngine implements ReaderEngine {
         if (/^(https?:|mailto:)/i.test(href)) {
           e.preventDefault()
           e.stopPropagation()
-          if (/^https?:/i.test(href)) this.opts.events.onExternalLink(href)
+          // (an e-mail address opens the mail app; the main process allows only these two kinds)
+          this.opts.events.onExternalLink(href)
         } else if (!/^[a-z][a-z0-9+.-]*:/i.test(href)) {
           // a link into the book: a note is shown here, anything else is gone to
           e.preventDefault()

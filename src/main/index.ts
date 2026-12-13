@@ -905,7 +905,7 @@ function registerIpc(): void {
   })
   ipcMain.handle(IPC.openExternal, async (_e, url: unknown) => {
     const u = str(url)
-    if (/^https?:\/\//i.test(u)) await shell.openExternal(u)
+    if (/^https?:\/\//i.test(u) || /^mailto:[^\s]+$/i.test(u)) await shell.openExternal(u)
   })
   // the Microsoft Store version; tests stand in for it with PAGEWELL_STORE_APP=1
   const storeApp = !!process.windowsStore || (isTest && process.env.PAGEWELL_STORE_APP === '1')
