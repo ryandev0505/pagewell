@@ -1,5 +1,27 @@
 import { describe, expect, it } from 'vitest'
-import { startsBlock } from '../src/renderer/src/reader/read-aloud/chapter-text'
+import { isNoteSup, startsBlock } from '../src/renderer/src/reader/read-aloud/chapter-text'
+
+describe('read aloud: raised text', () => {
+  it('leaves out the number of a note', () => {
+    // marked up as a reference to a note
+    expect(isNoteSup('1', 'noteref', false)).toBe(true)
+    expect(isNoteSup('12', 'doc-noteref', false)).toBe(true)
+    // a note's mark in a link (Project Gutenberg's [3], a star)
+    expect(isNoteSup('1', '', true)).toBe(true)
+    expect(isNoteSup('[3]', '', true)).toBe(true)
+    expect(isNoteSup('*', '', true)).toBe(true)
+  })
+
+  it('reads raised text that is the text’s own', () => {
+    // XIXe siècle, 10 m², the 1st, Mme
+    expect(isNoteSup('e', '', false)).toBe(false)
+    expect(isNoteSup('2', '', false)).toBe(false)
+    expect(isNoteSup('st', '', false)).toBe(false)
+    expect(isNoteSup('me', '', false)).toBe(false)
+    // a link with words in it is not a mark
+    expect(isNoteSup('see the notes', '', true)).toBe(false)
+  })
+})
 
 describe('read aloud: the blocks of a chapter', () => {
   it('reads paragraphs, headings and list items as blocks of their own', () => {

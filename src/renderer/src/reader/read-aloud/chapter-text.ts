@@ -39,7 +39,7 @@ export interface ChapterText {
 const EPUB_NS = 'http://www.idpf.org/2007/ops'
 /** elements whose text is not read: ruby's readings, code, pictures and forms */
 const UNREAD = new Set([
-  'rt', 'rp', 'script', 'style', 'noscript', 'template', 'svg', 'math', 'img', 'audio', 'video', 'object', 'iframe',
+  'rt', 'rp', 'rtc', 'script', 'style', 'noscript', 'template', 'svg', 'math', 'img', 'audio', 'video', 'object', 'iframe',
   'canvas', 'select', 'textarea', 'input', 'button'
 ])
 /** notes (read where they are linked from, not in the middle of the text) and page numbers */
@@ -58,6 +58,16 @@ const FLOATED_INLINE = new Set(['span', 'b', 'i', 'em', 'strong', 'small', 'a', 
 export function startsBlock(tag: string, display: string, float: string): boolean {
   if (display.startsWith('inline') || display.startsWith('ruby') || display === 'contents') return false
   return float === 'none' || !FLOATED_INLINE.has(tag)
+}
+
+/**
+ * Whether raised text is the number of a note, left unread: marked up as a reference to a
+ * note, or a note's mark (1, [2], *) in a link. Raised text of the text's own, as the e of
+ * XIXe or the 2 of m², is read.
+ */
+export function isNoteSup(text: string, roles: string, linked: boolean): boolean {
+  if (/\b(noteref|doc-noteref)\b/.test(roles)) return true
+  return linked && isNoteMark(text)
 }
 
 function roles(el: Element): string {
@@ -101,9 +111,11 @@ export function readChapter(doc: Document, section: number): ChapterText {
     if (UNREAD.has(el.localName)) return true
     if (el.getAttribute('aria-hidden') === 'true' || el.id === 'pg-header') return true
     if (UNREAD_ROLES.test(roles(el))) return true
-    // the number of a note, linked or raised (a capital letter or a word is the text's own)
+    // the number of a note: a link to it, or raised text marked as one
     if (el.localName === 'a' && el.hasAttribute('href') && linkKind(el) !== 'jump') return true
-    if (el.localName === 'sup' && isNoteMark(el.textContent ?? '')) return true
+    if (el.localName === 'sup' && isNoteSup(el.textContent ?? '', roles(el), !!el.closest('a[href]') || !!el.querySelector('a[href]'))) {
+      return true
+    }
     const s = style(el)
     if (s.display === 'none' || s.visibility === 'hidden' || s.visibility === 'collapse') return true
     if (s.position === 'absolute' || s.position === 'fixed') {
