@@ -2,13 +2,22 @@
 
 English · [繁體中文](#隱私權政策) · [简体中文](#隐私政策)
 
-_Last updated: 30 November 2026_
+_Last updated: 13 December 2026_
 
 Pagewell (頁頁) is an e-book reader for Windows. It has no accounts, no ads, no analytics, no telemetry and no crash reporting. The developer collects no personal information, and none is sent to the developer.
 
 ## What stays on your PC
 
-Your books, highlights, notes, bookmarks, reading positions, reading time and settings are kept on your PC, in `%APPDATA%\Pagewell\library\`. If you turn on sync, they are kept in the folder you choose instead (for example a OneDrive folder); copying that folder between PCs is done by your cloud service, under its own privacy policy. Removing Pagewell, or the library folder, removes them.
+Your books, highlights, notes, bookmarks, reading positions, reading time and settings are kept on your PC:
+
+- **Installed from GitHub, or the portable copy:** in `%APPDATA%\Pagewell\library\`. Uninstalling Pagewell leaves this folder in place; delete it yourself to remove everything.
+- **Microsoft Store version:** Windows keeps the app's files in a private folder of its own, `%LOCALAPPDATA%\Packages\<Pagewell's package>\LocalCache\Roaming\Pagewell\library\`, and deletes it when you uninstall or reset Pagewell.
+
+Settings, under Your data, shows where your library is. To keep your books and notes, use **Back up library** there (one ZIP file, in a folder you choose) or **Export all highlights and notes** (Markdown or plain text). Backups and exports are written only where you choose.
+
+Pagewell also keeps a copy of the library's records and of your notes for each of the last seven days, in the `backups` folder next to the library (`…\Pagewell\backups\`), to recover them if a file is ever damaged. These copies stay on your PC.
+
+If you turn on sync, your library is kept in the folder you choose instead (for example a OneDrive folder); copying that folder between PCs is done by your cloud service, under its own privacy policy. Deleting that folder deletes the library.
 
 ## When Pagewell goes online
 
@@ -33,13 +42,22 @@ Changes to this policy are published in this file, with the date above. Question
 
 # 隱私權政策
 
-_最後更新：2026 年 11 月 30 日_
+_最後更新：2026 年 12 月 13 日_
 
 頁頁（Pagewell）是 Windows 的電子書閱讀器。沒有帳號、沒有廣告、沒有使用分析、沒有遙測，也沒有當機回報。開發者不蒐集任何個人資料，也不會有任何個人資料傳給開發者。
 
 ## 留在你電腦裡的資料
 
-書籍、畫線、筆記、書籤、閱讀位置、閱讀時間與設定，都存在你的電腦（`%APPDATA%\Pagewell\library\`）。開啟同步後，改存在你選擇的資料夾（例如 OneDrive 資料夾），在電腦之間的複製由你的雲端服務依其隱私權政策處理。移除頁頁或資料庫資料夾，這些資料就會一併刪除。
+書籍、畫線、筆記、書籤、閱讀位置、閱讀時間與設定，都存在你的電腦：
+
+- **從 GitHub 安裝，或免安裝版**：存在 `%APPDATA%\Pagewell\library\`。解除安裝頁頁不會刪除這個資料夾；要全部移除，請自行刪除它。
+- **Microsoft Store 版**：Windows 會把 App 的檔案放在它專屬的資料夾 `%LOCALAPPDATA%\Packages\<頁頁的套件>\LocalCache\Roaming\Pagewell\library\`，解除安裝或重設頁頁時會一併刪除。
+
+「設定」的「你的資料」會顯示書櫃的位置。要保留書與筆記，可以在那裡**備份書櫃**（在你選的資料夾存成一個 ZIP 檔），或**匯出所有畫線與筆記**（Markdown 或純文字）。備份與匯出的檔案只會寫在你選的地方。
+
+頁頁也會在書櫃旁的 `backups` 資料夾（`…\Pagewell\backups\`）保留最近七天、每天一份書櫃記錄與筆記的副本，萬一檔案損毀時用來復原。這些副本只留在你的電腦。
+
+開啟同步後，書櫃改存在你選擇的資料夾（例如 OneDrive 資料夾），在電腦之間的複製由你的雲端服務依其隱私權政策處理。刪除那個資料夾，書櫃就會一併刪除。
 
 ## 頁頁什麼時候會連網
 
@@ -64,13 +82,22 @@ _最後更新：2026 年 11 月 30 日_
 
 # 隐私政策
 
-_最后更新：2026 年 11 月 30 日_
+_最后更新：2026 年 12 月 13 日_
 
 页页（Pagewell）是 Windows 上的电子书阅读器。没有账号、没有广告、没有使用分析、没有遥测，也没有崩溃报告。开发者不收集任何个人信息，也不会有任何个人信息发送给开发者。
 
 ## 保存在你电脑里的数据
 
-图书、划线、笔记、书签、阅读位置、阅读时间和设置，都保存在你的电脑里（`%APPDATA%\Pagewell\library\`）。打开同步后，改为保存在你选择的文件夹中（例如 OneDrive 文件夹），在电脑之间的同步由你的网盘服务按其隐私政策处理。卸载页页或删除书库文件夹，这些数据就会一并删除。
+图书、划线、笔记、书签、阅读位置、阅读时间和设置，都保存在你的电脑里：
+
+- **从 GitHub 安装，或免安装版**：保存在 `%APPDATA%\Pagewell\library\`。卸载页页不会删除这个文件夹；要全部删除，请自己删除它。
+- **Microsoft Store 版**：Windows 会把应用的文件放在它专用的文件夹 `%LOCALAPPDATA%\Packages\<页页的应用包>\LocalCache\Roaming\Pagewell\library\`，卸载或重置页页时会一并删除。
+
+“设置”中的“你的数据”会显示书库的位置。要保留图书和笔记，可以在那里**备份书库**（在你选择的文件夹中保存为一个 ZIP 文件），或**导出所有划线和笔记**（Markdown 或纯文本）。备份和导出的文件只会写到你选择的地方。
+
+页页还会在书库旁边的 `backups` 文件夹（`…\Pagewell\backups\`）保留最近七天、每天一份书库记录和笔记的副本，万一文件损坏时用来恢复。这些副本只留在你的电脑里。
+
+打开同步后，书库改为保存在你选择的文件夹中（例如 OneDrive 文件夹），在电脑之间的同步由你的网盘服务按其隐私政策处理。删除那个文件夹，书库就会一并删除。
 
 ## 页页什么时候会联网
 
