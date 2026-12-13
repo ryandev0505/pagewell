@@ -145,20 +145,52 @@ function sentenceEnd(text: string, i: number): number {
 }
 
 /**
+ * The longest stretch read as one sentence. Chromium does not speak a text over 32,767
+ * characters, and classical Chinese typed without punctuation can run on for a chapter: a
+ * longer stretch is cut where it pauses (a comma), else at a space, else where it must be.
+ */
+export const LONGEST_SENTENCE = 400
+const PAUSES = /[，、；：,;:﹐﹑﹔﹕]/
+
+/** A stretch cut into pieces of at most `most` characters, each cut after a pause or a space if there is one. */
+function cutLong(text: string, start: number, end: number, most: number): Span[] {
+  const pieces: Span[] = []
+  while (end - start > most) {
+    const limit = start + most
+    const least = start + Math.floor(most / 2)
+    let cut = -1
+    for (let i = limit - 1; i >= least && cut < 0; i--) if (PAUSES.test(text[i])) cut = i + 1
+    for (let i = limit - 1; i >= least && cut < 0; i--) if (SPACE.test(text[i])) cut = i + 1
+    if (cut < 0) {
+      cut = limit
+      // not between the two halves of a character beyond the first 65,536 (𠀀)
+      if (/[\udc00-\udfff]/.test(text[cut])) cut--
+    }
+    pieces.push({ start, end: cut })
+    start = cut
+  }
+  pieces.push({ start, end })
+  return pieces
+}
+
+/**
  * The sentences of a block of text, in order. Chinese and Japanese sentences end after
  * 。！？；…, with the closing marks after them (」』）); English ones after . ! ? and a
  * space, but not after Mr. Mrs. Dr. St. e.g. i.e. or an initial. White space at either end
- * of a sentence is left out, and so is a stretch with nothing to read (* * *, ——).
+ * of a sentence is left out, and so is a stretch with nothing to read (* * *, ——). A
+ * sentence longer than LONGEST_SENTENCE is read in pieces.
  */
 export function splitSentences(text: string): Span[] {
   const spans: Span[] = []
   let start = 0
   const push = (end: number): void => {
-    let s = start
-    let e = end
-    while (s < e && SPACE.test(text[s])) s++
-    while (e > s && SPACE.test(text[e - 1])) e--
-    if (e > s && WORDS.test(text.slice(s, e))) spans.push({ start: s, end: e })
+    for (const piece of cutLong(text, start, end, LONGEST_SENTENCE)) {
+      let s = piece.start
+      let e = piece.end
+      while (s < e && SPACE.test(text[s])) s++
+      while (e > s && SPACE.test(text[e - 1])) e--
+      if (e > s && WORDS.test(text.slice(s, e))) spans.push({ start: s, end: e })
+    }
     start = end
   }
   for (let i = 0; i < text.length; i++) {

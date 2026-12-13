@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { joinPieces, splitSentences } from '../src/renderer/src/reader/read-aloud/sentences'
+import { joinPieces, LONGEST_SENTENCE, splitSentences } from '../src/renderer/src/reader/read-aloud/sentences'
 
 /** The sentences of a text, as strings. */
 function sentences(text: string): string[] {
@@ -70,6 +70,48 @@ describe('read aloud: sentences', () => {
     expect(sentences('——')).toEqual([])
     expect(sentences('')).toEqual([])
     expect(sentences('第一回')).toEqual(['第一回'])
+  })
+})
+
+describe('read aloud: sentences too long to speak at once', () => {
+  /** Every piece is at most the longest, and together they hold all the text but white space. */
+  function check(text: string): string[] {
+    const pieces = sentences(text)
+    for (const piece of pieces) expect(piece.length).toBeLessThanOrEqual(LONGEST_SENTENCE)
+    expect(pieces.join('').replace(/\s/g, '')).toBe(text.replace(/\s/g, ''))
+    return pieces
+  }
+
+  it('cuts classical Chinese with no stops where it must', () => {
+    // longer than Chromium speaks at once
+    const text = '天地玄黃宇宙洪荒日月盈昃辰宿列張'.repeat(2100)
+    expect(text.length).toBeGreaterThan(32767)
+    const pieces = check(text)
+    expect(pieces.length).toBeGreaterThanOrEqual(text.length / LONGEST_SENTENCE)
+  })
+
+  it('cuts after a comma when there is one', () => {
+    const clause = '話說天下大勢分久必合合久必分周末七國分爭，'
+    const pieces = check(clause.repeat(60))
+    for (const piece of pieces.slice(0, -1)) expect(piece.endsWith('，')).toBe(true)
+  })
+
+  it('cuts English at a space, never inside a word', () => {
+    const text = Array.from({ length: 200 }, (_, i) => `word${i}`).join(' ')
+    const pieces = check(text)
+    expect(pieces.length).toBeGreaterThan(1)
+    for (const piece of pieces) expect(piece).toMatch(/^word\d+( word\d+)*$/)
+  })
+
+  it('keeps a character beyond the first 65,536 whole', () => {
+    const pieces = check('𠀀'.repeat(500))
+    for (const piece of pieces) expect(piece).not.toMatch(/^[\udc00-\udfff]|[\ud800-\udbff]$/)
+  })
+
+  it('leaves a sentence of a usual length alone', () => {
+    const long = `${'Alice was beginning to get very tired of sitting by her sister on the bank, '.repeat(4)}and so on.`
+    expect(long.length).toBeLessThan(LONGEST_SENTENCE)
+    expect(sentences(long)).toEqual([long])
   })
 })
 
