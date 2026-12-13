@@ -6,7 +6,7 @@ import { getLanguage } from '../lib/i18n'
 import type { ContextInfo, SelectionInfo } from './engine/types'
 import { EpubEngine } from './engine/epub-engine'
 import { PdfEngine } from './engine/pdf-engine'
-import { readAloud, startReadAloud, stopReadAloud, useReadAloud } from './read-aloud/controller'
+import { claimSpeech, onOtherWindowSpeaks, readAloud, startReadAloud, stopReadAloud, useReadAloud } from './read-aloud/controller'
 import { runSearch } from './SearchPanel'
 import {
   addHighlight,
@@ -48,10 +48,19 @@ function pickVoice(lang: string): SpeechSynthesisVoice | undefined {
 
 let currentUtterance: SpeechSynthesisUtterance | null = null
 
+// another window starts to speak: this one's words are over (the voice is that window's now)
+onOtherWindowSpeaks(() => {
+  if (!currentUtterance) return
+  currentUtterance = null
+  useReader.setState({ speaking: false })
+})
+
 /** Edit > Speech > Start Speaking (Windows voices through the Web Speech API). */
 export function speak(text: string): void {
   const synth = window.speechSynthesis
   if (!synth || !text.trim()) return
+  // one window speaks at a time: another window reading aloud stops
+  claimSpeech()
   synth.cancel()
   const utterance = new SpeechSynthesisUtterance(text.slice(0, 32000))
   const lang = /[㐀-鿿]/.test(text) ? chineseVoice() : bookLanguage()

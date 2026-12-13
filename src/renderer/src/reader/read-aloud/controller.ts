@@ -263,15 +263,21 @@ class ReadAloudController {
   private begin(): void {
     this.restarts = 0
     this.failures = 0
+    // another window reading aloud stops: the voice is this one's now
+    claimSpeech()
     useReadAloud.setState({ phase: 'playing' })
     if (!this.watchdog) this.watchdog = setInterval(() => this.check(), 1000)
   }
 
-  /** Stops reading: the mark goes, and the place stays where it was. */
-  stop(): void {
+  /**
+   * Stops reading: the mark goes, and the place stays where it was. `quietly`: the voice is
+   * left alone (another window speaks with it now, and cancelling would end its words).
+   */
+  stop(quietly = false): void {
     this.starting++
     this.searching = 0
-    this.silence()
+    if (quietly) this.gen++
+    else this.silence()
     this.chapter = null
     this.waiting = null
     this.sleepChapter = null
@@ -734,7 +740,39 @@ function expand(range: Range): Range {
   return r
 }
 
+// ------------------------------------------------- one window speaks at a time
+
+/**
+ * Windows' voices are one queue for the whole app: an utterance from one window waits behind
+ * another window's, and cancel() in any window ends them all. A window that starts to speak
+ * tells the others, which stop without touching the voice: the new speaker clears it.
+ */
+const WINDOW = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+const speechChannel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('pagewell-speech') : null
+const whenOtherSpeaks: (() => void)[] = []
+
+/** This window is about to speak: the others stop. */
+export function claimSpeech(): void {
+  speechChannel?.postMessage({ claim: WINDOW })
+}
+
+/** Called when another window starts to speak. */
+export function onOtherWindowSpeaks(listener: () => void): void {
+  whenOtherSpeaks.push(listener)
+}
+
+speechChannel?.addEventListener('message', (e: MessageEvent) => {
+  const from = (e.data as { claim?: unknown } | null)?.claim
+  if (typeof from === 'string' && from !== WINDOW) for (const listener of whenOtherSpeaks) listener()
+})
+
 export const readAloud = new ReadAloudController()
+
+// a voice reading in this window stops when another window starts (paused, it waits as it is)
+onOtherWindowSpeaks(() => {
+  const { phase } = useReadAloud.getState()
+  if (phase === 'playing' || phase === 'starting') readAloud.stop(true)
+})
 
 // While a voice reads, main keeps this window's timers and frames going when it is minimized;
 // paused or stopped, the window is slowed again as any window in the background is.

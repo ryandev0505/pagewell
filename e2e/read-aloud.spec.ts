@@ -579,6 +579,22 @@ test.describe.serial('Pagewell read aloud', () => {
     await reader.close()
   })
 
+  test('one window reads aloud at a time', async () => {
+    const first = await openBook('Wonderland', { msPerChar: 60 })
+    await goToChapter(first, 'CHAPTER I.')
+    await first.keyboard.press('Control+Shift+U')
+    await expect.poll(async () => (await aloud(first)).phase).toBe('playing')
+    const second = await openBook('直排本', { msPerChar: 60 })
+    await second.keyboard.press('Control+Shift+U')
+    await expect.poll(async () => (await aloud(second)).phase).toBe('playing')
+    // the first window stops, and leaves the voice to the second
+    await expect.poll(async () => (await aloud(first)).phase).toBe('off')
+    await expect(bar(first)).toHaveCount(0)
+    expect((await aloud(second)).phase).toBe('playing')
+    await second.close()
+    await first.close()
+  })
+
   test('a TXT and a Kindle book are read aloud as EPUBs are', async () => {
     const txt = await openBook('紅樓夢', { msPerChar: 30 })
     await txt.keyboard.press('Control+Shift+U')
