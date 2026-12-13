@@ -104,7 +104,8 @@ export function tameHyphens(text: string, english = false): string {
   })
 }
 
-const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'PRE', 'CODE', 'KBD', 'SAMP', 'TT', 'TEXTAREA', 'SVG', 'MATH', 'TITLE'])
+/** Elements whose text is left as the book has it: code, and what is not text. */
+export const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'PRE', 'CODE', 'KBD', 'SAMP', 'TT', 'TEXTAREA', 'SVG', 'MATH', 'TITLE'])
 const HYPHENATABLE = /[A-Za-zÀ-ÖØ-öø-ÿĀ-ž]{6}/
 /** Headings, and blocks set as a title is (centred, or a third larger than the text): their words stay whole. */
 const HEADINGS = 'h1, h2, h3, h4, h5, h6, [data-folio-heading]'
@@ -149,28 +150,46 @@ export function hyphenateDocument(doc: Document, hyphenate: Hyphenator): void {
 }
 
 /**
- * Text as the reader means it: without the soft hyphens hyphenation adds, or the
+ * Text as the reader means it: without the soft hyphens hyphenation adds, the
  * zero-width spaces and word joiners that stand in for stray spaces between Chinese
- * characters.
+ * characters, or the word joiners and zero-width spaces that hold a dash to the word
+ * before it (dashes.ts); and with an ordinary space before a spaced dash, which the page
+ * sets as a no-break one.
  */
 export function stripSoftHyphens(text: string): string {
-  return text.replace(/[\u00ad\u200b\u2060]/g, '')
+  return text.replace(/[\u00ad\u200b\u2060]/g, '').replace(/\u00a0(?=[\u2013\u2014\u2e3a\u2e3b])/g, ' ')
 }
 
-/** Offset in `data` counted without soft hyphens. */
-export function visibleOffset(data: string, raw: number): number {
+/**
+ * Offset in `data` counted without soft hyphens, nor the characters at the offsets
+ * `added` (in order: the characters dashes.ts puts in).
+ */
+export function visibleOffset(data: string, raw: number, added: readonly number[] = []): number {
   let n = 0
-  for (let i = 0; i < raw && i < data.length; i++) if (data.charCodeAt(i) !== 0xad) n++
+  let next = 0
+  for (let i = 0; i < raw && i < data.length; i++) {
+    if (next < added.length && added[next] === i) {
+      next++
+      continue
+    }
+    if (data.charCodeAt(i) !== 0xad) n++
+  }
   return n
 }
 
 /**
- * The raw offset in `data` of a soft-hyphen-free offset. It lands after any soft
- * hyphens there, so a highlight never starts on a hyphen shown at a line break.
+ * The raw offset in `data` of an offset counted without soft hyphens, nor the characters
+ * at the offsets `added`. It lands after any such characters there, so a highlight never
+ * starts on a hyphen shown at a line break.
  */
-export function rawOffset(data: string, visible: number): number {
+export function rawOffset(data: string, visible: number, added: readonly number[] = []): number {
   let count = 0
+  let next = 0
   for (let i = 0; i < data.length; i++) {
+    if (next < added.length && added[next] === i) {
+      next++
+      continue
+    }
     if (data.charCodeAt(i) === 0xad) continue
     if (count === visible) return i
     count++

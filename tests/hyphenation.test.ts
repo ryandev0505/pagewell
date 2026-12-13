@@ -74,4 +74,26 @@ describe('auto-hyphenation', () => {
     expect(rawOffset('plain', 3)).toBe(3)
     expect(visibleOffset('plain', 3)).toBe(3)
   })
+
+  it('maps CFI offsets across the word joiners put before dashes, not across a book’s own', () => {
+    const WJ = String.fromCharCode(0x2060)
+    // com-pro-mised, then a joiner the reader put in (offset 13), then the dash
+    const data = `com${SHY}pro${SHY}mised${WJ}—and`
+    const added = [13]
+    // the dash is the 12th character of "compromised—and", at offset 14 in the node
+    expect(visibleOffset(data, 14, added)).toBe(11)
+    expect(rawOffset(data, 11, added)).toBe(14)
+    for (let v = 0; v <= 'compromised—and'.length; v++) expect(visibleOffset(data, rawOffset(data, v, added), added)).toBe(v)
+    // a joiner the book has is a character of its text, counted as before
+    expect(visibleOffset(`a${WJ}—b`, 2)).toBe(2)
+    expect(rawOffset(`a${WJ}—b`, 2)).toBe(2)
+  })
+
+  it('gives the text of a held dash as the book has it', () => {
+    const WJ = String.fromCharCode(0x2060)
+    const NBSP = String.fromCharCode(0xa0)
+    expect(stripSoftHyphens(`twenty${WJ}—and, twenty${NBSP}– and`)).toBe('twenty—and, twenty – and')
+    // a no-break space anywhere else is the book's
+    expect(stripSoftHyphens(`Mr.${NBSP}Darcy`)).toBe(`Mr.${NBSP}Darcy`)
+  })
 })

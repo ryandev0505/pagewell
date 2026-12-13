@@ -3493,6 +3493,117 @@ test.describe.serial('Pagewell typesetting', () => {
     await reader.close()
   })
 
+  test('an English page: a dash keeps to the word before it, and the words after it keep their places', async () => {
+    const { app, library } = ctx
+    const reader = await openReader(app, library, 'Alice')
+    await waitReady(reader)
+    // “Are you—are you fond—of—of dogs?”, as 1.9 (48bd6f2) placed it, before a word joiner
+    // went in before each of those dashes; search, which reads the book's own text, finds it there
+    const cfi = 'epubcfi(/6/8!/4/2[pgepubid00004]/48,/1:104,/1:119)'
+    await reader.evaluate((c) => (window as any).__folioReader.getEngine().goTo(c), cfi)
+    const words = (): Promise<any> =>
+      reader.evaluate((c) => {
+        const engine = (window as any).__folioReader.getEngine()
+        for (const contents of engine.rendition.getContents()) {
+          let r: Range | null = null
+          try {
+            r = contents.range(c)
+          } catch {
+            r = null
+          }
+          if (!r || r.startContainer.nodeType !== Node.TEXT_NODE) continue
+          const node = r.startContainer as Text
+          // the same words chosen on the page, as a reader chooses them: the place is the same
+          const start = node.data.indexOf('fond')
+          const chosen = contents.document.createRange()
+          chosen.setStart(node, start)
+          chosen.setEnd(node, node.data.indexOf('dogs', start) + 4)
+          return {
+            text: r.toString().replace(/[\u00ad\u2060]/g, ''),
+            held: node.data.includes('you\u2060—are you fond\u2060—of\u2060—of'),
+            again: contents.cfiFromRange(chosen)
+          }
+        }
+        return null
+      }, cfi)
+    await expect.poll(words, { timeout: 20_000 }).toEqual({ text: 'fond—of—of dogs', held: true, again: cfi })
+    // a selection of them gives their text as the book has it, without the joiners
+    await expect
+      .poll(async () => {
+        await reader.evaluate((c) => {
+          for (const contents of (window as any).__folioReader.getEngine().rendition.getContents()) {
+            const r = contents.range(c)
+            if (!r) continue
+            const selection = contents.window.getSelection()
+            selection.removeAllRanges()
+            selection.addRange(r)
+          }
+        }, cfi)
+        return reader.evaluate(() => (window as any).__folioReader.useReader.getState().selection?.text ?? '')
+      })
+      .toBe('fond—of—of dogs')
+    await reader.evaluate(() => (window as any).__folioReader.getEngine().clearSelection())
+
+    // No line of the chapter starts with a dash, at widths where 1.9 started two or three
+    const dashesStartingLines = (): Promise<string> =>
+      reader.evaluate(() => {
+        let starts = 0
+        let dashes = 0
+        for (const frame of document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')) {
+          const doc = frame.contentDocument
+          if (!doc?.body) continue
+          const range = doc.createRange()
+          const box = (node: Text, at: number): DOMRect | undefined => {
+            range.setStart(node, at)
+            range.setEnd(node, at + 1)
+            return range.getClientRects()[0]
+          }
+          const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT)
+          let prev: { node: Text; at: number } | null = null
+          for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+            for (let i = 0; i < node.data.length; i++) {
+              if (/[\s\u00ad\u2060]/.test(node.data[i])) continue
+              if (node.data[i] === '—' && prev) {
+                dashes++
+                // the character before the dash on another line, or in another column
+                const a = box(prev.node, prev.at)
+                const b = box(node, i)
+                if (a && b && (Math.abs(a.top + a.height / 2 - (b.top + b.height / 2)) > 4 || Math.abs(a.left - b.left) > 200)) starts++
+              }
+              prev = { node, at: i }
+            }
+          }
+        }
+        const frame = document.querySelector('.reader-viewport iframe')?.getBoundingClientRect().width ?? 0
+        return `${starts} of ${dashes}, frame ${Math.round(frame)}`
+      })
+    const resize = (bounds: { width: number; height: number }): Promise<void> =>
+      app.evaluate(({ BrowserWindow }, b) => {
+        const win = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().includes('window=reader'))!
+        win.setBounds({ ...win.getBounds(), ...b })
+      }, bounds)
+    const was = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().includes('window=reader'))!.getBounds())
+    // (one page, and two side by side at two widths)
+    let before = await dashesStartingLines()
+    for (const width of [800, 950, 1025]) {
+      await resize({ width, height: 760 })
+      // laid out again a moment after the window changes: the page's width changes, then holds still
+      let last = ''
+      for (let i = 0; i < 25; i++) {
+        await reader.waitForTimeout(400)
+        const now = await dashesStartingLines()
+        if (now === last && now.split('frame')[1] !== before.split('frame')[1]) break
+        last = now
+      }
+      expect(last, `at ${width}`).toMatch(/^0 of [1-9]/)
+      before = last
+    }
+    // (the window the next tests open is the size it was)
+    await resize({ width: was.width, height: was.height })
+    await reader.waitForTimeout(500)
+    await reader.close()
+  })
+
   test('the story’s last page is the book’s end: 100%, and Finished, before the licence', async () => {
     const { app, library } = ctx
     const id = await bookId('Alice')

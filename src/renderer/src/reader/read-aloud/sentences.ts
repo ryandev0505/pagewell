@@ -19,14 +19,20 @@ export interface JoinedText {
 }
 
 const SOFT_HYPHEN = '­'
+/**
+ * What the page puts in and no one reads: a word joiner and a zero-width space hold a dash to
+ * the word before it and let a line break after it (dashes.ts), or stand for a gap between
+ * Chinese characters.
+ */
+const UNREAD = /[\u2060\u200b]/
 const SPACE = /[\s 　]/
 /** CJK characters and punctuation, between which a line break or a space is not read */
 const CJK = /[⺀-⿟、-〿぀-ヿ㄀-ㄯ㆐-㇯㐀-䶿一-鿿豈-﫿︰-﹏＀-￯\ud840-𯰀-\udfff]/
 
 /**
  * Joins the text of a block's pieces (its text nodes, and a space for each line break) as
- * it is read: soft hyphens left out, each run of white space one space, none at either end,
- * and none between two Chinese or Japanese characters. The text on the page is not changed:
+ * it is read: soft hyphens, word joiners and zero-width spaces left out, each run of white
+ * space one space, none at either end, and none between two Chinese or Japanese characters. The text on the page is not changed:
  * each character keeps the piece and the offset it came from.
  */
 export function joinPieces(pieces: readonly string[]): JoinedText {
@@ -42,7 +48,7 @@ export function joinPieces(pieces: readonly string[]): JoinedText {
     const text = pieces[i]
     for (let j = 0; j < text.length; j++) {
       const c = text[j]
-      if (c === SOFT_HYPHEN) continue
+      if (c === SOFT_HYPHEN || UNREAD.test(c)) continue
       if (SPACE.test(c)) {
         if (!pending) pending = { piece: i, offset: j }
         continue

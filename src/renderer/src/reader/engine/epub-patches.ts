@@ -16,6 +16,7 @@ import DefaultViewManager from 'epubjs/src/managers/default'
 import IframeView from 'epubjs/src/managers/views/iframe'
 import Locations from 'epubjs/src/locations'
 import Mapping from 'epubjs/src/mapping'
+import { insertedIn } from './dashes'
 import { rawOffset, SHY, visibleOffset } from './hyphenation'
 import { tokenOffsets } from './text-ranges'
 
@@ -111,9 +112,11 @@ function patchVerticalMoveTo(): void {
 }
 
 /**
- * Auto-hyphenation inserts soft hyphens into rendered text (hyphenation.ts).
- * CFI text offsets are counted without them and mapped back when resolved, so
- * a CFI is the same whether or not the page was hyphenated.
+ * Auto-hyphenation inserts soft hyphens into rendered text (hyphenation.ts), and a word
+ * joiner goes in before a dash set close to a word, a zero-width space after it before a
+ * quotation (dashes.ts). CFI text offsets are counted without them and mapped back when
+ * resolved, so a CFI is the same whether or not the page was hyphenated, and as it was
+ * before dashes were held.
  */
 interface CfiProto {
   pathTo(node: Node, offset: number | null | undefined, ignoreClass?: string): unknown
@@ -126,7 +129,8 @@ function patchSoftHyphenOffsets(): void {
   proto.pathTo = function (this: CfiProto, node, offset, ignoreClass) {
     if (node && node.nodeType === Node.TEXT_NODE && offset != null && offset >= 0) {
       const data = (node as Text).data
-      if (data.includes(SHY)) offset = visibleOffset(data, offset)
+      const inserted = insertedIn(node)
+      if (inserted || data.includes(SHY)) offset = visibleOffset(data, offset, inserted)
     }
     return pathTo.call(this, node, offset, ignoreClass)
   }
@@ -134,8 +138,11 @@ function patchSoftHyphenOffsets(): void {
   proto.toRange = function (this: CfiProto, doc, ignoreClass) {
     const range = toRange.call(this, doc, ignoreClass)
     if (!range) return range
-    const fix = (node: Node, offset: number): number =>
-      node.nodeType === Node.TEXT_NODE && (node as Text).data.includes(SHY) ? rawOffset((node as Text).data, offset) : offset
+    const fix = (node: Node, offset: number): number => {
+      if (node.nodeType !== Node.TEXT_NODE) return offset
+      const inserted = insertedIn(node)
+      return inserted || (node as Text).data.includes(SHY) ? rawOffset((node as Text).data, offset, inserted) : offset
+    }
     const { startContainer, startOffset, endContainer, endOffset } = range
     const start = fix(startContainer, startOffset)
     const end = fix(endContainer, endOffset)

@@ -34,6 +34,7 @@ import {
 import { applyEpubPatches, READER_STYLE_ID as STYLE_ID } from './epub-patches'
 import { isLockedEpub, LOCKED_BOOK } from './drm'
 import { snapSelectionToWords } from './text-ranges'
+import { holdDocumentDashes } from './dashes'
 import { Hyphenator, hyphenateDocument, loadHyphenator, stripSoftHyphens } from './hyphenation'
 import { FixedPageManager } from './fixed-pages'
 import { InkPictures } from './ink-pictures'
@@ -728,6 +729,9 @@ export class EpubEngine implements ReaderEngine {
     }
     if (this.cjk) tidyDocumentSpaces(doc)
     if (this.settings.hyphenate && this.hyphenator) hyphenateDocument(doc, this.hyphenator)
+    // a dash keeps to the word before it, as text in Latin letters is set (after the soft
+    // hyphens go in: the word joiners it puts in are counted where they end up)
+    if (!this.cjk) holdDocumentDashes(doc)
   }
 
   /** What the reader's CSS can't tell of a chapter by itself, marked once it is laid out (page-marks.ts). */

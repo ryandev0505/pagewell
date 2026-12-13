@@ -128,6 +128,16 @@ describe('read aloud: the text of a block', () => {
     expect(joined.text.length).toBe(joined.piece.length)
   })
 
+  it('leaves out what the page puts in to hold a dash to the word before it', () => {
+    const WJ = String.fromCharCode(0x2060)
+    const ZWSP = String.fromCharCode(0x200b)
+    const joined = joinPieces([`barely twenty${WJ}—and he said${WJ}—${ZWSP}“no”`])
+    expect(joined.text).toBe('barely twenty—and he said—“no”')
+    // the dash is where it is on the page, after the joiner
+    const dash = joined.text.indexOf('—')
+    expect([joined.piece[dash], joined.offset[dash]]).toEqual([0, 14])
+  })
+
   it('reads no space between Chinese characters, as a line break in the source leaves', () => {
     expect(joinPieces(['第一回\n  靈根育孕源流出', ' ', '心性修持大道生']).text).toBe('第一回靈根育孕源流出心性修持大道生')
     expect(joinPieces(['Chapter', ' ', '一']).text).toBe('Chapter 一')
