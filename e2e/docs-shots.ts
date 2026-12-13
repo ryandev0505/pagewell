@@ -271,9 +271,10 @@ async function readAloudShot(page: Page, name: string, language: keyof typeof VO
   await page.keyboard.press('Control+Shift+U')
   for (let i = 0; i < 50 && (await state()).sentence === null; i++) await page.waitForTimeout(200)
   if ((await state()).phase !== 'playing') throw new Error(`${name}: not reading aloud (${(await state()).phase})`)
-  // (a sentence of some length: a line and more of English, half a line of Chinese)
-  const long = language === 'en' ? 40 : 16
-  for (let i = 0; i < 8 && ([...((await state()).sentence?.text ?? '')].length < long || (await markAt()) < 0.2); i++) {
+  // (a sentence long enough to find at a glance, in the Store's small pictures too: a line and
+  // more of English, two lines of Chinese)
+  const long = language === 'en' ? 40 : 30
+  for (let i = 0; i < 12 &&([...((await state()).sentence?.text ?? '')].length < long || (await markAt()) < 0.2); i++) {
     await page.click(`.read-aloud-bar button[aria-label="${labels.next}"]`)
     await page.waitForTimeout(800)
   }
