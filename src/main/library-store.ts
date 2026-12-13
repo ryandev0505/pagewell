@@ -289,7 +289,7 @@ export function migrateReaderSettings(stored: Partial<ReaderSettings> | undefine
   // the type style of Chinese books, once chosen (1.9)
   if (!TYPE_STYLES.includes(r.chineseTypeStyle as TypeStyleId)) delete out.chineseTypeStyle
   out.customizations = customizations
-  out.background = ['light', 'dark', 'auto'].includes(r.background as PageBackground) ? (r.background as PageBackground) : 'light'
+  out.background = ['light', 'dark', 'auto'].includes(r.background as PageBackground) ? (r.background as PageBackground) : DEFAULT_READER_SETTINGS.background
   if (!['paged', 'vertical', 'horizontal'].includes(r.scrollMode as string)) out.scrollMode = 'paged'
   if (!(typeof out.fontSize === 'number' && out.fontSize > 0)) out.fontSize = 100
   if (typeof out.cjkSpacing !== 'boolean') out.cjkSpacing = DEFAULT_READER_SETTINGS.cjkSpacing

@@ -227,9 +227,9 @@ export function ReadingPane(): React.JSX.Element {
 
   const sizeIndex = Math.max(0, FONT_SIZES.findIndex((s) => s >= reader.fontSize))
   const backgrounds: { key: PageBackground; label: string }[] = [
+    { key: 'auto', label: t('backgroundAuto') },
     { key: 'light', label: t('backgroundLight') },
-    { key: 'dark', label: t('backgroundDark') },
-    { key: 'auto', label: t('backgroundAuto') }
+    { key: 'dark', label: t('backgroundDark') }
   ]
   const scrollModes: { key: ScrollMode; label: string }[] = [
     { key: 'paged', label: t('scrollOff') },

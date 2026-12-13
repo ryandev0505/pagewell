@@ -204,7 +204,8 @@ export interface UpdateStatus {
 export const DEFAULT_READER_SETTINGS: ReaderSettings = {
   paper: 'white',
   typeStyle: 'book',
-  background: 'light',
+  // the page follows Windows' dark mode, as the rest of Pagewell does
+  background: 'auto',
   fontSize: 100,
   scrollMode: 'paged',
   customizations: {},

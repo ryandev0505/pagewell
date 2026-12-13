@@ -106,7 +106,7 @@ describe('current settings', () => {
     expect(migrated).toMatchObject({
       paper: 'white',
       typeStyle: 'book',
-      background: 'light',
+      background: 'auto',
       scrollMode: 'paged',
       fontSize: 100,
       customizations: { hei: { margins: 3 } }
@@ -149,6 +149,15 @@ describe('type styles by script', () => {
 
   it('set Clear in its regular weight', () => {
     expect(TYPE_STYLE_TYPOGRAPHY.clear.bold).toBe(false)
+  })
+})
+
+describe('a fresh profile', () => {
+  it('follows Windows in dark mode', () => {
+    expect(DEFAULT_READER_SETTINGS.background).toBe('auto')
+    expect(migrateReaderSettings({}).background).toBe('auto')
+    // a reader who chose stays with it
+    expect(migrateReaderSettings({ background: 'light' }).background).toBe('light')
   })
 })
 
