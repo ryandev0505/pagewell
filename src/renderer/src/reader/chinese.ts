@@ -225,12 +225,21 @@ const NO_LINE_END = new RegExp(`[${OPENING}“‘]`)
  *
  * Between two punctuation marks (道：⏎「大哥, 「十常侍」⏎。) any character at all keeps the
  * browser from setting the pair close, as it does everywhere else on the page: there the
- * second mark moves up to the first and the gap goes after them (道：「, a word joiner, 大哥: the
- * same length), where a line may break as it could before.
+ * marks close up and the gap goes beside them, the same length, where a line may break as it
+ * could before. A closing mark keeps its place (the gap goes after the pair: 」。), and an
+ * opening one too (the gap goes before: 道, a word joiner, ：「大哥), as the marks a
+ * highlight most often ends after and starts at; the other mark moves by the gap.
+ * `fixed`: the first characters belong to another text node, and stay where they are.
  */
-export function tidyCjkSpaces(text: string): string {
+export function tidyCjkSpaces(text: string, fixed = 0): string {
   return text
     .replace(PAIR_GAP, (pair: string, first: string, spaces: string, second: string, at: number, all: string) => {
+      // an opening mark keeps its place, where a highlight made before 1.9 may start (「大哥):
+      // the gap goes before the pair (unless the first mark is another node's, `fixed`)
+      if (OPENING.includes(second) && at >= fixed) {
+        const glued = NO_LINE_START.test(first) || NO_LINE_END.test(all.charAt(at - 1))
+        return (glued ? WORD_JOINER : ZERO_WIDTH_SPACE).repeat(spaces.length) + first + second
+      }
       const glued = NO_LINE_START.test(all.charAt(at + pair.length)) || NO_LINE_END.test(second)
       return first + second + (glued ? WORD_JOINER : ZERO_WIDTH_SPACE).repeat(spaces.length)
     })
@@ -274,7 +283,7 @@ export function tidyDocumentSpaces(doc: Document): void {
     const prev = node.previousSibling as Element | null
     const joined = prev?.nodeName.toLowerCase() === 'br' && view?.getComputedStyle(prev).display === 'none'
     const before = joined ? lastChar(prev.previousSibling?.textContent ?? '') : ''
-    const out = tidyCjkSpaces(before + node.data).slice(before.length)
+    const out = tidyCjkSpaces(before + node.data, before.length).slice(before.length)
     if (out !== node.data) node.data = out
   }
 }

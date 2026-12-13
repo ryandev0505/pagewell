@@ -3276,7 +3276,9 @@ test.describe.serial('Pagewell typesetting', () => {
       西遊記: [
         { cfi: 'epubcfi(/6/4!/4/128[id00043],/1:25,/3:12)', text: '急不能到晚。及黃昏時，卻與眾就寢，假合眼' },
         { cfi: 'epubcfi(/6/4!/4/10[id00003],/1:83,/1:93)', text: '而丑則雞鳴；寅不通光' },
-        { cfi: 'epubcfi(/6/4!/4/200[id00077],/1:31,/1:39)', text: '敖欽道：「大哥' }
+        { cfi: 'epubcfi(/6/4!/4/200[id00077],/1:31,/1:39)', text: '敖欽道：「大哥' },
+        // ...and one that starts at the opening mark of that pair, which keeps its place
+        { cfi: 'epubcfi(/6/4!/4/200[id00077],/1:36,/1:39)', text: '「大哥' }
       ],
       Alice: [{ cfi: 'epubcfi(/6/6!/4/2[pgepubid00003]/6,/1:229,/1:289)', text: 'whensuddenlyaWhiteRabbitwithpinkeyesranclosebyher' }]
     }

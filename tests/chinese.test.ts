@@ -181,8 +181,8 @@ describe('Simplified books shown in Traditional', () => {
     expect(tidyCjkSpaces('he said “ok” and left')).toBe('he said “ok” and left')
     // after a comma, or before an opening mark, the line may break
     expect(tidyCjkSpaces('海藏中，\n那一塊')).toBe(`海藏中，${SPACE}那一塊`)
-    // ...but between two marks the gap goes after them, so the browser sets the pair close
-    expect(tidyCjkSpaces('叫道：\n「小的們')).toBe(`叫道：「${JOINER}小的們`)
+    // ...but between two marks the gap goes beside them, so the browser sets the pair close
+    expect(tidyCjkSpaces('叫道：\n「小的們')).toBe(`叫道${JOINER}：「小的們`)
     // text as the reader means it (copied, read aloud) has neither
     expect(stripSoftHyphens(tidyCjkSpaces('海藏中\n，那一塊 天河'))).toBe('海藏中，那一塊天河')
   })
@@ -194,8 +194,13 @@ describe('Simplified books shown in Traditional', () => {
     const text = '號為「十常侍」\n。帝尊信張讓'
     expect(tidyCjkSpaces(text)).toBe(`號為「十常侍」。${SPACE}帝尊信張讓`)
     expect(tidyCjkSpaces(text)).toHaveLength(text.length)
-    // after an opening bracket the line may not break: a word joiner
-    expect(tidyCjkSpaces('敖欽道：\n「大哥')).toBe(`敖欽道：「${JOINER}大哥`)
+    // an opening mark keeps its place, where a highlight starts: the gap goes before the pair
+    // (a word joiner: no line starts with ：)
+    expect(tidyCjkSpaces('敖欽道：\n「大哥')).toBe(`敖欽道${JOINER}：「大哥`)
+    expect(tidyCjkSpaces('他說，\n『好』')).toBe(`他說${JOINER}，『好』`)
+    expect(tidyCjkSpaces('「\n『好』」')).toBe(`${SPACE}「『好』」`)
+    // ...unless the first mark ends the text node before (a line the page runs on): it stays there
+    expect(tidyCjkSpaces('：\n「大哥', 1)).toBe(`：「${JOINER}大哥`)
   })
 
   it('closes the gaps beside the curly quotes of a mainland edition too', () => {
