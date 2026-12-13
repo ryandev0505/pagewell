@@ -325,3 +325,29 @@ describe("a chapter's bundled fonts", () => {
     }
   })
 })
+
+describe("a chapter's spacing", () => {
+  const theme = paperColors('white', false)
+  const settings = engineSettings(DEFAULT_READER_SETTINGS, 'epub', undefined, 'hant')
+
+  it('is set into its style as numbers', () => {
+    const css = buildEpubCss({ ...settings, lineSpacing: 1.6, characterSpacing: 0.05, wordSpacing: 0.1 }, theme, false, true, true)
+    expect(css).toContain('p, li, blockquote, dd, div { line-height: 1.6 !important; }')
+    expect(css).toContain('body { letter-spacing: 0.05em !important; }')
+    expect(css).toContain('body { word-spacing: 0.1em !important; }')
+    expect(css).toContain('round(down, 100%, 1.05em)')
+  })
+
+  it("is none when a setting isn't a number: settings can come from another PC, with the library", () => {
+    const injected = '1; } body { background: url("https://example.com/x.png") } p {' as unknown as number
+    for (const value of [injected, NaN, Infinity, null as unknown as number, '0.3' as unknown as number]) {
+      const css = buildEpubCss({ ...settings, lineSpacing: value, characterSpacing: value, wordSpacing: value }, theme, false, true, true)
+      expect(css).not.toContain('example.com')
+      expect(css).not.toMatch(/NaN|Infinity|null/)
+      expect(css).not.toContain('line-height: 1.6')
+      expect(css).not.toMatch(/letter-spacing|word-spacing/)
+      // (the measure of a Chinese paragraph, in whole characters without spacing)
+      expect(css).toContain('round(down, 100%, 1em)')
+    }
+  })
+})

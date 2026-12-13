@@ -682,18 +682,31 @@ function chineseBookCss(settings: EngineSettings, theme: ThemeColors, asPublishe
   return rules
 }
 
+/** A setting's number, finite, or 0 (none) for anything else. */
+function cssNumber(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : 0
+}
+
 /**
  * CSS injected into every EPUB content document. `chineseParagraphs`: set this Chinese
  * book's paragraphs as a printed book does (see chinese-paragraphs.ts). `chinese`: the
  * book is in Chinese.
  */
 export function buildEpubCss(
-  settings: EngineSettings,
+  given: EngineSettings,
   theme: ThemeColors,
   scrolled: boolean,
   chineseParagraphs = false,
   chinese = false
 ): string {
+  // the spacing is set into the CSS as it is: a number, or none (the settings can come from
+  // another PC, with the library)
+  const settings: EngineSettings = {
+    ...given,
+    lineSpacing: cssNumber(given.lineSpacing),
+    characterSpacing: cssNumber(given.characterSpacing),
+    wordSpacing: cssNumber(given.wordSpacing)
+  }
   const font = fontCss(settings.fontFamily, settings.script, chinese, settings.bitmapFree)
   const rules: string[] = [
     `@namespace epub url("http://www.idpf.org/2007/ops");`,
