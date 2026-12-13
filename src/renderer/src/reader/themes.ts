@@ -5,6 +5,7 @@ import type { I18nKey } from '../lib/i18n'
 import { chineseHeadingCss, chineseParagraphCss, CREDIT_ATTR, HEADING_ATTR, SOFT_BREAK_ATTR } from './chinese-paragraphs'
 import { CHINESE_LEADING, INITIAL_ATTR, JUSTIFIED_ATTR, LATIN_QUOTES_ATTR, LEADING_ATTR, MEASURE_ATTR, PLAIN_ATTR } from './page-marks'
 import { INK_ATTR, INK_VAR } from './engine/ink-pictures'
+import { NOTE_MARK_ATTR } from './engine/notes'
 
 /**
  * A page is a paper (its colours, light or dark) and a type style (a font with its
@@ -737,13 +738,25 @@ export function buildEpubCss(
     // with vertical-align, without <sup>). Where it is drawn does not change. (epub:type is an
     // attribute in the EPUB namespace in a document read as XHTML, and one named "epub:type"
     // in a document read as HTML, as epub.js reads them.)
-    `sup, sub, a[epub|type~="noteref"], a[epub\\:type~="noteref"], a[role~="doc-noteref"] { line-height: 0 !important; }`,
+    `sup, sub, a[epub|type~="noteref"], a[epub\\:type~="noteref"], a[role~="doc-noteref"], a[${NOTE_MARK_ATTR}] { line-height: 0 !important; }`,
     `html, body { background: transparent !important; }`,
     // The page is epub.js's to lay out, on <body>. A book that boxes <html> in (a vertical
     // book: margin: auto 1em; max-height: 28em) set its text off every page.
     `html { margin: 0 !important; padding: 0 !important; max-width: none !important; max-height: none !important; }`,
     `body { color: ${theme.text} !important; -webkit-font-smoothing: antialiased; overflow-wrap: break-word; }`,
     `a, a:link, a:visited { color: ${theme.link} !important; }`,
+    // A link that opens a note (notes.ts marks it) is a book's note mark, not a link on a web
+    // page: a raised figure in the paper's ink, never underlined, and close to the word it
+    // follows (no space for Latin after Chinese). A mark set on the line (Project Gutenberg's
+    // "101") is raised; one its publisher raises keeps its own size and place (:where weighs
+    // nothing); in vertical lines one or two figures stand upright, as a Chinese book sets
+    // them. Pointed at, it shows it opens something; the focus ring the keyboard brings it
+    // is the text's ink, and no book can take it away.
+    `a[${NOTE_MARK_ATTR}] { text-decoration: none !important; text-autospace: no-autospace; cursor: pointer; border-radius: 2px; }`,
+    `:where(a[${NOTE_MARK_ATTR}]:not(:is(sup, sub) a, :has(sup, sub))) { vertical-align: super; font-size: smaller; }`,
+    `a[${NOTE_MARK_ATTR}="digits"] { text-combine-upright: all; }`,
+    `a[${NOTE_MARK_ATTR}]:hover { background-color: color-mix(in srgb, currentColor 14%, transparent) !important; }`,
+    `a[${NOTE_MARK_ATTR}]:focus-visible { outline: 2px solid ${theme.text} !important; outline-offset: 1px !important; }`,
     `::selection { background: ${theme.dark ? 'rgba(120,160,255,0.45)' : 'rgba(0,110,255,0.22)'}; }`,
     `img, svg, video { max-width: 100%; }`,
     // A listing keeps its lines, and a line longer than the column is carried over: it ran

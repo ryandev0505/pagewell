@@ -63,6 +63,27 @@ export function linkKind(anchor: Element): 'note' | 'mark' | 'jump' {
   return 'jump'
 }
 
+/**
+ * Marks a link that opens a note (markNoteLinks): the reader's CSS sets it as a book's note
+ * mark. Its value is "digits" for a mark of one or two figures, set upright in vertical lines.
+ */
+export const NOTE_MARK_ATTR = 'data-folio-note'
+
+/** Whether a link leaves the book (a web address, an e-mail address): it is never a note's mark. */
+const OUT_OF_BOOK = /^[a-z][a-z0-9+.-]*:/i
+
+/**
+ * Marks the links of a chapter that open a note where they are, as a click takes them
+ * (linkKind), for the reader's CSS to set them as a book sets its note marks rather than
+ * as links on a web page (themes.ts). An attribute only, so no CFI moves.
+ */
+export function markNoteLinks(doc: Document): void {
+  for (const anchor of doc.querySelectorAll('a[href]')) {
+    if (OUT_OF_BOOK.test(anchor.getAttribute('href') ?? '') || linkKind(anchor) === 'jump') continue
+    anchor.setAttribute(NOTE_MARK_ATTR, /^\d{1,2}$/.test((anchor.textContent ?? '').trim()) ? 'digits' : '')
+  }
+}
+
 /** The most text a note has when only its link's mark says it is one. */
 const LONGEST_UNMARKED_NOTE = 2500
 

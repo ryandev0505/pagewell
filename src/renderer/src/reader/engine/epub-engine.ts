@@ -38,7 +38,7 @@ import { holdDocumentDashes } from './dashes'
 import { Hyphenator, hyphenateDocument, loadHyphenator, stripSoftHyphens } from './hyphenation'
 import { FixedPageManager } from './fixed-pages'
 import { InkPictures } from './ink-pictures'
-import { linkKind, noteContent, noteElement, NoteNode } from './notes'
+import { linkKind, markNoteLinks, noteContent, noteElement, NoteNode } from './notes'
 import {
   bookFontCss,
   buildEpubCss,
@@ -716,6 +716,7 @@ export class EpubEngine implements ReaderEngine {
     if (this.opts.fixedLayout) return
     doc.documentElement.classList.toggle(IMAGE_PAGE_CLASS, isImagePage(doc))
     this.markPage(doc)
+    markNoteLinks(doc)
     if (this.chineseParagraphs()) markUnindented(doc)
     if (this.converter) {
       convertDocument(doc, this.converter)
