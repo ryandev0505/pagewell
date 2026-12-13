@@ -26,24 +26,24 @@ export const PAPERS: PaperId[] = ['white', 'rice', 'mist', 'kraft', 'celadon', '
 
 export const PAPER_COLORS: Record<PaperId, { light: PageColors; dark: PageColors }> = {
   white: {
-    light: { bg: '#ffffff', text: '#1b1b1b', secondary: '#727272', link: '#0b5cad', forceColors: false, texture: false, pdfTint: 'none', symbol: '#2b2b2b', idleSymbol: '#c6c6c6' },
+    light: { bg: '#ffffff', text: '#1b1b1b', secondary: '#6f6f6f', link: '#0b5cad', forceColors: false, texture: false, pdfTint: 'none', symbol: '#2b2b2b', idleSymbol: '#c6c6c6' },
     dark: { bg: '#1d1d1d', text: '#e3e3e3', secondary: '#9b9b9b', link: '#78b6f0', forceColors: true, texture: false, pdfTint: 'dark', symbol: '#d8d8d8', idleSymbol: '#4b4b4b' }
   },
   rice: {
-    light: { bg: '#f6f3ea', text: '#2c2a26', secondary: '#8f8a7e', link: '#2f5f9e', forceColors: true, texture: true, pdfTint: 'rice', symbol: '#3a3732', idleSymbol: '#ccc6b8' },
-    dark: { bg: '#262523', text: '#d6d2c8', secondary: '#8a857a', link: '#9cc2f0', forceColors: true, texture: true, pdfTint: 'dark', symbol: '#d6d2c8', idleSymbol: '#4a4843' }
+    light: { bg: '#f6f3ea', text: '#2c2a26', secondary: '#6c685f', link: '#2f5f9e', forceColors: true, texture: true, pdfTint: 'rice', symbol: '#3a3732', idleSymbol: '#ccc6b8' },
+    dark: { bg: '#262523', text: '#d6d2c8', secondary: '#99948a', link: '#9cc2f0', forceColors: true, texture: true, pdfTint: 'dark', symbol: '#d6d2c8', idleSymbol: '#4a4843' }
   },
   mist: {
-    light: { bg: '#e7eaee', text: '#31353b', secondary: '#788089', link: '#2b5c9b', forceColors: true, texture: false, pdfTint: 'mist', symbol: '#3a3f46', idleSymbol: '#bcc2ca' },
-    dark: { bg: '#2b2f35', text: '#cdd2d9', secondary: '#8a919a', link: '#9cc1f2', forceColors: true, texture: false, pdfTint: 'dark', symbol: '#d0d5dc', idleSymbol: '#4a5058' }
+    light: { bg: '#e7eaee', text: '#31353b', secondary: '#5e646c', link: '#2b5c9b', forceColors: true, texture: false, pdfTint: 'mist', symbol: '#3a3f46', idleSymbol: '#bcc2ca' },
+    dark: { bg: '#2b2f35', text: '#cdd2d9', secondary: '#99a0a8', link: '#9cc1f2', forceColors: true, texture: false, pdfTint: 'dark', symbol: '#d0d5dc', idleSymbol: '#4a5058' }
   },
   kraft: {
-    light: { bg: '#e8d9bd', text: '#43352a', secondary: '#806a4c', link: '#83481a', forceColors: true, texture: false, pdfTint: 'kraft', symbol: '#43352a', idleSymbol: '#cab796' },
-    dark: { bg: '#312820', text: '#dccaad', secondary: '#998568', link: '#e0ad74', forceColors: true, texture: false, pdfTint: 'dark', symbol: '#dccaad', idleSymbol: '#534637' }
+    light: { bg: '#e8d9bd', text: '#43352a', secondary: '#6b5740', link: '#83481a', forceColors: true, texture: false, pdfTint: 'kraft', symbol: '#43352a', idleSymbol: '#cab796' },
+    dark: { bg: '#312820', text: '#dccaad', secondary: '#aa9679', link: '#e0ad74', forceColors: true, texture: false, pdfTint: 'dark', symbol: '#dccaad', idleSymbol: '#534637' }
   },
   celadon: {
-    light: { bg: '#e1e9da', text: '#2c372a', secondary: '#788672', link: '#276650', forceColors: true, texture: false, pdfTint: 'celadon', symbol: '#33402f', idleSymbol: '#b8c5b0' },
-    dark: { bg: '#1f261e', text: '#cad6c3', secondary: '#83917c', link: '#8ccfb0', forceColors: true, texture: false, pdfTint: 'dark', symbol: '#cad6c3', idleSymbol: '#3c4939' }
+    light: { bg: '#e1e9da', text: '#2c372a', secondary: '#586554', link: '#276650', forceColors: true, texture: false, pdfTint: 'celadon', symbol: '#33402f', idleSymbol: '#b8c5b0' },
+    dark: { bg: '#1f261e', text: '#cad6c3', secondary: '#899782', link: '#8ccfb0', forceColors: true, texture: false, pdfTint: 'dark', symbol: '#cad6c3', idleSymbol: '#3c4939' }
   },
   contrast: {
     light: { bg: '#ffffff', text: '#000000', secondary: '#575757', link: '#0041a8', forceColors: true, texture: false, pdfTint: 'none', symbol: '#000000', idleSymbol: '#b3b3b3' },

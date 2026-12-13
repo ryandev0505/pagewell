@@ -1285,7 +1285,8 @@
   margin-top: 8px;
   font-size: 12px;
   line-height: 16px;
-  color: var(--text-tertiary);
+  /* (secondary, not tertiary: 12 px text needs 4.5:1) */
+  color: var(--text-secondary);
 }
 .store-actions {
   display: flex;

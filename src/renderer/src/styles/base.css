@@ -19,7 +19,8 @@
   --seal: #b13a2c;
   --on-seal: #ffffff;
   --danger: #c42b1c;
-  --success: #0f7b0f;
+  /* a shade darker than Fluent's: the Finished badge's 12 px text on its own tint reaches AA */
+  --success: #0a640a;
   --caution: #9d5d00;
 
   --titlebar-h: 48px;

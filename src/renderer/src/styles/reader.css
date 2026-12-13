@@ -265,9 +265,9 @@
   gap: 18px;
   white-space: nowrap;
 }
+/* (the paper's secondary ink, as the rest of the footer: 12 px figures need 4.5:1) */
 .reader-footer .footer-count {
-  color: var(--r-text);
-  opacity: 0.62;
+  color: var(--r-secondary);
 }
 /* the chapter name steps back while reading, like the toolbar */
 .chrome-idle .reader-footer .footer-chapter {
@@ -283,9 +283,6 @@
   bottom: 10px;
   height: 24px;
   transition: opacity 0.35s;
-}
-.chrome-idle .reader-footer.scrolled {
-  opacity: 0.55;
 }
 
 /* Back to the page before a jump / return to it: in the footer, where the chapter name goes */
@@ -1520,7 +1517,7 @@
   border-radius: 4px;
   background: transparent;
   /* the page number's grey: the other choice, not a disabled one */
-  color: color-mix(in srgb, var(--r-text) 62%, transparent);
+  color: var(--r-secondary);
   font: inherit;
   white-space: nowrap;
 }
