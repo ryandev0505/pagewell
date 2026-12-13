@@ -3197,3 +3197,259 @@ test.describe.serial('Pagewell free books (network)', () => {
     }
   })
 })
+
+test.describe.serial('Pagewell typesetting', () => {
+  // A Chinese book set as one, an English page that passes a typographer's glance, and a
+  // story that ends before Project Gutenberg's licence (1.9). Nothing of it may move a mark.
+  test.beforeAll(async () => {
+    ctx = await launchApp()
+    await importFixtures(ctx.library, ['xiyouji.epub', 'alice.epub', 'hongloumeng.txt'])
+  })
+  test.afterAll(async () => {
+    await ctx.app.close()
+  })
+
+  const bookId = (title: string): Promise<string> =>
+    ctx.library.evaluate(async (part) => (await window.folio.getLibrary()).books.find((b) => b.title.includes(part))!.id, title)
+
+  /** What a mark covers on the page: its text (without the zero-width characters and soft hyphens the page adds), and whether it is drawn over it. */
+  const markOnPage = (reader: Page, cfi: string): Promise<{ text: string; drawn: boolean }> =>
+    reader.evaluate((range) => {
+      const engine = (window as any).__folioReader.getEngine()
+      for (const contents of engine.rendition.getContents()) {
+        let r: Range | null = null
+        try {
+          r = contents.range(range)
+        } catch {
+          r = null
+        }
+        if (!r || !r.getClientRects().length) continue
+        const frame = (contents.window.frameElement as HTMLElement).getBoundingClientRect()
+        const first = r.getClientRects()[0]
+        const x = frame.left + first.left + first.width / 2
+        const y = frame.top + first.top + first.height / 2
+        const drawn = [...document.querySelectorAll('g[ref="folio-hl"]')].some((g) => {
+          const box = g.getBoundingClientRect()
+          return (g as SVGGElement).dataset.epubcfi === range && box.width > 10 && x >= box.left - 2 && x <= box.right + 2 && y >= box.top - 2 && y <= box.bottom + 2
+        })
+        return { text: r.toString().replace(/[\s\u00ad\u200b\u2060]/g, ''), drawn }
+      }
+      return { text: '', drawn: false }
+    }, cfi)
+
+  test('highlights made before 1.9 still sit on the same words', async () => {
+    const { app, library } = ctx
+    // CFIs taken on 1.8.1 (3d786e9): across a line break the page now hides, around a
+    // punctuation mark it now sets full width, over a gap between two marks it now closes,
+    // and in English, where it now breaks fewer words
+    const marks: Record<string, { cfi: string; text: string }[]> = {
+      西遊記: [
+        { cfi: 'epubcfi(/6/4!/4/128[id00043],/1:25,/3:12)', text: '急不能到晚。及黃昏時，卻與眾就寢，假合眼' },
+        { cfi: 'epubcfi(/6/4!/4/10[id00003],/1:83,/1:93)', text: '而丑則雞鳴；寅不通光' },
+        { cfi: 'epubcfi(/6/4!/4/200[id00077],/1:31,/1:39)', text: '敖欽道：「大哥' }
+      ],
+      Alice: [{ cfi: 'epubcfi(/6/6!/4/2[pgepubid00003]/6,/1:229,/1:289)', text: 'whensuddenlyaWhiteRabbitwithpinkeyesranclosebyher' }]
+    }
+    for (const [title, list] of Object.entries(marks)) {
+      const id = await bookId(title)
+      const now = Date.now()
+      const annotations = list.map((m, i) => ({ id: `before-${i}`, color: 'yellow', cfi: m.cfi, text: m.text, createdAt: now, updatedAt: now }))
+      await library.evaluate(([book, saved]) => window.folio.saveBookData(book, { annotations: saved } as any), [id, annotations] as const)
+      const reader = await openReader(app, library, title)
+      await waitReady(reader)
+      for (const m of list) {
+        await reader.evaluate((cfi) => (window as any).__folioReader.getEngine().goTo(cfi), m.cfi)
+        await expect.poll(() => markOnPage(reader, m.cfi), { timeout: 20_000 }).toEqual({ text: m.text, drawn: true })
+      }
+      // a light page lays a pastel of the ink over the paper, multiplied: the text keeps its black
+      // (1.8.1 drew the ink at two fifths, then at 45% opacity over the text: grey on yellow)
+      const last = list[list.length - 1].cfi
+      const ink = await reader.evaluate((cfi) => {
+        const g = document.querySelector(`g[ref="folio-hl"][data-epubcfi="${cfi}"]`) as SVGGElement
+        const box = g.querySelector('rect')!.getBoundingClientRect()
+        return {
+          fill: g.getAttribute('fill'),
+          opacity: getComputedStyle(g).opacity,
+          blend: getComputedStyle(g.ownerSVGElement!).mixBlendMode,
+          clip: { x: box.left + 2, y: box.top + 2, width: box.width - 4, height: box.height - 4 }
+        }
+      }, last)
+      expect({ ...ink, clip: undefined }).toEqual({ fill: '#ffe98f', opacity: '1', blend: 'multiply', clip: undefined })
+      const shot = await reader.screenshot({ clip: ink.clip })
+      const darkest = await reader.evaluate(async (png) => {
+        const img = new Image()
+        img.src = `data:image/png;base64,${png}`
+        await img.decode()
+        const canvas = document.createElement('canvas')
+        canvas.width = img.width
+        canvas.height = img.height
+        const g = canvas.getContext('2d')!
+        g.drawImage(img, 0, 0)
+        const data = g.getImageData(0, 0, img.width, img.height).data
+        let min = 765
+        for (let i = 0; i < data.length; i += 4) min = Math.min(min, data[i] + data[i + 1] + data[i + 2])
+        return min
+      }, shot.toString('base64'))
+      expect(darkest, 'the darkest pixel of the text under the highlight (R+G+B)').toBeLessThan(200)
+      await reader.close()
+    }
+  })
+
+  test('a Chinese book from Project Gutenberg is set as a Chinese book', async () => {
+    const { app, library } = ctx
+    await library.evaluate((id) => window.folio.saveBookData(id, { location: undefined } as any), await bookId('西遊記'))
+    const reader = await openReader(app, library, '西遊記')
+    await waitReady(reader)
+    await reader.evaluate(() => (window as any).__folioReader.getEngine().goTo('epubcfi(/6/4!/4/128[id00043],/1:25,/3:12)'))
+    const page = (): Promise<any> =>
+      reader.evaluate(() => {
+        for (const frame of document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')) {
+          const doc = frame.contentDocument!
+          const p = doc.getElementById('id00043')
+          if (!p) continue
+          const style = getComputedStyle(p)
+          const soft = p.querySelector('br[data-folio-soft]')!
+          const before = soft.previousSibling as Text
+          const after = soft.nextSibling as Text
+          const top = (node: Text, i: number): number => {
+            const r = doc.createRange()
+            r.setStart(node, i)
+            r.setEnd(node, i + 1)
+            return Math.round(r.getBoundingClientRect().top)
+          }
+          const heading = doc.querySelector('[data-folio-heading]')!
+          return {
+            lang: doc.documentElement.getAttribute('lang'),
+            leading: Math.round((parseFloat(style.lineHeight) / parseFloat(style.fontSize)) * 100) / 100,
+            align: style.textAlign,
+            softBreakShown: getComputedStyle(soft).display !== 'none',
+            // 及黃昏時 and the comma after the line break are on one line: the prose runs on
+            commaOnItsLine: top(before, before.data.length - 1) === top(after, after.data.indexOf('，')),
+            headingStartsPage: getComputedStyle(heading).breakBefore,
+            orphans: style.orphans,
+            // (its box: a paragraph that runs over two pages spans both)
+            measure: Math.round((parseFloat(style.width) / parseFloat(style.fontSize)) * 1000) / 1000
+          }
+        }
+        return null
+      })
+    await expect.poll(page, { timeout: 20_000 }).not.toBeNull()
+    const set = await page()
+    expect(set).toMatchObject({ lang: 'zh-Hant', align: 'justify', softBreakShown: false, commaOnItsLine: true, headingStartsPage: 'column', orphans: '1' })
+    expect(set.leading).toBeGreaterThanOrEqual(1.7)
+    // lines of whole characters
+    expect(set.measure).toBe(Math.round(set.measure))
+    // Big5's small semicolon is set as a book sets it
+    expect(await reader.evaluate(() => (window as any).__folioReader.getEngine().visibleText())).not.toMatch(/[﹐-﹞︰]/)
+
+    // a Chinese book is offered the type styles made for Chinese text
+    await reader.click('button[aria-label="閱讀設定"]')
+    await expect.poll(() => reader.locator('.type-item').evaluateAll((items) => items.map((i) => i.getAttribute('data-type')))).toEqual(['book', 'ming', 'hei'])
+    await reader.keyboard.press('Escape')
+    await reader.close()
+
+    // a new reader opens it on its first chapter, not on a credit line (Language: Chinese)
+    await library.evaluate((id) => window.folio.saveBookData(id, { location: undefined } as any), await bookId('西遊記'))
+    const again = await openReader(app, library, '西遊記')
+    await waitReady(again)
+    await expect.poll(async () => (await readerState(again)).relocation.chapterLabel ?? '').toMatch(/^第一回/)
+    expect(await again.evaluate(() => (window as any).__folioReader.getEngine().visibleText())).not.toMatch(/^Language/)
+    await again.close()
+  })
+
+  test('an English book is offered the styles for Latin letters, and a choice for it keeps the Chinese books’ style', async () => {
+    const { app, library } = ctx
+    await library.evaluate(() => window.folio.updateSettings({ reader: { typeStyle: 'ming', chineseTypeStyle: null } } as any))
+    const reader = await openReader(app, library, 'Alice')
+    await waitReady(reader)
+    await reader.click('button[aria-label="閱讀設定"]')
+    const items = reader.locator('.type-item')
+    await expect.poll(() => items.evaluateAll((list) => list.map((i) => i.getAttribute('data-type')))).toEqual(['book', 'classic', 'elegant', 'clear'])
+    // 明體, chosen for every book before, sets an English book as Classic
+    await expect(reader.locator('.type-item.selected')).toHaveAttribute('data-type', 'classic')
+    await reader.click('.type-item[data-type="elegant"]')
+    await expect
+      .poll(async () => (await library.evaluate(() => window.folio.getLibrary())).settings.reader)
+      .toMatchObject({ typeStyle: 'elegant', chineseTypeStyle: 'ming' })
+    // the page follows Windows' dark mode on a fresh profile: Automatic comes first, and is chosen
+    await expect(reader.locator('.segmented-pivot[aria-label="背景"] button').first()).toHaveText('自動')
+    await expect(reader.locator('.segmented-pivot[aria-label="背景"] button').first()).toHaveAttribute('aria-checked', 'true')
+    await reader.keyboard.press('Escape')
+    await library.evaluate(() => window.folio.updateSettings({ reader: { typeStyle: 'book', chineseTypeStyle: 'book' } } as any))
+    await reader.close()
+  })
+
+  test('an English page: words broken only where they should be, none in headings', async () => {
+    const { app, library } = ctx
+    const reader = await openReader(app, library, 'Alice')
+    await waitReady(reader)
+    const words = (): Promise<any> =>
+      reader.evaluate(() => {
+        const docs = [...document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')].map((f) => f.contentDocument!).filter((d) => d?.body)
+        const broken = docs.flatMap((d) => d.body.textContent!.match(/\S*\u00ad\S*/g) ?? [])
+        return {
+          any: broken.length > 0,
+          // no capitalised word, no compound, no break with fewer than three letters after it
+          bad: broken.filter((w) => /^[^a-z]*[A-Z]/.test(w) || /-/.test(w) || /\u00ad[a-z]{1,2}(?![a-z\u00ad])/.test(w)).slice(0, 5),
+          inHeadings: docs.some((d) => [...d.querySelectorAll('h1, h2, h3, h4')].some((h) => (h.textContent ?? '').includes('\u00ad')))
+        }
+      })
+    await reader.evaluate(() => (window as any).__folioReader.getEngine().goTo('epubcfi(/6/6!/4/2[pgepubid00003]/6,/1:229,/1:289)'))
+    await expect.poll(async () => (await words()).any, { timeout: 20_000 }).toBe(true)
+    expect(await words()).toMatchObject({ bad: [], inHeadings: false })
+    await reader.close()
+  })
+
+  test('the story’s last page is the book’s end: 100%, and Finished, before the licence', async () => {
+    const { app, library } = ctx
+    const id = await bookId('Alice')
+    await library.evaluate((book) => window.folio.updateBook(book, { finished: false }), id)
+    const reader = await openReader(app, library, 'Alice')
+    await waitReady(reader)
+    await reader.evaluate(() => {
+      const toc = (window as any).__folioReader.useReader.getState().toc
+      return (window as any).__folioReader.getEngine().goToToc(toc.find((t: any) => /^CHAPTER XII\b/.test(t.label)))
+    })
+    await expect.poll(async () => (await readerState(reader)).relocation.chapterLabel ?? '').toMatch(/^CHAPTER XII\b/)
+    for (let i = 0; i < 40 && !(await readerState(reader)).relocation.storyEnded; i++) {
+      await reader.keyboard.press('ArrowRight')
+      await reader.waitForTimeout(400)
+    }
+    const end = (await readerState(reader)).relocation
+    expect(end).toMatchObject({ storyEnded: true, atEnd: false, progress: 1 })
+    // ...and its last page: 174 / 174, not 174 / 194
+    expect(end.totalPages).toBe(end.pageRight ?? end.pageLeft)
+    // "THE END" is on the page; the licence is on the next
+    expect(await reader.evaluate(() => (window as any).__folioReader.getEngine().visibleText())).toContain('THE END')
+    await expect
+      .poll(async () => (await library.evaluate(() => window.folio.getLibrary())).books.find((b) => b.title.includes('Alice'))?.finished)
+      .toBe(true)
+    await expect(reader.locator('[data-testid="story-end"]')).toContainText('讀完了')
+    // it stays when the chapter's name steps back while reading
+    await reader.evaluate(() => document.querySelector('.reader-root')!.classList.add('chrome-idle'))
+    await expect(reader.locator('[data-testid="story-end"]')).toHaveCSS('opacity', '1')
+    await reader.close()
+  })
+
+  test('a Traditional book with Simplified characters mixed in is asked about in so many words', async () => {
+    const { app, library } = ctx
+    const reader = await openReader(app, library, '紅樓夢')
+    await waitReady(reader)
+    const prompt = reader.locator('.zh-prompt')
+    await expect(prompt).toContainText('這本書夾雜簡體字，要統一以繁體顯示嗎？', { timeout: 20_000 })
+    await expect(prompt.locator('button')).toHaveText(['統一為繁體', '保持原樣'])
+    // ...and set in the Traditional faces meanwhile
+    expect(await reader.evaluate(() => (window as any).__folioReader.getEngine().settings.script)).toBe('hant')
+    // its sentences end with ． (此開卷第一回也．作者自云), which a Traditional face draws as a
+    // middle dot: they show 。, and are found so
+    const found = (query: string): Promise<string[]> =>
+      reader.evaluate(async (q) => {
+        let excerpts: string[] = []
+        await (window as any).__folioReader.getEngine().search(q, (r: { excerpt: string }[]) => (excerpts = r.map((x) => x.excerpt)), new AbortController().signal)
+        return excerpts
+      }, query)
+    expect((await found('此開卷第一回也。作者自云')).length).toBe(1)
+    expect(await found('此開卷第一回也．作者自云')).toEqual([])
+    await reader.close()
+  })
+})
