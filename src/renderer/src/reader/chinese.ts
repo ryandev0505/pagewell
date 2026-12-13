@@ -224,16 +224,31 @@ const CJK_GAP = new RegExp(`(?<=${CJK_CHAR}${CURLY})[ \t\r\n]+(?=${CURLY}${CJK_C
  */
 const MARK_GAP = new RegExp(String.raw`(?<=\S)[ \t\r\n]+(?=[${CLOSING}])|(?<=[${OPENING}])[ \t\r\n]+(?=\S)`, 'g')
 
-/** Tidies the stray spaces between Chinese characters in a content document. */
+/**
+ * Tidies the stray spaces between Chinese characters in a content document. A line that
+ * runs on from the one before (after a <br> the page hides: a line of prose wrapped at a
+ * fixed width, see chinese-paragraphs.ts) is tidied as part of it: the line break that
+ * starts it (⏎，卻與眾就寢) is a gap like any other.
+ */
 export function tidyDocumentSpaces(doc: Document): void {
   const root = doc.body ?? doc.documentElement
   if (!root) return
+  const view = doc.defaultView
   const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT)
   for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
     if (!/[ \t\r\n]/.test(node.data)) continue
-    const out = tidyCjkSpaces(node.data)
+    const prev = node.previousSibling as Element | null
+    const joined = prev?.nodeName.toLowerCase() === 'br' && view?.getComputedStyle(prev).display === 'none'
+    const before = joined ? lastChar(prev.previousSibling?.textContent ?? '') : ''
+    const out = tidyCjkSpaces(before + node.data).slice(before.length)
     if (out !== node.data) node.data = out
   }
+}
+
+/** The last character of a text (both halves of one outside the Basic Multilingual Plane). */
+function lastChar(text: string): string {
+  const code = text.charCodeAt(text.length - 1)
+  return text.slice(code >= 0xdc00 && code <= 0xdfff ? -2 : -1)
 }
 
 /** Whether text has Han characters. */

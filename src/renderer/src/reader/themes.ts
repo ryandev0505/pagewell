@@ -2,7 +2,7 @@ import type { ChineseScript } from '@shared/language'
 import type { ChineseDisplay, HighlightColor, Language, PaperId, ReaderSettings, ScrollMode, Typography, TypeStyleId } from '@shared/types'
 import { isDarkPage, PageColors, PAPER_COLORS, PAPERS, TYPE_STYLE_TYPOGRAPHY, TYPE_STYLES } from '@shared/reader-themes'
 import type { I18nKey } from '../lib/i18n'
-import { chineseParagraphCss } from './chinese-paragraphs'
+import { chineseParagraphCss, SOFT_BREAK_ATTR } from './chinese-paragraphs'
 import { INK_ATTR, INK_VAR } from './engine/ink-pictures'
 
 /**
@@ -551,6 +551,14 @@ export function singleLine(text: string | undefined): string | undefined {
 export const BOOK_FONT = 'charis'
 
 /**
+ * A Chinese book set as one, in any type style: a <br> that only wraps prose is not shown,
+ * and the prose runs on (chinese-paragraphs.ts).
+ */
+function chineseBookCss(): string[] {
+  return [`br[${SOFT_BREAK_ATTR}] { display: none; }`]
+}
+
+/**
  * CSS injected into every EPUB content document. `chineseParagraphs`: set this Chinese
  * book's paragraphs as a printed book does (see chinese-paragraphs.ts). `chinese`: the
  * book is in Chinese.
@@ -623,6 +631,7 @@ export function buildEpubCss(
   // :where() adds no weight: any font the publisher's CSS names still wins
   else rules.push(`:where(html) { font-family: ${fontCss(BOOK_FONT, settings.script, chinese)}; }`)
   if (chineseParagraphs) rules.push(...chineseParagraphCss())
+  if (chinese) rules.push(...chineseBookCss())
   if (settings.bold) rules.push(`body, p, div, span, li, dd, dt, td, th, blockquote { font-weight: 700 !important; }`)
   if (settings.lineSpacing) rules.push(`p, li, blockquote, dd, div { line-height: ${settings.lineSpacing} !important; }`)
   if (settings.characterSpacing) rules.push(`body { letter-spacing: ${settings.characterSpacing}em !important; }`)

@@ -2,13 +2,16 @@
  * Chinese paragraphs as a printed book sets them: indented two characters, with no space
  * between them, and chapter headings that stand apart.
  *
- * Project Gutenberg's Chinese books are converted from plain text and need two repairs,
- * made where epub.js loads a chapter, so that the page, search, the locations and every
- * CFI see the same markup:
+ * Project Gutenberg's Chinese books are converted from plain text and need repairs, made
+ * where epub.js loads a chapter, so that the page, search, the locations and every CFI see
+ * the same markup:
  * - one <p> often holds several paragraphs, each starting on a new line with an indent of
  *   two ideographic spaces; each becomes a paragraph of its own;
  * - chapter headings (第一回 …) are plain paragraphs; they are marked, so they can be set
- *   as headings and give a book without contents its chapters.
+ *   as headings and give a book without contents its chapters;
+ * - prose is often wrapped at a fixed width with <br>, as verse is set; a <br> that ends no
+ *   sentence is marked, and the page hides it, so the prose runs on as a paragraph;
+ * Apart from the first, only attributes change: no CFI moves.
  */
 
 import { isChapterHeading } from '../lib/txt'
@@ -20,6 +23,10 @@ export const LEAD_ATTR = 'data-folio-lead'
 export const HEADING_ATTR = 'data-folio-heading'
 /** a centred or right-aligned paragraph: it keeps no indent */
 export const NO_INDENT_CLASS = 'folio-no-indent'
+/** a <br> in prose that ends no sentence: a line wrapped at a fixed width, which the page runs on */
+export const SOFT_BREAK_ATTR = 'data-folio-soft'
+/** a paragraph of verse, set line by line with <br> */
+export const VERSE_ATTR = 'data-folio-verse'
 
 /** A new line, then an indent of two ideographic spaces: where a paragraph of plain text starts. */
 const RUN_ON = /\n[ \t]*　　/g
@@ -93,10 +100,61 @@ function keepHeadingGap(heading: Element): void {
   if (text) text.data = text.data.replace(/(?<=\S)[ \t](?=[ \t]*\S)/, '　')
 }
 
-/** Both repairs, for a chapter of a Chinese book as epub.js loads it. */
+/** Where a sentence (or a clause that a quotation or a poem follows) ends. */
+const SENTENCE_END = /[。！？」』”…：．!?]$/
+/** Spaces a browser shows: an indent of no-break or ideographic spaces (verse). Source line breaks and spaces are not. */
+const INDENT = /^[ \t\r\n]*[ 　]/
+
+/** A line's length in characters, without the spaces around and inside it. */
+function lineLength(line: string): number {
+  return [...line.replace(/[\s 　]+/g, '')].length
+}
+
+/**
+ * Which of the line breaks of a paragraph set with <br> (between `lines[i]` and the next)
+ * only wrap prose at a fixed width: the line before ends no sentence, or fills the measure
+ * the prose is wrapped at, and the line after is not indented as verse is.
+ *
+ * 及黃昏時⏎，卻與眾就寢: soft. 正是那：⏎　　月明清露冷: hard, as is every break of a poem.
+ */
+export function softBreaks(lines: string[]): boolean[] {
+  const text = lines.map((line) => line.trim())
+  const runsOn = (i: number): boolean => !!text[i] && !!text[i + 1] && !INDENT.test(lines[i + 1])
+  // the measure: the length of most lines that end mid-sentence
+  const counts = new Map<number, number>()
+  for (let i = 0; i < lines.length - 1; i++) {
+    if (runsOn(i) && !SENTENCE_END.test(text[i])) counts.set(lineLength(text[i]), (counts.get(lineLength(text[i])) ?? 0) + 1)
+  }
+  const measure = [...counts.entries()].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0] ?? 0
+  return lines.slice(0, -1).map((_, i) => runsOn(i) && (!SENTENCE_END.test(text[i]) || (measure > 8 && lineLength(text[i]) >= measure)))
+}
+
+/**
+ * Marks the <br>s of Chinese paragraphs that only wrap prose (softBreaks), and the
+ * paragraphs whose every line is a line of verse.
+ */
+export function markLineBreaks(doc: Document): void {
+  for (const p of paragraphs(doc)) {
+    const breaks = Array.from(p.childNodes).filter((node) => node.nodeName.toLowerCase() === 'br') as Element[]
+    if (!breaks.length || !hasHan(p.textContent ?? '')) continue
+    const lines: string[] = ['']
+    for (const node of Array.from(p.childNodes)) {
+      if (node.nodeName.toLowerCase() === 'br') lines.push('')
+      else lines[lines.length - 1] += node.textContent ?? ''
+    }
+    const soft = softBreaks(lines)
+    breaks.forEach((br, i) => {
+      if (soft[i]) br.setAttribute(SOFT_BREAK_ATTR, '')
+    })
+    if (!soft.some(Boolean)) p.setAttribute(VERSE_ATTR, '')
+  }
+}
+
+/** The repairs, for a chapter of a Chinese book as epub.js loads it. */
 export function prepareChineseChapter(doc: Document): void {
   splitRunOnParagraphs(doc)
   markParagraphs(doc)
+  markLineBreaks(doc)
 }
 
 /** The rules that set Chinese paragraphs as a book does (injected with the reader's CSS). */
@@ -105,7 +163,7 @@ export function chineseParagraphCss(): string[] {
     `p { text-indent: 2em !important; margin: 0 !important; }`,
     `p[${LEAD_ATTR}], p.${NO_INDENT_CLASS} { text-indent: 0 !important; }`,
     // verse, set line by line with <br>: a block indented as a whole, with a little air around it
-    `p:has(> br) { text-indent: 0 !important; padding-inline-start: 2em !important; margin-block: 0.8em !important; }`,
+    `p[${VERSE_ATTR}] { text-indent: 0 !important; padding-inline-start: 2em !important; margin-block: 0.8em !important; }`,
     `p[${HEADING_ATTR}] { text-indent: 0 !important; text-align: center !important; font-weight: 700 !important; font-size: 1.15em !important; margin-block: 2em 1.2em !important; }`
   ]
 }
