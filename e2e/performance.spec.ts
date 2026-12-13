@@ -120,4 +120,27 @@ test.describe.serial('Pagewell background work', () => {
     expect((await counting(reader)).renditions).toBe(1)
     await closeReader(reader)
   })
+
+  test('the page count stands aside while pages turn: no chapter is laid out in the second after a turn', async () => {
+    const reader = await openReader(ctx.app, ctx.library, '西遊記')
+    await waitReady(reader)
+    await watchCounting(reader)
+    // the count has started (after the book's locations are taken)
+    await expect.poll(async () => (await counting(reader)).displays.length, { timeout: 60_000 }).toBeGreaterThan(0)
+    const turns: number[] = []
+    for (let i = 0; i < 8; i++) {
+      turns.push(Date.now())
+      await reader.keyboard.press('ArrowRight')
+      await reader.waitForTimeout(300)
+    }
+    await reader.waitForTimeout(2500)
+    const { displays } = await counting(reader)
+    // it went on once the pages were still...
+    expect(displays.some((d) => d > turns[turns.length - 1])).toBe(true)
+    // ...and never started a chapter just after a turn
+    const tooSoon = displays.filter((d) => turns.some((t) => d >= t && d < t + 900))
+    expect(tooSoon, `turns ${turns.join(' ')}; chapters laid out at ${displays.join(' ')}`).toEqual([])
+    await expect.poll(() => complete(reader), { timeout: 120_000 }).toBe(true)
+    await closeReader(reader)
+  })
 })

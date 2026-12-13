@@ -67,6 +67,10 @@ import type {
 applyEpubPatches()
 
 const CHARS_PER_LOCATION = 1024
+/** The background page count waits this long after the pages in view move (a turn, a jump). */
+const PAUSE_AFTER_TURN_MS = 1000
+/** How often what is counted so far is saved, so a window closed halfway resumes from it. */
+const PAGE_COUNTS_SAVE_MS = 10_000
 const XML_NS = 'http://www.w3.org/XML/1998/namespace'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -602,6 +606,7 @@ export class EpubEngine implements ReaderEngine {
     rendition.on('relocated', (loc: EpubLocation) => {
       this.location = loc
       this.lastCfi = loc.start.cfi
+      this.movedAt = Date.now()
       this.emitRelocation()
     })
     rendition.on('selected', (cfiRange: string, contents: Contents) => this.handleSelected(cfiRange, contents))
@@ -1061,10 +1066,12 @@ export class EpubEngine implements ReaderEngine {
   }
 
   next(): void {
+    this.movedAt = Date.now()
     void this.rendition?.next()
   }
 
   prev(): void {
+    this.movedAt = Date.now()
     void this.rendition?.prev()
   }
 
@@ -1842,6 +1849,10 @@ export class EpubEngine implements ReaderEngine {
 
   private paginator: { key: string; cancel(): void; done: boolean } | null = null
   private paginationTimer: ReturnType<typeof setTimeout> | null = null
+  /** the layout a count is waiting to start in */
+  private paginationDue: string | null = null
+  /** when the pages in view last moved: the count pauses a while after (whenQuiet) */
+  private movedAt = 0
 
   /**
    * The layout the pages are counted in, as a key for the counts saved with the book: the
@@ -1891,20 +1902,43 @@ export class EpubEngine implements ReaderEngine {
    */
   private schedulePagination(key: string): void {
     if (this.paginator?.key === key || this.destroyed || this.opts.fixedLayout) return
+    // waiting to count this layout already (a page turned meanwhile: whenQuiet waits for that)
+    if (this.paginationTimer && this.paginationDue === key) return
     this.paginator?.cancel()
     this.paginator = null
     if (this.paginationTimer) clearTimeout(this.paginationTimer)
+    this.paginationTimer = null
     // every page of this layout is known (saved the last time it was read so): nothing to count
     if (this.estimator?.complete) {
       this.paginator = { key, cancel: () => undefined, done: true }
       return
     }
-    this.paginationTimer = setTimeout(() => this.startPagination(key), 1500)
+    // a while after the layout last changed: a window being resized changes it again and again
+    this.paginationDue = key
+    this.paginationTimer = setTimeout(() => {
+      this.paginationTimer = null
+      this.startPagination(key)
+    }, 1500)
+  }
+
+  /**
+   * Waits until the pages in view have been still for a while and the reader is idle: the
+   * count lays out a chapter at a time, and never while a page turns.
+   */
+  private async whenQuiet(): Promise<void> {
+    for (;;) {
+      const wait = this.movedAt + PAUSE_AFTER_TURN_MS - Date.now()
+      if (wait > 0) await new Promise((r) => setTimeout(r, wait))
+      await new Promise<void>((r) => requestIdleCallback(() => r(), { timeout: 1000 }))
+      if (Date.now() - this.movedAt >= PAUSE_AFTER_TURN_MS) return
+    }
   }
 
   private startPagination(key: string): void {
     const estimator = this.estimator
     if (!estimator || this.destroyed || this.settings.scrolled || !this.rendition) return
+    // the window has changed size since, and is still changing: its next relocation schedules the count
+    if (this.layoutKey() !== key) return
     const rect = this.opts.container.getBoundingClientRect()
     if (rect.width < 50 || rect.height < 50) return
     let cancelled = false
@@ -1952,16 +1986,25 @@ export class EpubEngine implements ReaderEngine {
     this.paginator = job
     const items = ((this.book.spine as any).spineItems ?? []) as Section[]
     const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 60))
+    let savedAt = Date.now()
     void (async () => {
       for (const item of items) {
         if (cancelled || this.destroyed) return
         if (estimator.isMeasured(item.index)) continue
+        await this.whenQuiet()
+        if (cancelled || this.destroyed) return
         try {
           await hidden.display(item.href)
           await settle()
           const loc = await Promise.resolve((hidden as any).currentLocation())
           const total = loc?.start?.displayed?.total
-          if (!cancelled && total) estimator.measure(item.index, total)
+          if (!cancelled && total) {
+            estimator.measure(item.index, total)
+            if (Date.now() - savedAt > PAGE_COUNTS_SAVE_MS) {
+              savedAt = Date.now()
+              this.savePageCounts(key)
+            }
+          }
         } catch {
           // skip sections that fail to render
         }
