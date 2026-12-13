@@ -111,4 +111,15 @@ describe('chapter headings', () => {
     const marked = Array.from(doc.getElementsByTagName('p')).map((p) => p.hasAttribute(HEADING_ATTR))
     expect(marked).toEqual([true, false, true, true, true, false, true])
   })
+
+  it('numbers chapter headings as 1.8 did, and section titles apart, so a saved place keeps its heading', () => {
+    const doc = chapter('<p>卷一</p><p>第一回　靈根育孕源流出</p><p>學而第一</p><p>第二回　悟徹菩提真妙理</p>')
+    markParagraphs(doc)
+    expect(Array.from(doc.getElementsByTagName('p')).map((p) => p.getAttribute('id'))).toEqual([
+      'folio-section-0',
+      'folio-heading-0',
+      'folio-section-1',
+      'folio-heading-1'
+    ])
+  })
 })

@@ -87,20 +87,26 @@ const SECTION_TITLE = /^(?:[^\s第]{1,6}第|卷)[一二三四五六七八九十�
 
 /**
  * Marks paragraphs that start with an ideographic indent of their own, and paragraphs that
- * are chapter headings (with an id, so the contents can link to them).
+ * are chapter headings (with an id, so the contents can link to them). A chapter heading's
+ * id counts the chapter headings before it, as in 1.8; a section title (SECTION_TITLE, new
+ * in 1.9) counts its own, so the ids of the chapter headings after it, which saved places
+ * name, stay what they were.
  */
 export function markParagraphs(doc: Document): void {
-  let n = 0
+  let chapters = 0
+  let sections = 0
   for (const p of paragraphs(doc)) {
     const text = p.textContent ?? ''
     if (/^\s*　/.test(text)) p.setAttribute(LEAD_ATTR, '')
+    if (!hasHan(text)) continue
     const line = text.replace(/\s+/g, ' ').trim()
-    if (hasHan(text) && (isChapterHeading(line) || SECTION_TITLE.test(line))) {
-      p.setAttribute(HEADING_ATTR, '')
-      if (!p.getAttribute('id')) p.setAttribute('id', `folio-heading-${n}`)
-      n++
-      keepHeadingGap(p)
-    }
+    const chapter = isChapterHeading(line)
+    if (!chapter && !SECTION_TITLE.test(line)) continue
+    p.setAttribute(HEADING_ATTR, '')
+    if (!p.getAttribute('id')) p.setAttribute('id', chapter ? `folio-heading-${chapters}` : `folio-section-${sections}`)
+    if (chapter) chapters++
+    else sections++
+    keepHeadingGap(p)
   }
 }
 
