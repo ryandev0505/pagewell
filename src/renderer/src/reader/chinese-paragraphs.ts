@@ -13,6 +13,8 @@
  *   sentence is marked, and the page hides it, so the prose runs on as a paragraph;
  * - the punctuation of Big5-era text is set in the forms a book is printed in, one
  *   character for one (chinese.ts);
+ * - lines of Latin letters before the text (Produced by …, Language: Chinese) are marked,
+ *   and set as a small colophon on the notice's last page.
  * Apart from the first, only attributes change, and characters one for one: no CFI moves.
  */
 
@@ -29,6 +31,8 @@ export const NO_INDENT_CLASS = 'folio-no-indent'
 export const SOFT_BREAK_ATTR = 'data-folio-soft'
 /** a paragraph of verse, set line by line with <br> */
 export const VERSE_ATTR = 'data-folio-verse'
+/** a line of Latin letters before a Chinese book's text: Produced by …, Language: Chinese */
+export const CREDIT_ATTR = 'data-folio-credit'
 
 /** A new line, then an indent of two ideographic spaces: where a paragraph of plain text starts. */
 const RUN_ON = /\n[ \t]*　　/g
@@ -159,11 +163,24 @@ export function markLineBreaks(doc: Document): void {
   }
 }
 
+/**
+ * Marks the lines of Latin letters that come before the text of a Chinese book from Project
+ * Gutenberg, after its notice: Produced by Jian-Lun Huang, Language: Chinese.
+ */
+export function markCredits(doc: Document): void {
+  for (let el = doc.getElementById('pg-header')?.nextElementSibling; el; el = el.nextElementSibling) {
+    const text = el.textContent ?? ''
+    if (hasHan(text) || !/[A-Za-z]/.test(text) || text.length > 200) break
+    el.setAttribute(CREDIT_ATTR, '')
+  }
+}
+
 /** The repairs, for a chapter of a Chinese book as epub.js loads it. */
 export function prepareChineseChapter(doc: Document): void {
   splitRunOnParagraphs(doc)
   markParagraphs(doc)
   markLineBreaks(doc)
+  markCredits(doc)
   const fullStops = endsWithFullStops((doc.body ?? doc.documentElement)?.textContent ?? '')
   convertDocument(doc, (text) => fullWidthPunctuation(text, fullStops))
 }

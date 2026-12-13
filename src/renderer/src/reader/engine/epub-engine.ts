@@ -40,7 +40,7 @@ import {
   singleLine,
   ThemeColors
 } from '../themes'
-import { HEADING_ATTR, markUnindented, prepareChineseChapter } from '../chinese-paragraphs'
+import { CREDIT_ATTR, HEADING_ATTR, markUnindented, prepareChineseChapter } from '../chinese-paragraphs'
 import { markPage } from '../page-marks'
 import type {
   BookMetadata,
@@ -296,8 +296,9 @@ export class EpubEngine implements ReaderEngine {
       first.unload()
     }
     try {
-      // the notice heads the first file of the text, and ends its page (themes.ts)
-      const text = (await load(second)).querySelector('#pg-header')?.nextElementSibling
+      // the notice heads the first file of the text, and ends its page (themes.ts); a
+      // Chinese book's credit lines (Produced by …) are set under it (chinese-paragraphs.ts)
+      const text = (await load(second)).querySelector(`#pg-header ~ :not([${CREDIT_ATTR}])`)
       return text ? second.cfiFromElement(text) : second.href
     } catch {
       return second.href
@@ -611,7 +612,7 @@ export class EpubEngine implements ReaderEngine {
    * last line: a blank page then follows the line (themes.ts).
    */
   private startTextOnLeftPage(doc: Document): void {
-    const text = doc.querySelector('#pg-header + *')
+    const text = doc.querySelector(`#pg-header ~ :not([${CREDIT_ATTR}])`)
     if (!text) return
     const root = doc.documentElement
     root.classList.remove(NOTICE_PAD_CLASS)

@@ -2,7 +2,7 @@ import type { ChineseScript } from '@shared/language'
 import type { ChineseDisplay, HighlightColor, Language, PaperId, ReaderSettings, ScrollMode, Typography, TypeStyleId } from '@shared/types'
 import { isDarkPage, PageColors, PAPER_COLORS, PAPERS, TYPE_STYLE_TYPOGRAPHY, TYPE_STYLES } from '@shared/reader-themes'
 import type { I18nKey } from '../lib/i18n'
-import { chineseHeadingCss, chineseParagraphCss, HEADING_ATTR, SOFT_BREAK_ATTR } from './chinese-paragraphs'
+import { chineseHeadingCss, chineseParagraphCss, CREDIT_ATTR, HEADING_ATTR, SOFT_BREAK_ATTR } from './chinese-paragraphs'
 import { CHINESE_LEADING, LEADING_ATTR, PLAIN_ATTR } from './page-marks'
 import { INK_ATTR, INK_VAR } from './engine/ink-pictures'
 
@@ -561,7 +561,9 @@ export function bookFontCss(settings: Pick<EngineSettings, 'script'>, chinese: b
  * - a page runs to its last line, as a printed book's does (orphans and widows of one: the
  *   default of two left a line's room at the foot of a third of the pages);
  * - a <br> that only wraps prose is not shown, and the prose runs on (chinese-paragraphs.ts);
- * - headings keep to their text, and each chapter starts a page.
+ * - headings keep to their text, and each chapter starts a page;
+ * - Project Gutenberg's credit lines (Produced by …) are a small colophon on the notice's last
+ *   page: the text starts on a page of its own, with its first chapter.
  * Under As published, a book whose publisher names no font (Project Gutenberg's, plain text,
  * many made at home: `plain`, page-marks.ts) is set as a Chinese book besides: justified, its
  * lines at least a Chinese book's leading apart, and as long as a whole number of characters,
@@ -572,7 +574,10 @@ function chineseBookCss(settings: EngineSettings, theme: ThemeColors, asPublishe
   const rules = [
     `html { orphans: 1; widows: 1; }`,
     `br[${SOFT_BREAK_ATTR}] { display: none; }`,
-    ...chineseHeadingCss()
+    ...chineseHeadingCss(),
+    `#pg-header + [${CREDIT_ATTR}] { break-before: auto !important; }`,
+    `[${CREDIT_ATTR}] + :not([${CREDIT_ATTR}]) { break-before: column !important; }`,
+    `html body [${CREDIT_ATTR}] { font-size: 0.8em !important; line-height: 1.5 !important; text-align: center !important; text-indent: 0 !important; margin: 0.5em 0 0 !important; color: ${theme.secondary} !important; }`
   ]
   if (asPublished) {
     // (not a paragraph in English, such as Project Gutenberg's notice: a web address there

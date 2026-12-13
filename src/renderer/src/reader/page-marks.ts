@@ -7,7 +7,7 @@
 
 import { type ChineseScript, scriptLang } from '@shared/language'
 import { hasHan } from './chinese'
-import { HEADING_ATTR } from './chinese-paragraphs'
+import { CREDIT_ATTR, HEADING_ATTR } from './chinese-paragraphs'
 
 /** a Chinese page whose publisher names no font: under As published it is set as a Chinese book */
 export const PLAIN_ATTR = 'data-folio-plain'
@@ -66,10 +66,10 @@ export function pageLang(opts: Pick<PageMarkOptions, 'language' | 'chinese' | 's
   return lang || undefined
 }
 
-/** A paragraph of the chapter's Chinese text, not a heading, to measure. */
+/** A paragraph of the chapter's Chinese text, not a heading or a credit, to measure. */
 function textParagraph(doc: Document): Element | undefined {
   return Array.from(doc.getElementsByTagNameNS('*', 'p')).find(
-    (p) => !p.hasAttribute(HEADING_ATTR) && hasHan(p.textContent ?? '') && (p.textContent ?? '').trim().length > 12
+    (p) => !p.hasAttribute(HEADING_ATTR) && !p.hasAttribute(CREDIT_ATTR) && hasHan(p.textContent ?? '') && (p.textContent ?? '').trim().length > 12
   )
 }
 
