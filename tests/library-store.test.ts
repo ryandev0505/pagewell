@@ -234,6 +234,22 @@ describe('LibraryStore reading saves', () => {
     expect(saved.books[0].progress).toBe(0.7)
   })
 
+  it("keeps the progress a failed save didn't write when another PC's library.json is taken", async () => {
+    const { store, id } = await oneBook()
+    store.updateProgress(id, 0.4)
+    // the write fails (the disk is full, the file is held)
+    const write = vi.spyOn(store as unknown as { writeJson(path: string, data: unknown): boolean }, 'writeJson').mockReturnValueOnce(false)
+    store.flushLibrary()
+    expect(write).toHaveBeenCalledTimes(1)
+    const path = join(dir, 'library.json')
+    const json = JSON.parse(readFileSync(path, 'utf8'))
+    json.books[0].title = 'Renamed on the other PC'
+    writeFileSync(path, JSON.stringify(json))
+    expect(store.reloadLibrary()).toBe(true)
+    expect(store.getBook(id)).toMatchObject({ title: 'Renamed on the other PC', progress: 0.4 })
+    write.mockRestore()
+  })
+
   it("keeps the progress waiting to be written when another PC's library.json is taken", async () => {
     const { store, id, saved } = await oneBook()
     vi.useFakeTimers()

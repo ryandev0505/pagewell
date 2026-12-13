@@ -672,10 +672,10 @@ export class LibraryStore {
       clearTimeout(this.readingTimer)
       this.readingTimer = null
     }
-    this.pendingProgress.clear()
     // the file on disk couldn't be read: it may hold more than this session knows
     if (this.readOnly || this.closed) return
-    this.writeJson(this.libraryFile, this.state)
+    // the progress not written yet is kept over another PC's library.json until it is
+    if (this.writeJson(this.libraryFile, this.state)) this.pendingProgress.clear()
   }
 
   /** Tries the saves again (after the reader freed space, say); true when everything was saved. */
