@@ -34,27 +34,27 @@
 - 系統需求：Windows 11（64 位元）。Windows 10 應該也能執行（Electron 支援），但沒有實際測試過。
 - Releases 的檔案目前沒有程式碼簽章，第一次執行時 SmartScreen 可能顯示警告，按「其他資訊」→「仍要執行」即可。
 
-加入書籍：按頁首的「加入書籍」、`Ctrl+O`，或把檔案拖進視窗；按一下封面打開（只加入一本書時會直接打開）。在檔案總管的「開啟檔案」選單可選頁頁開啟 EPUB、PDF、TXT、MOBI、AZW3；**設定 › 預設電子書閱讀器**會開啟 Windows 的預設應用程式，把頁頁設為預設。
+加入書籍：按頁首的「加入書籍」、`Ctrl+O`，或把檔案拖進視窗；按一下封面開啟（只加入一本書時會直接開啟）。在檔案總管的「開啟檔案」選單可選頁頁開啟 EPUB、PDF、TXT、MOBI、AZW3；**設定 › 預設電子書閱讀器**會開啟 Windows 的預設應用程式，把頁頁設為預設。
 想往下滑動閱讀：閱讀時按工具列的 **閱讀設定**，「版面」選 **垂直捲動**。
 
 ## 功能
 
-### 資料庫
-- **標題列**：置中的搜尋框（`Ctrl+F`），同時搜尋資料庫、免費書庫與免費有聲書
+### 書櫃
+- **標題列**：置中的搜尋框（`Ctrl+F`），同時搜尋書櫃、免費書庫與免費有聲書
 - **導覽窗格**：首頁、全部（可依書籍、有聲書、PDF 篩選）、想讀、已讀完、免費書庫｜我的收藏（新增／重新命名／刪除，可把書拖進收藏）｜設定
-- **頁首命令列**：加入書籍、顯示方式（圖像／列表）、排序（最近、書名、作者、手動拖曳）
+- **頁首命令列**：加入書籍、顯示方式（格狀／清單）、排序（最近、書名、作者、手動拖曳）
 - **首頁**：繼續閱讀（最近讀的那本放大，顯示進度、上次閱讀與「繼續讀」）、想讀、最近加入、已讀完、**閱讀目標**（今日閱讀分鐘與連續天數、今年讀完本數，可調整目標）
 - **閱讀回顧**（在閱讀目標旁邊）：把一年或一個月的閱讀做成可分享的卡片：直排的版權頁（讀了多久、開卷幾日、最長連讀、讀畢幾冊、常在幾時讀、讀最久的書，數字用中文數字）；每個讀書的日子用朱筆圈起來的日曆；直排的讀畢書目
-- **免費書庫**：Project Gutenberg 的公有領域電子書（熱門、中文經典、冒險、兒童文學、詩歌），「免費閱讀」下載後直接打開。資料庫還沒有書的時候，首頁會擺出六本經典，點一下就下載並從正文開始讀
-- **免費有聲書**（免費書庫的「有聲書」分頁）：LibriVox 志工朗讀的公有領域有聲書，依章節串流播放，也會出現在 Windows 的媒體控制與鍵盤媒體鍵
-- 每本書的「⋯」與右鍵選單：打開、標示為已讀完／仍在閱讀、加入想讀、加入收藏、編輯完成日期、**編輯資訊**（書名、作者、封面）、在檔案總管中顯示、移除
+- **免費書庫**：Project Gutenberg 的公眾領域電子書（熱門、中文經典、冒險、兒童文學、詩歌），「免費閱讀」下載後直接開啟。書櫃還沒有書的時候，首頁會擺出六本經典，點一下就下載並從正文開始讀
+- **免費有聲書**（免費書庫的「有聲書」分頁）：LibriVox 志工朗讀的公眾領域有聲書，依章節串流播放，也會出現在 Windows 的媒體控制與鍵盤媒體鍵
+- 每本書的「⋯」與右鍵選單：開啟、標示為已讀完／仍在閱讀、加入想讀、加入收藏、編輯完成日期、**編輯資訊**（書名、作者、封面）、在檔案總管中顯示、移除
 - **封面**：沒有封面的書由頁頁畫一張：中文書名是線裝書，書名寫在題簽上；其他書名是布面精裝。TXT 會從檔頭或檔名（《書名》作者、書名_作者）讀出書名與作者
 - 已讀完依年份分組；讀到最後一頁自動加入「已讀完」
-- 按一下打開、`Ctrl`／`Shift` 多選、拖曳到收藏；鍵盤：Tab 移到書上、方向鍵移動、Enter 打開、選單鍵開啟選單；重複匯入偵測
-- **設定**（`Ctrl+,`）：應用程式主題（跟隨系統／淺色／深色）、語言（繁體中文／简体中文／English，第一次開啟時跟著 Windows 的語言）、自動斷字、閱讀時保持螢幕開啟、閱讀目標、**同步**（把資料庫放在 OneDrive、Dropbox 或 Google 雲端硬碟的資料夾，多台電腦共用收藏、書籤、畫線、進度與閱讀目標）、關於（版本、授權、第三方授權、原始碼）
+- 按一下開啟、`Ctrl`／`Shift` 多選、拖曳到收藏；鍵盤：Tab 移到書上、方向鍵移動、Enter 開啟、選單鍵開啟選單；重複匯入偵測
+- **設定**（`Ctrl+,`）：應用程式主題（跟隨系統／淺色／深色）、語言（繁體中文／简体中文／English，第一次開啟時跟著 Windows 的語言）、自動斷字、閱讀時保持螢幕開啟、閱讀目標、**同步**（把書櫃放在 OneDrive、Dropbox 或 Google 雲端硬碟的資料夾，多台電腦共用收藏、書籤、畫線、進度與閱讀目標）、關於（版本、授權、第三方授權、原始碼）
 
 ### 閱讀
-- **工具列**（在標題列中，閱讀時自動淡出）：← 回到資料庫、書名｜目錄、搜尋、筆記與書籤｜加入書籤、閱讀設定、更多（複製書名、以電子郵件分享、在檔案總管中顯示、全螢幕）
+- **工具列**（在標題列中，閱讀時自動淡出）：← 回到書櫃、書名｜目錄、搜尋、筆記與書籤｜加入書籤、閱讀設定、更多（複製書名、以電子郵件分享、在檔案總管中顯示、全螢幕）
 - **翻頁**：寬視窗雙頁；邊緣箭頭、方向鍵、Page Up/Down、空白鍵、滾輪；頁尾左邊是章名，右邊是本章還剩幾頁、依這次閱讀的速度大約幾分鐘，以及頁碼
 - **捲動**：EPUB 垂直捲動（跨章節連續）；PDF 垂直或水平捲動
 - **閱讀設定**（貼在視窗右側的窗格）：文字大小、紙張、字體、版面，紙張與字體分開選：
@@ -65,12 +65,12 @@
 - **字型**：出版者字型；Windows 字型（Georgia、Palatino Linotype、Times New Roman、Segoe UI、微軟正黑體、新細明體、標楷體）；內附開源字型（Charis SIL、Crimson Pro、Source Serif 4、Inter、Fira Sans、思源宋體、思源黑體、jf open 粉圓）。「明體」字體與西文襯線字型裡的中文用思源宋體；書卷（Georgia）的中文用新細明體、典雅（Palatino）用標楷體，Windows 沒有這兩套字型時仍是思源宋體。簡體字用簡體字形（思源宋體 SC、微軟雅黑、宋體、楷體，標點位置照大陸規範），繁體字用台灣字形
 - 目錄（含頁碼與目前章節）、PDF 縮圖
 - **註釋**：點內文裡的註釋號碼，註釋就在那一頁浮出來，不必翻到書末再找路回來；想看原處就按「前往註釋」。書裡其他的連結照常跳過去，頁尾會出現「返回第 N 頁」
-- **出版社做成直排的書**（台灣、日本的直排 EPUB）打開就是直排，用頁頁的直排版面；想橫著讀，在閱讀設定關掉「直排」
+- **出版社做成直排的書**（台灣、日本的直排 EPUB）開啟就是直排，用頁頁的直排版面；想橫著讀，在閱讀設定關掉「直排」
 - **固定版面的書**（漫畫、繪本）：每一頁照原樣依視窗縮放，視窗夠寬時兩頁並排、在書口相接，也可以一次看一頁；由右往左翻的書（漫畫），← 是下一頁
 - **中文書**（閱讀設定的「中文」）：
   - **直排**：任何中文書都能改成直書，每行隨視窗高度最多 40 字（印刷書一行的字數），由右往左翻頁（← 是下一頁），彎引號換成「」『』
   - **以繁體顯示**：簡體書會詢問一次要不要以繁體顯示，每本書各自記住；只改顯示、不改檔案，畫線與筆記的位置不變；可加開「台灣用語」（只換字數相同的詞，例如軟件→軟體）；用繁體搜尋也找得到書裡的簡體字
-  - **以簡體顯示**：繁體書也能以簡體讀，可加開「大陸用語」；簡體中文介面打開繁體書時會詢問一次
+  - **以簡體顯示**：繁體書也能以簡體讀，可加開「大陸用語」；簡體中文介面開啟繁體書時會詢問一次
   - **中英文間距**：中文和英文、數字之間自動留一點空隙
   - **清掉多餘空白**：掃描或純文字轉成的書，常在字與字之間留下空格或斷行（「明明 朗朗」），顯示時自動拿掉，畫線位置不變
   - **排得像印刷書**：Project Gutenberg 的中文書段首縮兩格、段與段之間不空行；擠在同一段的段落會拆開；目錄只有授權頁時，從內文找出「第一回」這類標題做成目錄
@@ -79,7 +79,7 @@
 - 筆記窗格：「畫線與筆記」依章節分組，「書籤」列出所有書籤，點擊跳轉；單欄時每行約 70 字元
 - 搜尋字詞、片語或**頁碼**；跳頁後頁尾左邊出現「返回第 N 頁」，返回後出現「回到第 N 頁」
 - 朗讀（Windows 語音）、自動斷字；自動記住位置與設定
-- Kindle 書（MOBI、AZW3、AZW、PRC）和 EPUB 一樣讀：目錄、圖片、書內連結、畫線、直排與簡繁轉換都能用。有版權保護（DRM）的書和 Amazon 的 KFX 格式打不開，打開時會說明原因
+- Kindle 書（MOBI、AZW3、AZW、PRC）和 EPUB 一樣讀：目錄、圖片、書內連結、畫線、直排與簡繁轉換都能用。有版權保護（DRM）的書和 Amazon 的 KFX 格式打不開，開啟時會說明原因
 - TXT：自動判斷編碼（UTF-8 / UTF-16 / Big5 / GBK…）並依「第X章 / 第X回 / Chapter X」切章；每行固定字數就換行的檔案（Big5 的舊檔、Project Gutenberg 的 .txt）會還原成完整的段落
 
 ### 有聲書
@@ -89,8 +89,8 @@
 | | | |
 | --- | --- | --- |
 | ![畫線與筆記](docs/screenshots/notes.png) | ![PDF](docs/screenshots/pdf.png) | ![有聲書](docs/screenshots/audio-player.png) |
-| ![資料庫](docs/screenshots/library.png) | ![閱讀](docs/screenshots/reader.png) | ![閱讀設定](docs/screenshots/reading-settings.png) |
-| ![深色資料庫](docs/screenshots/library-dark.png) | ![宣紙與書卷](docs/screenshots/paper-rice.png) | ![中文書：宣紙與明體](docs/screenshots/chinese.png) |
+| ![書櫃](docs/screenshots/library.png) | ![閱讀](docs/screenshots/reader.png) | ![閱讀設定](docs/screenshots/reading-settings.png) |
+| ![深色書櫃](docs/screenshots/library-dark.png) | ![宣紙與書卷](docs/screenshots/paper-rice.png) | ![中文書：宣紙與明體](docs/screenshots/chinese.png) |
 | ![免費書庫](docs/screenshots/free-books.png) | ![搜尋](docs/screenshots/search.png) | ![書摘卡片](docs/screenshots/quote-card.png) |
 | ![閱讀回顧：版權頁](docs/screenshots/review-summary.png) | ![閱讀回顧：讀畢書目](docs/screenshots/review-books.png) | ![閱讀回顧：朱筆圈點的日曆](docs/screenshots/review-calendar.png) |
 | ![英文書摘卡片](docs/screenshots/quote-card-en.png) | ![英文閱讀回顧](docs/screenshots/review-summary-en.png) | ![英文讀書日曆](docs/screenshots/review-calendar-en.png) |
@@ -104,7 +104,7 @@
 | 目錄 / 縮圖（PDF） | `Ctrl+T` / `Ctrl+Shift+T` |
 | 加入書籤 / 顯示書籤 | `Ctrl+D` / `Ctrl+Shift+D` |
 | 畫線與筆記 | `Ctrl+Shift+N` |
-| 搜尋（資料庫 / 書中） | `Ctrl+F` |
+| 搜尋（書櫃 / 書中） | `Ctrl+F` |
 | 放大 / 縮小 / 重設文字 | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` |
 | 跳到開頭 / 結尾 | `Home` / `End` |
 | 全螢幕 | `F11`（`Esc` 離開） |
@@ -148,11 +148,11 @@ npx tsx e2e/card-shots.ts   # 書摘卡片、閱讀回顧與展示圖（不開�
 ### 架構
 
 ```
-src/main/            主行程：視窗（標題列、紙色）、IPC、資料庫儲存（library-store.ts）、書檔串流（folio://book，支援 Range）
+src/main/            主行程：視窗（標題列、紙色）、IPC、書櫃儲存（library-store.ts）、書檔串流（folio://book，支援 Range）
 src/preload/         contextBridge 暴露 window.folio API（sandbox）
 src/shared/          共用型別、IPC 名稱、紙張與字體
 src/renderer/src/
-  library/           資料庫視窗（導覽窗格、書架、首頁、閱讀目標、免費書庫、搜尋、設定頁、匯入）
+  library/           書櫃視窗（導覽窗格、書架、首頁、閱讀目標、免費書庫、搜尋、設定頁、匯入）
   reader/            閱讀視窗（工具列、閱讀設定、目錄、搜尋、筆記與書籤、右鍵選單、跳轉歷史）
     engine/          閱讀引擎：EPUB（epub.js，含修補與背景分頁）、PDF（pdf.js）
   audio/             有聲書播放器
@@ -166,7 +166,7 @@ docs/screenshots/    說明用截圖
 
 資料存放於 `%APPDATA%\Pagewell\library\`（`library.json`、`books\`、`covers\`、`data\`）；開啟同步後改放在所選的雲端資料夾（`%APPDATA%\Pagewell\library-location.json` 記錄位置）。匯入時複製一份書檔，移除只刪副本。
 
-Pagewell 早期名為 Folio：第一次啟動時會把 `%APPDATA%\Folio` 的資料庫複製過來，舊資料夾保留不動（`src/main/legacy-data.ts`）。程式內部的識別名稱沿用舊名，例如 `folio://` 協定、`window.folio` API、`'Folio …'` 字型名稱。
+Pagewell 早期名為 Folio：第一次啟動時會把 `%APPDATA%\Folio` 的書櫃複製過來，舊資料夾保留不動（`src/main/legacy-data.ts`）。程式內部的識別名稱沿用舊名，例如 `folio://` 協定、`window.folio` API、`'Folio …'` 字型名稱。
 
 ## 說明與限制
 
@@ -181,6 +181,6 @@ Pagewell 早期名為 Folio：第一次啟動時會把 `%APPDATA%\Folio` 的資�
 
 - Pagewell 是自由軟體，以 GNU General Public License 第 3 版或其後任何版本（GPL-3.0-or-later）授權，全文見 [`LICENSE`](LICENSE)。本程式不提供任何擔保。
 - App 內含的第三方程式庫、字型與資料各自的授權，列在 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)（由 `npm run notices` 依實際打包的程式碼產生），App 的「設定 → 關於」也能查看。
-- 測試用的書（`e2e/fixtures/`）是 Project Gutenberg 的公有領域作品，以及由它產生的範例 PDF；來源見 [`e2e/fixtures/README.md`](e2e/fixtures/README.md)。這些檔案不會打包進 App。
+- 測試用的書（`e2e/fixtures/`）是 Project Gutenberg 的公眾領域作品，以及由它產生的範例 PDF；來源見 [`e2e/fixtures/README.md`](e2e/fixtures/README.md)。這些檔案不會打包進 App。
 - 介面圖示來自 Microsoft Fluent UI System Icons（MIT 授權）。App 圖示（「頁」字方印）為本專案原創（`build/icon.svg`），字形取自思源宋體（SIL Open Font License）。
 - 免費書目來自 Gutendex（Project Gutenberg）與 LibriVox 的公開 API。Pagewell 與 Project Gutenberg、LibriVox 沒有任何關係；Project Gutenberg 是 Project Gutenberg Literary Archive Foundation 的註冊商標。Windows 是 Microsoft Corporation 的商標。
