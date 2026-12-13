@@ -1632,3 +1632,41 @@
   animation-delay: 0.4s;
   animation-fill-mode: both;
 }
+
+/* Windows contrast themes (base.css): the mark beside what is chosen in Highlight, a chosen
+   book outlined in it, and a cover Pagewell draws kept as drawn, as a picture is */
+@media (forced-colors: active) {
+  .nav-item.selected::before,
+  .bl-row.selected::before {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+  .book-tile.selected,
+  .bl-row.selected {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .book-tile.selected:focus-visible,
+  .bl-row.selected:focus-visible {
+    outline-style: double;
+    outline-width: 4px;
+  }
+  .chip.selected {
+    forced-color-adjust: none;
+    background: Highlight;
+    border-color: Highlight;
+    color: HighlightText;
+  }
+  .chip.selected:focus-visible {
+    outline-color: CanvasText;
+  }
+  .generated-cover {
+    forced-color-adjust: none;
+  }
+  /* (a dot on a picture: in Highlight, ringed by the theme's ground to stand off any cover) */
+  .cover-new {
+    forced-color-adjust: none;
+    background: Highlight;
+    box-shadow: 0 0 0 2px Canvas;
+  }
+}

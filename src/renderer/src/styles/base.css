@@ -937,3 +937,86 @@ input[type='range'].slider:hover::-webkit-slider-thumb {
   height: 2px;
   box-shadow: none;
 }
+
+/* ------------------------------------------------- Windows contrast themes */
+
+/* In a contrast theme Windows chooses every colour (forced colours): fills are dropped, so
+   whatever was drawn as a fill (a switch's knob, the slider, the mark on what is chosen) is
+   drawn here in the theme's own colours, and the controls that keep their own colours
+   (forced-color-adjust: none) name the theme's colours themselves. */
+@media (forced-colors: active) {
+  .toggle {
+    forced-color-adjust: none;
+    background: Canvas;
+    border-color: ButtonText;
+  }
+  .toggle::after {
+    background: ButtonText;
+  }
+  .toggle.on {
+    background: Highlight;
+    border-color: Highlight;
+  }
+  .toggle.on::after {
+    background: HighlightText;
+  }
+  .toggle:focus-visible,
+  input[type='range'].slider:focus-visible {
+    outline-color: CanvasText;
+  }
+
+  input[type='range'].slider {
+    forced-color-adjust: none;
+  }
+  input[type='range'].slider::-webkit-slider-runnable-track {
+    background: linear-gradient(90deg, Highlight var(--fill, 0%), ButtonText var(--fill, 0%));
+  }
+  input[type='range'].slider::-webkit-slider-thumb,
+  input[type='range'].slider:hover::-webkit-slider-thumb {
+    background: radial-gradient(circle, Highlight 0 5px, Canvas 5.5px);
+    box-shadow: 0 0 0 1px ButtonText;
+  }
+
+  /* the chosen segment, as Windows shows a chosen item: in Highlight */
+  .segmented button.on {
+    forced-color-adjust: none;
+    background: Highlight;
+    border-color: Highlight;
+    color: HighlightText;
+  }
+  .segmented button.on::after {
+    background: HighlightText;
+  }
+
+  .progress {
+    forced-color-adjust: none;
+    background: Canvas;
+    outline: 1px solid CanvasText;
+  }
+  .progress > div {
+    background: Highlight;
+  }
+
+  /* the item the arrow keys are on in a menu */
+  .menu-item.active {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+  .menu-item.active .chev {
+    color: inherit;
+  }
+
+  /* a colour swatch is what it shows: its colour stays, with an edge */
+  .menu-swatch {
+    forced-color-adjust: none;
+    box-shadow: 0 0 0 1px CanvasText;
+  }
+  .menu-swatch.underline {
+    background: CanvasText;
+  }
+  /* a quote card or a reading review being made: the picture as it will be saved */
+  .card-preview {
+    forced-color-adjust: none;
+  }
+}

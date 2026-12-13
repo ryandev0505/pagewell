@@ -1945,3 +1945,43 @@
     padding: 0 8px;
   }
 }
+
+/* Windows contrast themes (base.css): the papers and the highlight inks keep their own
+   colours, as they are what is chosen; the mark beside what is chosen is in Highlight */
+@media (forced-colors: active) {
+  .paper-sheet {
+    forced-color-adjust: none;
+    box-shadow: 0 0 0 1px CanvasText;
+  }
+  .paper-sheet::after {
+    display: none;
+  }
+  .paper-swatch.selected .paper-sheet {
+    box-shadow:
+      0 0 0 2px Canvas,
+      0 0 0 4px Highlight;
+  }
+  .type-item.selected::before,
+  .segmented-pivot button.selected::after,
+  .reader-toolbar .tb-btn.active::after,
+  .ra-btn.on::after,
+  .sel-color.current::after,
+  .sel-underline.current::after {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+  .type-item.selected,
+  .rp-font.selected {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .type-item.selected:focus-visible,
+  .rp-font.selected:focus-visible {
+    outline-style: double;
+    outline-width: 4px;
+  }
+  .sel-color::before {
+    forced-color-adjust: none;
+    box-shadow: 0 0 0 1px CanvasText;
+  }
+}
