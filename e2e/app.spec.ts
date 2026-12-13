@@ -2275,8 +2275,8 @@ test.describe.serial('Pagewell books it cannot open', () => {
     writeFileSync(join(dir, 'Not a zip.epub'), Buffer.from(Array.from({ length: 4000 }, (_, i) => (i * 7919 + 13) % 251)))
     await writeEpub('Missing chapter', {})
     await opened.library.evaluate((paths) => window.folio.importFiles(paths), [join(dir, 'Not a zip.epub'), join(dir, 'Missing chapter.epub')])
-    expect(await failure('Not a zip')).toContain('無法打開這本書')
-    expect(await failure('Missing chapter')).toContain('無法打開這本書')
+    expect(await failure('Not a zip')).toContain('無法開啟這本書')
+    expect(await failure('Missing chapter')).toContain('無法開啟這本書')
   })
 
   test('a book locked by DRM says why it cannot be opened', async () => {
@@ -2320,7 +2320,7 @@ test.describe.serial('Pagewell books it cannot open', () => {
     await again.locator('.dialog button[type="button"]').click()
     await expect(again.locator('.reader-overlay.error')).toBeVisible()
     await expect(again.locator('.reader-overlay.error')).toContainText('這個 PDF 有密碼保護')
-    await expect(again.locator('.reader-overlay.error')).toContainText('沒有密碼就打不開')
+    await expect(again.locator('.reader-overlay.error')).toContainText('沒有密碼就無法開啟')
     await again.close()
   })
 
@@ -2688,7 +2688,7 @@ test.describe.serial('Pagewell Kindle books', () => {
     }
     expect(await failure('Locked Alice.azw3')).toContain('版權保護')
     const kfx = await failure('Kfx book.azw')
-    expect(kfx).toContain('頁頁打不開這種 Kindle 格式')
+    expect(kfx).toContain('頁頁無法開啟這種 Kindle 格式')
     expect(kfx).toContain('KFX')
   })
 })

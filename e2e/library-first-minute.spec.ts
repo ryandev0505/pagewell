@@ -102,7 +102,7 @@ test.describe.serial('Pagewell books open with a click or the keys', () => {
     await expect(library.locator('.book-tile[aria-selected="true"]')).toHaveCount(1)
     // the Menu key opens the book's menu
     await library.keyboard.press('ContextMenu')
-    await expect(library.locator('.menu .menu-item').first()).toHaveText('打開')
+    await expect(library.locator('.menu .menu-item').first()).toHaveText('開啟')
     await library.keyboard.press('Escape')
     await expect(library.locator('.menu')).toHaveCount(0)
     // Enter opens the focused book
@@ -654,7 +654,7 @@ test.describe.serial('Pagewell, keys and clicks that act on what they should', (
     await library.keyboard.press('Delete')
     const dialog = library.locator('.dialog')
     // the one book, and the dialog starts on Cancel: Enter keeps the library whole
-    await expect(dialog).toContainText(`「${title}」`)
+    await expect(dialog).toContainText(`《${title}》`)
     await expect(dialog.getByRole('button', { name: '取消' })).toBeFocused()
     await library.keyboard.press('Enter')
     await expect(dialog).toHaveCount(0)
