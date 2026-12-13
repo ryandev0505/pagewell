@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { memo, useRef, useState } from 'react'
 import { languageLocale } from '@shared/language'
 import type { BookRecord, Language, LibrarySort } from '@shared/types'
 import { BookCover, useCoverShifts } from '../components/BookCover'
@@ -52,19 +52,123 @@ interface GridProps {
   finishedShelf?: boolean
 }
 
+/**
+ * What a book's tile asks of its grid. The grid gives every tile the same object each time it
+ * is drawn, so that a tile is drawn again only when its own book or state changes.
+ */
+interface GridActions {
+  focused(id: string): void
+  dragOver(e: React.DragEvent, id: string): void
+  dragLeave(id: string): void
+  drop(e: React.DragEvent, id: string): void
+  dragEnd(): void
+  click(e: React.MouseEvent, book: BookRecord): void
+}
+
+interface TileProps {
+  book: BookRecord
+  selected: boolean
+  dropBefore: boolean
+  /** the grid's tab stop */
+  tabStop: boolean
+  shift: number
+  finishedShelf?: boolean
+  actions: GridActions
+}
+
+/** A book in the grid. A page turned in a reader changes one book: only its tile is drawn again. */
+const BookTile = memo(function BookTile({ book, selected, dropBefore, tabStop, shift, finishedShelf, actions }: TileProps): React.JSX.Element {
+  const t = useT()
+  return (
+    <div
+      className={`book-tile${selected ? ' selected' : ''}${dropBefore ? ' drop-before' : ''}`}
+      data-book-id={book.id}
+      role="option"
+      aria-selected={selected}
+      aria-label={book.author ? `${book.title}${t('listSeparator')}${book.author}` : book.title}
+      tabIndex={tabStop ? 0 : -1}
+      onFocus={(e) => e.target === e.currentTarget && actions.focused(book.id)}
+      onKeyDown={(e) => bookKeyDown(e, book, 'grid', t)}
+      title={book.author ? `${book.title}\n${book.author}` : book.title}
+      draggable
+      onDragStart={(e) => {
+        e.dataTransfer.setData(BOOK_DRAG_TYPE, JSON.stringify(dragIds(book)))
+        e.dataTransfer.effectAllowed = 'copyMove'
+      }}
+      onDragOver={(e) => actions.dragOver(e, book.id)}
+      onDragLeave={() => actions.dragLeave(book.id)}
+      onDrop={(e) => actions.drop(e, book.id)}
+      onDragEnd={() => actions.dragEnd()}
+      onClick={(e) => actions.click(e, book)}
+      onContextMenu={(e) => {
+        e.preventDefault()
+        openMenu(e.clientX, e.clientY, bookMenuItems(targetBooks(book), t))
+      }}
+    >
+      <div className="tile-cover-box">
+        <BookCover book={book} fresh={neverOpened(book)} shift={shift} />
+      </div>
+      <div className="tile-title">{book.title}</div>
+      <div className="tile-author">{book.author || t('unknownAuthor')}</div>
+      <div className="tile-meta">
+        <BookStatus book={book} onFinishedShelf={finishedShelf} />
+        <button
+          className="tile-more btn subtle icon"
+          aria-label={t('moreFor', { title: book.title })}
+          // Tab reaches the menu button of the book that has the tab stop
+          tabIndex={tabStop ? 0 : -1}
+          onClick={(e) => {
+            e.stopPropagation()
+            openMenuBelow(e.currentTarget, bookMenuItems(targetBooks(book), t))
+          }}
+        >
+          <IconEllipsis />
+        </button>
+      </div>
+    </div>
+  )
+})
+
 export function BookGrid({ books, reorderable, finishedShelf }: GridProps): React.JSX.Element {
   const t = useT()
   const selection = useLibrary((s) => s.selection)
   const [dropBefore, setDropBefore] = useState<string | null>(null)
   const { tabStop, focused } = useBookTabStop(books.map((b) => b.id))
   const shifts = useCoverShifts(books)
+  // the grid as it is now, for the tiles' actions, which stay the same object
+  const grid = useRef({ books, reorderable })
+  grid.current = { books, reorderable }
 
-  const reorder = (draggedIds: string[], beforeId: string): void => {
-    const ids = books.map((b) => b.id).filter((id) => !draggedIds.includes(id))
-    const index = ids.indexOf(beforeId)
-    ids.splice(index < 0 ? ids.length : index, 0, ...draggedIds)
-    void window.folio.reorderBooks(ids)
-  }
+  const [actions] = useState<GridActions>(() => {
+    const reorder = (draggedIds: string[], beforeId: string): void => {
+      const ids = grid.current.books.map((b) => b.id).filter((id) => !draggedIds.includes(id))
+      const index = ids.indexOf(beforeId)
+      ids.splice(index < 0 ? ids.length : index, 0, ...draggedIds)
+      void window.folio.reorderBooks(ids)
+    }
+    return {
+      focused,
+      dragOver: (e, id) => {
+        if (grid.current.reorderable && e.dataTransfer.types.includes(BOOK_DRAG_TYPE)) {
+          e.preventDefault()
+          e.dataTransfer.dropEffect = 'move'
+          setDropBefore(id)
+        }
+      },
+      dragLeave: (id) => setDropBefore((cur) => (cur === id ? null : cur)),
+      drop: (e, id) => {
+        setDropBefore(null)
+        const raw = e.dataTransfer.getData(BOOK_DRAG_TYPE)
+        if (grid.current.reorderable && raw) {
+          e.preventDefault()
+          e.stopPropagation()
+          reorder(JSON.parse(raw) as string[], id)
+        }
+      },
+      dragEnd: () => setDropBefore(null),
+      click: (e, book) => clickBook(e, book, grid.current.books)
+    }
+  })
 
   return (
     <div
@@ -75,67 +179,16 @@ export function BookGrid({ books, reorderable, finishedShelf }: GridProps): Reac
       onClick={(e) => e.target === e.currentTarget && useLibrary.getState().setSelection([])}
     >
       {books.map((book, i) => (
-        <div
+        <BookTile
           key={book.id}
-          className={`book-tile${selection.includes(book.id) ? ' selected' : ''}${dropBefore === book.id ? ' drop-before' : ''}`}
-          data-book-id={book.id}
-          role="option"
-          aria-selected={selection.includes(book.id)}
-          aria-label={book.author ? `${book.title}${t('listSeparator')}${book.author}` : book.title}
-          tabIndex={book.id === tabStop ? 0 : -1}
-          onFocus={(e) => e.target === e.currentTarget && focused(book.id)}
-          onKeyDown={(e) => bookKeyDown(e, book, 'grid', t)}
-          title={book.author ? `${book.title}\n${book.author}` : book.title}
-          draggable
-          onDragStart={(e) => {
-            e.dataTransfer.setData(BOOK_DRAG_TYPE, JSON.stringify(dragIds(book)))
-            e.dataTransfer.effectAllowed = 'copyMove'
-          }}
-          onDragOver={(e) => {
-            if (reorderable && e.dataTransfer.types.includes(BOOK_DRAG_TYPE)) {
-              e.preventDefault()
-              e.dataTransfer.dropEffect = 'move'
-              setDropBefore(book.id)
-            }
-          }}
-          onDragLeave={() => setDropBefore((cur) => (cur === book.id ? null : cur))}
-          onDrop={(e) => {
-            setDropBefore(null)
-            const raw = e.dataTransfer.getData(BOOK_DRAG_TYPE)
-            if (reorderable && raw) {
-              e.preventDefault()
-              e.stopPropagation()
-              reorder(JSON.parse(raw) as string[], book.id)
-            }
-          }}
-          onDragEnd={() => setDropBefore(null)}
-          onClick={(e) => clickBook(e, book, books)}
-          onContextMenu={(e) => {
-            e.preventDefault()
-            openMenu(e.clientX, e.clientY, bookMenuItems(targetBooks(book), t))
-          }}
-        >
-          <div className="tile-cover-box">
-            <BookCover book={book} fresh={neverOpened(book)} shift={shifts[i]} />
-          </div>
-          <div className="tile-title">{book.title}</div>
-          <div className="tile-author">{book.author || t('unknownAuthor')}</div>
-          <div className="tile-meta">
-            <BookStatus book={book} onFinishedShelf={finishedShelf} />
-            <button
-              className="tile-more btn subtle icon"
-              aria-label={t('moreFor', { title: book.title })}
-              // Tab reaches the menu button of the book that has the tab stop
-              tabIndex={book.id === tabStop ? 0 : -1}
-              onClick={(e) => {
-                e.stopPropagation()
-                openMenuBelow(e.currentTarget, bookMenuItems(targetBooks(book), t))
-              }}
-            >
-              <IconEllipsis />
-            </button>
-          </div>
-        </div>
+          book={book}
+          selected={selection.includes(book.id)}
+          dropBefore={dropBefore === book.id}
+          tabStop={book.id === tabStop}
+          shift={shifts[i]}
+          finishedShelf={finishedShelf}
+          actions={actions}
+        />
       ))}
     </div>
   )
