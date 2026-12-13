@@ -369,6 +369,26 @@ describe("a TXT book's title and author", () => {
     expect(txtMetadata('内容简介：\n作者：天蚕土豆\n', 'a')).toEqual({ author: '天蚕土豆' })
   })
 
+  it("are not taken from a site's notice, a label or a date on the first line", () => {
+    expect(txtMetadata('更多精彩请访问\n作者：天蚕土豆\n', 'a')).toEqual({ author: '天蚕土豆' })
+    expect(txtMetadata('txt小说下载尽在八零电子书\n作者：天蚕土豆\n', 'a')).toEqual({ author: '天蚕土豆' })
+    expect(txtMetadata('来源：起点中文网\n作者：天蚕土豆\n', 'a')).toEqual({ author: '天蚕土豆' })
+    expect(txtMetadata('更新时间：2018-05-03\n作者：天蚕土豆\n', 'a')).toEqual({ author: '天蚕土豆' })
+    expect(txtMetadata('譯者：張三\n作者：李四\n', 'a')).toEqual({ author: '李四' })
+    expect(txtMetadata('2018年5月3日\n作者：天蚕土豆\n', 'a')).toEqual({ author: '天蚕土豆' })
+    expect(txtMetadata('二〇一八年五月\n作者：天蚕土豆\n', 'a')).toEqual({ author: '天蚕土豆' })
+  })
+
+  it('leave a book named by its file the name, when its first lines name the first work in it', () => {
+    // a collection: the first story, or the first poem
+    expect(txtMetadata('孔乙己\n作者：魯迅\n\n魯鎮的酒店的格局，是和別處不同的。', '吶喊')).toEqual({ author: '魯迅' })
+    expect(txtMetadata('《靜夜思》\n\n床前明月光，疑是地上霜。', '唐詩三百首')).toEqual({})
+    // ...but a file named after the same work, or after nothing, gives way to the text
+    expect(txtMetadata('斗破苍穹（测试长篇）\n作者：测试\n', '斗破苍穹')).toEqual({ title: '斗破苍穹（测试长篇）', author: '测试' })
+    expect(txtMetadata('《斗破苍穹》\n作者：天蚕土豆\n', '斗破苍穹_天蚕土豆_TXT全本')).toEqual({ title: '斗破苍穹', author: '天蚕土豆' })
+    expect(txtMetadata('斗破苍穹\n作者：天蚕土豆\n', '12345')).toEqual({ title: '斗破苍穹', author: '天蚕土豆' })
+  })
+
   it("come from a file name cleaned of a site's address and its tags", () => {
     expect(txtMetadata('', '[www.example.com]斗破苍穹')).toEqual({ title: '斗破苍穹' })
     expect(txtMetadata('', '【www.qisuu.la】斗破苍穹')).toEqual({ title: '斗破苍穹' })

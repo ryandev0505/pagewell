@@ -342,6 +342,8 @@ const AUTHOR_LABEL = /^作\s*者\s*(?:[：:]|[ \t　]+)\s*(\S.*)$/
 const RULE_LINE = /^[\s=\-_*~—─━═#·.]+$/
 /** In 【】 at the top of a file, a site's notice rather than a title: 【本書由某某網整理】 */
 const NOTICE_WORDS = /本书|本書|整理|下载|下載|访问|訪問|更多|声明|聲明|网|網|书友|書友|收藏|推荐|推薦|免费|免費|版权|版權|上传|上傳|仅供|僅供/
+/** A date: 2018年5月3日, 2018-05-03, 二〇一八年 */
+const DATE = /\d{4}\s*[年\-/.]\s*\d{1,2}|[〇零一二三四五六七八九]{4}\s*年/
 /** What other labels a line of the opening may carry after its author: 類別：玄幻 */
 const NEXT_LABEL = /[\s　]+(?:类别|類別|分类|分類|类型|類型|字数|字數|状态|狀態|简介|簡介|更新|来源|來源)\s*[：:]/
 
@@ -413,6 +415,8 @@ function titleLine(line: string, first: boolean): { title: string; author?: stri
     const labelled = /^(.+?)[\s　]*作\s*者\s*[：:]\s*(.+)$/.exec(line)
     title = labelled ? labelled[1] : line
     author = labelled?.[2]
+    // a site's notice, a label (來源：…, 譯者：…) or a date heads some files, and is no title
+    if (NOTICE_WORDS.test(title) || /^[^\s：:]{1,8}\s*[：:]/.test(title) || DATE.test(title)) return null
   } else {
     return null
   }
@@ -420,6 +424,13 @@ function titleLine(line: string, first: boolean): { title: string; author?: stri
   const cleaned = cleanName(title).name
   if (!cleaned || !titleLike(title.trim()) || !titleLike(cleaned)) return null
   return { title: cleaned, author: authorName(author), titleMarks: !!bracketed?.[1] }
+}
+
+/** Whether two titles name one work: one holds the other, its brackets and spaces aside (斗破苍穹 and 《斗破苍穹》全本). */
+function sameWork(a: string, b: string): boolean {
+  const key = (s: string): string => s.replace(/[\s《》【】「」『』（）()[\]_\-—–·・:：,，.。!！?？]/g, '')
+  const [x, y] = [key(a), key(b)]
+  return !!x && !!y && (x.includes(y) || y.includes(x))
 }
 
 /**
@@ -468,10 +479,13 @@ export function txtMetadata(text: string, fileName: string): { title?: string; a
     author ??= authorName(labelled) ?? tidy(labelled)
   }
   const opening = openingMetadata(head)
-  title ??= opening.title
-  author ??= opening.author
   const original = fileName.replace(/\.txt$/i, '').trim()
   const { name, author: bracketedAuthor } = cleanName(original)
+  // A file named as a book is (吶喊.txt) keeps its name over the first work in it (孔乙己,
+  // 《靜夜思》): only a name that says nothing (web-novel-gbk) or names the same work gives way.
+  const named = HAN_CHAR.test(name) && titleLike(name) && !!opening.title && !sameWork(name, opening.title)
+  if (!named) title ??= opening.title
+  author ??= opening.author
   author ??= authorName(bracketedAuthor)
   const bracketed = /^[《【\[]([^》】\]]+)[》】\]](.*)$/.exec(name)
   const labelled = /^(.+?)\s*作\s*者\s*[：:]?\s*(.+)$/.exec(name)
