@@ -3,7 +3,7 @@
 // 思源黑體) into the renderer's public dir and writes fonts/folio-fonts.css with
 // their @font-face rules (relative URLs, so EPUB content documents can @import it).
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'fs'
-import { dirname, join } from 'path'
+import { dirname, join, resolve, sep } from 'path'
 import { fileURLToPath } from 'url'
 
 // fontsource package → family name used inside the app (the 'Folio' prefix is the app's earlier name)
@@ -113,7 +113,12 @@ for (const rule of css.join('\n').match(/@font-face\s*\{[^}]*\}/g)) {
   families.set(family, [...(families.get(family) ?? []), rule])
 }
 for (const [family, rules] of families) {
-  const file = `folio-fonts-${family.replace(/^Folio /, '').toLowerCase().replace(/ /g, '-')}.css`
-  writeFileSync(join(dest, file), rules.join('\n') + '\n')
+  // (a family's name comes from a font package's CSS: it names a file here only in letters,
+  // digits and dashes, and only in this folder)
+  const slug = family.replace(/^Folio /, '').toLowerCase().replace(/ /g, '-')
+  if (!/^[a-z0-9-]+$/.test(slug)) throw new Error(`unexpected font family name ${JSON.stringify(family)}`)
+  const file = resolve(join(dest, `folio-fonts-${slug}.css`))
+  if (!file.startsWith(resolve(dest) + sep)) throw new Error(`font stylesheet outside ${dest}: ${file}`)
+  writeFileSync(file, rules.join('\n') + '\n')
 }
 console.log('fonts copied to', dest)

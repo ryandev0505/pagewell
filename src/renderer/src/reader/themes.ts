@@ -417,23 +417,55 @@ export function fontLabel(choice: FontChoice, language: Language, script: Chines
   return typeof label === 'string' ? label : label[language]
 }
 
+/** The font families that come with Pagewell: scripts/copy-fonts.mjs writes a stylesheet for each. */
+export const BUNDLED_FAMILIES: readonly string[] = [
+  'Folio Charis',
+  'Folio Crimson',
+  'Folio Source Serif',
+  'Folio Inter',
+  'Folio Fira Sans',
+  'Folio Huninn',
+  'Folio Noto Sans TC',
+  'Folio Noto Serif TC',
+  'Folio Noto Sans SC',
+  'Folio Noto Serif SC',
+  'Folio Punctuation Serif TC',
+  'Folio Punctuation Serif SC',
+  'Folio Punctuation Sans TC',
+  'Folio Punctuation Sans SC',
+  'Folio Punctuation Kai TC',
+  'Folio Punctuation Ming TC',
+  'Folio Punctuation Song SC'
+]
+
+/** A family's part of its stylesheet's name (folio-fonts-<slug>.css): letters, digits and dashes, or null. */
+export function bundledFamilySlug(family: string): string | null {
+  const slug = family.replace(/^Folio /, '').toLowerCase().replace(/ /g, '-')
+  return /^[a-z0-9-]+$/.test(slug) ? slug : null
+}
+
 /**
- * URL of one bundled family's @font-face rules (scripts/copy-fonts.mjs writes a file for each),
- * absolute, so EPUB content documents can @import it.
+ * URL of a bundled family's @font-face rules, absolute, so EPUB content documents can @import
+ * it; null for a family that doesn't come with Pagewell.
  */
-export function bundledFamilyCssUrl(family: string): string {
-  const file = `fonts/folio-fonts-${family.replace(/^Folio /, '').toLowerCase().replace(/ /g, '-')}.css`
+export function bundledFamilyCssUrl(family: string): string | null {
+  const slug = BUNDLED_FAMILIES.includes(family) ? bundledFamilySlug(family) : null
+  if (!slug) return null
+  const file = `fonts/folio-fonts-${slug}.css`
   return typeof document === 'undefined' ? file : new URL(file, document.baseURI).href
 }
 
 /**
- * The @imports of the bundled fonts a chapter's style names, and of no others. Every family's
- * faces in every chapter (556 of them, most slices of the Chinese fonts) left about 2 MB in
- * the reader for each chapter laid out, which no garbage collection gave back.
+ * The @imports of the bundled fonts the reader's style for a chapter names (never a book's
+ * own CSS), and of no others: only families from BUNDLED_FAMILIES, by their names. Every
+ * family's faces in every chapter (556 of them, most slices of the Chinese fonts) left about
+ * 2 MB in the reader for each chapter laid out, which no garbage collection gave back.
  */
 export function bundledFontImports(css: string): string[] {
-  const families = new Set(Array.from(css.matchAll(/'(Folio [^']+)'/g), (m) => m[1]))
-  return [...families].map((family) => `@import url("${bundledFamilyCssUrl(family)}");`)
+  return BUNDLED_FAMILIES.filter((family) => css.includes(`'${family}'`)).flatMap((family) => {
+    const url = bundledFamilyCssUrl(family)
+    return url ? [`@import url("${url}");`] : []
+  })
 }
 
 export const FONT_SIZES = [70, 80, 90, 100, 110, 120, 135, 150, 170, 190, 215, 240]

@@ -4,7 +4,10 @@ import { describe, expect, it } from 'vitest'
 import {
   bitmapNudge,
   buildEpubCss,
+  BUNDLED_FAMILIES,
   bundledFamilyCssUrl,
+  bundledFamilySlug,
+  bundledFontImports,
   engineSettings,
   fontCss,
   FONT_CHOICES,
@@ -269,9 +272,9 @@ describe("a chapter's bundled fonts", () => {
     // all 556 faces in every chapter left about 2 MB in the reader for each chapter laid out
     const css = buildEpubCss(settings, theme, false, false, true)
     expect(imports(css)).toEqual([
-      '@import url("fonts/folio-fonts-punctuation-serif-tc.css");',
       '@import url("fonts/folio-fonts-charis.css");',
-      '@import url("fonts/folio-fonts-noto-serif-tc.css");'
+      '@import url("fonts/folio-fonts-noto-serif-tc.css");',
+      '@import url("fonts/folio-fonts-punctuation-serif-tc.css");'
     ])
     expect(css.split('\n').slice(0, 3)).toEqual(imports(css))
     expect(imports(buildEpubCss({ ...settings, fontFamily: 'huninn' }, theme, false, false, true))).toContain(
@@ -279,21 +282,46 @@ describe("a chapter's bundled fonts", () => {
     )
     // a Windows font needs none of them
     expect(imports(buildEpubCss({ ...settings, fontFamily: 'mingliu' }, theme, false, false, true))).toEqual([])
-    // every family the style names is imported, whatever the font and the characters
+    // every family the style names comes with Pagewell, and is imported, whatever the font and the characters
     for (const choice of FONT_CHOICES) {
       for (const script of ['hant', 'hans'] as const) {
-        const reading = engineSettings({ ...DEFAULT_READER_SETTINGS, fontFamily: choice.key }, 'epub', undefined, script)
-        const style = buildEpubCss(reading, theme, false, true, true)
-        const named = new Set(Array.from(style.matchAll(/'(Folio [^']+)'/g), (m) => bundledFamilyCssUrl(m[1])))
-        expect(imports(style).map((line) => /"([^"]+)"/.exec(line)![1]).sort()).toEqual([...named].sort())
+        for (const chinese of [false, true]) {
+          const reading = engineSettings({ ...DEFAULT_READER_SETTINGS, fontFamily: choice.key }, 'epub', undefined, script)
+          const style = buildEpubCss(reading, theme, false, chinese, chinese)
+          const named = [...new Set(Array.from(style.matchAll(/'(Folio [^']+)'/g), (m) => m[1]))]
+          for (const family of named) expect(BUNDLED_FAMILIES).toContain(family)
+          expect(imports(style).sort()).toEqual(named.map((family) => `@import url("${bundledFamilyCssUrl(family)}");`).sort())
+        }
       }
     }
   })
 
-  it('are each in a file of their own, as copy-fonts.mjs names it', () => {
-    const script = readFileSync(join(__dirname, '..', 'scripts', 'copy-fonts.mjs'), 'utf8')
-    expect(script).toContain("const file = `folio-fonts-${family.replace(/^Folio /, '').toLowerCase().replace(/ /g, '-')}.css`")
+  it('are only the families that come with Pagewell, by names that are safe as file names', () => {
     expect(bundledFamilyCssUrl('Folio Noto Serif TC')).toBe('fonts/folio-fonts-noto-serif-tc.css')
     expect(bundledFamilyCssUrl('Folio Punctuation Song SC')).toBe('fonts/folio-fonts-punctuation-song-sc.css')
+    for (const family of BUNDLED_FAMILIES) expect(bundledFamilySlug(family)).toMatch(/^[a-z0-9-]+$/)
+    // a name that would leave the fonts folder, or the url() or the rule it is set in
+    expect(bundledFamilySlug('Folio ../../secrets')).toBeNull()
+    expect(bundledFamilySlug('Folio x"); @import url("https://example.com/x.css')).toBeNull()
+    expect(bundledFamilySlug("Folio x') ; } body { background: red")).toBeNull()
+    expect(bundledFamilyCssUrl('Folio ../../secrets')).toBeNull()
+    // a well-formed name of a family that doesn't come with Pagewell
+    expect(bundledFamilyCssUrl('Folio Comic Sans')).toBeNull()
+    // only the families that come with Pagewell are imported, whatever the text names
+    expect(bundledFontImports(`a { font-family: 'Folio ../../x', 'Folio Comic Sans', 'Folio x"); @import url("evil'; }`)).toEqual([])
+    expect(bundledFontImports(`a { font-family: 'Folio ../x', 'Folio Charis'; }`)).toEqual(['@import url("fonts/folio-fonts-charis.css");'])
+  })
+
+  it('are each in a file of their own, for every family copy-fonts.mjs writes', () => {
+    const script = readFileSync(join(__dirname, '..', 'scripts', 'copy-fonts.mjs'), 'utf8')
+    expect(script).toContain("const slug = family.replace(/^Folio /, '').toLowerCase().replace(/ /g, '-')")
+    expect(script).toContain('`folio-fonts-${slug}.css`')
+    // a name it can't safely make a file name of stops the build, as does a file outside the folder
+    expect(script).toContain("if (!/^[a-z0-9-]+$/.test(slug)) throw new Error(")
+    expect(script).toContain('if (!file.startsWith(resolve(dest) + sep)) throw new Error(')
+    // the families it writes: the Latin ones and 粉圓 by name, 思源 by their package's name
+    for (const family of BUNDLED_FAMILIES) {
+      expect(script.includes(`'${family}'`) || script.includes(`'${family.replace(/^Folio /, '')}'`), family).toBe(true)
+    }
   })
 })
