@@ -69,6 +69,8 @@ export function bookKeyDown(e: React.KeyboardEvent<HTMLElement>, book: BookRecor
   }
   const index = (): number => siblings(el).indexOf(el)
   const across = layout !== 'list'
+  // a shelf of Home shows no selection, so its keys act on the book they are pressed on
+  const targets = layout === 'shelf' ? [book] : targetBooks(book)
   switch (e.key) {
     case 'ArrowRight':
     case 'ArrowLeft':
@@ -97,25 +99,23 @@ export function bookKeyDown(e: React.KeyboardEvent<HTMLElement>, book: BookRecor
     case 'End':
       move(Infinity)
       break
-    case 'Enter': {
-      const books = targetBooks(book)
-      for (const b of books.slice(0, OPEN_AT_ONCE)) openBook(b.id)
+    case 'Enter':
+      for (const b of targets.slice(0, OPEN_AT_ONCE)) openBook(b.id)
       break
-    }
     case ' ':
       if (layout === 'shelf') openBook(book.id)
       else if (ctrl) useLibrary.getState().toggleSelection(book.id)
       else useLibrary.getState().setSelection([book.id])
       break
     case 'Delete':
-      void removeBooksWithConfirm(targetBooks(book), t)
+      void removeBooksWithConfirm(targets, t)
       break
     case 'ContextMenu':
-      openMenuBelow(el, bookMenuItems(targetBooks(book), t))
+      openMenuBelow(el, bookMenuItems(targets, t))
       break
     case 'F10':
       if (!e.shiftKey) return
-      openMenuBelow(el, bookMenuItems(targetBooks(book), t))
+      openMenuBelow(el, bookMenuItems(targets, t))
       break
     default:
       return

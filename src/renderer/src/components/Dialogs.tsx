@@ -54,6 +54,7 @@ function DialogView({ dialog }: { dialog: DialogRequest }): React.JSX.Element {
   const [value, setValue] = useState(dialog.kind === 'prompt' ? (dialog.defaultValue ?? '') : '')
   const inputRef = useRef<HTMLInputElement>(null)
   const okRef = useRef<HTMLButtonElement>(null)
+  const cancelRef = useRef<HTMLButtonElement>(null)
 
   const finish = (ok: boolean): void => {
     useDialogStore.setState({ dialog: null })
@@ -66,6 +67,9 @@ function DialogView({ dialog }: { dialog: DialogRequest }): React.JSX.Element {
     if (dialog.kind === 'prompt') {
       inputRef.current?.focus()
       inputRef.current?.select()
+    } else if (dialog.danger) {
+      // a removal is chosen, never fallen into: Enter on the dialog as it opens cancels
+      cancelRef.current?.focus()
     } else {
       okRef.current?.focus()
     }
@@ -108,7 +112,7 @@ function DialogView({ dialog }: { dialog: DialogRequest }): React.JSX.Element {
           <button ref={okRef} type="submit" className="push-btn primary">
             {dialog.okLabel ?? t('ok')}
           </button>
-          <button type="button" className="push-btn" onClick={() => finish(false)}>
+          <button ref={cancelRef} type="button" className="push-btn" onClick={() => finish(false)}>
             {t('cancel')}
           </button>
         </div>

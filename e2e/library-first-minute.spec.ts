@@ -611,3 +611,43 @@ test.describe.serial('Pagewell on Windows', () => {
   })
 })
 
+test.describe.serial('Pagewell, keys and clicks that act on what they should', () => {
+  let ctx: Launched
+
+  test.beforeAll(async () => {
+    ctx = await launchApp(undefined, { PAGEWELL_HIDDEN: '1' })
+    await importFixtures(ctx.library, ['alice.epub', 'xiyouji.epub', 'hongloumeng.txt'])
+  })
+
+  test.afterAll(async () => {
+    await ctx?.app.close()
+  })
+
+  test('on Home, Ctrl+A selects nothing, and Delete and Enter act on the one book focused', async () => {
+    const { library } = ctx
+    await library.click('nav >> text="首頁"')
+    const shelf = library.locator('.home-view .shelf-item')
+    await expect(shelf).toHaveCount(3)
+    await library.locator('.page-title').click()
+    await library.keyboard.press('Control+A')
+    await shelf.first().focus()
+    const title = (await shelf.first().locator('.shelf-title').textContent())!
+    await library.keyboard.press('Delete')
+    const dialog = library.locator('.dialog')
+    // the one book, and the dialog starts on Cancel: Enter keeps the library whole
+    await expect(dialog).toContainText(`「${title}」`)
+    await expect(dialog.getByRole('button', { name: '取消' })).toBeFocused()
+    await library.keyboard.press('Enter')
+    await expect(dialog).toHaveCount(0)
+    expect((await library.evaluate(() => window.folio.getLibrary())).books).toHaveLength(3)
+    // Enter opens that book alone
+    const id = (await shelf.first().getAttribute('data-book-id'))!
+    await shelf.first().focus()
+    await library.keyboard.press('Enter')
+    await readerOf(ctx, id)
+    await library.waitForTimeout(800)
+    expect(readers(ctx)).toHaveLength(1)
+    await closeReaders(ctx)
+  })
+})
+

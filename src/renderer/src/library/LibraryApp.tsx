@@ -14,6 +14,7 @@ import { BookGrid, BookList } from './BookViews'
 import { EmptyLibrary } from './EmptyLibrary'
 import { EmptyPage } from './EmptyPage'
 import { booksForSection, collectionIdOf, finishedTimeline, kindsIn } from './filter'
+import type { SectionId } from './filter'
 import { HomeView } from './HomeView'
 import { queueMetadataExtraction } from './importer'
 import { LibraryNotices, useLibraryUnavailable } from './LibraryNotices'
@@ -23,6 +24,11 @@ import { SettingsPage } from './SettingsPage'
 import { StoreView } from './StoreView'
 import { BOOK_DRAG_TYPE, Sidebar } from './Sidebar'
 import { UpdateBar } from './UpdateBar'
+
+/** The pages of books that show a selection: All, Want to read, Finished and the collections. */
+function selectsBooks(section: SectionId): boolean {
+  return !['home', 'search', 'store', 'settings'].includes(section)
+}
 
 function useLibrarySync(): void {
   useEffect(() => {
@@ -180,7 +186,8 @@ export default function LibraryApp(): React.JSX.Element {
         input?.select()
       } else if (!typing && ctrl && e.key.toLowerCase() === 'a') {
         e.preventDefault()
-        useLibrary.getState().setSelection(visible.map((b) => b.id))
+        // only a page that shows its selection selects all (Home shows none)
+        if (selectsBooks(useLibrary.getState().section)) useLibrary.getState().setSelection(visible.map((b) => b.id))
       } else if (onPage && (e.key === 'Delete' || e.key === 'Backspace')) {
         const { selection } = useLibrary.getState()
         if (selection.length) void removeBooksWithConfirm(books.filter((b) => selection.includes(b.id)), t)
