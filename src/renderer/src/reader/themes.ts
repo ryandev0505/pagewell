@@ -325,8 +325,8 @@ const PUNCTUATION: Record<keyof typeof CHINESE, Record<ChineseScript, string>> =
 // that holds them all (copy-fonts.mjs), as a mainland book sets them: a pair of marks closes
 // up (？” ：“ 。’), by the font's own rules, only where one font file draws both, and the
 // font's slices spread the marks over a dozen files (？” stood a character apart). It holds ‘’
-// as well, which quote inside “” there, a character wide as “” are; ’ in an English word is
-// then set so too, as 明體 (思源宋体 alone) always set it. Vertical lines keep their marks.
+// as well, which quote inside “” there, a character wide as “” are (an element with English
+// apostrophes keeps the fonts it had: buildEpubCss). Vertical lines keep their marks.
 const SERIF_PUNCTUATION_SC = "'Folio Noto Serif SC Punctuation'"
 
 const latin = (key: string, name: string, family: string, chinese: keyof typeof CHINESE): FontChoice => {
