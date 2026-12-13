@@ -317,7 +317,9 @@ test.describe.serial('Pagewell', () => {
     // jump to chapter 1 via the TOC popover
     await reader.click('button[aria-label="目錄"]')
     await reader.click('.toc-row:has-text("CHAPTER I.")')
-    await reader.waitForTimeout(800)
+    // (the jump is done when the reader reports the chapter: a slow PC takes longer than a sleep)
+    await expect.poll(async () => (await readerState(reader)).relocation?.chapterLabel ?? '').toContain('CHAPTER I.')
+    await reader.waitForTimeout(300)
     const before = (await readerState(reader)).relocation
     expect(before.chapterLabel).toContain('CHAPTER I.')
 
