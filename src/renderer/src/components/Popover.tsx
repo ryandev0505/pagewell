@@ -14,8 +14,11 @@ interface PopoverProps {
   placement?: 'bottom' | 'top'
   /** Distance between anchor and arrow tip. */
   offset?: number
-  /** Keep between these sides (viewport x) when the popover fits there: a page of a spread. */
-  within?: { left: number; right: number }
+  /**
+   * Places it instead of the anchor's side (a book's note, clear of its line): where its top
+   * left corner goes, and how large it may be, from the popover as it is drawn
+   */
+  place?: (el: HTMLElement) => { left: number; top: number; maxWidth?: number; maxHeight?: number }
   style?: React.CSSProperties
   /** its accessible name: what it is (Contents, Search) */
   label?: string
@@ -34,7 +37,12 @@ interface Position {
   top: number
   arrowLeft: number
   side: 'bottom' | 'top'
+  maxWidth?: number
+  maxHeight?: number
 }
+
+const samePosition = (a: Position | null, b: Position): boolean =>
+  !!a && a.left === b.left && a.top === b.top && a.arrowLeft === b.arrowLeft && a.side === b.side && a.maxWidth === b.maxWidth && a.maxHeight === b.maxHeight
 
 const MARGIN = 8
 
@@ -51,7 +59,7 @@ export function Popover({
   className,
   placement = 'bottom',
   offset = 6,
-  within,
+  place,
   style,
   label,
   takeFocus = false,
@@ -68,6 +76,12 @@ export function Popover({
     const el = ref.current
     if (!el) return
     const compute = (): void => {
+      if (place) {
+        const p = { ...place(el), arrowLeft: 0, side: 'bottom' as const }
+        // (only when it moves: the size it is let be changes its size, which calls this again)
+        setPos((last) => (samePosition(last, p) ? last : p))
+        return
+      }
       const rect = anchorRect ?? anchorRef?.current?.getBoundingClientRect()
       if (!rect) return
       const w = el.offsetWidth
@@ -77,7 +91,6 @@ export function Popover({
       const cx = rect.left + rect.width / 2
       let left = Math.round(cx - w / 2)
       left = Math.max(MARGIN, Math.min(left, vw - w - MARGIN))
-      if (within && within.right - within.left >= w) left = Math.max(within.left, Math.min(left, within.right - w))
       let side = placement
       const below = rect.bottom + offset + 8
       const above = rect.top - offset - 8 - h
@@ -96,7 +109,7 @@ export function Popover({
       ro.disconnect()
       window.removeEventListener('resize', compute)
     }
-  }, [anchorRef, anchorRect, placement, offset, within?.left, within?.right])
+  }, [anchorRef, anchorRect, placement, offset, place])
 
   useEffect(() => {
     const onDown = (e: MouseEvent): void => {
@@ -141,6 +154,8 @@ export function Popover({
         width,
         left: pos?.left ?? -9999,
         top: pos?.top ?? -9999,
+        maxWidth: pos?.maxWidth,
+        maxHeight: pos?.maxHeight,
         // opacity (not visibility) so autofocus works before the first measurement
         opacity: pos ? undefined : 0,
         pointerEvents: pos ? undefined : 'none',
@@ -150,7 +165,7 @@ export function Popover({
       role="dialog"
       aria-label={label}
     >
-      {pos && <div className={`popover-arrow ${pos.side === 'bottom' ? 'top' : 'bottom'}`} style={{ left: pos.arrowLeft }} />}
+      {pos && !place && <div className={`popover-arrow ${pos.side === 'bottom' ? 'top' : 'bottom'}`} style={{ left: pos.arrowLeft }} />}
       {children}
     </div>
   )

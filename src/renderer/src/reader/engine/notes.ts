@@ -84,6 +84,50 @@ export function markNoteLinks(doc: Document): void {
   }
 }
 
+/**
+ * The line a note's mark is on, in its chapter's coordinates: the text set on it with the
+ * spacing between it and the lines either side (in vertical lines, from its left to its
+ * right), so its note can open clear of it, over whole lines of the others. The mark alone
+ * is no guide: raised, it ends above the foot of its line. `vertical`: the mark is in
+ * vertical lines.
+ */
+export function markedLine(anchor: Element): { line: DOMRect; vertical: boolean } {
+  const doc = anchor.ownerDocument
+  const view = doc.defaultView
+  const vertical = /^vertical/.test(view?.getComputedStyle(anchor).writingMode ?? '')
+  const mark = anchor.getBoundingClientRect()
+  const [markStart, markEnd] = vertical ? [mark.left, mark.right] : [mark.top, mark.bottom]
+  const middle = (markStart + markEnd) / 2
+  // the text of its block on the same line: what is set across the middle of the mark
+  // (text only: a picture floated beside the paragraph is not on its line)
+  const block = anchor.closest(BLOCK) ?? doc.body
+  const walker = doc.createTreeWalker(block, NodeFilter.SHOW_TEXT)
+  const range = doc.createRange()
+  let start = Infinity
+  let end = -Infinity
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (anchor.contains(node)) continue
+    range.selectNodeContents(node)
+    for (const r of range.getClientRects()) {
+      if (!r.width || !r.height) continue
+      const [from, to] = vertical ? [r.left, r.right] : [r.top, r.bottom]
+      if (from > middle || to < middle) continue
+      start = Math.min(start, from)
+      end = Math.max(end, to)
+    }
+  }
+  // (the mark's own box stands above the text: its figure is drawn within the line's height)
+  if (start > end) [start, end] = [markStart, markEnd]
+  // ...and half the spacing to the next line on each side: its line box, as far as the
+  // paragraph's line height tells, whose edge is the edge of the lines either side
+  const lineHeight = parseFloat(view?.getComputedStyle(block).lineHeight ?? '')
+  const half = Number.isFinite(lineHeight) ? Math.max(0, (lineHeight - (end - start)) / 2) : 0
+  start -= half
+  end += half
+  const line = vertical ? new DOMRect(start, mark.top, end - start, mark.height) : new DOMRect(mark.left, start, mark.width, end - start)
+  return { line, vertical }
+}
+
 /** The most text a note has when only its link's mark says it is one. */
 const LONGEST_UNMARKED_NOTE = 2500
 

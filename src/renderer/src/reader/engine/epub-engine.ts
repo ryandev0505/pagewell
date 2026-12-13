@@ -38,7 +38,7 @@ import { holdDocumentDashes } from './dashes'
 import { Hyphenator, hyphenateDocument, loadHyphenator, stripSoftHyphens } from './hyphenation'
 import { FixedPageManager } from './fixed-pages'
 import { InkPictures } from './ink-pictures'
-import { linkKind, markNoteLinks, noteContent, noteElement, NoteNode } from './notes'
+import { linkKind, markedLine, markNoteLinks, noteContent, noteElement, NoteNode } from './notes'
 import {
   bookFontCss,
   buildEpubCss,
@@ -827,9 +827,11 @@ export class EpubEngine implements ReaderEngine {
       const content = await this.noteAt(target, anchor, contents, kind === 'note').catch(() => null)
       if (this.destroyed) return
       if (content) {
-        const r = anchor.getBoundingClientRect()
+        // the mark and its line, in the window's coordinates
         const frame = (contents.window.frameElement as HTMLElement | null)?.getBoundingClientRect() ?? new DOMRect()
-        this.opts.events.onNote?.({ content, target, rect: new DOMRect(frame.left + r.left, frame.top + r.top, r.width, r.height) })
+        const shown = (r: DOMRect): DOMRect => new DOMRect(frame.left + r.left, frame.top + r.top, r.width, r.height)
+        const { line, vertical } = markedLine(anchor)
+        this.opts.events.onNote?.({ content, target, rect: shown(anchor.getBoundingClientRect()), line: shown(line), vertical })
         return
       }
     }

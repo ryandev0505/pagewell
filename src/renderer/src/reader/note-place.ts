@@ -1,0 +1,87 @@
+/**
+ * Where the slip of a book's note opens: beside the line its mark is on, never over it, so
+ * the line being read stays in view with the mark. It covers what was read before the line,
+ * where there is room for it (above the line; in vertical lines, to their right, as they
+ * are read right to left), and what comes after it otherwise. It keeps to the page the mark
+ * is on, and where neither side has room for it, it is made smaller (its text scrolls).
+ */
+
+export interface Box {
+  left: number
+  top: number
+  right: number
+  bottom: number
+}
+
+export interface SlipPlace {
+  left: number
+  top: number
+  /** the slip is made this narrow (vertical lines) or this short, to keep clear of the line */
+  maxWidth?: number
+  maxHeight?: number
+}
+
+/**
+ * Room between the line and the slip. The line comes with its share of the spacing between
+ * lines, so the slip's edge lies between two lines and covers the other one whole: further
+ * off, it cut through the letters of the line beside it.
+ */
+export const SLIP_GAP = 0
+/** The least a slip is made: a line or two of its note and its button. */
+export const SLIP_MIN_HEIGHT = 96
+export const SLIP_MIN_WIDTH = 240
+
+const clamp = (value: number, low: number, high: number): number => Math.max(low, Math.min(value, high))
+
+export function placeNoteSlip({
+  mark,
+  line,
+  vertical,
+  page,
+  window: win,
+  size
+}: {
+  /** the note's mark and the line it is on, in the window's coordinates */
+  mark: Box
+  line: Box
+  /** the text is set in vertical lines (read right to left) */
+  vertical: boolean
+  /** the page the mark is on (one of a spread's two), inside the window's margins */
+  page: Box
+  /** the window inside its margins: the slip leaves the page for it only when the page has no room */
+  window: Box
+  /** the slip as it is drawn now */
+  size: { width: number; height: number }
+}): SlipPlace {
+  const { width: w, height: h } = size
+  if (!vertical) {
+    // across the page: centred on the mark, on its page when it fits there
+    const across = page.right - page.left >= w ? page : win
+    const left = clamp(Math.round((mark.left + mark.right) / 2 - w / 2), across.left, across.right - w)
+    const above = line.top - SLIP_GAP - page.top
+    const below = page.bottom - (line.bottom + SLIP_GAP)
+    const side = above >= h ? 'above' : below >= h ? 'below' : above >= below ? 'above' : 'below'
+    // (always the room it has: a slip made shorter to fit then still fits, and stays where it is)
+    const maxHeight = Math.max(side === 'above' ? above : below, Math.min(h, SLIP_MIN_HEIGHT))
+    const shown = Math.min(h, maxHeight)
+    const top = clamp(side === 'above' ? line.top - SLIP_GAP - shown : line.bottom + SLIP_GAP, page.top, page.bottom - shown)
+    return { left, top: Math.round(top), maxHeight: Math.floor(maxHeight) }
+  }
+  // vertical lines: beside the line, level with the mark; on its page when there is room there
+  const roomIn = (box: Box): { right: number; left: number } => ({
+    right: box.right - (line.right + SLIP_GAP),
+    left: line.left - SLIP_GAP - box.left
+  })
+  let bounds = page
+  let room = roomIn(page)
+  if (Math.max(room.right, room.left) < Math.min(w, SLIP_MIN_WIDTH)) {
+    bounds = win
+    room = roomIn(win)
+  }
+  const side = room.right >= w ? 'right' : room.left >= w ? 'left' : room.right >= room.left ? 'right' : 'left'
+  const maxWidth = Math.max(side === 'right' ? room.right : room.left, Math.min(w, SLIP_MIN_WIDTH))
+  const shown = Math.min(w, maxWidth)
+  const left = clamp(side === 'right' ? line.right + SLIP_GAP : line.left - SLIP_GAP - shown, bounds.left, bounds.right - shown)
+  const top = clamp(Math.round((mark.top + mark.bottom) / 2 - h / 2), page.top, page.bottom - h)
+  return { left: Math.round(left), top, maxWidth: Math.floor(maxWidth) }
+}

@@ -94,6 +94,10 @@ export interface BookNote {
   target: string
   /** the link, in viewport coordinates */
   rect: DOMRect
+  /** the line the link is on, in viewport coordinates: the note opens clear of it */
+  line: DOMRect
+  /** the line is vertical (read right to left) */
+  vertical: boolean
 }
 
 export interface EngineEvents {

@@ -1743,13 +1743,48 @@ test.describe.serial('Pagewell books as publishers make them', () => {
       // ...while a link that goes elsewhere is still one (the note's own number links back)
       expect((await look('pg-backref-3'))?.line).toBe('underline')
 
-      // an endnote, in another file: its text without the link back, at the mark
+      // The text under the slip that is being read: on the line of the mark, and with `after`,
+      // the rest of its paragraph. The slip lay on the line after the mark's, over the rest of
+      // the sentence, and in a small window over the mark's own line.
+      const coveredAt = (id: string, after: boolean): Promise<string[]> =>
+        reader.evaluate(
+          ([markId, rest]) => {
+            const slipBox = document.querySelector('.book-note')!.getBoundingClientRect()
+            for (const frame of document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')) {
+              const doc = frame.contentDocument
+              const mark = doc?.getElementById(markId)
+              if (!doc || !mark) continue
+              const at = frame.getBoundingClientRect()
+              const m = mark.getBoundingClientRect()
+              const middle = at.top + m.top + m.height / 2
+              const covered: string[] = []
+              const walker = doc.createTreeWalker(mark.closest('p')!, NodeFilter.SHOW_TEXT)
+              for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+                const following = !!(mark.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING)
+                const range = doc.createRange()
+                range.selectNodeContents(n)
+                for (const q of range.getClientRects()) {
+                  const top = at.top + q.top
+                  const left = at.left + q.left
+                  const read = (top <= middle && middle <= top + q.height) || (rest && following)
+                  const under = left < slipBox.right && left + q.width > slipBox.left && top < slipBox.bottom && top + q.height > slipBox.top
+                  if (read && under) covered.push((n.textContent ?? '').trim().slice(0, 12))
+                }
+              }
+              return covered
+            }
+            return ['(no mark)']
+          },
+          [id, after] as const
+        )
+
+      // an endnote, in another file: its text without the link back, beside the line of its mark
       await page.locator('#noteref-1').click()
       await expect(text).toHaveText("Alice's sister is thought to be Lorina Liddell, the eldest of the three sisters the story was first told to.")
       const mark = await page.locator('#noteref-1').boundingBox()
       const slip = await note.boundingBox()
-      expect(slip!.y).toBeGreaterThan(mark!.y)
-      expect(slip!.y - (mark!.y + mark!.height)).toBeLessThan(40)
+      // (with room above the line, it covers only what was read before it)
+      expect(await coveredAt('noteref-1', true)).toEqual([])
       expect(slip!.x).toBeLessThan(mark!.x)
       expect(slip!.x + slip!.width).toBeGreaterThan(mark!.x)
       // ...and on the page of its mark, clear of the facing page
@@ -1758,6 +1793,31 @@ test.describe.serial('Pagewell books as publishers make them', () => {
       expect(await chapter()).toMatch(/^CHAPTER I\./)
       await reader.keyboard.press('Escape')
       await expect(note).toHaveCount(0)
+      // ...in a small window too, where the slip is made shorter rather than cover the line
+      const resize = (size: number[] | null): Promise<number[]> =>
+        app.evaluate(({ BrowserWindow }, to) => {
+          const win = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('window=reader'))!
+          const was = win.getContentSize()
+          if (to) win.setContentSize(to[0], to[1])
+          return was
+        }, size)
+      const size = await resize([560, 460])
+      try {
+        await goTo('chapter-1.xhtml#noteref-1')
+        await expect
+          .poll(async () => {
+            const box = await page.locator('#noteref-1').boundingBox()
+            return !!box && box.x > 0 && box.x < 560
+          })
+          .toBe(true)
+        await follow('noteref-1')
+        await expect(text).toContainText('Lorina Liddell')
+        expect(await coveredAt('noteref-1', false)).toEqual([])
+        await reader.keyboard.press('Escape')
+      } finally {
+        await resize(size)
+      }
+      await expect.poll(chapter).toMatch(/^CHAPTER I\./)
 
       // a footnote in the chapter itself
       await page.locator('#fnref-1').click()

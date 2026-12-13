@@ -1211,12 +1211,16 @@
 
 /* ------------------------------------------------- a note of the book's own */
 
-/* a slip laid on the page at the note's mark: the page's type, a size down */
+/* a slip laid on the page beside the line of the note's mark: the page's type, a size down.
+   Made shorter to keep clear of the line (note-place.ts), its text scrolls. */
 .book-note {
   width: min(380px, calc(100vw - 32px));
   padding: 14px 16px 6px;
+  display: flex;
+  flex-direction: column;
 }
 .book-note-text {
+  min-height: 0;
   max-height: min(46vh, 340px);
   overflow-y: auto;
   font-size: 15px;
@@ -1251,6 +1255,7 @@
 }
 .book-note-actions {
   display: flex;
+  flex: none;
   justify-content: flex-end;
   margin: 4px -8px 0 0;
 }
