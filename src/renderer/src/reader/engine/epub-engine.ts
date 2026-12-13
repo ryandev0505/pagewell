@@ -1894,9 +1894,12 @@ export class EpubEngine implements ReaderEngine {
     const estimator = this.estimator
     if (!estimator) return
     const pages = savedPageCounts(this.pageCounts, key, estimator.sectionCount)
-    pages?.forEach((count, section) => {
+    if (!pages) return
+    pages.forEach((count, section) => {
       if (count > 0) estimator.measure(section, count)
     })
+    // the layout read in last is the last to give way (kept so with the next count saved)
+    this.pageCounts = rememberPageCounts(this.pageCounts, { key, pages })
   }
 
   /** Saves the pages counted in a layout with the book's data, for the next time it is read so. */
