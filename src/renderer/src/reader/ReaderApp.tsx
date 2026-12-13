@@ -472,13 +472,14 @@ async function detectChinese(engine: ReaderEngine, chinese: ChineseDisplay | und
   }
   const toTraditional = await loadTraditional(false)
   const simplified = looksSimplified(sample, toTraditional)
+  const mixed = simplified && looksMixed(sample, toTraditional)
   const traditional = !simplified && looksTraditional(sample, await loadSimplified())
   if (getEngine() !== engine) return
-  const offer = offeredConversion({ chinese: true, simplified, traditional }, useAppStore.getState().settings.language)
+  const offer = offeredConversion({ chinese: true, simplified, mixed, traditional }, useAppStore.getState().settings.language)
   useReader.setState({
     chineseBook: true,
     simplifiedBook: simplified,
-    mixedBook: simplified && looksMixed(sample, toTraditional),
+    mixedBook: mixed,
     traditionalBook: traditional,
     conversionPrompt: chinese?.asked ? null : offer
   })

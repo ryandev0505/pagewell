@@ -21,6 +21,7 @@ import {
   TYPE_STYLE_LABELS,
   sampleTitle
 } from './themes'
+import { readsAsSimplified } from './chinese'
 import { usePixelRatio } from './pixel-ratio'
 
 /** The type styles' samples are set at this size, in px (reader.css .type-sample). */
@@ -188,7 +189,8 @@ export function ReadingPane(): React.JSX.Element {
   const chineseBook = useReader((s) => s.chineseBook)
   const verticalBook = useReader((s) => s.verticalBook)
   const fixedLayout = useReader((s) => s.fixedLayout)
-  const simplifiedBook = useReader((s) => s.simplifiedBook)
+  // (a Traditional book with Simplified characters mixed in is Traditional to a reader of Simplified)
+  const simplifiedBook = useReader((s) => readsAsSimplified({ chinese: s.chineseBook, simplified: s.simplifiedBook, mixed: s.mixedBook }, language))
   const shownTitle = useReader((s) => s.shownTitle)
   const chinese = useReader((s) => s.data.chinese)
   const [moreOpen, setMoreOpen] = useState(false)

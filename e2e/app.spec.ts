@@ -3486,6 +3486,26 @@ test.describe.serial('Pagewell typesetting', () => {
     expect(await found('此開卷第一回也．作者自云')).toEqual([])
     await reader.close()
   })
+
+  test('a reader of Simplified Chinese is offered a mixed book in Simplified, as a Traditional one', async () => {
+    const { app, library } = ctx
+    await library.evaluate(() => window.folio.updateSettings({ language: 'zh-CN' } as never))
+    try {
+      const reader = await openReader(app, library, '紅樓夢')
+      await waitReady(reader)
+      const prompt = reader.locator('.zh-prompt')
+      await expect(prompt).toContainText('这本书是繁体中文，要以简体显示吗？', { timeout: 20_000 })
+      await prompt.locator('button', { hasText: '以简体显示' }).click()
+      await expect.poll(() => reader.evaluate(() => (window as any).__folioReader.getEngine().settings.script)).toBe('hans')
+      // ...and Reading settings offers it in Simplified, not in Traditional throughout
+      await reader.click('button[aria-label="阅读设置"]')
+      await expect(reader.locator('.rp-chinese')).toContainText('以简体显示')
+      await expect(reader.locator('.rp-chinese')).not.toContainText('以繁体显示')
+      await reader.close()
+    } finally {
+      await library.evaluate(() => window.folio.updateSettings({ language: 'zh-TW' } as never))
+    }
+  })
 })
 
 test.describe.serial('Pagewell typesetting of a publisher’s Chinese book', () => {

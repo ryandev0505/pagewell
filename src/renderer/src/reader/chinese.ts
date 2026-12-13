@@ -181,16 +181,26 @@ export function shownScript(book: BookChinese, display: ChineseDisplay | undefin
 }
 
 /**
+ * Whether a reader takes a book for a Simplified one, to offer it in the other characters: a
+ * Traditional book with Simplified characters mixed in (紅樓夢) is offered in Traditional
+ * throughout, except to a reader of Simplified Chinese, who reads it as the Traditional book
+ * it is, in Simplified.
+ */
+export function readsAsSimplified(book: BookChinese, language: Language): boolean {
+  return book.simplified && !(book.mixed && language === 'zh-CN')
+}
+
+/**
  * The other characters a book is offered in, once, as it opens: a Simplified book in
  * Traditional (unless the interface is in Simplified Chinese), a Traditional book in
- * Simplified under the Simplified Chinese interface.
+ * Simplified under the Simplified Chinese interface (readsAsSimplified).
  */
 export function offeredConversion(
   book: BookChinese & { traditional: boolean },
   language: Language
 ): 'traditional' | 'simplified' | null {
-  if (book.simplified) return language === 'zh-CN' ? null : 'traditional'
-  if (book.traditional) return language === 'zh-CN' ? 'simplified' : null
+  if (readsAsSimplified(book, language)) return language === 'zh-CN' ? null : 'traditional'
+  if (book.traditional || book.simplified) return language === 'zh-CN' ? 'simplified' : null
   return null
 }
 

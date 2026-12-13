@@ -17,6 +17,7 @@ import {
   looksSimplified,
   looksTraditional,
   offeredConversion,
+  readsAsSimplified,
   shownScript
 } from '../src/renderer/src/reader/chinese'
 
@@ -293,5 +294,14 @@ describe('Simplified and Traditional characters', () => {
     expect(offeredConversion(traditionalBook, 'zh-CN')).toBe('simplified')
     expect(offeredConversion(traditionalBook, 'zh-TW')).toBeNull()
     expect(offeredConversion({ chinese: true, simplified: false, traditional: false }, 'zh-CN')).toBeNull()
+    // a Traditional book with Simplified characters mixed in (紅樓夢) is offered in Traditional
+    // throughout, and to a reader of Simplified Chinese in Simplified, as a Traditional book
+    const mixedBook = { chinese: true, simplified: true, mixed: true, traditional: false }
+    expect(offeredConversion(mixedBook, 'zh-TW')).toBe('traditional')
+    expect(offeredConversion(mixedBook, 'en')).toBe('traditional')
+    expect(offeredConversion(mixedBook, 'zh-CN')).toBe('simplified')
+    expect(readsAsSimplified(mixedBook, 'zh-CN')).toBe(false)
+    expect(readsAsSimplified(mixedBook, 'zh-TW')).toBe(true)
+    expect(readsAsSimplified(simplifiedBook, 'zh-CN')).toBe(true)
   })
 })
