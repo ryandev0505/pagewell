@@ -86,7 +86,8 @@
       "shortcutName": "Pagewell",
       "artifactName": "Pagewell-Setup-${version}.exe",
       "installerIcon": "build/icon.ico",
-      "uninstallerIcon": "build/icon.ico"
+      "uninstallerIcon": "build/icon.ico",
+      "include": "build/installer.nsh"
     },
     "portable": {
       "artifactName": "Pagewell-${version}-portable.exe"
@@ -132,6 +133,7 @@
         "en-US"
       ],
       "artifactName": "Pagewell-${version}.appx",
+      "customExtensionsPath": "build/appx-open-with.xml",
       "minVersion": "10.0.17763.0",
       "maxVersionTested": "10.0.26100.0"
     }

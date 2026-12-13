@@ -1,8 +1,8 @@
-import { expect, Page, test } from '@playwright/test'
+import { _electron as electron, expect, Page, test } from '@playwright/test'
 import { mkdtempSync, readFileSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { FIXTURES, importFixtures, launchApp, Launched, openReader } from './launch'
+import { FIXTURES, importFixtures, launchApp, Launched, openReader, ROOT } from './launch'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -499,6 +499,32 @@ test.describe.serial('Pagewell without samples', () => {
 })
 
 test.describe.serial('Pagewell on Windows', () => {
+  // File Explorer's "Open with" starts Pagewell with the file's path, as here
+  test('a TXT novel or an old Kindle book opened from File Explorer opens in the reader', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pagewell-openwith-'))
+    const prc = join(dir, 'alice.prc')
+    writeFileSync(prc, readFileSync(join(FIXTURES, 'alice.mobi')))
+    for (const [file, chapter] of [
+      [join(FIXTURES, 'hongloumeng.txt'), /^第一回/],
+      [prc, /^CHAPTER I\b/]
+    ] as const) {
+      const app = await electron.launch({
+        args: [ROOT, '--lang=zh-TW', file],
+        cwd: ROOT,
+        env: { ...process.env, PAGEWELL_USER_DATA: mkdtempSync(join(tmpdir(), 'pagewell-e2e-')), PAGEWELL_TEST: '1', PAGEWELL_HIDDEN: '1', ELECTRON_RENDERER_URL: '' }
+      })
+      try {
+        const reader = await app.waitForEvent('window', { predicate: (w) => w.url().includes('window=reader'), timeout: 60_000 })
+        await waitReady(reader)
+        // the book itself, its chapters read from the file
+        const toc = (): Promise<string[]> => reader.evaluate(() => (window as any).__folioReader.useReader.getState().toc.map((i: { label: string }) => i.label))
+        await expect.poll(async () => (await toc()).some((label) => chapter.test(label))).toBe(true)
+      } finally {
+        await app.close()
+      }
+    }
+  })
+
   test("Settings has a button to make Pagewell the default, which opens Windows' Default apps", async () => {
     const { app, library } = await launchApp(undefined, { PAGEWELL_HIDDEN: '1' })
     try {
