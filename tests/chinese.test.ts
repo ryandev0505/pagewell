@@ -204,6 +204,14 @@ describe('Simplified books shown in Traditional', () => {
     expect(tidyCjkSpaces('he said “a” “b”, then “你好” and left')).toBe('he said “a” “b”, then “你好” and left')
   })
 
+  it('tidies a broken book’s long runs of quotes and spaces in time in proportion to them', () => {
+    // (looked back over from each place in it, a run of 100,000 quotes took seconds)
+    const text = `字${'“'.repeat(100_000)}${' '.repeat(100_000)}字`
+    const start = performance.now()
+    expect(tidyCjkSpaces(text)).toHaveLength(text.length)
+    expect(performance.now() - start).toBeLessThan(500)
+  })
+
   it('sets the punctuation of Big5-era text in the forms a book is printed in, one for one', () => {
     const text = '子時得陽氣，而丑則雞鳴﹔寅不通光﹖《魯迅︰吶喊》關羽,張飛;劉備:好!'
     // (the last ! has no Chinese character after it)

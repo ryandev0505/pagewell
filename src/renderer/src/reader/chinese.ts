@@ -234,8 +234,12 @@ export function tidyCjkSpaces(text: string): string {
 /** Two punctuation marks with a gap between them: ：⏎「, 」⏎。 (see tidyCjkSpaces). */
 const PAIR_GAP = new RegExp(`([${CLOSING}${OPENING}])([ \\t\\r\\n]+)([${CLOSING}${OPENING}])`, 'g')
 
-/** Curly quotes, which a mainland edition sets between Chinese characters (“…”, ‘…’). */
-const CURLY = '[‘’“”]*'
+/**
+ * Curly quotes, which a mainland edition sets between Chinese characters (“…”, ‘…’): a few
+ * at most (”’), so that a broken book's long run of them is not looked back over from each
+ * place in it, in time with the square of its length.
+ */
+const CURLY = '[‘’“”]{0,4}'
 /** Whitespace with Chinese on both sides, curly quotes in between allowed (？”⏎祖, ：⏎“静). */
 const CJK_GAP = new RegExp(`(?<=${CJK_CHAR}${CURLY})[ \t\r\n]+(?=${CURLY}${CJK_CHAR})`, 'g')
 /**
