@@ -192,6 +192,31 @@ test.describe.serial('Pagewell read aloud', () => {
     await reader.close()
   })
 
+  test('a long first sentence from a voice not yet known is given its time', async () => {
+    // a voice that tells nothing, at a natural pace: the first sentence of chapter I takes
+    // about 12 s, longer than a voice that tells where it is may stay silent
+    const reader = await openBook('Wonderland', { msPerChar: 40, boundaries: false })
+    await goToChapter(reader, 'CHAPTER I.')
+    await reader.evaluate(() => {
+      const hook = (window as any).__folioReader
+      const view = hook.getEngine().shownSections()[0]
+      const p = [...view.document.querySelectorAll('p')].find((el: any) => /^\s*Alice was/.test(el.textContent ?? '')) as Element
+      const range = view.document.createRange()
+      range.selectNodeContents(p)
+      range.collapse(true)
+      hook.readAloud.start({ cfi: view.cfiFromRange(range) })
+    })
+    await expect.poll(async () => (await aloud(reader)).spoken.length).toBeGreaterThan(0)
+    const first = (await aloud(reader)).spoken[0].text as string
+    expect(first.length).toBeGreaterThan(250)
+    await expect.poll(async () => (await aloud(reader)).spoken.length, { timeout: 40_000 }).toBeGreaterThan(1)
+    // it was read once, to its end, and reading went on
+    const spoken: string[] = (await aloud(reader)).spoken.map((s: any) => s.text)
+    expect(spoken.filter((s) => s === first)).toHaveLength(1)
+    expect((await aloud(reader)).phase).toBe('playing')
+    await reader.close()
+  })
+
   test('the right-click menu reads aloud from the page, and stops', async () => {
     const reader = await openBook('Wonderland', { msPerChar: 30 })
     await goToChapter(reader, 'CHAPTER I.')

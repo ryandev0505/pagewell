@@ -89,7 +89,8 @@ class ReadAloudController {
   private cfis = new Map<number, { range: string; start: string }>()
   private lastHeard = 0
   private heardSince = false
-  private queuedSentences = false
+  /** the voice is not known to tell where it is: the watchdog gives a sentence time by its length */
+  private untold = false
   private restarts = 0
   private failures = 0
   /** the page is being turned (or scrolled) by reading aloud, not by the reader */
@@ -396,7 +397,7 @@ class ReadAloudController {
       last++
     this.lastHeard = Date.now()
     this.heardSince = false
-    this.queuedSentences = tells === false
+    this.untold = tells !== true
     const failed = (error: string): void => {
       if (gen !== this.gen || error === 'interrupted' || error === 'canceled') return
       console.warn('read aloud: the voice failed', error)
@@ -671,7 +672,7 @@ class ReadAloudController {
     const s = this.chapter.sentences[this.index]
     if (!s) return
     const slow = 1 / Math.min(1, rate)
-    const limit = !this.heardSince ? 6000 : this.queuedSentences ? ((s.end - s.start) * 300 + 6000) * slow : 8000 * slow
+    const limit = !this.heardSince ? 6000 : this.untold ? ((s.end - s.start) * 300 + 6000) * slow : 8000 * slow
     if (Date.now() - this.lastHeard < limit) return
     this.stalled()
   }
