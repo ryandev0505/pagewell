@@ -79,7 +79,17 @@ export function Toolbar({ refs, title, bookmarked, onHoverChange }: ToolbarProps
     label: string,
     icon: React.ReactNode,
     onClick: (el: HTMLElement) => void,
-    options: { active?: boolean; ref?: RefObject<HTMLButtonElement | null>; className?: string; pressed?: boolean; paneToggle?: boolean } = {}
+    options: {
+      active?: boolean
+      ref?: RefObject<HTMLButtonElement | null>
+      className?: string
+      pressed?: boolean
+      paneToggle?: boolean
+      /** the panel it opens and closes: its id, for aria-controls */
+      controls?: string
+      /** it opens a menu */
+      menu?: boolean
+    } = {}
   ): React.JSX.Element => (
     <button
       ref={options.ref}
@@ -87,6 +97,9 @@ export function Toolbar({ refs, title, bookmarked, onHoverChange }: ToolbarProps
       title={label}
       aria-label={label}
       aria-pressed={options.pressed}
+      aria-expanded={options.controls !== undefined ? !!options.active : undefined}
+      aria-controls={options.controls && options.active ? options.controls : undefined}
+      aria-haspopup={options.menu ? 'menu' : undefined}
       data-pane-toggle={options.paneToggle ? '' : undefined}
       disabled={!ready}
       onClick={(e) => onClick(e.currentTarget)}
@@ -108,10 +121,11 @@ export function Toolbar({ refs, title, bookmarked, onHoverChange }: ToolbarProps
         {title}
       </div>
       <div className="tb-commands">
-        {command(t('tableOfContents'), <IconToc />, () => togglePanel('toc'), { ref: refs.toc, active: panel === 'toc' })}
-        {command(t('search'), <IconSearch />, () => togglePanel('search'), { ref: refs.search, active: panel === 'search' })}
+        {command(t('tableOfContents'), <IconToc />, () => togglePanel('toc'), { ref: refs.toc, active: panel === 'toc', controls: 'toc-panel' })}
+        {command(t('search'), <IconSearch />, () => togglePanel('search'), { ref: refs.search, active: panel === 'search', controls: 'search-panel' })}
         {command(t('notesAndBookmarks'), <IconHighlightsPanel />, () => useReader.setState((s) => ({ notesOpen: !s.notesOpen, panel: null })), {
-          active: notesOpen
+          active: notesOpen,
+          controls: 'notes-pane'
         })}
         <span className="tb-sep" aria-hidden="true" />
         {command(reading ? t('stopReadAloud') : t('readAloudTip'), <IconHeadphones />, toggleReadAloud, {
@@ -126,9 +140,10 @@ export function Toolbar({ refs, title, bookmarked, onHoverChange }: ToolbarProps
         {command(t('readingSettings'), <IconTextSizeAA />, () => togglePanel('appearance'), {
           ref: refs.appearance,
           active: panel === 'appearance',
-          paneToggle: true
+          paneToggle: true,
+          controls: 'reading-pane'
         })}
-        {command(t('moreActions'), <IconEllipsis />, more, { className: 'more-btn' })}
+        {command(t('moreActions'), <IconEllipsis />, more, { className: 'more-btn', menu: true })}
       </div>
     </header>
   )

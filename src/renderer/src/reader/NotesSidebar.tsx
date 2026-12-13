@@ -1,5 +1,7 @@
+import { useRef } from 'react'
 import type { Annotation, Language } from '@shared/types'
 import { languageLocale } from '@shared/language'
+import { useDialogFocus } from '../components/dialog-focus'
 import { IconExport, IconNotes, IconX } from '../components/Icons'
 import { openMenu, openMenuBelow } from '../components/Menu'
 import { exportMenuItems } from './export-notes'
@@ -23,6 +25,9 @@ export function NotesSidebar(): React.JSX.Element {
   const annotations = useReader((s) => s.data.annotations)
   const bookmarkCount = useReader((s) => s.data.bookmarks.length)
   const tab = useReader((s) => s.notesTab)
+  // a pane that stays open while you read: Tab goes on out of it to the page
+  const paneRef = useRef<HTMLElement>(null)
+  useDialogFocus(paneRef, { take: 'keyboard', trap: false, initial: '[role="tab"][aria-selected="true"]' })
   const sorted = [...annotations].sort((a, b) => sortKey(a) - sortKey(b) || a.createdAt - b.createdAt)
 
   const groups: { chapter: string; items: Annotation[] }[] = []
@@ -64,7 +69,19 @@ export function NotesSidebar(): React.JSX.Element {
   }
 
   return (
-    <aside className="notes-sidebar">
+    <aside
+      id="notes-pane"
+      ref={paneRef}
+      className="notes-sidebar"
+      aria-label={t('notesAndBookmarks')}
+      onKeyDown={(e) => {
+        // Esc with the focus in the pane puts it away (and the focus goes back where it was)
+        if (e.key === 'Escape') {
+          e.stopPropagation()
+          useReader.setState({ notesOpen: false })
+        }
+      }}
+    >
       <div className="notes-head">
         <div className="segmented-pivot notes-tabs" role="tablist" aria-label={t('notesAndBookmarks')}>
           {(

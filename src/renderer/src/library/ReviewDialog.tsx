@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { isChinese } from '@shared/language'
 import type { TypeStyleId } from '@shared/types'
 import { isDarkPage } from '@shared/reader-themes'
@@ -6,6 +6,7 @@ import { CARD_SIZES, CardSize, ReviewCardSpec, ReviewFace } from '@shared/quote-
 import { readingReview, ReviewPeriod } from '@shared/review'
 import { periodHeading } from '../card/review-text'
 import { ReviewCard } from '../card/ReviewCard'
+import { useDialogFocus } from '../components/dialog-focus'
 import { showToast } from '../components/Dialogs'
 import { IconChevronLeft, IconChevronRight } from '../components/Icons'
 import { useAppStore, useT } from '../lib/app-store'
@@ -44,6 +45,8 @@ function Tabs<K extends string>({
  */
 export function ReviewDialog({ onClose }: { onClose(): void }): React.JSX.Element {
   const t = useT()
+  const dialogRef = useRef<HTMLDivElement>(null)
+  useDialogFocus(dialogRef)
   const stats = useLibrary((s) => s.stats)
   const books = useLibrary((s) => s.books)
   const reader = useAppStore((s) => s.settings.reader)
@@ -105,7 +108,7 @@ export function ReviewDialog({ onClose }: { onClose(): void }): React.JSX.Elemen
 
   return (
     <div className="dialog-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="dialog review-dialog" role="dialog" aria-modal="true" aria-label={t('readingReview')}>
+      <div ref={dialogRef} className="dialog review-dialog" role="dialog" aria-modal="true" aria-label={t('readingReview')}>
         <div className="dialog-body">
           <h3>{t('readingReview')}</h3>
           <div className="review-layout">

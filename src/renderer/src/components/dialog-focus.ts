@@ -1,0 +1,101 @@
+import { RefObject, useLayoutEffect, useState } from 'react'
+
+/*
+ * The keyboard side of dialogs and of the panels over the page, as in the WAI-ARIA dialog
+ * pattern: focus starts inside, Tab and Shift+Tab go round inside, and on closing, focus goes
+ * back to the control that opened it. Escape stays each dialog's own: it knows what closing
+ * means (Cancel, or put the pane away).
+ *
+ * The dialogs keep their place in the page rather than becoming a native <dialog>: shown with
+ * showModal() a dialog moves to the top layer, over the toast and the menus that open from
+ * inside it (Copied, a card's sizes), which would then be hidden behind it.
+ */
+
+/** Whether the last input was a key rather than the pointer (a panel opened from the keyboard takes the focus). */
+let keyboardLast = false
+if (typeof window !== 'undefined') {
+  window.addEventListener('keydown', () => (keyboardLast = true), true)
+  window.addEventListener('pointerdown', () => (keyboardLast = false), true)
+}
+
+/** For keys that reach the app another way (the reader hands on the book frame's keys). */
+export function noteKeyboardInput(): void {
+  keyboardLast = true
+}
+
+const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]'
+
+function focusables(box: HTMLElement): HTMLElement[] {
+  return [...box.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+    (el) => el.tabIndex >= 0 && !(el as HTMLButtonElement).disabled && el.getClientRects().length > 0
+  )
+}
+
+/** The dialogs open now, the last on top: only the top one keeps Tab. */
+const open: HTMLElement[] = []
+
+function onTab(e: KeyboardEvent): void {
+  const box = open[open.length - 1]
+  if (e.key !== 'Tab' || !box || e.defaultPrevented) return
+  const trapping = box.dataset.focusTrap === 'modal' || box.contains(document.activeElement)
+  if (!trapping) return
+  const list = focusables(box)
+  e.preventDefault()
+  if (!list.length) return
+  const at = list.indexOf(document.activeElement as HTMLElement)
+  const next = at < 0 ? (e.shiftKey ? list.length - 1 : 0) : (at + (e.shiftKey ? list.length - 1 : 1)) % list.length
+  list[next].focus()
+}
+
+export interface DialogFocusOptions {
+  /**
+   * When it takes the focus as it opens:
+   * - always: a modal dialog;
+   * - keyboard: a panel beside the page, only when opened from the keyboard. Opened with the
+   *   mouse, it leaves the arrows and Space with the page (ReaderApp's onPointerDown);
+   * - never: a popup over a selection in the book, whose keys (Ctrl+C) stay with the book.
+   */
+  take?: 'always' | 'keyboard' | 'never'
+  /** Tab goes round inside (dialogs, flyouts). A pane that stays open while you read lets Tab out. */
+  trap?: boolean
+  /** Where focus starts, if not at the first control (a selector inside the dialog). */
+  initial?: string
+}
+
+export function useDialogFocus(ref: RefObject<HTMLElement | null>, options: DialogFocusOptions = {}): void {
+  const { take: when = 'always', trap = true, initial } = options
+  // what had focus as the dialog first rendered, before any effect moved it
+  const [opener] = useState(() => document.activeElement as HTMLElement | null)
+  const [take] = useState(() => when === 'always' || (when === 'keyboard' && keyboardLast))
+
+  // layout effects: their clean-up runs before the dialog leaves the page, while it can
+  // still tell whether it holds the focus
+  useLayoutEffect(() => {
+    const box = ref.current
+    if (!box) return
+    if (trap) {
+      // a modal dialog keeps Tab wherever the focus is; a panel, once the focus is in it
+      box.dataset.focusTrap = when === 'always' ? 'modal' : 'panel'
+      open.push(box)
+      if (open.length === 1) document.addEventListener('keydown', onTab, true)
+    }
+    if (take && !box.contains(document.activeElement)) {
+      const first = (initial && box.querySelector<HTMLElement>(initial)) || focusables(box)[0] || box
+      // (a dialog with nothing to press, such as Restoring, holds the focus itself)
+      if (first === box && !box.hasAttribute('tabindex')) box.tabIndex = -1
+      first.focus({ preventScroll: true })
+    }
+    return () => {
+      if (trap) {
+        open.splice(open.indexOf(box), 1)
+        if (!open.length) document.removeEventListener('keydown', onTab, true)
+      }
+      // back to the opener, unless focus has moved on elsewhere (a click on the page)
+      const active = document.activeElement
+      const lost = !active || active === document.body || box.contains(active)
+      if (lost && opener?.isConnected && opener !== document.body) opener.focus({ preventScroll: true })
+    }
+    // the options are the dialog's own and don't change while it is open
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+}

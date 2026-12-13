@@ -107,6 +107,9 @@ export function SearchPanel({ anchorRef }: { anchorRef: RefObject<HTMLElement | 
       }}
       width={360}
       className="search-panel"
+      id="search-panel"
+      takeFocus
+      label={t('search')}
     >
       <div className="panel-head">
         <div className="search-field">

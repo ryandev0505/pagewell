@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { sortLocale } from '@shared/language'
 import type { BackupError, LibraryInfo, NotesFormat, SaveFailure } from '@shared/data-safety'
+import { useDialogFocus } from '../components/dialog-focus'
 import { confirmDialog, showToast } from '../components/Dialogs'
 import { IconBackup, IconExport, IconFolderOpen, IconRestore } from '../components/Icons'
 import { openMenuBelow } from '../components/Menu'
@@ -54,6 +55,23 @@ async function exportAllNotes(format: NotesFormat, t: Translate): Promise<void> 
     // the main process failed: said like a file that couldn't be written
   }
   showToast(t('exportFailed', { reason: t(FILE_FAILURE_REASONS[failure]) }), 6000)
+}
+
+/** Nothing in the library can be changed or opened while it is being replaced. */
+function Restoring(): React.JSX.Element {
+  const t = useT()
+  const ref = useRef<HTMLDivElement>(null)
+  useDialogFocus(ref)
+  return (
+    <div className="dialog-backdrop restoring">
+      <div ref={ref} className="dialog" role="alertdialog" aria-modal="true" aria-busy="true" aria-label={t('restoring')}>
+        <div className="dialog-body restoring">
+          <div className="spinner" />
+          <h3>{t('restoring')}</h3>
+        </div>
+      </div>
+    </div>
+  )
 }
 
 /**
@@ -117,17 +135,7 @@ export function DataSettings(): React.JSX.Element {
 
   return (
     <>
-      {busy === 'restore' && (
-        // nothing in the library can be changed or opened while it is being replaced
-        <div className="dialog-backdrop restoring">
-          <div className="dialog" role="alertdialog" aria-busy="true" aria-label={t('restoring')}>
-            <div className="dialog-body restoring">
-              <div className="spinner" />
-              <h3>{t('restoring')}</h3>
-            </div>
-          </div>
-        </div>
-      )}
+      {busy === 'restore' && <Restoring />}
       <h2 className="settings-group">{t('yourData')}</h2>
       <SettingsCard
         icon={<IconFolderOpen />}

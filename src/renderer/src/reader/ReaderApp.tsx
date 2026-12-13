@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { BookRecord, ChineseDisplay } from '@shared/types'
 import { bookSettings } from '@shared/reader-themes'
 import { withAppName } from '../components/AppName'
+import { noteKeyboardInput } from '../components/dialog-focus'
 import { DialogHost, promptDialog, showToast } from '../components/Dialogs'
 import { IconChevronLeft, IconChevronRight } from '../components/Icons'
 import { MenuHost, openMenu } from '../components/Menu'
@@ -221,6 +222,7 @@ function closeTransient(): boolean {
 }
 
 function handleKey(e: KeyboardEvent): void {
+  noteKeyboardInput()
   if (isTyping(e)) return
   if (readAloudKey(e)) return
   const engine = getEngine()

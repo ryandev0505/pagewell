@@ -72,7 +72,7 @@ export function SelectionMenu(): React.JSX.Element | null {
   if (selection) {
     const text = selection.text
     return (
-      <Popover anchorRect={selection.clientRect} onClose={close} placement="top" className="selection-menu" offset={4}>
+      <Popover anchorRect={selection.clientRect} onClose={close} placement="top" className="selection-menu" offset={4} label={t('highlight')}>
         <ColorButtons onPick={(c) => addHighlight(selection, c)} />
         <div className="sel-actions">
           <button
@@ -136,7 +136,7 @@ export function SelectionMenu(): React.JSX.Element | null {
 
   if (active && annotation) {
     return (
-      <Popover anchorRect={active.rect} onClose={close} placement="top" className="selection-menu" offset={4}>
+      <Popover anchorRect={active.rect} onClose={close} placement="top" className="selection-menu" offset={4} label={t('highlight')}>
         <ColorButtons current={annotation.color} onPick={(c) => updateAnnotation(annotation.id, { color: c })} />
         <div className="sel-actions">
           <button onClick={() => useReader.setState({ noteEditor: { id: annotation.id, rect: active.rect }, activeAnnotation: null })}>
@@ -191,7 +191,7 @@ export function NoteEditor(): React.JSX.Element | null {
     useReader.setState({ noteEditor: null })
   }
   return (
-    <Popover anchorRect={editor.rect} onClose={save} placement="bottom" width={300} className="note-editor">
+    <Popover anchorRect={editor.rect} onClose={save} placement="bottom" width={300} className="note-editor" label={t('editNote')}>
       <div className="note-quote" style={{ borderColor: HIGHLIGHT_COLORS[annotation.color] }}>
         {annotation.text}
       </div>

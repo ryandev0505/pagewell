@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PageBackground, PaperId, ScrollMode, Typography } from '@shared/types'
 import { bookSettings, CHINESE_TYPE_STYLES, isDarkPage, LATIN_TYPE_STYLES, typeStyleChoice } from '@shared/reader-themes'
+import { useDialogFocus } from '../components/dialog-focus'
 import { IconCheck, IconChevronDown, IconX } from '../components/Icons'
 import { ToggleSwitch } from '../components/ToggleSwitch'
 import { resetTypeStyle, updateReaderSettings, updateTypeStyle, useAppStore, useT } from '../lib/app-store'
@@ -192,6 +193,7 @@ export function ReadingPane(): React.JSX.Element {
   const chinese = useReader((s) => s.data.chinese)
   const [moreOpen, setMoreOpen] = useState(false)
   const paneRef = useRef<HTMLElement>(null)
+  useDialogFocus(paneRef, { take: 'keyboard' })
   const isPdf = kind === 'pdf'
   // a PDF and a book of fixed pages are drawn as made: there is no type to set
   const reflows = !isPdf && !fixedLayout
@@ -239,7 +241,7 @@ export function ReadingPane(): React.JSX.Element {
   const sample = sampleTitle(shownTitle || book?.title || t('appName'))
 
   return (
-    <aside className="reading-pane" ref={paneRef} role="dialog" aria-label={t('readingSettings')}>
+    <aside id="reading-pane" className="reading-pane" ref={paneRef} role="dialog" aria-label={t('readingSettings')}>
       <header className="rp-head">
         <h2>{t('readingSettings')}</h2>
         <button className="rp-close" title={t('close')} aria-label={t('close')} onClick={() => setPanel(null)}>

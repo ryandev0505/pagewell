@@ -145,7 +145,16 @@ export function TocPanel({ anchorRef }: { anchorRef: RefObject<HTMLElement | nul
   ]
 
   return (
-    <Popover anchorRef={anchorRef} onClose={() => setPanel(null)} width={360} className="toc-panel">
+    <Popover
+      anchorRef={anchorRef}
+      onClose={() => setPanel(null)}
+      width={360}
+      className="toc-panel"
+      id="toc-panel"
+      takeFocus
+      label={t('tableOfContents')}
+      initialFocus="[data-current]"
+    >
       <div className="panel-head">
         <div className="panel-book">
           <div className="panel-book-title">{book?.title}</div>

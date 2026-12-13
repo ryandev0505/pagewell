@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { PaperId, TypeStyleId } from '@shared/types'
 import { bookTypeStyle, isDarkPage } from '@shared/reader-themes'
 import { CARD_SIZES, CardSize, clampText, MAX_NOTE_LENGTH, MAX_QUOTE_LENGTH, QuoteCardSpec } from '@shared/quote-card'
 import { QuoteCard } from '../card/QuoteCard'
+import { useDialogFocus } from '../components/dialog-focus'
 import { showToast } from '../components/Dialogs'
 import { ratingMoment } from './RatingAsk'
 import { useAppStore, useT } from '../lib/app-store'
@@ -41,6 +42,8 @@ export function CardComposer({ draft }: { draft: CardDraft }): React.JSX.Element
   const [showSource, setShowSource] = useState(true)
   const [showNote, setShowNote] = useState(true)
   const [busy, setBusy] = useState(false)
+  const dialogRef = useRef<HTMLDivElement>(null)
+  useDialogFocus(dialogRef)
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
@@ -88,7 +91,7 @@ export function CardComposer({ draft }: { draft: CardDraft }): React.JSX.Element
 
   return (
     <div className="dialog-backdrop" onMouseDown={(e) => e.target === e.currentTarget && closeCard()}>
-      <div className="dialog card-dialog" role="dialog" aria-modal="true" aria-label={t('quoteCard')}>
+      <div ref={dialogRef} className="dialog card-dialog" role="dialog" aria-modal="true" aria-label={t('quoteCard')}>
         <div className="dialog-body">
           <h3>{t('quoteCard')}</h3>
           <div className="card-layout">

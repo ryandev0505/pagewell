@@ -4,6 +4,7 @@ import { bookLanguageName } from '@shared/language'
 import { GeneratedCover, useCoverShifts } from '../components/BookCover'
 import { CardRow } from '../components/CardRow'
 import { ChipGroup } from '../components/ChipGroup'
+import { useDialogFocus } from '../components/dialog-focus'
 import { showToast } from '../components/Dialogs'
 import { IconHeadphones, IconX } from '../components/Icons'
 import { useAppStore, useT } from '../lib/app-store'
@@ -250,6 +251,8 @@ export function StoreDetail({ item, onClose }: { item: StoreItem; onClose(): voi
   const owned = useLibrary((s) => s.books.find((b) => b.source === item.source))
   const { downloads, read } = useDownloads()
   const busy = downloads[item.source]
+  const sheetRef = useRef<HTMLDivElement>(null)
+  useDialogFocus(sheetRef)
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
@@ -268,7 +271,7 @@ export function StoreDetail({ item, onClose }: { item: StoreItem; onClose(): voi
 
   return (
     <div className="dialog-backdrop store-sheet-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="store-sheet" role="dialog" aria-label={item.title}>
+      <div ref={sheetRef} className="store-sheet" role="dialog" aria-modal="true" aria-label={item.title}>
         <button className="store-sheet-close btn subtle icon" aria-label={t('close')} onClick={onClose}>
           <IconX />
         </button>

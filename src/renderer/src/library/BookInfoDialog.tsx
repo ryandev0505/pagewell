@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
 import type { BookRecord } from '@shared/types'
 import { BookCover, GeneratedCover } from '../components/BookCover'
+import { useDialogFocus } from '../components/dialog-focus'
 import { useT } from '../lib/app-store'
 import { imageUrlToJpeg } from './importer'
 
@@ -23,6 +24,8 @@ function InfoDialog({ book }: { book: BookRecord }): React.JSX.Element {
   const [saving, setSaving] = useState(false)
   const titleRef = useRef<HTMLInputElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
+  const formRef = useRef<HTMLFormElement>(null)
+  useDialogFocus(formRef)
 
   const close = (): void => {
     if (cover.kind === 'picture') URL.revokeObjectURL(cover.url)
@@ -61,8 +64,10 @@ function InfoDialog({ book }: { book: BookRecord }): React.JSX.Element {
   return (
     <div className="dialog-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <form
+        ref={formRef}
         className="dialog book-info-dialog"
         role="dialog"
+        aria-modal="true"
         aria-label={t('editInfoTitle')}
         onSubmit={(e) => {
           e.preventDefault()

@@ -1,4 +1,5 @@
 import { ReactNode, RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useDialogFocus } from './dialog-focus'
 
 interface PopoverProps {
   /** Element the popover points at (usually the toolbar button). */
@@ -16,6 +17,16 @@ interface PopoverProps {
   /** Keep between these sides (viewport x) when the popover fits there: a page of a spread. */
   within?: { left: number; right: number }
   style?: React.CSSProperties
+  /** its accessible name: what it is (Contents, Search) */
+  label?: string
+  /**
+   * A panel opened from a toolbar button or its key (Contents, Search) takes the focus when it
+   * is opened from the keyboard; a popup over the book's text leaves it with the book.
+   */
+  takeFocus?: boolean
+  /** where the focus starts, if not at its first control */
+  initialFocus?: string
+  id?: string
 }
 
 interface Position {
@@ -41,9 +52,14 @@ export function Popover({
   placement = 'bottom',
   offset = 6,
   within,
-  style
+  style,
+  label,
+  takeFocus = false,
+  initialFocus,
+  id
 }: PopoverProps): React.JSX.Element {
   const ref = useRef<HTMLDivElement>(null)
+  useDialogFocus(ref, { take: takeFocus ? 'keyboard' : 'never', initial: initialFocus })
   const [pos, setPos] = useState<Position | null>(null)
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
@@ -130,7 +146,9 @@ export function Popover({
         pointerEvents: pos ? undefined : 'none',
         ...style
       }}
+      id={id}
       role="dialog"
+      aria-label={label}
     >
       {pos && <div className={`popover-arrow ${pos.side === 'bottom' ? 'top' : 'bottom'}`} style={{ left: pos.arrowLeft }} />}
       {children}

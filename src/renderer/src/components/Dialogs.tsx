@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { create } from 'zustand'
 import { useT } from '../lib/app-store'
 import { withAppName } from './AppName'
+import { useDialogFocus } from './dialog-focus'
 
 interface ConfirmOptions {
   title: string
@@ -56,6 +57,9 @@ function DialogView({ dialog }: { dialog: DialogRequest }): React.JSX.Element {
   const inputRef = useRef<HTMLInputElement>(null)
   const okRef = useRef<HTMLButtonElement>(null)
   const cancelRef = useRef<HTMLButtonElement>(null)
+  const formRef = useRef<HTMLFormElement>(null)
+  const id = useId()
+  useDialogFocus(formRef)
 
   const finish = (ok: boolean): void => {
     useDialogStore.setState({ dialog: null })
@@ -88,16 +92,20 @@ function DialogView({ dialog }: { dialog: DialogRequest }): React.JSX.Element {
   return (
     <div className="dialog-backdrop" onMouseDown={(e) => e.target === e.currentTarget && finish(false)}>
       <form
+        ref={formRef}
         className="dialog"
         role="alertdialog"
+        aria-modal="true"
+        aria-labelledby={`${id}-title`}
+        aria-describedby={dialog.body ? `${id}-body` : undefined}
         onSubmit={(e) => {
           e.preventDefault()
           finish(true)
         }}
       >
         <div className="dialog-body">
-          <h3>{withAppName(dialog.title)}</h3>
-          {dialog.body && <p>{withAppName(dialog.body)}</p>}
+          <h3 id={`${id}-title`}>{withAppName(dialog.title)}</h3>
+          {dialog.body && <p id={`${id}-body`}>{withAppName(dialog.body)}</p>}
           {dialog.kind === 'prompt' && (
             <input
               ref={inputRef}

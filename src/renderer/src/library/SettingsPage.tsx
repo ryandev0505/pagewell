@@ -3,6 +3,7 @@ import { LANGUAGE_NAMES, LANGUAGES } from '@shared/language'
 import { COPYRIGHT, SOURCE_CODE_URL } from '@shared/types'
 import type { AppearanceMode, Language, LegalDocument, SyncInfo } from '@shared/types'
 import { withAppName } from '../components/AppName'
+import { useDialogFocus } from '../components/dialog-focus'
 import { confirmDialog } from '../components/Dialogs'
 import {
   IconAppTheme,
@@ -243,6 +244,8 @@ function LegalTextDialog({ doc, onClose }: { doc: LegalDocument; onClose(): void
   const t = useT()
   const [text, setText] = useState<string | null>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
+  const dialogRef = useRef<HTMLDivElement>(null)
+  useDialogFocus(dialogRef)
 
   useEffect(() => {
     let live = true
@@ -267,7 +270,7 @@ function LegalTextDialog({ doc, onClose }: { doc: LegalDocument; onClose(): void
   const title = doc === 'license' ? t('licenseTitle') : t('thirdPartyTitle')
   return (
     <div className="dialog-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="dialog legal-dialog" role="dialog" aria-modal="true" aria-label={title}>
+      <div ref={dialogRef} className="dialog legal-dialog" role="dialog" aria-modal="true" aria-label={title}>
         <div className="dialog-body">
           <h3>{title}</h3>
           <pre className="legal-text" tabIndex={0}>

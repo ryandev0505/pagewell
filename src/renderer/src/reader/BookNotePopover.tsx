@@ -48,7 +48,7 @@ export function BookNotePopover(): React.JSX.Element | null {
   // the type the page is set in (a book in its publisher's fonts: the book face)
   const fontFamily = fontCss(textStyle(reader).fontFamily, script) || fontCss(BOOK_FONT, script)
   return (
-    <Popover anchorRect={note.rect} onClose={close} placement="bottom" className="book-note" offset={2} within={within}>
+    <Popover anchorRect={note.rect} onClose={close} placement="bottom" className="book-note" offset={2} within={within} label={t('bookNote')}>
       <div className="book-note-text" aria-label={t('bookNote')} style={{ fontFamily }}>
         {pieces(note.content)}
       </div>
