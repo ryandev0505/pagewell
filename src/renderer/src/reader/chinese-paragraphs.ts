@@ -75,6 +75,12 @@ export function splitRunOnParagraphs(doc: Document): number {
 }
 
 /**
+ * 學而第一, 始計第一: the title of a book's part, as 論語 and 孫子兵法 head theirs; 卷一, a
+ * volume (聊齋志異). Only in a book's markup: a plain-text book keeps the chapters it had.
+ */
+const SECTION_TITLE = /^(?:[^\s第]{1,6}第|卷)[一二三四五六七八九十百]{1,4}$/
+
+/**
  * Marks paragraphs that start with an ideographic indent of their own, and paragraphs that
  * are chapter headings (with an id, so the contents can link to them).
  */
@@ -83,7 +89,8 @@ export function markParagraphs(doc: Document): void {
   for (const p of paragraphs(doc)) {
     const text = p.textContent ?? ''
     if (/^\s*　/.test(text)) p.setAttribute(LEAD_ATTR, '')
-    if (hasHan(text) && isChapterHeading(text.replace(/\s+/g, ' '))) {
+    const line = text.replace(/\s+/g, ' ').trim()
+    if (hasHan(text) && (isChapterHeading(line) || SECTION_TITLE.test(line))) {
       p.setAttribute(HEADING_ATTR, '')
       if (!p.getAttribute('id')) p.setAttribute('id', `folio-heading-${n}`)
       n++

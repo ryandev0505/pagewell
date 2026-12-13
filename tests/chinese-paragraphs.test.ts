@@ -1,6 +1,13 @@
 import { DOMParser } from '@xmldom/xmldom'
 import { describe, expect, it } from 'vitest'
-import { markLineBreaks, SOFT_BREAK_ATTR, softBreaks, VERSE_ATTR } from '../src/renderer/src/reader/chinese-paragraphs'
+import {
+  HEADING_ATTR,
+  markLineBreaks,
+  markParagraphs,
+  SOFT_BREAK_ATTR,
+  softBreaks,
+  VERSE_ATTR
+} from '../src/renderer/src/reader/chinese-paragraphs'
 
 const NBSP = ' '
 
@@ -52,5 +59,14 @@ describe('prose wrapped with <br>', () => {
     expect(prose.getElementsByTagName('br')[0].hasAttribute(SOFT_BREAK_ATTR)).toBe(true)
     // only attributes change
     expect(prose.textContent).toBe('及黃昏時\n\n，卻與眾就寢，假合眼，定息存神。')
+  })
+})
+
+describe('chapter headings', () => {
+  it('knows the parts of 論語 and 孫子兵法, and the volumes of 聊齋志異', () => {
+    const doc = chapter('<p>學而第一</p><p>1. 子曰：「學而時習之」</p><p>始計第一</p><p>九地第十一</p><p>卷二</p><p>天下第一的好漢</p><p>第一回　靈根育孕源流出</p>')
+    markParagraphs(doc)
+    const marked = Array.from(doc.getElementsByTagName('p')).map((p) => p.hasAttribute(HEADING_ATTR))
+    expect(marked).toEqual([true, false, true, true, true, false, true])
   })
 })
