@@ -49,6 +49,7 @@ import { pageColors } from '../shared/reader-themes'
 import { feedbackUrl } from '../shared/feedback'
 import { STORE_REVIEW_URI } from '../shared/store-app'
 import { defaultAppsUri, installedByInstaller, packageFamilyFromPath } from './default-apps'
+import { SPEECH_SETTINGS_URI } from '../shared/speech'
 import { LATEST_RELEASE_API } from '../shared/updates'
 import { UpdateChecker } from './updates'
 import { migrateLegacyData, syncTarget } from './legacy-data'
@@ -911,6 +912,12 @@ function registerIpc(): void {
   ipcMain.handle(IPC.openExternal, async (_e, url: unknown) => {
     const u = str(url)
     if (/^https?:\/\//i.test(u) || /^mailto:[^\s]+$/i.test(u)) await shell.openExternal(u)
+    // Windows' speech settings, and nothing else of ms-settings: (read aloud, no voice for the book)
+    else if (u === SPEECH_SETTINGS_URI) {
+      // tests record the request instead of opening Settings
+      if (isTest) (globalThis as { pagewellSpeechSettingsOpened?: boolean }).pagewellSpeechSettingsOpened = true
+      else await shell.openExternal(u)
+    }
   })
   // the Microsoft Store version; tests stand in for it with PAGEWELL_STORE_APP=1
   const storeApp = !!process.windowsStore || (isTest && process.env.PAGEWELL_STORE_APP === '1')
