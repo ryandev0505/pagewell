@@ -538,6 +538,9 @@ const zh = {
   readAloudNothing: '這裡沒有可朗讀的文字',
   readAloudStuck: '語音沒有回應，已暫停朗讀。',
   // Chinese typesetting and the end of a book (1.9)
+  mixedBookPrompt: '這本書夾雜簡體字，要統一以繁體顯示嗎？',
+  promptAllTraditional: '統一為繁體',
+  keepAsItIs: '保持原樣',
   storyEnded: '讀完了',
   storyEndedAfter: '讀完了 · 共讀 {time}',
   hoursMinutes: '{h} 小時 {m} 分鐘'
@@ -1079,6 +1082,9 @@ const en: Record<I18nKey, string> = {
   readAloudNothing: 'There’s no text here to read',
   readAloudStuck: 'The voice stopped responding, so reading aloud is paused.',
   // Chinese typesetting and the end of a book (1.9)
+  mixedBookPrompt: 'This book mixes in some Simplified characters.',
+  promptAllTraditional: 'Show all in Traditional',
+  keepAsItIs: 'Keep as it is',
   storyEnded: 'Finished',
   storyEndedAfter: 'Finished · {time} of reading',
   hoursMinutes: '{h} h {m} min'

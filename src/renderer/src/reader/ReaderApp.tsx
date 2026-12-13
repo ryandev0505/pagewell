@@ -8,7 +8,7 @@ import { updateReaderSettings, useAppStore, useT } from '../lib/app-store'
 import { t, translate } from '../lib/i18n'
 import { txtToEpub } from '../lib/txt'
 import { mobiToEpub, OTHER_KINDLE } from '../lib/mobi'
-import { isChineseText, loadDisplayConverter, loadSimplified, loadTraditional, looksSimplified, looksTraditional, offeredConversion } from './chinese'
+import { isChineseText, loadDisplayConverter, loadSimplified, loadTraditional, looksMixed, looksSimplified, looksTraditional, offeredConversion } from './chinese'
 import '../styles/reader.css'
 import { CardComposer } from './CardComposer'
 import { ReadingPane } from './ReadingPane'
@@ -465,13 +465,15 @@ async function detectChinese(engine: ReaderEngine, chinese: ChineseDisplay | und
     useReader.setState({ chineseBook: false, simplifiedBook: false, traditionalBook: false })
     return
   }
-  const simplified = looksSimplified(sample, await loadTraditional(false))
+  const toTraditional = await loadTraditional(false)
+  const simplified = looksSimplified(sample, toTraditional)
   const traditional = !simplified && looksTraditional(sample, await loadSimplified())
   if (getEngine() !== engine) return
   const offer = offeredConversion({ chinese: true, simplified, traditional }, useAppStore.getState().settings.language)
   useReader.setState({
     chineseBook: true,
     simplifiedBook: simplified,
+    mixedBook: simplified && looksMixed(sample, toTraditional),
     traditionalBook: traditional,
     conversionPrompt: chinese?.asked ? null : offer
   })
@@ -484,15 +486,17 @@ async function detectChinese(engine: ReaderEngine, chinese: ChineseDisplay | und
 function ConversionPrompt({ to }: { to: 'traditional' | 'simplified' }): React.JSX.Element {
   const t = useT()
   const traditional = to === 'traditional'
+  // a Traditional book with some Simplified characters is offered in Traditional throughout
+  const mixed = useReader((s) => s.mixedBook) && traditional
   return (
     <div className="zh-prompt" role="status">
-      <span className="zh-prompt-text">{t(traditional ? 'simplifiedPrompt' : 'traditionalBookPrompt')}</span>
+      <span className="zh-prompt-text">{t(mixed ? 'mixedBookPrompt' : traditional ? 'simplifiedPrompt' : 'traditionalBookPrompt')}</span>
       <div className="zh-prompt-actions">
         <button className="zh-prompt-btn accent" onClick={() => updateChineseDisplay(traditional ? { traditional: true } : { simplified: true })}>
-          {t(traditional ? 'promptShowTraditional' : 'promptShowSimplified')}
+          {t(mixed ? 'promptAllTraditional' : traditional ? 'promptShowTraditional' : 'promptShowSimplified')}
         </button>
         <button className="zh-prompt-btn" onClick={() => updateChineseDisplay(traditional ? { traditional: false } : { simplified: false })}>
-          {t(traditional ? 'keepSimplified' : 'keepTraditional')}
+          {t(mixed ? 'keepAsItIs' : traditional ? 'keepSimplified' : 'keepTraditional')}
         </button>
       </div>
     </div>

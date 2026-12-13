@@ -18,6 +18,12 @@ const HAN = /[㐀-䶿一-鿿豈-﫿]/
 
 /** A share of changed Han characters above which a sample reads as the other set of characters. */
 const CHANGED_SHARE = 0.03
+/**
+ * ...and below which a sample that reads as Simplified is Traditional text with Simplified
+ * characters mixed in, as some transcriptions are (Project Gutenberg's 紅樓夢: 3.5% of its
+ * characters change in Traditional; a Simplified book, over 25%).
+ */
+const MIXED_SHARE = 0.12
 
 let traditional: Promise<Convert> | null = null
 let traditionalTaiwan: Promise<Convert> | null = null
@@ -159,6 +165,8 @@ export interface BookChinese {
   chinese: boolean
   /** ...in Simplified characters */
   simplified: boolean
+  /** ...or in Traditional ones with Simplified characters mixed in (set in the Traditional faces) */
+  mixed?: boolean
 }
 
 /**
@@ -167,7 +175,7 @@ export interface BookChinese {
  * it, say) follows the interface.
  */
 export function shownScript(book: BookChinese, display: ChineseDisplay | undefined, language: Language): ChineseScript {
-  if (book.simplified) return display?.traditional ? 'hant' : 'hans'
+  if (book.simplified && !book.mixed) return display?.traditional ? 'hant' : 'hans'
   if (book.chinese) return display?.simplified ? 'hans' : 'hant'
   return languageScript(language)
 }
@@ -328,8 +336,13 @@ export function isChineseText(sample: string): boolean {
 
 /** Whether enough of a sample's Han characters change under a converter. */
 function changesUnder(sample: string, convert: Convert): boolean {
+  return changedShare(sample, convert) > CHANGED_SHARE
+}
+
+/** The share of a sample's Han characters that change under a converter (0 for too short a sample). */
+function changedShare(sample: string, convert: Convert): number {
   const han = [...sample].filter((c) => HAN.test(c)).slice(0, 4000)
-  if (han.length < 40) return false
+  if (han.length < 40) return 0
   // in short runs, so one run the converter leaves alone doesn't hide the rest
   let changed = 0
   for (let i = 0; i < han.length; i += 100) {
@@ -337,12 +350,21 @@ function changesUnder(sample: string, convert: Convert): boolean {
     const out = convert(run)
     for (let j = 0; j < run.length; j++) if (run[j] !== out[j]) changed++
   }
-  return changed / han.length > CHANGED_SHARE
+  return changed / han.length
 }
 
 /** Whether a sample of a book reads as Simplified: enough of its Han characters change in Traditional. */
 export function looksSimplified(sample: string, toTraditional: Convert): boolean {
   return changesUnder(sample, toTraditional)
+}
+
+/**
+ * Whether a sample that reads as Simplified is Traditional text with Simplified characters
+ * mixed in: too few of its Han characters change in Traditional for a Simplified book.
+ */
+export function looksMixed(sample: string, toTraditional: Convert): boolean {
+  const share = changedShare(sample, toTraditional)
+  return share > CHANGED_SHARE && share < MIXED_SHARE
 }
 
 /** Whether a sample of a book reads as Traditional: enough of its Han characters change in Simplified. */

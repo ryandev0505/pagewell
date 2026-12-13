@@ -541,6 +541,9 @@ export const zhCN: Record<I18nKey, string> = {
   readAloudNothing: '这里没有可朗读的文字',
   readAloudStuck: '语音没有响应，已暂停朗读。',
   // Chinese typesetting and the end of a book (1.9)
+  mixedBookPrompt: '这本书夹杂简体字，要统一以繁体显示吗？',
+  promptAllTraditional: '统一为繁体',
+  keepAsItIs: '保持原样',
   storyEnded: '读完了',
   storyEndedAfter: '读完了 · 共读 {time}',
   hoursMinutes: '{h} 小时 {m} 分钟'

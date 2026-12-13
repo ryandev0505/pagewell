@@ -13,6 +13,7 @@ import {
   loadSimplified,
   loadSimplifiedDisplay,
   loadTraditional,
+  looksMixed,
   looksSimplified,
   looksTraditional,
   offeredConversion,
@@ -97,6 +98,20 @@ describe('Simplified books shown in Traditional', () => {
     expect(looksSimplified(toSimplified(TRADITIONAL), toTraditional)).toBe(true)
     // too little Chinese to judge
     expect(looksSimplified('Chapter 1 东', toTraditional)).toBe(false)
+  })
+
+  it('tells a Traditional book with some Simplified characters mixed in from a Simplified one', async () => {
+    const toSimplified = await loadSimplified()
+    const toTraditional = await loadTraditional(false)
+    // Traditional text with one passage in Simplified, as Project Gutenberg's 紅樓夢 is
+    const sentences = TRADITIONAL.split('。')
+    const mixed = [...sentences.slice(0, 2).map(toSimplified), ...sentences.slice(2)].join('。') + TRADITIONAL.repeat(3)
+    expect(looksSimplified(mixed, toTraditional)).toBe(true)
+    expect(looksMixed(mixed, toTraditional)).toBe(true)
+    expect(looksMixed(toSimplified(TRADITIONAL), toTraditional)).toBe(false)
+    expect(looksMixed(TRADITIONAL, toTraditional)).toBe(false)
+    // it is set in the Traditional faces
+    expect(shownScript({ chinese: true, simplified: true, mixed: true }, undefined, 'zh-TW')).toBe('hant')
   })
 
   it('uses Taiwan terms only where they keep the length', async () => {

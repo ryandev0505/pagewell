@@ -61,6 +61,8 @@ interface ReaderState {
   simplifiedBook: boolean
   /** the book's text reads as Traditional */
   traditionalBook: boolean
+  /** the book's text reads as Simplified, but is Traditional with Simplified characters mixed in */
+  mixedBook: boolean
   /** the other characters the book is offered in, once: in Traditional, or in Simplified */
   conversionPrompt: 'traditional' | 'simplified' | null
   /** the book's title as shown: in the other characters when the book is */
@@ -108,6 +110,7 @@ export const useReader = create<ReaderState>(() => ({
   rtlBook: false,
   simplifiedBook: false,
   traditionalBook: false,
+  mixedBook: false,
   conversionPrompt: null,
   shownTitle: '',
   cardDraft: null,
@@ -191,16 +194,17 @@ export function closeCard(): void {
 /** The characters the page shows (picks the faces of Chinese fonts, and the voice that reads aloud). */
 export function pageScript(): ChineseScript {
   const s = useReader.getState()
-  return shownScript({ chinese: s.chineseBook, simplified: s.simplifiedBook }, s.data.chinese, getLanguage())
+  return shownScript({ chinese: s.chineseBook, simplified: s.simplifiedBook, mixed: s.mixedBook }, s.data.chinese, getLanguage())
 }
 
 /** pageScript() as a hook: follows the book, how it is shown, and the interface language. */
 export function usePageScript(): ChineseScript {
   const chinese = useReader((s) => s.chineseBook)
   const simplified = useReader((s) => s.simplifiedBook)
+  const mixed = useReader((s) => s.mixedBook)
   const display = useReader((s) => s.data.chinese)
   const language = useAppStore((s) => s.settings.language)
-  return shownScript({ chinese, simplified }, display, language)
+  return shownScript({ chinese, simplified, mixed }, display, language)
 }
 
 /**
