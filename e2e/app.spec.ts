@@ -2856,28 +2856,119 @@ test.describe.serial('Pagewell in the Microsoft Store', () => {
   // PAGEWELL_STORE_APP=1 stands in for the Store version; opening the Store is only recorded
   const env = { PAGEWELL_STORE_APP: '1' }
 
-  test('asks once for a rating, after a book is finished', async () => {
+  /** Selects a passage on the page shown and makes a quote card of it, copied. */
+  async function makeCard(reader: Page): Promise<void> {
+    await expect
+      .poll(() =>
+        reader.evaluate(() => {
+          for (const iframe of document.querySelectorAll('.reader-viewport iframe')) {
+            const doc = (iframe as HTMLIFrameElement).contentDocument
+            const win = (iframe as HTMLIFrameElement).contentWindow
+            if (!doc || !win) continue
+            const fr = iframe.getBoundingClientRect()
+            const view = document.querySelector('.reader-viewport')!.getBoundingClientRect()
+            // a text of some length that starts on the page shown
+            const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT)
+            let node: Node | null = null
+            for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+              if ((n.textContent ?? '').trim().length < 40) continue
+              const probe = doc.createRange()
+              probe.setStart(n, 0)
+              probe.setEnd(n, 1)
+              const r = probe.getBoundingClientRect()
+              if (fr.left + r.left >= view.left && fr.left + r.left < view.right - 60 && fr.top + r.top >= view.top && fr.top + r.top < view.bottom - 60) {
+                node = n
+                break
+              }
+            }
+            if (!node) continue
+            const range = doc.createRange()
+            range.setStart(node, 0)
+            range.setEnd(node, Math.min(40, node.textContent!.length))
+            win.getSelection()!.removeAllRanges()
+            win.getSelection()!.addRange(range)
+            doc.dispatchEvent(new Event('selectionchange'))
+            return true
+          }
+          return false
+        })
+      )
+      .toBe(true)
+    await reader.click('.sel-actions button:has-text("做成卡片")')
+    const dialog = reader.locator('.card-dialog')
+    await dialog.locator('button:has-text("複製圖片")').click()
+    await expect(reader.locator('.toast:has-text("已複製圖片")')).toBeVisible({ timeout: 20_000 })
+    await reader.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+  }
+
+  /** Turns from the last page of a chapter into the next one. */
+  async function endAChapter(reader: Page): Promise<void> {
+    const state = (): Promise<any> => reader.evaluate(() => (window as any).__folioReader.useReader.getState().relocation)
+    await expect.poll(async () => (await state())?.pagesLeftInChapter, { timeout: 60_000 }).toBeDefined()
+    // the third chapter's start, then a page back: the second chapter's last page
+    await reader.evaluate(() => {
+      const { getEngine, useReader } = (window as any).__folioReader
+      const toc = useReader.getState().toc as { label: string }[]
+      return getEngine().goToToc(toc.find((item) => /CHAPTER III\b/.test(item.label)) ?? toc[4])
+    })
+    await expect.poll(async () => (await state())?.chapterLabel).toBeTruthy()
+    const second = (await state()).chapterId
+    await reader.keyboard.press('ArrowLeft')
+    await expect.poll(async () => (await state())?.chapterId).not.toBe(second)
+    await expect.poll(async () => (await state())?.pagesLeftInChapter).toBe(0)
+    await reader.keyboard.press('ArrowRight')
+    await expect.poll(async () => (await state())?.chapterId).toBe(second)
+  }
+
+  /** A library whose reading days are the given number of days before today. */
+  function readOn(userData: string, daysBefore: number[]): void {
+    const file = join(userData, 'library', 'library.json')
+    const saved = JSON.parse(readFileSync(file, 'utf8'))
+    const key = (d: Date): string => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    saved.stats = { days: Object.fromEntries(daysBefore.map((n) => [key(new Date(Date.now() - n * 86_400_000)), 900])) }
+    writeFileSync(file, JSON.stringify(saved))
+  }
+
+  test('asks once, in the reader, right after a quote card; reading goes on meanwhile', async () => {
     const userData = mkdtempSync(join(tmpdir(), 'pagewell-store-'))
     const first = await launchApp(userData, env)
     try {
       const { app, library } = first
       await expect(library.locator('.empty-state h2')).toBeVisible()
-      await expect(library.locator('[data-testid="rating-bar"]')).toHaveCount(0)
       // Settings › About offers a rating at any time
       await library.keyboard.press('Control+,')
       await expect(library.locator('.settings-card', { hasText: '在 Microsoft Store 評分' })).toBeVisible()
-
       await importFixtures(library, ['alice.epub'])
-      await library.click('nav >> text="全部"')
-      await expect(library.locator('[data-testid="rating-bar"]')).toHaveCount(0)
+      // the library itself never asks, not even after a finished book (the old moment)
       const id = await library.evaluate(async () => (await window.folio.getLibrary()).books[0].id)
       await library.evaluate((bookId) => window.folio.updateBook(bookId, { finished: true }), id)
-      const bar = library.locator('[data-testid="rating-bar"]')
-      await expect(bar).toContainText('喜歡頁頁嗎？')
-      await bar.getByRole('button', { name: '評分' }).click()
-      await expect(bar).toHaveCount(0)
+      await library.click('nav >> text="全部"')
+      await expect(library.locator('.book-tile')).toHaveCount(1)
+      await expect(library.locator('[data-testid="rating-ask"], [data-testid="rating-bar"]')).toHaveCount(0)
+      await library.evaluate((bookId) => window.folio.updateBook(bookId, { finished: false }), id)
+
+      const reader = await openReader(app, library, 'Alice')
+      await waitReady(reader)
+      // the first day, at the end of a chapter: not yet
+      await endAChapter(reader)
+      await reader.waitForTimeout(500)
+      await expect(reader.locator('[data-testid="rating-ask"]')).toHaveCount(0)
+      // a quote card made: now
+      await makeCard(reader)
+      const ask = reader.locator('[data-testid="rating-ask"]')
+      await expect(ask).toContainText('喜歡頁頁嗎？')
+      // it gates nothing: the pages turn under it
+      const place = (): Promise<string> => reader.evaluate(() => (window as any).__folioReader.useReader.getState().relocation.location)
+      const here = await place()
+      await reader.keyboard.press('ArrowRight')
+      await expect.poll(place).not.toBe(here)
+      await expect(ask).toBeVisible()
+      await ask.getByRole('button', { name: '評分' }).click()
+      await expect(ask).toHaveCount(0)
       expect(await app.evaluate(() => (globalThis as { pagewellStoreReviewOpened?: boolean }).pagewellStoreReviewOpened)).toBe(true)
       await expect.poll(() => library.evaluate(async () => (await window.folio.getLibrary()).settings.ratingAsked)).toBe(true)
+      await reader.close()
     } finally {
       await first.app.close()
     }
@@ -2885,11 +2976,52 @@ test.describe.serial('Pagewell in the Microsoft Store', () => {
     // never again
     const second = await launchApp(userData, env)
     try {
-      await second.library.click('nav >> text="全部"')
-      await expect(second.library.locator('.book-tile')).toHaveCount(1)
-      await expect(second.library.locator('[data-testid="rating-bar"]')).toHaveCount(0)
+      const reader = await openReader(second.app, second.library, 'Alice')
+      await waitReady(reader)
+      await makeCard(reader)
+      await reader.waitForTimeout(500)
+      await expect(reader.locator('[data-testid="rating-ask"]')).toHaveCount(0)
+      await reader.close()
     } finally {
       await second.app.close()
+    }
+  })
+
+  test('asks on the third day of reading, at the end of a chapter; No thanks is an answer too', async () => {
+    const userData = mkdtempSync(join(tmpdir(), 'pagewell-store-'))
+    const setup = await launchApp(userData, env)
+    await importFixtures(setup.library, ['alice.epub'])
+    await setup.app.close()
+    // read yesterday only: today is the second day
+    readOn(userData, [1])
+    let run = await launchApp(userData, env)
+    try {
+      const reader = await openReader(run.app, run.library, 'Alice')
+      await waitReady(reader)
+      await endAChapter(reader)
+      await reader.waitForTimeout(500)
+      await expect(reader.locator('[data-testid="rating-ask"]')).toHaveCount(0)
+    } finally {
+      await run.app.close()
+    }
+    // read the day before yesterday too: today is the third day
+    readOn(userData, [1, 2])
+    run = await launchApp(userData, env)
+    try {
+      const reader = await openReader(run.app, run.library, 'Alice')
+      await waitReady(reader)
+      // not on opening, nor in the middle of a chapter
+      await reader.waitForTimeout(500)
+      const ask = reader.locator('[data-testid="rating-ask"]')
+      await expect(ask).toHaveCount(0)
+      await endAChapter(reader)
+      await expect(ask).toBeVisible()
+      await ask.getByRole('button', { name: '不用了' }).click()
+      await expect(ask).toHaveCount(0)
+      await expect.poll(() => run.library.evaluate(async () => (await window.folio.getLibrary()).settings.ratingAsked)).toBe(true)
+      expect(await run.app.evaluate(() => (globalThis as { pagewellStoreReviewOpened?: boolean }).pagewellStoreReviewOpened)).toBeFalsy()
+    } finally {
+      await run.app.close()
     }
   })
 
@@ -2897,11 +3029,14 @@ test.describe.serial('Pagewell in the Microsoft Store', () => {
     const { app, library } = await launchApp()
     try {
       await importFixtures(library, ['alice.epub'])
-      const id = await library.evaluate(async () => (await window.folio.getLibrary()).books[0].id)
-      await library.evaluate((bookId) => window.folio.updateBook(bookId, { finished: true }), id)
-      await library.click('nav >> text="全部"')
-      await expect(library.locator('.book-tile')).toHaveCount(1)
-      await expect(library.locator('[data-testid="rating-bar"]')).toHaveCount(0)
+      const reader = await openReader(app, library, 'Alice')
+      await waitReady(reader)
+      // the end of a chapter, and a quote card: no ask
+      await endAChapter(reader)
+      await makeCard(reader)
+      await reader.waitForTimeout(500)
+      await expect(reader.locator('[data-testid="rating-ask"]')).toHaveCount(0)
+      await reader.close()
       await library.keyboard.press('Control+,')
       await expect(library.locator('.settings-card', { hasText: '在 Microsoft Store 評分' })).toHaveCount(0)
     } finally {

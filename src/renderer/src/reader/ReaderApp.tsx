@@ -40,6 +40,7 @@ import { engineSettings, FIXED_PAGE_MARGIN, marginPx, readerThemeColors, reading
 import { TocPanel } from './TocPanel'
 import { contextMenuItems, stopSpeaking } from './reader-actions'
 import { JumpHistory } from './JumpHistory'
+import { RatingAsk } from './RatingAsk'
 import { ReadingPace } from './pages'
 import { Toolbar } from './Toolbar'
 import { BOOK_FILE_MISSING } from '@shared/data-safety'
@@ -859,6 +860,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
           )}
           {status === 'ready' && <Footer />}
           {status === 'ready' && <JumpHistory />}
+          {status === 'ready' && <RatingAsk />}
           {status === 'loading' && (
             <div className="reader-overlay">
               <div className="spinner" />

@@ -5,7 +5,6 @@ import appIcon from '../../../../build/icon-small.svg'
 import { ChipGroup } from '../components/ChipGroup'
 import { DialogHost } from '../components/Dialogs'
 import { BookInfoDialogHost } from './BookInfoDialog'
-import { RatingBar } from './RatingBar'
 import { IconChevronDown, IconDownload, IconGrid, IconList, IconPlus, IconSearch, IconSort, IconX } from '../components/Icons'
 import { MenuHost, MenuItem, openMenuBelow } from '../components/Menu'
 import { updateSettings, useAppStore, useLibraryDark, useT } from '../lib/app-store'
@@ -322,7 +321,6 @@ export default function LibraryApp(): React.JSX.Element {
             <LibraryNotices />
             {/* Settings shows the new version in its own card */}
             {section !== 'settings' && <UpdateBar />}
-            {section !== 'settings' && <RatingBar />}
             <div className="page-header">
               <h1 className="page-title">{title}</h1>
               {(isHome || isLibraryPage) && !emptyLibrary && (

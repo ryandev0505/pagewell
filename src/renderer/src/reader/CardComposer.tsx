@@ -4,6 +4,7 @@ import { isDarkPage } from '@shared/reader-themes'
 import { CARD_SIZES, CardSize, clampText, MAX_NOTE_LENGTH, MAX_QUOTE_LENGTH, QuoteCardSpec } from '@shared/quote-card'
 import { QuoteCard } from '../card/QuoteCard'
 import { showToast } from '../components/Dialogs'
+import { ratingMoment } from './RatingAsk'
 import { useAppStore, useT } from '../lib/app-store'
 import { PaperSwatches, Segmented, Toggle } from './ReadingPane'
 import { CardDraft, closeCard, usePageScript, useReader } from './reader-store'
@@ -73,7 +74,10 @@ export function CardComposer({ draft }: { draft: CardDraft }): React.JSX.Element
   const run = async (action: 'copy' | 'save'): Promise<void> => {
     setBusy(true)
     try {
-      if (await window.folio.renderCard(spec, action)) showToast(t(action === 'copy' ? 'imageCopied' : 'imageSaved'))
+      if (await window.folio.renderCard(spec, action)) {
+        showToast(t(action === 'copy' ? 'imageCopied' : 'imageSaved'))
+        ratingMoment('card')
+      }
     } catch (err) {
       console.error('Quote card failed', err)
       showToast(t('cardFailed'))

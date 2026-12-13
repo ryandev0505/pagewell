@@ -1,4 +1,4 @@
-import type { BookRecord, ReadingStats } from './types'
+import type { ReadingStats } from './types'
 
 /** Pagewell in the Microsoft Store (頁頁 Pagewell). */
 export const STORE_PRODUCT_ID = '9NGJ6910SZ7H'
@@ -6,15 +6,24 @@ export const STORE_PRODUCT_ID = '9NGJ6910SZ7H'
 /** Opens the Microsoft Store app on Pagewell's page, at its ratings and reviews. */
 export const STORE_REVIEW_URI = `ms-windows-store://review/?ProductId=${STORE_PRODUCT_ID}`
 
-/** Days with reading in them, before the Microsoft Store version asks once for a rating. */
-export const RATING_AFTER_DAYS = 5
+/** The day of reading on which the Microsoft Store version may ask for a rating. */
+export const RATING_ON_DAY = 3
 
 /**
- * Whether the Microsoft Store version should ask, once, for a rating: after the reader has
- * finished a book or read on five days, never before, and never again once asked.
+ * A good moment in the reader to ask: a chapter just ended, a quote card was just made, or
+ * the book's last page was just reached. Never in the middle of a page.
  */
-export function shouldAskForRating(books: Pick<BookRecord, 'finished'>[], stats: Pick<ReadingStats, 'days'>, asked: boolean | undefined): boolean {
+export type RatingMoment = 'chapter' | 'card' | 'end'
+
+/**
+ * Whether the Microsoft Store version asks for a rating at this moment: right after a quote
+ * card or at the end of a book; at the end of a chapter from the third day of reading on
+ * (today, with reading on two days before it). Never again once answered either way.
+ * `today` is the local day, YYYY-MM-DD.
+ */
+export function shouldAskForRating(moment: RatingMoment, stats: Pick<ReadingStats, 'days'>, asked: boolean | undefined, today: string): boolean {
   if (asked) return false
-  if (books.some((b) => b.finished)) return true
-  return Object.values(stats.days).filter((seconds) => seconds > 0).length >= RATING_AFTER_DAYS
+  if (moment !== 'chapter') return true
+  const daysBefore = Object.entries(stats.days).filter(([day, seconds]) => day !== today && seconds > 0).length
+  return daysBefore >= RATING_ON_DAY - 1
 }

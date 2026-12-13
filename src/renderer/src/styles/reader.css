@@ -328,6 +328,53 @@
   color: var(--r-accent);
 }
 
+/* The one request for a rating (Store version): a bar at the foot of the page that the
+   reading goes on around, in the panels' colours */
+.rating-ask {
+  position: absolute;
+  left: 50%;
+  bottom: 44px;
+  z-index: 8;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(600px, calc(100% - 2 * var(--margin-x)));
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px 10px 16px;
+  border-radius: 8px;
+  border: 1px solid var(--flyout-stroke);
+  background: var(--flyout-solid);
+  color: var(--text);
+  box-shadow: var(--flyout-shadow);
+  animation: flyout-in 0.2s cubic-bezier(0, 0, 0, 1);
+}
+.rating-ask-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--seal);
+}
+.rating-ask-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+}
+.rating-ask-text strong {
+  font-weight: 600;
+}
+.rating-ask-text span {
+  color: var(--text-secondary);
+}
+.rating-ask-actions {
+  flex: none;
+  display: flex;
+  gap: 8px;
+}
+
 /* loading / error */
 .reader-overlay {
   position: absolute;
