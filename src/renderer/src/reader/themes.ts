@@ -190,11 +190,13 @@ export interface FontFace {
   css: string
   /** a Latin font's stack for a Chinese book, which takes its punctuation (…——·, and a Simplified book its “”) from a Chinese face */
   chineseCss?: string
+  /** the stack for a Chinese book's horizontal lines, where it differs: Simplified text in 思源宋体 takes all its punctuation from one face (SERIF_PUNCTUATION_SC) */
+  horizontalCss?: string
   /** the Chinese face's bitmap sizes, and what is set at them (see MING_BITMAPS) */
   bitmaps?: Bitmaps
 }
 
-type Stacks = { css: string; chineseCss: string }
+type Stacks = { css: string; chineseCss: string; horizontalCss?: string }
 
 interface Bitmaps {
   /** sizes in whole screen pixels at which the Chinese face is drawn from bitmaps */
@@ -319,10 +321,19 @@ const PUNCTUATION: Record<keyof typeof CHINESE, Record<ChineseScript, string>> =
   ming: { hant: "'Folio Punctuation Ming TC'", hans: "'Folio Punctuation Song SC'" }
 }
 
+// Horizontal lines of Simplified text set in 思源宋体 take every punctuation mark from one face
+// that holds them all (copy-fonts.mjs), as a mainland book sets them: a pair of marks closes
+// up (？” ：“ 。’), by the font's own rules, only where one font file draws both, and the
+// font's slices spread the marks over a dozen files (？” stood a character apart). It holds ‘’
+// as well, which quote inside “” there, a character wide as “” are; ’ in an English word is
+// then set so too, as 明體 (思源宋体 alone) always set it. Vertical lines keep their marks.
+const SERIF_PUNCTUATION_SC = "'Folio Noto Serif SC Punctuation'"
+
 const latin = (key: string, name: string, family: string, chinese: keyof typeof CHINESE): FontChoice => {
   const stacks = (group: keyof typeof CHINESE, script: ChineseScript): Stacks => ({
     css: `${family}, ${CHINESE[group][script]}`,
-    chineseCss: `${PUNCTUATION[group][script]}, ${family}, ${CHINESE[group][script]}`
+    chineseCss: `${PUNCTUATION[group][script]}, ${family}, ${CHINESE[group][script]}`,
+    ...(group === 'serif' && script === 'hans' && { horizontalCss: `${SERIF_PUNCTUATION_SC}, ${family}, ${CHINESE[group][script]}` })
   })
   const face = (script: ChineseScript): FontFace => ({
     label: name,
@@ -354,7 +365,7 @@ export const FONT_CHOICES: FontChoice[] = [
   {
     key: 'notoserif',
     hant: { label: names('思源宋體', '思源宋体', 'Noto Serif TC'), css: SERIF.hant },
-    hans: { label: names('思源宋體', '思源宋体', 'Noto Serif SC'), css: SERIF.hans }
+    hans: { label: names('思源宋體', '思源宋体', 'Noto Serif SC'), css: SERIF.hans, horizontalCss: `${SERIF_PUNCTUATION_SC}, ${SERIF.hans}` }
   },
   {
     key: 'mingliu',
@@ -403,12 +414,13 @@ export function fontChoice(key: string | undefined): FontChoice {
 /**
  * CSS font-family stack for a reading font, for text in a script; empty = the publisher's
  * fonts. `chinese`: for a Chinese book (or passage). `bitmapFree`: without its Chinese face,
- * where Windows would draw it from bitmaps (screenFit).
+ * where Windows would draw it from bitmaps (screenFit). `horizontal`: for a Chinese book's
+ * horizontal lines (FontFace.horizontalCss).
  */
-export function fontCss(key: string | undefined, script: ChineseScript = 'hant', chinese = false, bitmapFree = false): string {
+export function fontCss(key: string | undefined, script: ChineseScript = 'hant', chinese = false, bitmapFree = false, horizontal = false): string {
   const choice = fontChoice(key)[script]
   const face = bitmapFree && choice.bitmaps ? choice.bitmaps.without : choice
-  return (chinese && face.chineseCss) || face.css
+  return (chinese && ((horizontal && face.horizontalCss) || face.chineseCss)) || face.css
 }
 
 /** A reading font's name as the font list shows it: the face that sets text in this script. */
@@ -429,6 +441,7 @@ export const BUNDLED_FAMILIES: readonly string[] = [
   'Folio Noto Serif TC',
   'Folio Noto Sans SC',
   'Folio Noto Serif SC',
+  'Folio Noto Serif SC Punctuation',
   'Folio Punctuation Serif TC',
   'Folio Punctuation Serif SC',
   'Folio Punctuation Sans TC',
@@ -633,8 +646,8 @@ const CAPTIONED =
   ':is(figure, div, p, h1, h2, h3, h4):has(> img, > a > img, > span > img):has(> figcaption, > .caption, > p.caption, > div.caption)'
 
 /** The fonts of a book whose publisher names none, under As published (BOOK_FONT). */
-export function bookFontCss(settings: Pick<EngineSettings, 'script'>, chinese: boolean): string {
-  return fontCss(BOOK_FONT, settings.script, chinese)
+export function bookFontCss(settings: Pick<EngineSettings, 'script' | 'vertical'>, chinese: boolean): string {
+  return fontCss(BOOK_FONT, settings.script, chinese, false, !settings.vertical)
 }
 
 /**
@@ -707,7 +720,7 @@ export function buildEpubCss(
     characterSpacing: cssNumber(given.characterSpacing),
     wordSpacing: cssNumber(given.wordSpacing)
   }
-  const font = fontCss(settings.fontFamily, settings.script, chinese, settings.bitmapFree)
+  const font = fontCss(settings.fontFamily, settings.script, chinese, settings.bitmapFree, !settings.vertical)
   const rules: string[] = [
     `@namespace epub url("http://www.idpf.org/2007/ops");`,
     `html { font-size: ${textPercent(settings.fontSize)}% !important; color-scheme: ${theme.dark ? 'dark' : 'light'}; }`,

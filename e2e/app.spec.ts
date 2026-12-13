@@ -3591,6 +3591,69 @@ test.describe.serial('Pagewell typesetting', () => {
       await library.evaluate(() => window.folio.updateSettings({ language: 'zh-TW' } as never))
     }
   })
+
+  /**
+   * Opens 西遊記 shown in Simplified under the Simplified Chinese interface, in each type
+   * style for Chinese books that sets it in 思源宋体 (As published, as a new reader has it,
+   * and 明體), on 第四回, and runs `check`.
+   */
+  const inSimplified = async (check: (reader: Page, style: string) => Promise<void>): Promise<void> => {
+    const { app, library } = ctx
+    const id = await bookId('西遊記')
+    const before = await library.evaluate(async () => (await window.folio.getLibrary()).settings.reader.chineseTypeStyle ?? null)
+    await library.evaluate(() => window.folio.updateSettings({ language: 'zh-CN' } as never))
+    await library.evaluate((book) => window.folio.saveBookData(book, { chinese: { simplified: true, asked: true } } as any), id)
+    try {
+      for (const style of ['book', 'ming']) {
+        await library.evaluate((s) => window.folio.updateSettings({ reader: { chineseTypeStyle: s } as any }), style)
+        const reader = await openReader(app, library, '西遊記')
+        await waitReady(reader)
+        await reader.click('button[aria-label="目录"]')
+        await reader.click('.toc-row:has-text("第四回")')
+        await check(reader, style)
+        await reader.close()
+      }
+    } finally {
+      await library.evaluate((book) => window.folio.saveBookData(book, { chinese: { asked: true }, location: undefined } as any), id)
+      await library.evaluate((s) => window.folio.updateSettings({ language: 'zh-TW', reader: { chineseTypeStyle: s } } as never), before)
+    }
+  }
+
+  test('a Traditional book shown in Simplified closes up its marks as a mainland book does', async () => {
+    /** The middle width of a mark (the first character of `pair`) wherever 第四回 has the pair, in ems of its text; NaN where it has none. */
+    const width = (reader: Page, pair: string): Promise<number> =>
+      reader.evaluate((p) => {
+        const widths: number[] = []
+        for (const frame of document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')) {
+          const doc = frame.contentDocument
+          if (!doc?.body?.textContent?.includes('弼马温')) continue
+          const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT)
+          const range = doc.createRange()
+          for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+            const em = parseFloat(doc.defaultView!.getComputedStyle(node.parentElement!).fontSize)
+            for (let i = node.data.indexOf(p); i >= 0; i = node.data.indexOf(p, i + 1)) {
+              range.setStart(node, i)
+              range.setEnd(node, i + 1)
+              const box = range.getClientRects()[0]
+              if (box) widths.push(box.width / em)
+            }
+          }
+        }
+        widths.sort((a, b) => a - b)
+        return widths.length ? widths[widths.length >> 1] : NaN
+      }, pair)
+    await inSimplified(async (reader, style) => {
+      // a mark before a closing quotation mark gives up the half of it that is space (是妖仙？”,
+      // 怎么叫做‘未入流’？”), as does a colon before an opening one (玉帝垂帘问曰：“): they stood
+      // a character apart. (Each mark is in the font's own design: 思源宋体's marks, all of
+      // them from one file, as the font squeezes only marks it draws together.)
+      for (const pair of ['？”', '！”', '：“', '’？', '。’']) {
+        await expect.poll(() => width(reader, pair), { timeout: 20_000, message: `${style}: ${pair}` }).toBeLessThan(0.7)
+      }
+      // ‘’ quote as “” do, a character wide: 1.9 set them in the Latin font, a quarter of that
+      await expect.poll(() => width(reader, '‘'), { timeout: 20_000, message: `${style}: ‘` }).toBeGreaterThan(0.9)
+    })
+  })
 })
 
 test.describe.serial('Pagewell typesetting of a publisher’s Chinese book', () => {

@@ -177,6 +177,48 @@ describe('reading fonts', () => {
     expect(script).not.toContain('U+2018')
   })
 
+  it('gives horizontal Simplified text in 思源宋体 every punctuation mark from one face, so marks in a row close up', () => {
+    // As published (Charis), 明體 (思源宋体), and Georgia where 宋体 would be drawn from bitmaps
+    expect(fontCss('charis', 'hans', true, false, true)).toBe("'Folio Noto Serif SC Punctuation', 'Folio Charis', 'Folio Noto Serif SC', SimSun, serif")
+    expect(fontCss('notoserif', 'hans', true, false, true)).toBe("'Folio Noto Serif SC Punctuation', 'Folio Noto Serif SC', SimSun, serif")
+    expect(fontCss('georgia', 'hans', true, true, true)).toBe("'Folio Noto Serif SC Punctuation', Georgia, 'Folio Noto Serif SC', SimSun, serif")
+    // vertical lines keep the marks they had
+    expect(fontCss('charis', 'hans', true)).toBe("'Folio Punctuation Serif SC', 'Folio Charis', 'Folio Noto Serif SC', SimSun, serif")
+    expect(fontCss('notoserif', 'hans', true)).toBe("'Folio Noto Serif SC', SimSun, serif")
+    // as do Traditional text, an English book, and Simplified text in any other Chinese face
+    for (const { key } of FONT_CHOICES) {
+      expect(fontCss(key, 'hant', true, false, true)).toBe(fontCss(key, 'hant', true))
+      expect(fontCss(key, 'hans', false, false, true)).toBe(fontCss(key, 'hans'))
+    }
+    for (const key of ['original', 'georgia', 'palatino', 'segoe', 'inter', 'fira', 'jhenghei', 'mingliu', 'kai', 'notosans', 'huninn']) {
+      expect(fontCss(key, 'hans', true, false, true)).toBe(fontCss(key, 'hans', true))
+    }
+    // ...in a chapter's style, As published
+    const page = engineSettings(DEFAULT_READER_SETTINGS, 'epub', undefined, 'hans')
+    const theme = paperColors('white', false)
+    expect(buildEpubCss(page, theme, false, false, true)).toContain(`:where(html) { font-family: ${fontCss('charis', 'hans', true, false, true)}; }`)
+    expect(buildEpubCss({ ...page, vertical: true }, theme, false, false, true)).toContain(`:where(html) { font-family: ${fontCss('charis', 'hans', true)}; }`)
+  })
+
+  it('cuts that face from the font the slices come from, with every mark of Simplified text', () => {
+    const fonts = join(__dirname, '..', 'build', 'fonts')
+    const made = JSON.parse(readFileSync(join(fonts, 'noto-serif-sc.json'), 'utf8'))
+    const marks = new Set<number>()
+    for (const part of made.punctuation.unicodeRange.split(', ')) {
+      const [lo, hi = lo] = part.slice(2).split('-').map((hex: string) => parseInt(hex, 16))
+      for (let code = lo; code <= hi; code++) marks.add(code)
+    }
+    for (const mark of '，。、；：？！“”‘’（）《》〈〉「」『』【】〔〕—…·') expect(marks.has(mark.codePointAt(0)!), mark).toBe(true)
+    // nothing a Chinese character or a Latin letter is set in
+    expect([...marks].every((code) => code === 0xb7 || code >= 0x2000)).toBe(true)
+    expect(readFileSync(join(fonts, made.punctuation.file)).length).toBe(made.punctuation.bytes)
+    // the version of 思源宋体 the package's slices are cut from (copy-fonts.mjs stops the build otherwise)
+    const slices = JSON.parse(readFileSync(join(__dirname, '..', 'node_modules', '@fontsource-variable', 'noto-serif-sc', 'metadata.json'), 'utf8'))
+    expect(made.package).toBe(slices.version)
+    const script = readFileSync(join(__dirname, '..', 'scripts', 'copy-fonts.mjs'), 'utf8')
+    expect(script).toContain("css.push(extraFace('Folio Noto Serif SC Punctuation', extras.punctuation))")
+  })
+
   it('sets Simplified text in the Simplified faces, and names the face it uses', () => {
     expect(fontCss('notoserif', 'hans')).toBe("'Folio Noto Serif SC', SimSun, serif")
     expect(fontCss('charis', 'hans')).toBe("'Folio Charis', 'Folio Noto Serif SC', SimSun, serif")
