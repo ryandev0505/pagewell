@@ -238,3 +238,50 @@ describe('a save that fails', () => {
     expect(JSON.parse(readFileSync(main, 'utf8')).books[0].finished).toBe(true)
   })
 })
+
+describe('imports', () => {
+  it('save as they go: a crash loses at most the last few books', async () => {
+    const store = open()
+    const paths = Array.from({ length: 45 }, (_, i) => file(`n${i}.txt`, `novel ${i}`))
+    let savedDuring = 0
+    const main = join(dir, 'library.json')
+    const watch = setInterval(() => {
+      if (existsSync(main)) savedDuring = Math.max(savedDuring, JSON.parse(readFileSync(main, 'utf8')).books.length)
+    }, 1)
+    await store.importFiles(paths)
+    clearInterval(watch)
+    // saved after 20 and 40 books, and at the end, without waiting for a timer
+    expect(JSON.parse(readFileSync(main, 'utf8')).books).toHaveLength(45)
+    expect(readdirSync(join(dir, 'books')).filter((f) => f.endsWith('.part'))).toEqual([])
+    expect(savedDuring).toBeGreaterThanOrEqual(20)
+  })
+
+})
+
+describe('book files without a record', () => {
+  it('get their record back at start-up, with their highlights; leftover copies are deleted', async () => {
+    const store = open()
+    const { added } = await store.importFiles([file('Kept.epub', 'kept'), file('Lost.txt', '失落的書\n正文')])
+    const lost = added[1]
+    store.saveBookData(lost.id, { annotations: [highlight(1)] })
+    store.flushAll()
+    // library.json as it was before the second book (a crash before the save, an older copy)
+    const main = join(dir, 'library.json')
+    const json = JSON.parse(readFileSync(main, 'utf8'))
+    json.books = json.books.filter((b: { id: string }) => b.id !== lost.id)
+    writeFileSync(main, JSON.stringify(json))
+    // and a leftover copy of the first book, and a copy cut short
+    writeFileSync(join(dir, 'books', 'leftover.epub'), 'kept')
+    writeFileSync(join(dir, 'books', 'cut-short.epub.part'), 'ke')
+
+    const next = open()
+    expect(await next.adoptOrphans('Found book')).toBe(1)
+    const back = next.getBook(lost.id)!
+    expect(back).toMatchObject({ title: '失落的書', format: 'txt', metadataReady: false, fileName: lost.fileName })
+    expect(next.getBookData(lost.id).annotations).toHaveLength(1)
+    expect(next.getHealth().adopted).toBe(1)
+    expect(readdirSync(join(dir, 'books')).sort()).toEqual([added[0].fileName, lost.fileName].sort())
+    expect(JSON.parse(readFileSync(main, 'utf8')).books).toHaveLength(2)
+    expect(await open().adoptOrphans()).toBe(0)
+  })
+})

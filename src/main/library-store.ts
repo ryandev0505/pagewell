@@ -14,7 +14,7 @@ import {
   watch,
   writeFileSync
 } from 'fs'
-import { copyFile, readFile, rm, stat, writeFile } from 'fs/promises'
+import { readdir, readFile, rm, stat, writeFile } from 'fs/promises'
 import { basename, extname, join } from 'path'
 import {
   BookDataIssue,
@@ -34,6 +34,7 @@ import {
   parseJson,
   readTextFile
 } from './library-files'
+import { copyWhole, firstLine, SAVE_EVERY_FILES } from './import-files'
 import {
   AppSettings,
   BookData,
@@ -858,6 +859,7 @@ export class LibraryStore {
 
   private async importFilesNow(paths: string[]): Promise<ImportResult> {
     const result: ImportResult = { added: [], duplicates: [], rejected: [] }
+    let unsaved = 0
     for (const path of paths) {
       const format = formatFromPath(path)
       if (!format) {
@@ -875,13 +877,13 @@ export class LibraryStore {
         if (existing) {
           // restore the library copy if it went missing
           const target = join(this.booksDir, existing.fileName)
-          if (!existsSync(target)) await copyFile(path, target)
+          if (!existsSync(target)) await copyWhole(path, target)
           result.duplicates.push(existing)
           continue
         }
         const id = randomUUID()
         const fileName = `${id}${extname(path).toLowerCase()}`
-        await copyFile(path, join(this.booksDir, fileName))
+        await copyWhole(path, join(this.booksDir, fileName))
         const title = basename(path, extname(path))
         const minOrder = this.state.books.reduce((m, b) => Math.min(m, b.order), 0)
         const record: BookRecord = {
@@ -904,13 +906,96 @@ export class LibraryStore {
         }
         this.state.books.push(record)
         result.added.push(record)
+        // a crash or a power cut in a long import loses at most the last few books
+        if (++unsaved >= SAVE_EVERY_FILES) {
+          unsaved = 0
+          this.flushLibrary()
+        }
       } catch (err) {
         console.error('Import failed for', path, err)
         result.rejected.push(path)
       }
     }
-    if (result.added.length) this.scheduleSave()
+    if (result.added.length) this.flushLibrary()
     return result
+  }
+
+  /**
+   * Book files in the library folder that no record points at (an import cut short by a
+   * crash, a library.json restored from an older copy) get their record back. The file name
+   * is the book's old id, so its cover and highlights come back with it. A file whose book
+   * is already in the library is a leftover copy, and is deleted. Returns how many books
+   * came back. `foundTitle` is the title a book gets until its own is read from the file.
+   */
+  async adoptOrphans(foundTitle = 'Found book'): Promise<number> {
+    let names: string[]
+    try {
+      names = await readdir(this.booksDir)
+    } catch {
+      return 0
+    }
+    const known = new Set(this.state.books.map((b) => b.fileName.toLowerCase()))
+    let adopted = 0
+    let relinked = false
+    for (const name of names) {
+      const path = join(this.booksDir, name)
+      if (name.endsWith('.part')) {
+        // a copy cut short: never a whole book
+        await rm(path, { force: true }).catch(() => undefined)
+        continue
+      }
+      const format = formatFromPath(name)
+      if (known.has(name.toLowerCase()) || !format || !isSafeFileName(name)) continue
+      try {
+        const info = await stat(path)
+        if (!info.isFile()) continue
+        const hash = await hashFile(path)
+        const existing = this.state.books.find((b) => b.hash === hash)
+        if (existing) {
+          if (existing.fileName && existsSync(join(this.booksDir, existing.fileName))) {
+            await rm(path, { force: true })
+          } else {
+            // the record whose own copy went missing takes this one
+            existing.fileName = name
+            known.add(name.toLowerCase())
+            relinked = true
+          }
+          continue
+        }
+        const stem = basename(name, extname(name))
+        const id = SAFE_BOOK_ID.test(stem) && !this.getBook(stem) ? stem : randomUUID()
+        const minOrder = this.state.books.reduce((m, b) => Math.min(m, b.order), 0)
+        const hasCover = existsSync(this.coverPath(id))
+        this.state.books.push({
+          id,
+          title: (format === 'txt' && firstLine(path)) || foundTitle,
+          author: '',
+          format,
+          fileName: name,
+          fileSize: info.size,
+          hash,
+          addedAt: Math.round(info.mtimeMs) || Date.now(),
+          progress: 0,
+          finished: false,
+          wantToRead: false,
+          hasCover,
+          coverVersion: hasCover ? 1 : 0,
+          // the title, author and cover are read from the file again
+          metadataReady: false,
+          order: minOrder - 1
+        })
+        known.add(name.toLowerCase())
+        adopted++
+      } catch (err) {
+        console.error('Could not take back', path, err)
+      }
+    }
+    if (adopted) {
+      this.health.adopted = (this.health.adopted ?? 0) + adopted
+      this.onHealthChange?.()
+    }
+    if (adopted || relinked) this.flushLibrary()
+    return adopted
   }
 
   updateBook(id: string, patch: Partial<BookRecord>): BookRecord | undefined {

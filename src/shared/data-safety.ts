@@ -16,6 +16,8 @@ export interface LibraryHealth {
   keptAs?: string
   /** the last save failed (cleared by the next one that works) */
   saveFailure?: SaveFailure
+  /** book files in the library without a record, given one again at start-up */
+  adopted?: number
 }
 
 /** A book's highlights and notes couldn't be read: nothing is saved for it this session. */

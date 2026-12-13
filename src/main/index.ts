@@ -963,6 +963,16 @@ function openStore(root: string, language: Language): LibraryStore {
   return opened
 }
 
+/** Book files left without a record (an import cut short by a crash) get their record back. */
+function adoptOrphanedBooks(): void {
+  // a sync folder can hold another PC's new books before its library.json arrives
+  if (syncState.enabled) return
+  const title = inLanguage(store.getSettings().language, { 'zh-TW': '找回的書', 'zh-CN': '找回的书', en: 'Found book' })
+  void store.adoptOrphans(title).then((n) => {
+    if (n) broadcastLibrary()
+  })
+}
+
 // ---------------------------------------------------------------------------
 // What the windows may load and do
 
@@ -1038,6 +1048,7 @@ if (gotLock) {
     registerIpc()
     applyAppTheme()
     libraryWindow = createLibraryWindow()
+    adoptOrphanedBooks()
     // a moment after the library window opens, so the check never slows the start
     updates.setAutomatic(store.getSettings().checkForUpdates, isTest ? 0 : 5000)
 
