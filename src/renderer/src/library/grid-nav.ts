@@ -23,3 +23,15 @@ export function gridNeighbour(rects: { left: number; top: number; width: number 
   })
   return best
 }
+
+/**
+ * The ids from the anchor to the one Shift+clicked, both included, in the order shown; the
+ * one clicked alone when there is no anchor among them.
+ */
+export function rangeFrom(ids: string[], anchor: string | null, to: string): string[] {
+  const end = ids.indexOf(to)
+  const start = anchor ? ids.indexOf(anchor) : -1
+  if (end < 0) return []
+  if (start < 0) return [to]
+  return ids.slice(Math.min(start, end), Math.max(start, end) + 1)
+}

@@ -702,6 +702,20 @@ test.describe.serial('Pagewell, keys and clicks that act on what they should', (
     await closeReaders(ctx)
   })
 
+  test('Shift+click stretches the selection from one fixed book', async () => {
+    const { library } = ctx
+    await library.click('nav >> text="全部"')
+    const tiles = library.locator('.book-tile')
+    await tiles.nth(1).click({ modifiers: ['Control'] })
+    await tiles.nth(2).click({ modifiers: ['Shift'] })
+    await expect(library.locator('.book-tile.selected')).toHaveCount(2)
+    // from the same book the other way: the first two, not the first three
+    await tiles.nth(0).click({ modifiers: ['Shift'] })
+    const selected = await library.locator('.book-tile.selected').evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.bookId))
+    expect(selected).toEqual([await tiles.nth(0).getAttribute('data-book-id'), await tiles.nth(1).getAttribute('data-book-id')])
+    await library.keyboard.press('Escape')
+  })
+
   test('a free book that fails to download leaves its sheet open, to try again', async () => {
     const { app, library } = ctx
     await app.evaluate(({ session }) => {

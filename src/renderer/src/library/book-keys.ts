@@ -3,7 +3,7 @@ import type { BookRecord } from '@shared/types'
 import { isMenuOpen, openMenuBelow } from '../components/Menu'
 import type { Translate } from '../lib/app-store'
 import { bookMenuItems, openBook, removeBooksWithConfirm, targetBooks } from './actions'
-import { gridNeighbour } from './grid-nav'
+import { gridNeighbour, rangeFrom } from './grid-nav'
 import { useLibrary } from './library-store'
 
 /**
@@ -33,23 +33,24 @@ function siblings(el: HTMLElement): HTMLElement[] {
 
 /**
  * A click on a book opens it; Ctrl+click adds it to the selection or takes it out, and
- * Shift+click selects the books from the last one selected to it, as in File Explorer
- * set to open items with one click.
+ * Shift+click selects the books from the anchor (the book last chosen with Ctrl+click or
+ * Space) to it, as in File Explorer set to open items with one click. Shift+clicks one after
+ * another stretch the range from the same anchor.
  */
 export function clickBook(e: React.MouseEvent, book: BookRecord, shown: BookRecord[]): void {
-  const { selection, toggleSelection, setSelection } = useLibrary.getState()
+  const { selection, anchor, toggleSelection, setSelection, setAnchor } = useLibrary.getState()
   if (e.ctrlKey || e.metaKey) {
     toggleSelection(book.id)
+    setAnchor(book.id)
     return
   }
   if (e.shiftKey) {
-    const anchor = shown.findIndex((b) => b.id === selection[selection.length - 1])
-    const here = shown.findIndex((b) => b.id === book.id)
-    const [a, b] = anchor < 0 ? [here, here] : anchor < here ? [anchor, here] : [here, anchor]
-    setSelection(shown.slice(a, b + 1).map((x) => x.id))
+    setSelection(rangeFrom(shown.map((b) => b.id), anchor, book.id))
+    if (!anchor || !shown.some((b) => b.id === anchor)) setAnchor(book.id)
     return
   }
   if (selection.length) setSelection([])
+  setAnchor(null)
   openBook(book.id)
 }
 
@@ -106,6 +107,7 @@ export function bookKeyDown(e: React.KeyboardEvent<HTMLElement>, book: BookRecor
       if (layout === 'shelf') openBook(book.id)
       else if (ctrl) useLibrary.getState().toggleSelection(book.id)
       else useLibrary.getState().setSelection([book.id])
+      if (layout !== 'shelf') useLibrary.getState().setAnchor(book.id)
       break
     case 'Delete':
       void removeBooksWithConfirm(targets, t)

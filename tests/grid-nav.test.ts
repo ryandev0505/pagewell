@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { gridNeighbour } from '../src/renderer/src/library/grid-nav'
+import { gridNeighbour, rangeFrom } from '../src/renderer/src/library/grid-nav'
 
 describe('the arrow keys in a grid of books', () => {
   // three columns of 180 px; seven tiles: rows of 3, 3 and 1
@@ -14,5 +14,21 @@ describe('the arrow keys in a grid of books', () => {
   it('go to the nearest tile of a shorter last row', () => {
     expect(gridNeighbour(tiles, 5, true)).toBe(6)
     expect(gridNeighbour(tiles, 6, true)).toBe(-1)
+  })
+})
+
+describe('Shift+click in a set of books', () => {
+  const ids = ['a', 'b', 'c', 'd', 'e']
+  it('selects from the anchor to the book clicked, either way', () => {
+    expect(rangeFrom(ids, 'b', 'd')).toEqual(['b', 'c', 'd'])
+    expect(rangeFrom(ids, 'd', 'a')).toEqual(['a', 'b', 'c', 'd'])
+  })
+  it('keeps its anchor: a second Shift+click stretches the range from the same book', () => {
+    expect(rangeFrom(ids, 'b', 'e')).toEqual(['b', 'c', 'd', 'e'])
+    expect(rangeFrom(ids, 'b', 'a')).toEqual(['a', 'b'])
+  })
+  it('selects the book alone with no anchor shown', () => {
+    expect(rangeFrom(ids, null, 'c')).toEqual(['c'])
+    expect(rangeFrom(ids, 'z', 'c')).toEqual(['c'])
   })
 })

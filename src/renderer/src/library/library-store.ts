@@ -13,6 +13,8 @@ interface LibraryUiState {
   storeTab: 'books' | 'audio'
   query: string
   selection: string[]
+  /** where Shift+click selects from: the book last chosen with Ctrl+click or Space */
+  anchor: string | null
   importing: boolean
   userName: string
   stats: ReadingStats
@@ -22,6 +24,7 @@ interface LibraryUiState {
   setQuery(query: string): void
   setSelection(ids: string[]): void
   toggleSelection(id: string): void
+  setAnchor(id: string | null): void
 }
 
 export const useLibrary = create<LibraryUiState>((set) => ({
@@ -33,15 +36,17 @@ export const useLibrary = create<LibraryUiState>((set) => ({
   storeTab: 'books',
   query: '',
   selection: [],
+  anchor: null,
   importing: false,
   userName: '',
   stats: { days: {} },
   // the search box shows the query of the Search page; other pages start without one
-  setSection: (section) => set((s) => ({ section, selection: [], kind: null, query: section === 'search' ? s.query : '' })),
+  setSection: (section) => set((s) => ({ section, selection: [], anchor: null, kind: null, query: section === 'search' ? s.query : '' })),
   setKind: (kind) => set({ kind, selection: [] }),
   setStoreTab: (storeTab) => set({ storeTab }),
   setQuery: (query) => set({ query }),
   setSelection: (selection) => set({ selection }),
+  setAnchor: (anchor) => set({ anchor }),
   toggleSelection: (id) =>
     set((s) => ({
       selection: s.selection.includes(id) ? s.selection.filter((x) => x !== id) : [...s.selection, id]
