@@ -58,20 +58,22 @@ export function placeNoteSlip({
     // across the page: centred on the mark, on its page when it fits there
     const across = page.right - page.left >= w ? page : win
     const left = clamp(Math.round((mark.left + mark.right) / 2 - w / 2), across.left, across.right - w)
-    const above = line.top - SLIP_GAP - page.top
-    const below = page.bottom - (line.bottom + SLIP_GAP)
+    // (whole pixels away from the line, never into it)
+    const edgeAbove = Math.floor(line.top - SLIP_GAP)
+    const edgeBelow = Math.ceil(line.bottom + SLIP_GAP)
+    const above = edgeAbove - page.top
+    const below = page.bottom - edgeBelow
     const side = above >= h ? 'above' : below >= h ? 'below' : above >= below ? 'above' : 'below'
     // (always the room it has: a slip made shorter to fit then still fits, and stays where it is)
     const maxHeight = Math.max(side === 'above' ? above : below, Math.min(h, SLIP_MIN_HEIGHT))
     const shown = Math.min(h, maxHeight)
-    const top = clamp(side === 'above' ? line.top - SLIP_GAP - shown : line.bottom + SLIP_GAP, page.top, page.bottom - shown)
-    return { left, top: Math.round(top), maxHeight: Math.floor(maxHeight) }
+    const top = clamp(side === 'above' ? edgeAbove - shown : edgeBelow, page.top, page.bottom - shown)
+    return { left, top, maxHeight: Math.floor(maxHeight) }
   }
   // vertical lines: beside the line, level with the mark; on its page when there is room there
-  const roomIn = (box: Box): { right: number; left: number } => ({
-    right: box.right - (line.right + SLIP_GAP),
-    left: line.left - SLIP_GAP - box.left
-  })
+  const edgeRight = Math.ceil(line.right + SLIP_GAP)
+  const edgeLeft = Math.floor(line.left - SLIP_GAP)
+  const roomIn = (box: Box): { right: number; left: number } => ({ right: box.right - edgeRight, left: edgeLeft - box.left })
   let bounds = page
   let room = roomIn(page)
   if (Math.max(room.right, room.left) < Math.min(w, SLIP_MIN_WIDTH)) {
@@ -81,7 +83,7 @@ export function placeNoteSlip({
   const side = room.right >= w ? 'right' : room.left >= w ? 'left' : room.right >= room.left ? 'right' : 'left'
   const maxWidth = Math.max(side === 'right' ? room.right : room.left, Math.min(w, SLIP_MIN_WIDTH))
   const shown = Math.min(w, maxWidth)
-  const left = clamp(side === 'right' ? line.right + SLIP_GAP : line.left - SLIP_GAP - shown, bounds.left, bounds.right - shown)
+  const left = clamp(side === 'right' ? edgeRight : edgeLeft - shown, bounds.left, bounds.right - shown)
   const top = clamp(Math.round((mark.top + mark.bottom) / 2 - h / 2), page.top, page.bottom - h)
-  return { left: Math.round(left), top, maxWidth: Math.floor(maxWidth) }
+  return { left, top, maxWidth: Math.floor(maxWidth) }
 }

@@ -66,7 +66,9 @@ describe('placeNoteSlip, across the page', () => {
   })
 
   it('never covers its line where the page has room for it, wherever the mark is', () => {
-    for (let top = 20; top < 780; top += 37) {
+    // (lines fall on fractions of a pixel, as they do on a page: a slip placed at the nearest
+    // whole pixel lay half a pixel over the top of a mark)
+    for (let top = 20.78; top < 780; top += 37.3) {
       for (const height of [80, 200, 400]) {
         const line = box(77, top, 480, 28)
         const size = { width: 380, height }
@@ -87,6 +89,9 @@ describe('placeNoteSlip, in vertical lines', () => {
     const shown = slipBox(place)
     expect(shown.left).toBe(column.right + SLIP_GAP)
     expect(overlaps(shown, column)).toBe(false)
+    // ...and clear of it on a fraction of a pixel too
+    const between = box(240.4, 160, 30.5, 620)
+    expect(overlaps(slipBox(placeNoteSlip({ mark, line: between, vertical: true, page: win, window: win, size: slip })), between)).toBe(false)
     expect(shown.top).toBeLessThanOrEqual(mark.top)
     expect(shown.bottom).toBeGreaterThanOrEqual(mark.bottom)
   })

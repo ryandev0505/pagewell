@@ -146,7 +146,6 @@ export function markedLine(anchor: Element): { line: DOMRect; vertical: boolean 
       break
     }
   }
-  // (the mark's own box stands above the text: its figure is drawn within the line's height)
   if (start > end) [start, end] = [markStart, markEnd]
   // ...and half the spacing to the next line on each side: its line box, as far as the
   // paragraph's line height tells, whose edge is the edge of the lines either side
@@ -154,6 +153,16 @@ export function markedLine(anchor: Element): { line: DOMRect; vertical: boolean 
   const half = Number.isFinite(lineHeight) ? Math.max(0, (lineHeight - (end - start)) / 2) : 0
   start -= half
   end += half
+  // ...and the mark's own figures, raised a little past it (by 3.4 px in a book set in its
+  // own line spacing): the mark stays in view whole
+  range.selectNodeContents(anchor)
+  for (const r of range.getClientRects()) {
+    if (!r.width || !r.height) continue
+    const [from, to] = vertical ? [r.left, r.right] : [r.top, r.bottom]
+    if (from > middle || to < middle) continue
+    start = Math.min(start, from)
+    end = Math.max(end, to)
+  }
   const line = vertical ? new DOMRect(start, mark.top, end - start, mark.height) : new DOMRect(mark.left, start, mark.width, end - start)
   return { line, vertical }
 }
