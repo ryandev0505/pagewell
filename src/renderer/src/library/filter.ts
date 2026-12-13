@@ -12,7 +12,6 @@ export type SectionId =
   | 'books'
   | 'pdfs'
   | 'audiobooks'
-  | 'samples'
   | `collection:${string}`
 
 export function collectionIdOf(section: SectionId): string | null {
@@ -84,9 +83,6 @@ export function booksForSection(
         break
       case 'audiobooks':
         list = books.filter((b) => b.format === 'audio')
-        break
-      case 'samples':
-        list = books.filter((b) => b.sample)
         break
       default:
         list = books

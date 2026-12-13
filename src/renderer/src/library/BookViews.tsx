@@ -26,7 +26,6 @@ function formatLabel(book: BookRecord, audio: string): string {
 
 export function BookStatus({ book }: { book: BookRecord }): React.JSX.Element {
   const t = useT()
-  if (book.sample) return <span className="badge sample">{t('sampleBadge')}</span>
   if (book.finished) return <span className="badge finished">{t('finishedBadge')}</span>
   const label = progressLabel(book)
   if (!label) return <span className="badge new">{t('newBadge')}</span>

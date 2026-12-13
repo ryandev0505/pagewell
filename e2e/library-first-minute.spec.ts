@@ -1,4 +1,7 @@
 import { expect, Page, test } from '@playwright/test'
+import { mkdtempSync, readFileSync, writeFileSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
 import { importFixtures, launchApp, Launched, openReader } from './launch'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -188,6 +191,47 @@ test.describe.serial('Pagewell books open with a click or the keys', () => {
     await expect.poll(paper).toBe(was)
     await reader.keyboard.press('Escape')
     await reader.close()
+  })
+})
+
+test.describe.serial('Pagewell without samples', () => {
+  // up to 1.8 a free book could be taken as a "sample": the whole book, closed at a tenth by a
+  // page that opened it for nothing
+  test('a sample from 1.8 is a book like any other, read to its end', async () => {
+    const userData = mkdtempSync(join(tmpdir(), 'pagewell-samples-'))
+    const before = await launchApp(userData, { PAGEWELL_HIDDEN: '1' })
+    await importFixtures(before.library, ['alice.epub'])
+    await before.app.close()
+    const file = join(userData, 'library', 'library.json')
+    const saved = JSON.parse(readFileSync(file, 'utf8'))
+    saved.books[0].sample = true
+    saved.books[0].source = 'gutenberg:11'
+    writeFileSync(file, JSON.stringify(saved))
+
+    const ctx = await launchApp(userData, { PAGEWELL_HIDDEN: '1' })
+    try {
+      const { app, library } = ctx
+      await expect(library.locator('.nav-item', { hasText: '我的試讀本' })).toHaveCount(0)
+      await library.click('nav >> text="全部"')
+      await expect(library.locator('.book-tile')).toHaveCount(1)
+      await expect(library.locator('.book-tile')).not.toContainText('試讀')
+      expect((await library.evaluate(() => window.folio.getLibrary())).books[0]).not.toHaveProperty('sample')
+      const reader = await openReader(app, library, 'Alice')
+      await waitReady(reader)
+      await reader.evaluate(() => (window as any).__folioReader.getEngine().goToProgress(0.5))
+      await expect
+        .poll(() => reader.evaluate(() => (window as any).__folioReader.useReader.getState().relocation?.progress ?? 0))
+        .toBeGreaterThan(0.4)
+      await expect(reader.locator('.reader-overlay')).toHaveCount(0)
+      // the pages go on
+      const place = (): Promise<string> => reader.evaluate(() => (window as any).__folioReader.useReader.getState().relocation?.location ?? '')
+      const here = await place()
+      await reader.keyboard.press('ArrowRight')
+      await expect.poll(place).not.toBe(here)
+      await reader.close()
+    } finally {
+      await ctx.app.close()
+    }
   })
 })
 

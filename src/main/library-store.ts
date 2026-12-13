@@ -94,8 +94,7 @@ const EDITABLE_BOOK_FIELDS: (keyof BookRecord)[] = [
   'description',
   'metadataReady',
   'pageCount',
-  'duration',
-  'sample'
+  'duration'
 ]
 
 export function formatFromPath(path: string): BookFormat | null {
@@ -187,6 +186,17 @@ const SAFE_BOOK_ID = /^[\w-]{1,64}$/
 
 function isSafeFileName(name: string): boolean {
   return name === '' || (!/[\\/:]/.test(name) && name !== '.' && name !== '..')
+}
+
+/**
+ * Free books could be taken as a "sample" up to 1.8: the whole book, closed at a tenth by a
+ * page with a button that opened it for nothing. 1.9 has no samples, so such a book is a
+ * book like any other (its file was always complete; its place and notes are kept).
+ */
+export function withoutSampleMark(book: BookRecord): BookRecord {
+  if (!('sample' in book)) return book
+  const { sample: _sample, ...rest } = book as BookRecord & { sample?: unknown }
+  return rest
 }
 
 function isBookRecord(value: unknown): value is BookRecord {
@@ -444,7 +454,7 @@ export class LibraryStore {
     return join(this.root, 'library.json')
   }
 
-/** A library from the text of a library.json, or null when it isn't one (not JSON, or the wrong shape). */
+  /** A library from the text of a library.json, or null when it isn't one (not JSON, or the wrong shape). */
   private libraryFromText(text: string): LibraryFile | null {
     const parsed = parseJson(text) as Partial<LibraryFile> | undefined
     if (!isLibraryShape(parsed)) return null
@@ -453,7 +463,11 @@ export class LibraryStore {
       // Records are kept even if their file is missing so nothing is lost
       // silently; opening such a book shows an error and it can be removed.
       // (store-only entries from an earlier version have no file of their own: dropped)
-      books: parsed!.books!.filter(isBookRecord).filter((b) => !(b as { storeOnly?: boolean }).storeOnly),
+      books: parsed!.books!
+        .filter(isBookRecord)
+        .filter((b) => !(b as { storeOnly?: boolean }).storeOnly)
+        // (free-book samples are gone: a sample from 1.8 is a whole book now)
+        .map(withoutSampleMark),
       collections: (Array.isArray(parsed!.collections) ? parsed!.collections : []).filter(isCollection),
       settings: mergeSettings(parsed!.settings, this.defaultLanguage),
       stats: parseStats(parsed!.stats)
@@ -1142,11 +1156,10 @@ export class LibraryStore {
   }
 
   /** Attach store information to a freshly imported book. */
-  setStoreInfo(id: string, info: { source: string; sample: boolean; title?: string; author?: string }): BookRecord | undefined {
+  setStoreInfo(id: string, info: { source: string; title?: string; author?: string }): BookRecord | undefined {
     const book = this.getBook(id)
     if (!book) return undefined
     book.source = info.source
-    book.sample = info.sample
     if (info.title) book.title = info.title
     if (info.author) book.author = info.author
     this.scheduleSave()

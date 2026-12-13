@@ -328,7 +328,7 @@
   color: var(--r-accent);
 }
 
-/* loading / error / end of sample */
+/* loading / error */
 .reader-overlay {
   position: absolute;
   inset: 0;
@@ -349,14 +349,6 @@
   font-size: 20px;
   line-height: 28px;
   font-weight: 600;
-}
-.reader-overlay.sample-end {
-  z-index: 12;
-}
-.sample-end-actions {
-  display: flex;
-  gap: 8px;
-  margin-top: 8px;
 }
 
 /* ----------------------------------------------------------------- flyouts */

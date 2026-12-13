@@ -66,8 +66,6 @@ export interface BookRecord {
   pageCount?: number
   /** audiobooks: length in seconds */
   duration?: number
-  /** a sample from Free Books ("My Samples") */
-  sample?: boolean
   /** where the book came from, e.g. "gutenberg:23962" or "librivox:47" */
   source?: string
   /** multi-part audiobooks (LibriVox): one entry per chapter */
@@ -86,7 +84,7 @@ export interface AudioTrack {
   duration?: number
 }
 
-/** "Get" / "Get Sample" from Free Books or Free Audiobooks. */
+/** "Read free" from Free books (a book or an audiobook). */
 export interface StoreGetRequest {
   kind: 'ebook' | 'audiobook'
   source: string
@@ -95,7 +93,6 @@ export interface StoreGetRequest {
   coverUrl?: string
   /** ebook download URL */
   url?: string
-  sample?: boolean
   tracks?: AudioTrack[]
 }
 

@@ -387,31 +387,6 @@ function makeEvents(bookId: string): EngineEvents {
 
 // --------------------------------------------------------------- component
 
-/** Fraction of a sample that can be read before the end-of-sample page. */
-export const SAMPLE_FRACTION = 0.1
-
-/** End-of-sample page: shown once a sample is read past its allowance. */
-function SampleEnd(): React.JSX.Element | null {
-  const t = useT()
-  const book = useReader((s) => s.book)
-  const r = useReader((s) => s.relocation)
-  if (!book?.sample || !r || r.progress < SAMPLE_FRACTION) return null
-  return (
-    <div className="reader-overlay sample-end" data-testid="sample-end">
-      <strong>{t('sampleEnd')}</strong>
-      <span>{t('sampleEndBody')}</span>
-      <div className="sample-end-actions">
-        <button className="btn accent" onClick={() => void window.folio.updateBook(book.id, { sample: false })}>
-          {t('getFullBook')}
-        </button>
-        <button className="btn" onClick={() => getEngine()?.prev()}>
-          {t('previousPage')}
-        </button>
-      </div>
-    </div>
-  )
-}
-
 /**
  * A running footer: the chapter under the left page, the page number under the
  * right one. Pointing at the page number spells out the page count and how much
@@ -884,7 +859,6 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
           )}
           {status === 'ready' && <Footer />}
           {status === 'ready' && <JumpHistory />}
-          {status === 'ready' && <SampleEnd />}
           {status === 'loading' && (
             <div className="reader-overlay">
               <div className="spinner" />

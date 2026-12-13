@@ -142,7 +142,6 @@ export default function LibraryApp(): React.JSX.Element {
       books: 'books',
       pdfs: 'pdfs',
       audiobooks: 'audiobooks',
-      samples: 'mySamples',
       search: 'searchNav',
       store: 'freeBooks',
       audiostore: 'freeAudiobooks',
@@ -288,9 +287,7 @@ export default function LibraryApp(): React.JSX.Element {
           ? t('emptyFinished')
           : section === 'audiobooks'
             ? t('emptyAudiobooks')
-            : section === 'samples'
-              ? t('emptySamples')
-              : t('emptyCollection')
+            : t('emptyCollection')
     content = (
       <div className="empty-state fill">
         <p>{hint}</p>

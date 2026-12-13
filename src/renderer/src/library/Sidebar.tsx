@@ -11,7 +11,6 @@ import {
   IconLibrary,
   IconPdf,
   IconPlus,
-  IconSample,
   IconStore,
   IconWantToRead
 } from '../components/Icons'
@@ -132,7 +131,6 @@ export function Sidebar(): React.JSX.Element {
         <NavItem id="books" icon={<IconBooks />} label={t('books')} />
         <NavItem id="audiobooks" icon={<IconHeadphones />} label={t('audiobooks')} />
         <NavItem id="pdfs" icon={<IconPdf />} label={t('pdfs')} />
-        <NavItem id="samples" icon={<IconSample />} label={t('mySamples')} />
         <div className="nav-header">{t('myCollections')}</div>
         {collections.map((c) => (
           <NavItem

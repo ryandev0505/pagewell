@@ -769,25 +769,6 @@ test.describe.serial('Pagewell', () => {
     await reader.close()
   })
 
-  test('Samples: My Samples, end-of-sample page, Get Full Book', async () => {
-    const { library, app } = ctx
-    const alice = await bookByTitle('Alice')
-    await library.evaluate((id) => window.folio.updateBook(id, { sample: true }), alice.id)
-    await library.click('nav >> text="我的試讀本"')
-    await expect(library.locator('.book-tile')).toHaveCount(1)
-    await expect(library.locator('.book-tile .badge.sample')).toBeVisible()
-
-    const reader = await openReader(app, library, 'Alice')
-    await waitReady(reader)
-    await reader.evaluate(() => (window as any).__folioReader.getEngine().goToProgress(0.5))
-    await expect(reader.locator('[data-testid="sample-end"]')).toBeVisible()
-    await reader.click('[data-testid="sample-end"] button.accent')
-    await expect(reader.locator('[data-testid="sample-end"]')).toHaveCount(0)
-    expect((await bookByTitle('Alice')).sample).toBe(false)
-    await expect(library.locator('.book-tile')).toHaveCount(0)
-    await reader.close()
-  })
-
   test('TXT: converted to chapters', async () => {
     const reader = await openReader(ctx.app, ctx.library, '紅樓夢')
     await waitReady(reader)
@@ -2180,7 +2161,7 @@ test.describe.serial('Pagewell before its first book', () => {
         await expect.poll(facesOfNames, { message: language }).toEqual(Array(6).fill([expect.stringContaining(face)]))
       }
       await library.evaluate(() => window.folio.updateSettings({ language: 'zh-TW' }))
-      // a book opens its sheet from Free books: get it, or a sample
+      // a book opens its sheet from Free books
       await tiles.first().click()
       const sheet = library.locator('.store-sheet')
       await expect(sheet.locator('.store-sheet-title')).toHaveText('西遊記')
@@ -2991,14 +2972,14 @@ test.describe.serial('Pagewell free books while gutenberg.org is down', () => {
           { timeout: 30_000 }
         )
         .toBe('gutenberg.pglaf.org')
-      // and so does Sample, with the book's cover
+      // and so does the book, with its cover
       await tile.click()
-      await library.click('.store-sheet button:has-text("試讀")')
+      await library.click('.store-sheet [data-testid="store-get"]')
       await expect
-        .poll(async () => (await library.evaluate(() => window.folio.getLibrary())).books.map((b) => `${b.sample} ${b.hasCover}`), {
+        .poll(async () => (await library.evaluate(() => window.folio.getLibrary())).books.map((b) => b.hasCover), {
           timeout: 60_000
         })
-        .toEqual(['true true'])
+        .toEqual([true])
       expect(await app.evaluate(() => (globalThis as unknown as { __gutenbergAsked: number }).__gutenbergAsked)).toBeGreaterThan(0)
     } finally {
       await app.close()
@@ -3007,7 +2988,7 @@ test.describe.serial('Pagewell free books while gutenberg.org is down', () => {
 })
 
 test.describe.serial('Pagewell free books (network)', () => {
-  test('Free Books shelves load; Sample adds to My Samples; LibriVox audiobooks stream', async () => {
+  test('Free Books shelves load; a book downloads; LibriVox audiobooks stream', async () => {
     const online = await fetch('https://gutendex.com/books/?ids=11')
       .then((r) => r.ok)
       .catch(() => false)
@@ -3028,21 +3009,18 @@ test.describe.serial('Pagewell free books (network)', () => {
       await library.click('nav >> text="免費書庫"')
       const freeShelf = library.locator('[data-shelf="gutenberg-popular"] .store-tile')
       await expect(freeShelf.first()).toBeVisible({ timeout: 90_000 })
-      // Sample downloads a classic into My Samples. Alice is on the popular shelf and is a
+      // Get downloads a classic into the library. Alice is on the popular shelf and is a
       // small file, so the download doesn't depend on how fast the server is today.
       const alice = library.locator('.store-tile', { hasText: "Alice's Adventures in Wonderland" })
       await expect(alice.first()).toBeVisible({ timeout: 90_000 })
       await alice.first().click()
       await expect(library.locator('.store-sheet')).toBeVisible()
-      await expect(library.locator('.store-sheet [data-testid="store-get"]')).toBeVisible()
-      await library.click('.store-sheet button:has-text("試讀")')
+      await library.click('.store-sheet [data-testid="store-get"]')
       await expect
-        .poll(async () => (await library.evaluate(() => window.folio.getLibrary())).books.filter((b) => b.sample).length, {
-          timeout: 120_000
-        })
+        .poll(async () => (await library.evaluate(() => window.folio.getLibrary())).books.length, { timeout: 120_000 })
         .toBe(1)
       await library.click('.store-sheet-close')
-      await library.click('nav >> text="我的試讀本"')
+      await library.click('nav >> text="全部"')
       await expect(library.locator('.book-tile')).toHaveCount(1)
 
       // Get a LibriVox audiobook: it streams chapter by chapter in the player

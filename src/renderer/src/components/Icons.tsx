@@ -30,7 +30,6 @@ import {
   DocumentPdf20Regular,
   Certificate20Regular,
   Code20Regular,
-  DocumentText20Regular,
   DocumentBulletList20Regular,
   FolderOpen20Regular,
   FullScreenMaximize20Regular,
@@ -94,7 +93,6 @@ export const IconFinished = (p: IconProps): React.JSX.Element => <CheckmarkCircl
 export const IconPdf = (p: IconProps): React.JSX.Element => <DocumentPdf20Regular {...p} />
 export const IconCollection = (p: IconProps): React.JSX.Element => <Collections20Regular {...p} />
 export const IconPlus = (p: IconProps): React.JSX.Element => <Add20Regular {...p} />
-export const IconSample = (p: IconProps): React.JSX.Element => <DocumentText20Regular {...p} />
 /** free books (public-domain library) */
 export const IconStore = (p: IconProps): React.JSX.Element => <BookGlobe20Regular {...p} />
 export const IconHeadphones = (p: IconProps): React.JSX.Element => <Headphones20Regular {...p} />

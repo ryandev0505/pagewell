@@ -671,12 +671,7 @@ function registerIpc(): void {
       throw new Error('Invalid store request')
     }
     const existing = store.findBySource(req.source)
-    if (existing) {
-      // "Get" on a sample turns it into the full book
-      if (!req.sample && existing.sample) store.updateBook(existing.id, { sample: false })
-      broadcastLibrary()
-      return { book: existing, existed: true }
-    }
+    if (existing) return { book: existing, existed: true }
     let book: BookRecord | undefined
     if (req.kind === 'ebook') {
       const url = checkStoreUrl(str(req.url), STORE_DOWNLOAD_HOSTS)
@@ -688,7 +683,6 @@ function registerIpc(): void {
         if (!imported) throw new Error('Import failed')
         book = store.setStoreInfo(imported.id, {
           source: req.source,
-          sample: !!req.sample,
           title: str(req.title).slice(0, 300),
           author: String(req.author ?? '').slice(0, 300)
         })

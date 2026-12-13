@@ -147,7 +147,7 @@ function StoreShelf({ def, onOpen }: { def: ShelfDef; onOpen(item: StoreItem): v
   )
 }
 
-/** Details of a catalogue book: Get / Sample / Open. */
+/** Details of a catalogue book: Get, or Open once it is in the library. */
 export function StoreDetail({ item, onClose }: { item: StoreItem; onClose(): void }): React.JSX.Element {
   const t = useT()
   const language = useAppStore((s) => s.settings.language)
@@ -168,7 +168,7 @@ export function StoreDetail({ item, onClose }: { item: StoreItem; onClose(): voi
     }
   }, [item.source, onClose])
 
-  const get = async (sample: boolean): Promise<void> => {
+  const get = async (): Promise<void> => {
     setBusy(-1)
     try {
       const res = await window.folio.storeGet({
@@ -178,10 +178,9 @@ export function StoreDetail({ item, onClose }: { item: StoreItem; onClose(): voi
         author: item.author,
         coverUrl: item.coverUrl,
         url: item.epubUrl,
-        sample,
         tracks: item.tracks
       })
-      showToast(sample ? t('addedSample') : t('addedToLibrary'))
+      showToast(t('addedToLibrary'))
       if (item.kind === 'audiobook') openBook(res.book.id)
     } catch (err) {
       console.error(err)
@@ -213,27 +212,13 @@ export function StoreDetail({ item, onClose }: { item: StoreItem; onClose(): voi
             </div>
             <div className="store-actions">
               {owned ? (
-                <>
-                  <button className="btn accent store-get" onClick={() => openBook(owned.id)}>
-                    {t('open')}
-                  </button>
-                  {owned.sample && (
-                    <button className="btn store-get secondary" disabled={busy !== null} onClick={() => void get(false)}>
-                      {t('getFullBook')}
-                    </button>
-                  )}
-                </>
+                <button className="btn accent store-get" onClick={() => openBook(owned.id)}>
+                  {t('open')}
+                </button>
               ) : (
-                <>
-                  <button className="btn accent store-get" data-testid="store-get" disabled={busy !== null} onClick={() => void get(false)}>
-                    {progress ?? t('getFree')}
-                  </button>
-                  {item.kind === 'ebook' && (
-                    <button className="btn store-get secondary" disabled={busy !== null} onClick={() => void get(true)}>
-                      {t('getSample')}
-                    </button>
-                  )}
-                </>
+                <button className="btn accent store-get" data-testid="store-get" disabled={busy !== null} onClick={() => void get()}>
+                  {progress ?? t('getFree')}
+                </button>
               )}
             </div>
           </div>
