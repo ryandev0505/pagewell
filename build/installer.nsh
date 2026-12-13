@@ -7,7 +7,9 @@
 ; OpenWithProgids entry offers Pagewell and changes no default.
 ;
 ; Pagewell also registers with Windows' Default apps (RegisteredApplications), so
-; Settings > Default reader can open Pagewell's own page there.
+; Settings > Default reader can open Pagewell's own page there. For that page Pagewell
+; needs to know whether it was installed for this user or for all users: install-mode.txt
+; next to Pagewell.exe says which ("CurrentUser" or "all").
 
 !macro pagewellProgId PROGID DESCRIPTION
   WriteRegStr SHELL_CONTEXT "Software\Classes\${PROGID}" "" "${DESCRIPTION}"
@@ -34,18 +36,33 @@
   WriteRegStr SHELL_CONTEXT "Software\Pagewell\Capabilities\FileAssociations" ".prc" "Pagewell.Kindle"
   WriteRegStr SHELL_CONTEXT "Software\RegisteredApplications" "Pagewell" "Software\Pagewell\Capabilities"
 
+  ; for this user, or for all users: where Windows keeps the registration above
+  Push $0
+  FileOpen $0 "$INSTDIR\install-mode.txt" w
+  FileWrite $0 "$installMode"
+  FileClose $0
+  Pop $0
+
   ; tell File Explorer its associations changed
   System::Call "shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)"
 !macroend
 
 !macro customUnInstall
-  DeleteRegValue SHELL_CONTEXT "Software\Classes\.txt\OpenWithProgids" "Pagewell.Text"
-  DeleteRegValue SHELL_CONTEXT "Software\Classes\.azw\OpenWithProgids" "Pagewell.Kindle"
-  DeleteRegValue SHELL_CONTEXT "Software\Classes\.prc\OpenWithProgids" "Pagewell.Kindle"
-  DeleteRegKey SHELL_CONTEXT "Software\Classes\Pagewell.Text"
-  DeleteRegKey SHELL_CONTEXT "Software\Classes\Pagewell.Kindle"
-  DeleteRegValue SHELL_CONTEXT "Software\RegisteredApplications" "Pagewell"
-  DeleteRegKey SHELL_CONTEXT "Software\Pagewell\Capabilities"
-  DeleteRegKey /ifempty SHELL_CONTEXT "Software\Pagewell"
-  System::Call "shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)"
+  ; an update uninstalls the old version and installs the new one, which writes all this
+  ; again: leave it for the new one instead of taking Pagewell out of Open with meanwhile
+  ${ifNot} ${isUpdated}
+    DeleteRegValue SHELL_CONTEXT "Software\Classes\.txt\OpenWithProgids" "Pagewell.Text"
+    DeleteRegValue SHELL_CONTEXT "Software\Classes\.azw\OpenWithProgids" "Pagewell.Kindle"
+    DeleteRegValue SHELL_CONTEXT "Software\Classes\.prc\OpenWithProgids" "Pagewell.Kindle"
+    ; the lists other apps share are left while they name anything else
+    DeleteRegKey /ifempty SHELL_CONTEXT "Software\Classes\.txt\OpenWithProgids"
+    DeleteRegKey /ifempty SHELL_CONTEXT "Software\Classes\.azw\OpenWithProgids"
+    DeleteRegKey /ifempty SHELL_CONTEXT "Software\Classes\.prc\OpenWithProgids"
+    DeleteRegKey SHELL_CONTEXT "Software\Classes\Pagewell.Text"
+    DeleteRegKey SHELL_CONTEXT "Software\Classes\Pagewell.Kindle"
+    DeleteRegValue SHELL_CONTEXT "Software\RegisteredApplications" "Pagewell"
+    DeleteRegKey SHELL_CONTEXT "Software\Pagewell\Capabilities"
+    DeleteRegKey /ifempty SHELL_CONTEXT "Software\Pagewell"
+    System::Call "shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)"
+  ${endIf}
 !macroend

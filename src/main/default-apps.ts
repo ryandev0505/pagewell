@@ -1,4 +1,4 @@
-import { existsSync } from 'fs'
+import { existsSync, readFileSync } from 'fs'
 import { dirname, join } from 'path'
 
 /** Pagewell's application in its Store package (package.json build.appx.applicationId). */
@@ -22,17 +22,30 @@ export function packageFamilyFromPath(exePath: string): string | null {
  * GitHub installer by the name it registers), else the Default apps page itself. Built here,
  * whole, from what the app knows: nothing from a page goes into it.
  */
-export function defaultAppsUri(app: { packageFamily?: string | null; registeredForUser?: boolean }): string {
+export function defaultAppsUri(app: { packageFamily?: string | null; installedFor?: InstalledFor | null }): string {
   if (app.packageFamily) return `ms-settings:defaultapps?registeredAUMID=${encodeURIComponent(`${app.packageFamily}!${STORE_APP_ID}`)}`
-  if (app.registeredForUser) return `ms-settings:defaultapps?registeredAppUser=${encodeURIComponent(REGISTERED_NAME)}`
+  // the installer registers Pagewell for the users it installs it for (HKCU or HKLM)
+  if (app.installedFor === 'all') return `ms-settings:defaultapps?registeredAppMachine=${encodeURIComponent(REGISTERED_NAME)}`
+  if (app.installedFor === 'user') return `ms-settings:defaultapps?registeredAppUser=${encodeURIComponent(REGISTERED_NAME)}`
   return 'ms-settings:defaultapps'
 }
 
+/** Who the GitHub installer installed this copy for: this Windows user, or all of them. */
+export type InstalledFor = 'user' | 'all'
+
 /**
  * Whether the GitHub installer put this copy in place, and with it registered Pagewell with
- * Default apps: its uninstaller stands next to Pagewell.exe (the portable copy and a run from
- * source have none). Read from the disk, not the registry: no program is started for it.
+ * Default apps, and for whom: its uninstaller stands next to Pagewell.exe (the portable copy
+ * and a run from source have none), and install-mode.txt says "all" for an install for all
+ * users (build/installer.nsh). Read from the disk, not the registry: no program is started.
  */
-export function installedByInstaller(exePath: string): boolean {
-  return existsSync(join(dirname(exePath), 'Uninstall Pagewell.exe'))
+export function installedFor(exePath: string): InstalledFor | null {
+  const dir = dirname(exePath)
+  if (!existsSync(join(dir, 'Uninstall Pagewell.exe'))) return null
+  try {
+    return readFileSync(join(dir, 'install-mode.txt'), 'utf8').trim().toLowerCase() === 'all' ? 'all' : 'user'
+  } catch {
+    // installed before the installer wrote the file: it installs for this user unless asked
+    return 'user'
+  }
 }

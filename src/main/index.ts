@@ -48,7 +48,7 @@ import { renderCardPng } from './cards'
 import { pageColors } from '../shared/reader-themes'
 import { feedbackUrl } from '../shared/feedback'
 import { STORE_REVIEW_URI } from '../shared/store-app'
-import { defaultAppsUri, installedByInstaller, packageFamilyFromPath } from './default-apps'
+import { defaultAppsUri, installedFor, packageFamilyFromPath } from './default-apps'
 import { SPEECH_SETTINGS_URI } from '../shared/speech'
 import { LATEST_RELEASE_API } from '../shared/updates'
 import { UpdateChecker } from './updates'
@@ -930,7 +930,7 @@ function registerIpc(): void {
   // Windows' Default apps page: the URI is made here, whole; the page asks for it and passes nothing
   ipcMain.handle(IPC.openDefaultApps, async () => {
     const packageFamily = process.windowsStore ? packageFamilyFromPath(process.execPath) : null
-    const uri = defaultAppsUri({ packageFamily, registeredForUser: !packageFamily && installedByInstaller(process.execPath) })
+    const uri = defaultAppsUri({ packageFamily, installedFor: packageFamily ? null : installedFor(process.execPath) })
     // tests record the page instead of opening Settings
     if (isTest) (globalThis as { pagewellDefaultAppsOpened?: string }).pagewellDefaultAppsOpened = uri
     else await shell.openExternal(uri)

@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { describe, expect, it } from 'vitest'
-import { defaultAppsUri, installedByInstaller, packageFamilyFromPath } from '../src/main/default-apps'
+import { defaultAppsUri, installedFor, packageFamilyFromPath } from '../src/main/default-apps'
 
 describe("Windows' Default apps page for Pagewell", () => {
   it("knows a Store package's family from where it is installed", () => {
@@ -17,17 +17,23 @@ describe("Windows' Default apps page for Pagewell", () => {
     expect(defaultAppsUri({ packageFamily: '12345Ryandev0505.Pagewell_abcdefghjkmnp' })).toBe(
       'ms-settings:defaultapps?registeredAUMID=12345Ryandev0505.Pagewell_abcdefghjkmnp!Pagewell'
     )
-    expect(defaultAppsUri({ registeredForUser: true })).toBe('ms-settings:defaultapps?registeredAppUser=Pagewell')
+    expect(defaultAppsUri({ installedFor: 'user' })).toBe('ms-settings:defaultapps?registeredAppUser=Pagewell')
+    expect(defaultAppsUri({ installedFor: 'all' })).toBe('ms-settings:defaultapps?registeredAppMachine=Pagewell')
     expect(defaultAppsUri({})).toBe('ms-settings:defaultapps')
   })
 
-  it('knows a copy the GitHub installer put in place by its uninstaller, without asking the registry', () => {
+  it('knows a copy the GitHub installer put in place, and for whom, without asking the registry', () => {
     const dir = mkdtempSync(join(tmpdir(), 'pagewell-install-'))
+    const exe = join(dir, 'Pagewell.exe')
     try {
-      writeFileSync(join(dir, 'Pagewell.exe'), '')
-      expect(installedByInstaller(join(dir, 'Pagewell.exe'))).toBe(false)
+      writeFileSync(exe, '')
+      expect(installedFor(exe)).toBeNull()
       writeFileSync(join(dir, 'Uninstall Pagewell.exe'), '')
-      expect(installedByInstaller(join(dir, 'Pagewell.exe'))).toBe(true)
+      expect(installedFor(exe)).toBe('user')
+      writeFileSync(join(dir, 'install-mode.txt'), 'CurrentUser')
+      expect(installedFor(exe)).toBe('user')
+      writeFileSync(join(dir, 'install-mode.txt'), 'all')
+      expect(installedFor(exe)).toBe('all')
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
