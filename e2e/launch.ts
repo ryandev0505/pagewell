@@ -13,8 +13,16 @@ export interface Launched {
   userData: string
 }
 
-/** Launch the built app (out/) with an isolated, empty profile, and any extra environment. */
-export async function launchApp(userData?: string, extraEnv: Record<string, string> = {}): Promise<Launched> {
+/**
+ * Launch the built app (out/) with an isolated, empty profile, and any extra environment.
+ * Playwright makes pages report a light colour scheme; `systemColors` leaves it to the app
+ * (its appearance setting sets Windows' theme for its windows).
+ */
+export async function launchApp(
+  userData?: string,
+  extraEnv: Record<string, string> = {},
+  { systemColors = false }: { systemColors?: boolean } = {}
+): Promise<Launched> {
   const dir = userData ?? mkdtempSync(join(tmpdir(), 'pagewell-e2e-'))
   // PAGEWELL_EXE=path/to/Pagewell.exe runs the tests against a packaged build.
   const exe = process.env.PAGEWELL_EXE
@@ -24,6 +32,7 @@ export async function launchApp(userData?: string, extraEnv: Record<string, stri
   const app = await electron.launch({
     ...(exe ? { executablePath: exe, args: [lang] } : { args: [ROOT, lang] }),
     cwd: ROOT,
+    ...(systemColors ? { colorScheme: null } : {}),
     env: { ...process.env, PAGEWELL_USER_DATA: dir, PAGEWELL_TEST: '1', ELECTRON_RENDERER_URL: '', ...extraEnv }
   })
   const library = await app.firstWindow()
