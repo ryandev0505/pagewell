@@ -60,6 +60,15 @@ export function locationCountsBySection(spinePositions: number[], sectionCount: 
   return counts
 }
 
+/**
+ * The longest book whose pages are counted in the background, in locations (about 1,000
+ * characters each). The count lays out every page, 11 to 13 ms a page on a fast PC: 紅樓夢
+ * (920 locations, 2,002 pages) in 25 seconds, a web novel of 12 MB (6,308 locations, 13,974
+ * pages) in two and a half minutes, and again at every new size of window or type. A longer
+ * book shows how far it is read instead, and each chapter's pages as it is shown.
+ */
+export const LONGEST_COUNTED = 2000
+
 /** How many layouts' page counts a book keeps: the window sizes and type it is read in. */
 export const PAGE_COUNT_LAYOUTS = 4
 

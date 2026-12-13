@@ -7,6 +7,7 @@ import {
   estimateCharsPerPage,
   LOCATIONS_VERSION,
   locationCountsBySection,
+  LONGEST_COUNTED,
   PAGE_COUNTS_VERSION,
   PageEstimator,
   paginationKey,
@@ -188,6 +189,8 @@ export class EpubEngine implements ReaderEngine {
   private location: EpubLocation | null = null
   private estimator: PageEstimator | null = null
   private locationsReady = false
+  /** a book too long to count its pages in the background (LONGEST_COUNTED), known once its locations are */
+  private tooLong = false
   private destroyed = false
   private cjk = false
   /** a Chinese book (not Japanese or Korean) */
@@ -437,6 +440,12 @@ export class EpubEngine implements ReaderEngine {
     const sections = (this.book.spine as any).spineItems?.length ?? (this.book.spine as any).length ?? 0
     this.estimator = new PageEstimator(locationCountsBySection(positions, sections), CHARS_PER_LOCATION)
     this.locationsReady = cfis.length > 0
+    this.tooLong = cfis.length > LONGEST_COUNTED
+  }
+
+  /** Whether the book's pages go uncounted: too long to count, and not counted for this layout before. */
+  private uncounted(): boolean {
+    return this.tooLong && !this.estimator?.complete
   }
 
   private buildToc(items: NavItem[]): void {
@@ -1054,6 +1063,7 @@ export class EpubEngine implements ReaderEngine {
         // counted: every section measured, or the count for this layout done (a section that
         // won't render is passed over, and isn't waited for)
         relocation.pagesCounted = this.estimator.complete || (this.paginator?.key === key && this.paginator.done)
+        if (this.uncounted()) relocation.tooLongToCount = true
         this.updateTocPages()
         // a chapter that ends inside this section: count up to the page the next one starts on
         const next = this.nextChapterInSection(loc.end.index, loc.end.cfi)
@@ -1085,8 +1095,10 @@ export class EpubEngine implements ReaderEngine {
     }
     if (!this.estimator) return
     for (const entry of this.flatToc) {
-      const page = this.pageAt(entry.spineIndex, entry.cfi)
+      // (a book whose pages go uncounted lists its chapters without pages: they would be estimates)
+      const page = this.uncounted() ? undefined : this.pageAt(entry.spineIndex, entry.cfi)
       if (page !== undefined) entry.item.page = page
+      else delete entry.item.page
     }
   }
 
@@ -1969,6 +1981,8 @@ export class EpubEngine implements ReaderEngine {
       this.paginator = { key, cancel: () => undefined, done: true }
       return
     }
+    // a book too long to count: its chapters are measured as they are shown
+    if (this.tooLong) return
     // a while after the layout last changed: a window being resized changes it again and again
     this.paginationDue = key
     this.paginationTimer = setTimeout(() => {

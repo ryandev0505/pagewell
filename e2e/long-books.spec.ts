@@ -16,6 +16,24 @@ async function waitReady(page: Page): Promise<void> {
   }, null, { timeout: 60_000 })
 }
 
+/** Notes each hidden rendition the engine makes to count pages (as performance.spec.ts does). */
+async function watchCounting(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const w = window as any
+    const book = w.__folioReader.getEngine().book
+    w.__counting = { renditions: 0 }
+    const renderTo = book.renderTo.bind(book)
+    book.renderTo = (...args: unknown[]) => {
+      w.__counting.renditions++
+      return renderTo(...args)
+    }
+  })
+}
+
+async function counting(page: Page): Promise<{ renditions: number }> {
+  return page.evaluate(() => (window as any).__counting)
+}
+
 async function closeReader(page: Page): Promise<void> {
   const closed = page.waitForEvent('close')
   await page.close()
@@ -111,6 +129,7 @@ function webNovel(): string {
 
 test.describe.serial('Pagewell a web novel too long to count', () => {
   let ctx: Launched
+  let reader: Page
 
   test.beforeAll(async () => {
     ctx = await launchApp(undefined, { PAGEWELL_HIDDEN: '1' })
@@ -129,5 +148,42 @@ test.describe.serial('Pagewell a web novel too long to count', () => {
   test('the library names it by the title and author at its top, not by its file', async () => {
     const book = await ctx.library.evaluate(async () => (await window.folio.getLibrary()).books[0])
     expect({ title: book.title, author: book.author }).toEqual({ title: '長夜書（測試長篇）', author: '測試' })
+  })
+
+  test("it shows how far it is read, and each chapter's pages, without counting the book's", async () => {
+    reader = await openReader(ctx.app, ctx.library, '長夜書')
+    await waitReady(reader)
+    await watchCounting(reader)
+    await reader.waitForFunction(() => (window as any).__folioReader.useReader.getState().relocation?.progressGuessed === false, null, {
+      timeout: 120_000
+    })
+    const locations = await reader.evaluate(() => (window as any).__folioReader.getEngine().book.locations.length())
+    expect(locations).toBeGreaterThan(2000)
+    // no page laid out in the background, now or later
+    await reader.waitForTimeout(4000)
+    expect((await counting(reader)).renditions).toBe(0)
+    const r = await reader.evaluate(() => (window as any).__folioReader.useReader.getState().relocation)
+    expect(r).toMatchObject({ tooLongToCount: true, pagesCounted: false })
+    // the footer: how far into the book, and what is left of the chapter, counted on the page
+    await expect(reader.locator('.footer-count')).toHaveText(/^\d+%$/)
+    await expect(reader.locator('.footer-left')).toBeVisible()
+    // the contents list chapters without pages, which would be estimates
+    await reader.keyboard.press('Control+t')
+    await expect(reader.locator('.toc-row').first()).toBeVisible()
+    expect(await reader.locator('.toc-row').count()).toBeGreaterThan(300)
+    await expect(reader.locator('.toc-page')).toHaveCount(0)
+    await reader.keyboard.press('Escape')
+  })
+
+  test('a page turn moves how far the book is read', async () => {
+    const before = await reader.evaluate(() => (window as any).__folioReader.useReader.getState().relocation.progress)
+    for (let i = 0; i < 3; i++) {
+      const location = await reader.evaluate(() => (window as any).__folioReader.useReader.getState().relocation.location)
+      await reader.keyboard.press('ArrowRight')
+      await expect.poll(() => reader.evaluate(() => (window as any).__folioReader.useReader.getState().relocation.location)).not.toBe(location)
+    }
+    const after = await reader.evaluate(() => (window as any).__folioReader.useReader.getState().relocation.progress)
+    expect(after).toBeGreaterThan(before)
+    await closeReader(reader)
   })
 })

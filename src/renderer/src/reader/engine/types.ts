@@ -31,6 +31,8 @@ export interface Relocation {
   totalPages?: number
   /** totalPages is counted, not estimated: every section's pages are known for this layout */
   pagesCounted?: boolean
+  /** the book is too long to count its pages (pages.ts LONGEST_COUNTED): its page numbers are estimates */
+  tooLongToCount?: boolean
   pagesLeftInChapter?: number
   atStart: boolean
   atEnd: boolean

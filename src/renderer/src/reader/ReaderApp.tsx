@@ -460,7 +460,8 @@ function Footer(): React.JSX.Element | null {
       </footer>
     )
   }
-  const page = r.pageRight ?? r.pageLeft
+  // a book too long to count its pages shows how far it is read: its page numbers are estimates
+  const page = r.tooLongToCount ? undefined : (r.pageRight ?? r.pageLeft)
   // the book's pages, once counted: an estimate can be far off (pages of pictures aren't in it)
   const total = r.pagesCounted === false ? undefined : r.totalPages
   const left = r.pagesLeftInChapter
