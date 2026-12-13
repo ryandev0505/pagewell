@@ -1,18 +1,20 @@
 import type { BookRecord, Collection, LibrarySort } from '@shared/types'
 
-export type SectionId =
-  | 'search'
-  | 'settings'
-  | 'store'
-  | 'audiostore'
-  | 'home'
-  | 'all'
-  | 'want'
-  | 'finished'
-  | 'books'
-  | 'pdfs'
-  | 'audiobooks'
-  | `collection:${string}`
+export type SectionId = 'search' | 'settings' | 'store' | 'home' | 'all' | 'want' | 'finished' | `collection:${string}`
+
+/** What the library holds, for the filters at the top of All: books to read, audiobooks, PDFs. */
+export type BookKind = 'books' | 'audiobooks' | 'pdfs'
+export const BOOK_KINDS: BookKind[] = ['books', 'audiobooks', 'pdfs']
+
+export function bookKind(book: BookRecord): BookKind {
+  return book.format === 'audio' ? 'audiobooks' : book.format === 'pdf' ? 'pdfs' : 'books'
+}
+
+/** The kinds a set of books has, in the filters' order. */
+export function kindsIn(books: BookRecord[]): BookKind[] {
+  const present = new Set(books.map(bookKind))
+  return BOOK_KINDS.filter((k) => present.has(k))
+}
 
 export function collectionIdOf(section: SectionId): string | null {
   return section.startsWith('collection:') ? section.slice('collection:'.length) : null
@@ -51,14 +53,15 @@ export function sortBooks(books: BookRecord[], sort: LibrarySort, locale = 'zh-H
   }
 }
 
-/** The books shown for a sidebar section, filtered by the search query and sorted. */
+/** The books shown for a sidebar section, filtered by the search query (and in All by kind) and sorted. */
 export function booksForSection(
   books: BookRecord[],
   collections: Collection[],
   section: SectionId,
   query: string,
   sort: LibrarySort,
-  locale?: string
+  locale?: string,
+  kind?: BookKind
 ): BookRecord[] {
   let list: BookRecord[]
   const collectionId = collectionIdOf(section)
@@ -75,14 +78,8 @@ export function booksForSection(
       case 'finished':
         list = books.filter((b) => b.finished)
         break
-      case 'books':
-        list = books.filter((b) => b.format === 'epub' || b.format === 'txt' || b.format === 'mobi')
-        break
-      case 'pdfs':
-        list = books.filter((b) => b.format === 'pdf')
-        break
-      case 'audiobooks':
-        list = books.filter((b) => b.format === 'audio')
+      case 'all':
+        list = kind ? books.filter((b) => bookKind(b) === kind) : books
         break
       default:
         list = books

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { sortLocale } from '@shared/language'
 import type { LibrarySort, LibraryViewMode } from '@shared/types'
 import appIcon from '../../../../build/icon-small.svg'
+import { ChipGroup } from '../components/ChipGroup'
 import { DialogHost } from '../components/Dialogs'
 import { BookInfoDialogHost } from './BookInfoDialog'
 import { RatingBar } from './RatingBar'
@@ -12,7 +13,7 @@ import '../styles/library.css'
 import { addBooksViaDialog, importPaths, newCollection, removeBooksWithConfirm } from './actions'
 import { BookGrid, BookList } from './BookViews'
 import { EmptyLibrary } from './EmptyLibrary'
-import { booksForSection, collectionIdOf, finishedTimeline } from './filter'
+import { booksForSection, collectionIdOf, finishedTimeline, kindsIn } from './filter'
 import { HomeView } from './HomeView'
 import { queueMetadataExtraction } from './importer'
 import { LibraryNotices, useLibraryUnavailable } from './LibraryNotices'
@@ -101,7 +102,7 @@ export default function LibraryApp(): React.JSX.Element {
   const t = useT()
   const dark = useLibraryDark()
   const settings = useAppStore((s) => s.settings)
-  const { books, collections, section, query, loaded, importing } = useLibrary()
+  const { books, collections, section, query, loaded, importing, kind } = useLibrary()
   const [fileDrag, setFileDrag] = useState(false)
 
   useEffect(() => {
@@ -126,9 +127,12 @@ export default function LibraryApp(): React.JSX.Element {
   }, [collections, section, loaded])
 
   const sort: LibrarySort = settings.librarySort
+  // All can show one kind of book, when the library has more than one
+  const kinds = useMemo(() => kindsIn(books), [books])
+  const shownKind = section === 'all' && kind && kinds.includes(kind) ? kind : undefined
   const visible = useMemo(
-    () => booksForSection(books, collections, section, query, sort, sortLocale(settings.language)),
-    [books, collections, section, query, sort, settings.language]
+    () => booksForSection(books, collections, section, query, sort, sortLocale(settings.language), shownKind),
+    [books, collections, section, query, sort, settings.language, shownKind]
   )
 
   const title = useMemo(() => {
@@ -139,12 +143,8 @@ export default function LibraryApp(): React.JSX.Element {
       all: 'all',
       want: 'wantToRead',
       finished: 'finished',
-      books: 'books',
-      pdfs: 'pdfs',
-      audiobooks: 'audiobooks',
       search: 'searchNav',
       store: 'freeBooks',
-      audiostore: 'freeAudiobooks',
       settings: 'settingsTitle'
     }
     return t(map[section] ?? 'all')
@@ -259,8 +259,8 @@ export default function LibraryApp(): React.JSX.Element {
   }
 
   const isHome = section === 'home'
-  const isLibraryPage = !isHome && !['search', 'store', 'audiostore', 'settings'].includes(section)
-  const reorderable = sort === 'manual' && section === 'all' && !query
+  const isLibraryPage = !isHome && !['search', 'store', 'settings'].includes(section)
+  const reorderable = sort === 'manual' && section === 'all' && !query && !shownKind
   const emptyLibrary = loaded && books.length === 0
   // the sync folder is away, or library.json couldn't be read: no "your library is empty"
   const unavailable = useLibraryUnavailable()
@@ -270,8 +270,8 @@ export default function LibraryApp(): React.JSX.Element {
     content = <SettingsPage />
   } else if (section === 'search') {
     content = <SearchView />
-  } else if (section === 'store' || section === 'audiostore') {
-    content = <StoreView kind={section === 'store' ? 'books' : 'audio'} />
+  } else if (section === 'store') {
+    content = <StoreView />
   } else if (emptyLibrary && unavailable) {
     content = <div className="empty-state fill">{unavailable === 'sync' && <p>{t('syncEmptyHint')}</p>}</div>
   } else if (emptyLibrary) {
@@ -285,9 +285,7 @@ export default function LibraryApp(): React.JSX.Element {
         ? t('emptyWantToRead')
         : section === 'finished'
           ? t('emptyFinished')
-          : section === 'audiobooks'
-            ? t('emptyAudiobooks')
-            : t('emptyCollection')
+          : t('emptyCollection')
     content = (
       <div className="empty-state fill">
         <p>{hint}</p>
@@ -365,6 +363,14 @@ export default function LibraryApp(): React.JSX.Element {
                 </div>
               )}
             </div>
+            {section === 'all' && !emptyLibrary && kinds.length > 1 && (
+              <ChipGroup
+                label={t('showKind')}
+                value={shownKind ?? 'all'}
+                options={[{ key: 'all', label: t('kindAll') }, ...kinds.map((k) => ({ key: k, label: t(k) }))]}
+                onChange={(k) => useLibrary.getState().setKind(k === 'all' ? null : k)}
+              />
+            )}
             {content}
           </div>
         </main>

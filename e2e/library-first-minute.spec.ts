@@ -300,6 +300,55 @@ test.describe.serial('Pagewell, the first minute', () => {
   })
 })
 
+test.describe.serial('Pagewell, a shorter sidebar', () => {
+  test("books, audiobooks and PDFs are filters of All; Free audiobooks is a tab of Free books", async () => {
+    const ctx = await launchApp(undefined, { PAGEWELL_HIDDEN: '1' })
+    try {
+      const { app, library } = ctx
+      // no catalogue answers: this is about the pages, not their shelves
+      await app.evaluate(({ session }) => {
+        for (const ses of [session.defaultSession, session.fromPartition('store-net')]) {
+          ses.protocol.handle('https', () => new Response('offline', { status: 503 }))
+        }
+      })
+      await importFixtures(library, ['alice.epub', 'sample.pdf', 'tone-audiobook.wav'])
+      // Home, the library, Want to read, Finished, Free books; then collections and Settings
+      await expect(library.locator('.nav-item .nav-label')).toHaveText(['首頁', '全部', '想讀', '已讀完', '免費書庫', '新增收藏', '設定'])
+      await library.click('nav >> text="全部"')
+      const chips = library.locator('.chip-group .chip')
+      await expect(chips).toHaveText(['全部', '書籍', '有聲書', 'PDF'])
+      await expect(chips.first()).toHaveAttribute('aria-checked', 'true')
+      await expect(library.locator('.book-tile')).toHaveCount(3)
+      await chips.filter({ hasText: 'PDF' }).click()
+      await expect(library.locator('.book-tile')).toHaveCount(1)
+      await expect(library.locator('.book-tile')).toContainText('Sample PDF')
+      // the arrow keys choose among them
+      await library.keyboard.press('ArrowLeft')
+      await expect(chips.filter({ hasText: '有聲書' })).toHaveAttribute('aria-checked', 'true')
+      await expect(library.locator('.book-tile')).toHaveCount(1)
+      await expect(library.locator('.book-tile')).toContainText('tone-audiobook')
+      await chips.filter({ hasText: '書籍' }).click()
+      await expect(library.locator('.book-tile')).toHaveCount(1)
+      await expect(library.locator('.book-tile')).toContainText('Alice')
+      // a page left and come back to shows the whole library again
+      await library.click('nav >> text="首頁"')
+      await library.click('nav >> text="全部"')
+      await expect(chips.first()).toHaveAttribute('aria-checked', 'true')
+      await expect(library.locator('.book-tile')).toHaveCount(3)
+      // Free books: books, and audiobooks in a tab of their own
+      await library.click('nav >> text="免費書庫"')
+      const tabs = library.locator('.store-view .chip')
+      await expect(tabs).toHaveText(['書籍', '有聲書'])
+      await expect(library.locator('.store-view .page-description')).toContainText('Project Gutenberg')
+      await tabs.filter({ hasText: '有聲書' }).click()
+      await expect(library.locator('.store-view .page-description')).toContainText('LibriVox')
+      await expect(library.locator('[data-shelf="librivox-classics"]')).toBeVisible()
+    } finally {
+      await ctx.app.close()
+    }
+  })
+})
+
 test.describe.serial('Pagewell without samples', () => {
   // up to 1.8 a free book could be taken as a "sample": the whole book, closed at a tenth by a
   // page that opened it for nothing
@@ -321,6 +370,8 @@ test.describe.serial('Pagewell without samples', () => {
       await library.click('nav >> text="全部"')
       await expect(library.locator('.book-tile')).toHaveCount(1)
       await expect(library.locator('.book-tile')).not.toContainText('試讀')
+      // (a library of one kind has nothing to filter)
+      await expect(library.locator('.chip-group')).toHaveCount(0)
       expect((await library.evaluate(() => window.folio.getLibrary())).books[0]).not.toHaveProperty('sample')
       const reader = await openReader(app, library, 'Alice')
       await waitReady(reader)

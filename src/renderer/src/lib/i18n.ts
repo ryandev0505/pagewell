@@ -284,7 +284,6 @@ const zh = {
   finishedDate: "完成日期",
   audiobooks: "有聲書",
   formatAudio: "有聲書",
-  emptyAudiobooks: "加入的有聲書（MP3、M4A、M4B 等）會顯示在這裡。",
   settingsTitle: "設定",
   general: "一般",
   reading: "閱讀",
@@ -336,7 +335,6 @@ const zh = {
   shareMail: "以電子郵件分享…",
   freeBooks: "免費書庫",
   freeAudiobooks: "免費有聲書",
-  discover: "探索",
   today: "今天",
   yesterday: "昨天",
   daysAgo: "{n} 天前",
@@ -504,7 +502,9 @@ const zh = {
   exportAction: '匯出…',
   // the first minute, the library, keyboard and Windows (1.9)
   moreFor: '更多：{title}',
-  readFree: '免費閱讀'
+  readFree: '免費閱讀',
+  showKind: '書的種類',
+  kindAll: '全部'
 }
 
 export type I18nKey = keyof typeof zh
@@ -515,7 +515,7 @@ const en: Record<I18nKey, string> = {
   search: 'Search',
   home: 'Home',
   library: 'Library',
-  all: 'All',
+  all: 'Library',
   wantToRead: 'Want to read',
   finished: 'Finished',
   books: 'Books',
@@ -789,7 +789,6 @@ const en: Record<I18nKey, string> = {
   finishedDate: "Date finished",
   audiobooks: "Audiobooks",
   formatAudio: "Audiobook",
-  emptyAudiobooks: "Audiobooks you add (MP3, M4A, M4B…) appear here.",
   settingsTitle: "Settings",
   general: "General",
   reading: "Reading",
@@ -841,7 +840,6 @@ const en: Record<I18nKey, string> = {
   shareMail: "Share via email…",
   freeBooks: "Free books",
   freeAudiobooks: "Free audiobooks",
-  discover: "Discover",
   today: "today",
   yesterday: "yesterday",
   daysAgo: "{n} days ago",
@@ -1009,7 +1007,9 @@ const en: Record<I18nKey, string> = {
   exportAction: 'Export…',
   // the first minute, the library, keyboard and Windows (1.9)
   moreFor: 'More options for {title}',
-  readFree: 'Read free'
+  readFree: 'Read free',
+  showKind: 'Kind of book',
+  kindAll: 'All'
 }
 
 const dictionaries: Record<Language, Record<I18nKey, string>> = { 'zh-TW': zh, 'zh-CN': zhCN, en }

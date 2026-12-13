@@ -3,6 +3,7 @@ import { GUTENBERG_WAIT_MS, gutenbergMirror } from '@shared/gutenberg-mirror'
 import { bookLanguageName } from '@shared/language'
 import { GeneratedCover } from '../components/BookCover'
 import { CardRow } from '../components/CardRow'
+import { ChipGroup } from '../components/ChipGroup'
 import { showToast } from '../components/Dialogs'
 import { IconHeadphones, IconX } from '../components/Icons'
 import { useAppStore, useT } from '../lib/app-store'
@@ -307,14 +308,24 @@ export function StoreDetail({ item, onClose }: { item: StoreItem; onClose(): voi
   )
 }
 
-/** Free books (Project Gutenberg) / free audiobooks (LibriVox). */
-export function StoreView({ kind }: { kind: 'books' | 'audio' }): React.JSX.Element {
+/** Free books: books from Project Gutenberg, and in a tab of their own audiobooks from LibriVox. */
+export function StoreView(): React.JSX.Element {
   const t = useT()
   const [selected, setSelected] = useState<StoreItem | null>(null)
-  const shelves = kind === 'books' ? BOOK_SHELVES : AUDIO_SHELVES
+  const tab = useLibrary((s) => s.storeTab)
+  const shelves = tab === 'books' ? BOOK_SHELVES : AUDIO_SHELVES
   return (
     <div className="store-view">
-      <p className="page-description">{t(kind === 'books' ? 'storeSubBooks' : 'storeSubAudio')}</p>
+      <ChipGroup
+        label={t('freeBooks')}
+        value={tab}
+        options={[
+          { key: 'books', label: t('books') },
+          { key: 'audio', label: t('audiobooks') }
+        ]}
+        onChange={(k) => useLibrary.getState().setStoreTab(k)}
+      />
+      <p className="page-description">{t(tab === 'books' ? 'storeSubBooks' : 'storeSubAudio')}</p>
       {shelves.map((def) => (
         <StoreShelf key={def.key} def={def} onOpen={setSelected} />
       ))}

@@ -122,7 +122,8 @@ test.describe.serial('Pagewell', () => {
     expect(txt.format).toBe('txt')
     expect(txt.author).toBe('曹雪芹')
     await expect(library.locator(`.book-tile[data-book-id="${txt.id}"] .gc-thread .gc-slip-title`)).toHaveText('紅樓夢')
-    await library.click('nav >> text="PDF"')
+    await library.click('nav >> text="全部"')
+    await library.click('.chip-group .chip[data-key="pdfs"]')
     await expect(library.locator('.book-tile')).toHaveCount(1)
     // Ctrl+F focuses the search box in the title bar; typing shows the Search page
     await library.keyboard.press('Control+F')
@@ -695,7 +696,8 @@ test.describe.serial('Pagewell', () => {
     const book = await bookByTitle('tone-audiobook')
     expect(book.format).toBe('audio')
     expect(book.duration).toBeGreaterThan(5)
-    await library.click('nav >> text="有聲書"')
+    await library.click('nav >> text="全部"')
+    await library.click('.chip-group .chip[data-key="audiobooks"]')
     await expect(library.locator('.book-tile')).toHaveCount(1)
 
     const player = await openReader(app, library, 'tone-audiobook')
@@ -3020,7 +3022,8 @@ test.describe.serial('Pagewell free books (network)', () => {
       await expect(library.locator('.book-tile')).toHaveCount(1)
 
       // Get a LibriVox audiobook: it streams chapter by chapter in the player
-      await library.click('nav >> text="免費有聲書"')
+      await library.click('nav >> text="免費書庫"')
+      await library.click('.store-view .chip[data-key="audio"]')
       const librivox = library.locator('[data-shelf="librivox-classics"] .store-tile')
       await expect(librivox.first()).toBeVisible({ timeout: 90_000 })
       await librivox.first().click()

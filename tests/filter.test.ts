@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { BookRecord, Collection } from '../src/shared/types'
-import { booksForSection, homeShelves, lastReadDay, progressLabel } from '../src/renderer/src/library/filter'
+import { booksForSection, homeShelves, kindsIn, lastReadDay, progressLabel } from '../src/renderer/src/library/filter'
+import type { BookKind } from '../src/renderer/src/library/filter'
 
 let n = 0
 function book(p: Partial<BookRecord>): BookRecord {
@@ -38,11 +39,19 @@ describe('booksForSection', () => {
     const ids = (s: Parameters<typeof booksForSection>[2]): string[] =>
       booksForSection(books, collections, s, '', 'title', 'en').map((b) => b.id)
     expect(ids('all')).toHaveLength(4)
-    expect(ids('pdfs')).toEqual(['b'])
-    expect(ids('books').sort()).toEqual(['a', 'c', 'd'])
     expect(ids('want')).toEqual(['b'])
     expect(ids('finished')).toEqual(['c'])
     expect(ids('collection:col').sort()).toEqual(['a', 'd'])
+  })
+
+  it('filters All by kind: books to read, audiobooks, PDFs', () => {
+    const ids = (kind: BookKind): string[] => booksForSection(books, collections, 'all', '', 'title', 'en', kind).map((b) => b.id)
+    expect(ids('pdfs')).toEqual(['b'])
+    expect(ids('books').sort()).toEqual(['a', 'c', 'd'])
+    expect(ids('audiobooks')).toEqual([])
+    // the filters offered are the kinds the library has, in their order
+    expect(kindsIn(books)).toEqual(['books', 'pdfs'])
+    expect(kindsIn([books[1]])).toEqual(['pdfs'])
   })
 
   it('keeps collection order when sorting manually', () => {

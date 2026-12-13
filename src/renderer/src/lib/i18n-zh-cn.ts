@@ -287,7 +287,6 @@ export const zhCN: Record<I18nKey, string> = {
   finishedDate: '读完日期',
   audiobooks: '有声书',
   formatAudio: '有声书',
-  emptyAudiobooks: '添加的有声书（MP3、M4A、M4B 等）会显示在这里。',
   settingsTitle: '设置',
   general: '常规',
   reading: '阅读',
@@ -339,7 +338,6 @@ export const zhCN: Record<I18nKey, string> = {
   shareMail: '通过电子邮件分享…',
   freeBooks: '免费书城',
   freeAudiobooks: '免费有声书',
-  discover: '发现',
   today: '今天',
   yesterday: '昨天',
   daysAgo: '{n} 天前',
@@ -507,5 +505,7 @@ export const zhCN: Record<I18nKey, string> = {
   exportAction: '导出…',
   // the first minute, the library, keyboard and Windows (1.9)
   moreFor: '更多：{title}',
-  readFree: '免费阅读'
+  readFree: '免费阅读',
+  showKind: '图书类型',
+  kindAll: '全部'
 }

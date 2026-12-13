@@ -69,6 +69,11 @@
   font-weight: 600;
   color: var(--text);
 }
+.nav-divider {
+  height: 1px;
+  margin: 8px 12px;
+  background: var(--divider);
+}
 .nav-item {
   position: relative;
   display: flex;
@@ -188,6 +193,44 @@
 .page-description {
   margin: -4px var(--page-x) 8px;
   color: var(--text-secondary);
+}
+
+/* filter chips under a page title: All · Books · Audiobooks · PDFs, or Free books' two tabs */
+.chip-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 var(--page-x) 16px;
+}
+.chip {
+  min-height: 32px;
+  padding: 0 16px;
+  border-radius: 16px;
+  border: 1px solid var(--control-stroke-strong);
+  background: var(--control-fill);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 20px;
+}
+.chip:hover {
+  background: var(--control-fill-hover);
+}
+.chip:active {
+  background: var(--control-fill-pressed);
+  color: var(--text-secondary);
+}
+.chip.selected {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.chip.selected:hover {
+  border-color: var(--accent-hover);
+  background: var(--accent-hover);
+}
+.chip:focus-visible {
+  border-radius: 16px;
+  outline-offset: 2px;
 }
 
 /* sections: a heading, an optional description and "See all" */

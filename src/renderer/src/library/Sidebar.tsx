@@ -1,15 +1,11 @@
 import { useState } from 'react'
 import { confirmDialog, promptDialog } from '../components/Dialogs'
 import {
-  IconBooks,
   IconCollection,
   IconFinished,
   IconGear,
-  IconAudioStore,
-  IconHeadphones,
   IconHome,
   IconLibrary,
-  IconPdf,
   IconPlus,
   IconStore,
   IconWantToRead
@@ -107,12 +103,8 @@ export function Sidebar(): React.JSX.Element {
   return (
     <aside className="nav-pane">
       <nav className="nav-scroll">
+        {/* the reader's own books; what kind of book is a filter of All, not a place */}
         <NavItem id="home" icon={<IconHome />} label={t('home')} />
-        {/* the free catalogues apart from the reader's own books */}
-        <div className="nav-header">{t('discover')}</div>
-        <NavItem id="store" icon={<IconStore />} label={t('freeBooks')} />
-        <NavItem id="audiostore" icon={<IconAudioStore />} label={t('freeAudiobooks')} />
-        <div className="nav-header">{t('library')}</div>
         <NavItem id="all" icon={<IconLibrary />} label={t('all')} />
         <NavItem
           id="want"
@@ -128,9 +120,9 @@ export function Sidebar(): React.JSX.Element {
           droppable
           onDropBooks={(ids) => ids.forEach((id) => void window.folio.updateBook(id, { finished: true }))}
         />
-        <NavItem id="books" icon={<IconBooks />} label={t('books')} />
-        <NavItem id="audiobooks" icon={<IconHeadphones />} label={t('audiobooks')} />
-        <NavItem id="pdfs" icon={<IconPdf />} label={t('pdfs')} />
+        {/* the free catalogue, books and audiobooks, apart from the reader's own */}
+        <div className="nav-divider" role="separator" />
+        <NavItem id="store" icon={<IconStore />} label={t('freeBooks')} />
         <div className="nav-header">{t('myCollections')}</div>
         {collections.map((c) => (
           <NavItem

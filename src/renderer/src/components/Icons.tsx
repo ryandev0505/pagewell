@@ -7,7 +7,6 @@ import {
   ArrowRight20Regular,
   ArrowSort20Regular,
   ArrowSync20Regular,
-  Book20Regular,
   BookGlobe20Regular,
   Bookmark20Filled,
   Bookmark20Regular,
@@ -27,7 +26,6 @@ import {
   Delete20Regular,
   DesktopPulse20Regular,
   Dismiss20Regular,
-  DocumentPdf20Regular,
   Certificate20Regular,
   Code20Regular,
   DocumentBulletList20Regular,
@@ -36,7 +34,6 @@ import {
   Globe20Regular,
   Grid20Regular,
   Headphones20Regular,
-  HeadphonesSoundWave20Regular,
   Notebook20Regular,
   Home20Regular,
   Heart20Regular,
@@ -87,10 +84,8 @@ type IconProps = SVGProps<SVGSVGElement> & { className?: string }
 
 export const IconLibrary = (p: IconProps): React.JSX.Element => <Library20Regular {...p} />
 export const IconHome = (p: IconProps): React.JSX.Element => <Home20Regular {...p} />
-export const IconBooks = (p: IconProps): React.JSX.Element => <Book20Regular {...p} />
 export const IconWantToRead = (p: IconProps): React.JSX.Element => <BookStar20Regular {...p} />
 export const IconFinished = (p: IconProps): React.JSX.Element => <CheckmarkCircle20Regular {...p} />
-export const IconPdf = (p: IconProps): React.JSX.Element => <DocumentPdf20Regular {...p} />
 export const IconCollection = (p: IconProps): React.JSX.Element => <Collections20Regular {...p} />
 export const IconPlus = (p: IconProps): React.JSX.Element => <Add20Regular {...p} />
 /** free books (public-domain library) */
@@ -99,7 +94,6 @@ export const IconHeadphones = (p: IconProps): React.JSX.Element => <Headphones20
 /** free audiobooks (public-domain recordings) */
 /** a rating in the Microsoft Store */
 export const IconHeart = (p: IconProps): React.JSX.Element => <Heart20Regular {...p} />
-export const IconAudioStore = (p: IconProps): React.JSX.Element => <HeadphonesSoundWave20Regular {...p} />
 export const IconGear = (p: IconProps): React.JSX.Element => <Settings20Regular {...p} />
 export const IconBookOpen = (p: IconProps): React.JSX.Element => <BookOpen20Regular {...p} />
 export const IconDownload = (p: IconProps): React.JSX.Element => <ArrowDownload20Regular {...p} />
