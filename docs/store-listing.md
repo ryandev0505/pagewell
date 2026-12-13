@@ -194,23 +194,29 @@ The Store's search finds an app by these words, so the name and the first lines 
 **Description**
 
 ```text
-頁頁是 Windows 的電子書閱讀器，可以讀 EPUB、MOBI、AZW3、PDF、TXT，也能聽有聲書。免費，沒有廣告，不用帳號。
+頁頁是 Windows 的電子書閱讀器：免費、沒有廣告、不用帳號，書和畫線都沒有數量上限。可以讀 EPUB、MOBI、AZW3、PDF、TXT 和有聲書，也會唸書給你聽。
 
-直排與簡繁轉換
-• 直排：中文的 EPUB、TXT 都能改成直書，由右往左翻頁。出版社做的直排書，打開就是直排。
-• 簡體書用繁體看，還可以換成台灣用語（軟件→軟體）；繁體書也能用簡體看。只改顯示，不改檔案。
+聽書
+• 按「朗讀」，Windows 的語音從這一頁一路唸到書末：正在唸的句子會標出來，頁面自己翻、自己換章，直排也一樣。
+• 語速、語音都能換；睡眠計時 15、30、60 分鐘或讀完本章就停。EPUB、TXT、MOBI、AZW3 都能聽。
+
+中文書，排得像一本書
 • TXT 小說：自動判斷編碼（Big5、GBK、UTF-8）、自動分章，每行硬換行的舊檔還原成完整的段落。
+• 不用調設定：標點用中文字型、一律全形，行距加大、左右對齊，每一回從新的一頁開始。
+• 簡體書用繁體看，還可以換成台灣用語（軟件→軟體）；繁體書也能用簡體看。只改顯示，不改檔案。
+• 直排：中文的 EPUB、TXT 都能改成直書，由右往左翻頁。出版社做的直排書，開啟就是直排。
 
 讀起來像書
-• 六種紙：白紙、宣紙、霧灰、牛皮紙、青瓷、高對比，各有淺色與深色。
-• 六種字體風格，內附思源宋體。字級、行距、邊界都能調。
+• 六種紙：白紙、宣紙、霧灰、牛皮紙、青瓷、高對比，各有淺色與深色，預設跟著 Windows 的深色模式。
+• 字體風格、字級、行距、邊界都能調，內附思源宋體。
 • 左右翻頁，或往下捲動；視窗夠寬就兩頁並排。
 • 註釋在原頁浮出來，不用翻到書末。漫畫、繪本（固定版面的 EPUB）可以由右往左翻。
 
 讀過的，留下來
-• 五色畫線、筆記、書籤，書中搜尋。
+• 五色畫線、筆記、書籤，書中搜尋；畫線與筆記可以匯出成 Markdown 或純文字。
 • 書摘卡片：選一段文字，排成一頁古書，蓋上藏書印，存成圖片分享。
 • 閱讀目標、連續天數，和一年的閱讀回顧。
+• 備份與還原：整個書櫃存成一個 ZIP，換電腦、重灌都帶得走；頁頁也每天自動留最近七天的副本。
 • 書櫃放在 OneDrive、Dropbox 或 Google 雲端硬碟，多台電腦接著讀。
 
 手邊沒有書？免費書庫有西遊記、三國演義、紅樓夢、傲慢與偏見等公版電子書（Project Gutenberg），和 LibriVox 的有聲書。
@@ -222,23 +228,26 @@ The Store's search finds an app by these words, so the name and the first lines 
 
 ```text
 EPUB、MOBI、AZW3、PDF、TXT 電子書閱讀器，也能播放有聲書
-中文書改成直排，由右往左翻頁
-簡體書以繁體顯示，繁體書也能以簡體顯示
+聽書：Windows 的語音一路唸到書末，標出正在唸的句子
 TXT 小說自動判斷編碼、自動分章
+簡體書以繁體顯示，繁體書也能以簡體顯示
+中文書改成直排，由右往左翻頁
+書和畫線都沒有數量上限，沒有帳號、沒有廣告
 六種紙、六種字體風格，各有淺色與深色
-五色畫線、筆記、書籤、書中搜尋
-漫畫與繪本（固定版面的 EPUB），由右往左翻
+五色畫線、筆記、書籤、書中搜尋，可匯出成 Markdown
 書摘卡片：把一段文字排成一頁書分享
 閱讀目標與一年的閱讀回顧
+備份與還原整個書櫃
+漫畫與繪本（固定版面的 EPUB），由右往左翻
 免費公版電子書與有聲書（Project Gutenberg、LibriVox）
 用 OneDrive、Dropbox 或 Google 雲端硬碟同步
-沒有帳號、沒有廣告、不蒐集資料，開源（GPL-3.0）
+不蒐集資料，開源（GPL-3.0）
 ```
 
 **Short description**
 
 ```text
-Windows 電子書閱讀器：EPUB、MOBI、AZW3、PDF、TXT 和有聲書。中文直排、簡繁轉換；TXT 小說自動分章。免費，沒有廣告，不用帳號。
+Windows 電子書閱讀器：EPUB、MOBI、AZW3、PDF、TXT 和有聲書，也會唸書給你聽。中文直排、簡繁轉換；TXT 小說自動分章。免費、沒有廣告、不用帳號，書和畫線都沒有數量上限。
 ```
 
 **Keywords**
@@ -268,24 +277,29 @@ Copyright © 2026 ryandev0505。以 GPL-3.0-or-later 授權。
 **Description**
 
 ```text
-Pagewell is an e-book reader for Windows. Open your EPUB, MOBI, AZW3, PDF and TXT files, and listen to audiobooks. It's free, with no ads and no account.
+Pagewell is an e-book reader for Windows. It's free, with no ads, no account and no limits on books or highlights. Open your EPUB, MOBI, AZW3, PDF and TXT files, listen to audiobooks, and have your books read aloud.
+
+Read aloud
+• Press Read aloud and a Windows voice reads from your page to the end of the book, marking each sentence and turning the pages for you.
+• Pick the speed and the voice, and set a sleep timer for 15, 30 or 60 minutes or the end of the chapter. It reads EPUB, TXT, MOBI and AZW3.
 
 Pages that look like a book
 • Two pages side by side on a wide window, or one long scroll.
-• Six papers, each light or dark: white, rice paper, mist, kraft, celadon and high contrast.
-• Six type styles. Change the size, the spacing and the margins; long words are hyphenated.
+• Six papers, each light or dark: white, rice paper, mist, kraft, celadon and high contrast. The page follows Windows' dark mode.
+• Type styles that suit each book. Change the size, the spacing and the margins; long words are hyphenated.
 • Footnotes open on the page you're on, without a trip to the back of the book.
 • Comics and picture books (fixed-layout EPUB), right to left for manga.
 
 Keep what you read
-• Highlights in five colors, notes, bookmarks and search.
+• Highlights in five colors, notes, bookmarks and search. Export your highlights and notes as Markdown or plain text.
 • Quote cards: turn a passage into an image of a printed page, ready to share.
 • Reading goals, streaks and a review of your year.
+• Back up your whole library to one ZIP file and restore it, on this PC or a new one. Pagewell also keeps a daily copy for the last seven days.
 • Put your library in a OneDrive, Dropbox or Google Drive folder and read on from any of your PCs.
 
 Nothing to read? Browse free classics from Project Gutenberg and free audiobooks from LibriVox.
 
-Reading in Chinese? Set a Chinese EPUB or TXT in vertical lines, right to left, and show Simplified characters as Traditional, or the other way round.
+Reading in Chinese? Chinese books are set like a printed book. Set a Chinese EPUB or TXT in vertical lines, right to left, and show Simplified characters as Traditional, or the other way round.
 
 Your books and notes stay on your PC, and no data is collected. Books locked with DRM can't be opened. Pagewell is free software (GPL-3.0), with its source on GitHub.
 ```
@@ -294,23 +308,26 @@ Your books and notes stay on your PC, and no data is collected. Books locked wit
 
 ```text
 Reads EPUB, MOBI, AZW3, PDF and TXT e-books, and plays audiobooks
+Read aloud: a Windows voice reads to the end of the book, marking each sentence
+No limits on books or highlights, no account, no ads
 Two pages side by side, or continuous scrolling
 Six papers and six type styles, each light or dark
-Highlights in five colors, notes, bookmarks and search
+Highlights in five colors, notes, bookmarks and search; export to Markdown
 Footnotes open on the page you're on
 Comics and picture books (fixed-layout EPUB), right to left for manga
 Quote cards: a passage set as a page of a book, to share
 Reading goals and a review of your year
+Back up and restore your whole library
 Free public-domain e-books and audiobooks (Project Gutenberg, LibriVox)
 Sync through OneDrive, Dropbox or Google Drive
 Vertical Chinese text, and Simplified and Traditional characters
-No account, no ads, no data collected; open source (GPL-3.0)
+No data collected; open source (GPL-3.0)
 ```
 
 **Short description**
 
 ```text
-An e-book reader for Windows: EPUB, MOBI, AZW3, PDF, TXT and audiobooks, set like a real book. Free, with no ads and no account.
+An e-book reader for Windows: EPUB, MOBI, AZW3, PDF, TXT and audiobooks, set like a real book and read aloud. Free, with no ads, no account and no limits on books or highlights.
 ```
 
 **Keywords**
@@ -340,24 +357,29 @@ Copyright © 2026 ryandev0505. Licensed under GPL-3.0-or-later.
 **Description**
 
 ```text
-页页是 Windows 的电子书阅读器，可以读 EPUB、MOBI、AZW3、PDF、TXT，也能听有声书。免费，没有广告，不用登录。
+页页是 Windows 的电子书阅读器：免费、没有广告、不用登录，书和划线都没有数量上限。可以读 EPUB、MOBI、AZW3、PDF、TXT 和有声书，还会念书给你听。
 
 打开 TXT，像翻开一本书
 • 自动判断编码（GBK、Big5、UTF-8），自动分章，每行硬换行的旧文件还原成完整的段落。
-• 段首缩两格，内置思源宋体，标点位置按大陆的规范。
+• 不用改设置：段首缩两格，标点用中文字体、一律全角，行距加大、两端对齐，每一回从新的一页开始；内置思源宋体，标点位置按大陆的规范。
 • 繁体书用简体看，还可以换成大陆用语（軟體→软件）。只改显示，不改文件。
 • 竖排：中文的 EPUB、TXT 都能改成竖排，从右往左翻页。
 
+听书
+• 点“朗读”，Windows 的语音从这一页一路念到书末：正在念的句子会标出来，页面自己翻、自己换章，竖排也一样。
+• 语速、语音都能换；定时关闭可选 15、30、60 分钟或读完本章。EPUB、TXT、MOBI、AZW3 都能听。
+
 读起来舒服
-• 六种纸：白纸、宣纸、雾灰、牛皮纸、青瓷、高对比，各有浅色和深色。
-• 六种字体风格，字号、行距、边距都能调。
+• 六种纸：白纸、宣纸、雾灰、牛皮纸、青瓷、高对比，各有浅色和深色，默认跟随 Windows 的深色模式。
+• 字体风格、字号、行距、边距都能调。
 • 左右翻页，或往下滚动；窗口够宽就两页并排。
 • 注释在原页浮出来，不用翻到书末。漫画、绘本（固定版式的 EPUB）可以从右往左翻。
 
 读过的，留下来
-• 五色划线、笔记、书签，书内搜索。
+• 五色划线、笔记、书签，书内搜索；划线和笔记可以导出为 Markdown 或纯文本。
 • 书摘卡片：选一段文字，排成一页古书，盖上藏书印，存成图片分享。
 • 阅读目标、连续天数，和一年的阅读回顾。
+• 备份与恢复：整个书库保存为一个 ZIP，换电脑、重装系统都能带走；页页也每天自动保留最近七天的副本。
 • 书库放在 OneDrive 等云盘的文件夹里，多台电脑接着读。
 
 手边没有书？免费书城有西游记、三国演义、红楼梦、傲慢与偏见等公版电子书（Project Gutenberg），和 LibriVox 的有声书。
@@ -370,22 +392,25 @@ Copyright © 2026 ryandev0505. Licensed under GPL-3.0-or-later.
 ```text
 EPUB、MOBI、AZW3、PDF、TXT 电子书阅读器，也能播放有声书
 TXT 小说自动判断编码、自动分章
+听书：Windows 的语音一路念到书末，标出正在念的句子
+书和划线都没有数量上限，没有账号、没有广告
 繁体书用简体显示，简体书也能用繁体显示
 中文书改成竖排，从右往左翻页
 六种纸、六种字体风格，各有浅色和深色
-五色划线、笔记、书签、书内搜索
+五色划线、笔记、书签、书内搜索，可导出为 Markdown
 漫画与绘本（固定版式的 EPUB），从右往左翻
 书摘卡片：把一段文字排成一页书分享
 阅读目标与一年的阅读回顾
+备份与恢复整个书库
 免费公版电子书和有声书（Project Gutenberg、LibriVox）
 用云盘文件夹在多台电脑之间同步
-没有账号、没有广告、不收集数据，开源（GPL-3.0）
+不收集数据，开源（GPL-3.0）
 ```
 
 **Short description**
 
 ```text
-Windows 电子书阅读器：EPUB、MOBI、AZW3、PDF、TXT 和有声书。TXT 小说自动分章，排得像一本书；支持竖排和繁简转换。免费，没有广告，不用登录。
+Windows 电子书阅读器：EPUB、MOBI、AZW3、PDF、TXT 和有声书，还会念书给你听。TXT 小说自动分章，排得像一本书；支持竖排和繁简转换。免费、没有广告、不用登录，书和划线都没有数量上限。
 ```
 
 **Keywords**
