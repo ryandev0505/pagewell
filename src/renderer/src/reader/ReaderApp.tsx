@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { BookRecord, ChineseDisplay } from '@shared/types'
+import type { Bookmark, BookRecord, ChineseDisplay } from '@shared/types'
 import { bookSettings } from '@shared/reader-themes'
 import { withAppName } from '../components/AppName'
 import { noteKeyboardInput } from '../components/dialog-focus'
@@ -404,6 +404,15 @@ function makeEvents(bookId: string): EngineEvents {
 
 // --------------------------------------------------------------- component
 
+/** Whether a bookmark is on the pages in view: looked for again only when the pages or the bookmarks change. */
+let bookmarkSeen: { relocation: Relocation | null; bookmarks: Bookmark[]; visible: boolean } | null = null
+function bookmarkInView(s: ReturnType<typeof useReader.getState>): boolean {
+  if (bookmarkSeen?.relocation !== s.relocation || bookmarkSeen.bookmarks !== s.data.bookmarks) {
+    bookmarkSeen = { relocation: s.relocation, bookmarks: s.data.bookmarks, visible: !!visibleBookmark() }
+  }
+  return bookmarkSeen.visible
+}
+
 /**
  * A running footer: the chapter under the left page, the page number under the
  * right one. Pointing at the page number spells out the page count and how much
@@ -540,8 +549,10 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
   const notesOpen = useReader((s) => s.notesOpen)
   const cardDraft = useReader((s) => s.cardDraft)
   const chromeVisible = useReader((s) => s.chromeVisible)
-  const relocation = useReader((s) => s.relocation)
-  const bookmarks = useReader((s) => s.data.bookmarks)
+  // the reader isn't drawn again at every turn: only what follows the pages (the footer, these)
+  const atStart = useReader((s) => s.relocation?.atStart ?? true)
+  const atEnd = useReader((s) => s.relocation?.atEnd ?? false)
+  const bookmarked = useReader(bookmarkInView)
   const kind = useReader((s) => s.engineKind)
   const viewportRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
@@ -836,11 +847,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
     else scheduleChromeHide()
   }, [panel, notesOpen])
 
-  const bookmarked = useMemo(() => !!visibleBookmark(), [relocation, bookmarks]) // eslint-disable-line react-hooks/exhaustive-deps
-
   const engine = getEngine()
-  const atStart = relocation?.atStart ?? true
-  const atEnd = relocation?.atEnd ?? false
   const rootStyle = {
     '--r-bg': theme.bg,
     '--r-text': theme.text,
