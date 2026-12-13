@@ -1,5 +1,5 @@
 import { expect, Page, test } from '@playwright/test'
-import { mkdtempSync, readFileSync } from 'fs'
+import { mkdtempSync, readFileSync, statSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { importFixtures, launchApp, Launched, openReader } from './launch'
@@ -7,8 +7,8 @@ import { importFixtures, launchApp, Launched, openReader } from './launch'
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 // Work the reader does in the background, and what a page turn costs elsewhere: page counts
-// kept for each layout and counted when the reader is idle; how far a book is read, written to
-// library.json within 10 s.
+// kept for each layout and counted when the reader is idle; how far a book is read, sent to
+// the library alone and written to library.json within 10 s.
 
 async function waitReady(page: Page): Promise<void> {
   await page.waitForFunction(() => {
@@ -171,6 +171,51 @@ async function libraryProgress(library: Page): Promise<number> {
 const libraryFile = (userData: string): string => join(userData, 'library', 'library.json')
 
 test.describe.serial('Pagewell reading progress', () => {
+  test('a page turn tells the library only how far the book is read, and library.json is written within 10 s, not at every turn', async () => {
+    const ctx = await launchApp()
+    try {
+      await importFixtures(ctx.library, ['alice.epub'])
+      await ctx.library.click('nav >> text="全部"')
+      const id = await ctx.library.evaluate(async () => (await window.folio.getLibrary()).books[0].id)
+      const reader = await openReader(ctx.app, ctx.library, 'Alice')
+      await waitReady(reader)
+      await reader.waitForTimeout(1500)
+      await ctx.library.evaluate(() => {
+        const w = window as any
+        w.__heard = { library: 0, progress: 0 }
+        window.folio.onLibraryChanged(() => w.__heard.library++)
+        window.folio.onBookProgress(() => w.__heard.progress++)
+      })
+      // every write of library.json while the pages turn
+      let writtenAt = statSync(libraryFile(ctx.userData)).mtimeMs
+      let writes = 0
+      const watch = setInterval(() => {
+        const at = statSync(libraryFile(ctx.userData), { throwIfNoEntry: false })?.mtimeMs
+        if (at && at !== writtenAt) {
+          writes++
+          writtenAt = at
+        }
+      }, 5)
+      const start = Date.now()
+      await turnPages(reader, 8)
+      clearInterval(watch)
+      const heard = await ctx.library.evaluate(() => (window as any).__heard)
+      expect(heard.progress).toBeGreaterThanOrEqual(8)
+      // (reading time is sent with the library every 15 s)
+      expect(heard.library).toBeLessThanOrEqual(1)
+      // at most one write in 10 s (it was one a turn)
+      expect(writes).toBeLessThanOrEqual(Math.ceil((Date.now() - start) / 10_000))
+      // the book's tile shows how far it is read
+      const { progress } = await relocation(reader)
+      await expect(ctx.library.locator(`.book-tile[data-book-id="${id}"] .progress-text`)).toHaveText(`${Math.max(1, Math.floor(progress * 100))}%`)
+      await expect
+        .poll(() => JSON.parse(readFileSync(libraryFile(ctx.userData), 'utf8')).books[0].progress, { timeout: 15_000 })
+        .toBe(progress)
+    } finally {
+      await ctx.app.close()
+    }
+  })
+
   test('turning pages, quitting and opening the book again keeps the place', async () => {
     const userData = mkdtempSync(join(tmpdir(), 'pagewell-e2e-progress-'))
     let ctx = await launchApp(userData)

@@ -54,11 +54,22 @@ function useLibrarySync(): void {
       }))
       useAppStore.getState().setSettings(state.settings)
     })
+    // a page turned in a reader: only that book changes
+    const offProgress = window.folio.onBookProgress((id, progress) => {
+      useLibrary.setState((s) => {
+        const i = s.books.findIndex((b) => b.id === id)
+        if (i < 0 || s.books[i].progress === progress) return s
+        const books = [...s.books]
+        books[i] = { ...books[i], progress }
+        return { books }
+      })
+    })
     const offSettings = window.folio.onSettingsChanged((settings) => useAppStore.getState().setSettings(settings))
     const offOpenSettings = window.folio.onOpenSettings(() => useLibrary.getState().setSection('settings'))
     return () => {
       disposed = true
       offLib()
+      offProgress()
       offSettings()
       offOpenSettings()
     }

@@ -52,6 +52,7 @@ const api: FolioApi = {
   isFullScreen: () => ipcRenderer.invoke(IPC.isFullScreen),
   closeWindow: () => ipcRenderer.send(IPC.closeWindow),
   onLibraryChanged: (cb) => subscribe<[LibraryState]>(IPC.libraryChanged, cb),
+  onBookProgress: (cb) => subscribe<[string, number]>(IPC.bookProgress, cb),
   onSettingsChanged: (cb) => subscribe<[AppSettings]>(IPC.settingsChanged, cb),
   onBookDataChanged: (cb) => subscribe<[string, BookData]>(IPC.bookDataChanged, cb),
   onFullScreenChanged: (cb) => subscribe<[boolean]>(IPC.fullScreenChanged, cb),

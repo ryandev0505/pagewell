@@ -918,8 +918,13 @@ function registerIpc(): void {
     const data = store.saveBookData(id, patch)
     if (!data) return
     if (typeof patch.progress === 'number') {
-      store.updateProgress(id, patch.progress)
-      broadcastLibrary()
+      // a page turn: the other windows are told only how far the book is read, not sent the library
+      const book = store.updateProgress(id, patch.progress)
+      if (book) {
+        for (const win of allWindows()) {
+          if (win.webContents !== sender) win.webContents.send(IPC.bookProgress, id, book.progress)
+        }
+      }
     }
     if (patch.annotations || patch.bookmarks) broadcastBookData(id, data, sender)
   }
