@@ -1051,6 +1051,9 @@ export class EpubEngine implements ReaderEngine {
           if (storyPages !== undefined && shown <= storyPages) total = storyPages
         }
         relocation.totalPages = Math.max(total, shown)
+        // counted: every section measured, or the count for this layout done (a section that
+        // won't render is passed over, and isn't waited for)
+        relocation.pagesCounted = this.estimator.complete || (this.paginator?.key === key && this.paginator.done)
         this.updateTocPages()
         // a chapter that ends inside this section: count up to the page the next one starts on
         const next = this.nextChapterInSection(loc.end.index, loc.end.cfi)

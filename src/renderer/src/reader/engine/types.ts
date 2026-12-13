@@ -29,6 +29,8 @@ export interface Relocation {
   pageLeft?: number
   pageRight?: number
   totalPages?: number
+  /** totalPages is counted, not estimated: every section's pages are known for this layout */
+  pagesCounted?: boolean
   pagesLeftInChapter?: number
   atStart: boolean
   atEnd: boolean

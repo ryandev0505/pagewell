@@ -572,5 +572,6 @@ export const zhCN: Record<I18nKey, string> = {
   playbackPosition: '播放位置',
   // the engines loaded with each book (1.9 performance)
   openAppDamaged: '页页缺少打开这本书所需的文件',
-  openAppDamagedBody: '这本书没有问题，是页页自己的文件不完整。请在 Windows 设置的“应用”中修复页页，或重新安装页页。'
+  openAppDamagedBody: '这本书没有问题，是页页自己的文件不完整。请在 Windows 设置的“应用”中修复页页，或重新安装页页。',
+  countingPages: '正在计算这本书的页数…'
 }

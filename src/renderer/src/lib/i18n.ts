@@ -571,7 +571,8 @@ const zh = {
   playbackPosition: '播放位置',
   // the engines loaded with each book (1.9 performance): when one won't load
   openAppDamaged: '頁頁缺少開啟這本書需要的檔案',
-  openAppDamagedBody: '這本書沒有問題，是頁頁自己的檔案不完整。請在 Windows 設定的「應用程式」中修復頁頁，或重新安裝頁頁。'
+  openAppDamagedBody: '這本書沒有問題，是頁頁自己的檔案不完整。請在 Windows 設定的「應用程式」中修復頁頁，或重新安裝頁頁。',
+  countingPages: '正在計算這本書的頁數…'
 }
 
 export type I18nKey = keyof typeof zh
@@ -1141,7 +1142,8 @@ const en: Record<I18nKey, string> = {
   playbackPosition: 'Position',
   // the engines loaded with each book (1.9 performance)
   openAppDamaged: 'Pagewell is missing a file it needs to open this book',
-  openAppDamagedBody: 'The book is fine: Pagewell’s own files are incomplete. Repair Pagewell in Windows Settings under Apps, or install it again.'
+  openAppDamagedBody: 'The book is fine: Pagewell’s own files are incomplete. Repair Pagewell in Windows Settings under Apps, or install it again.',
+  countingPages: 'Counting the book’s pages…'
 }
 
 const dictionaries: Record<Language, Record<I18nKey, string>> = { 'zh-TW': zh, 'zh-CN': zhCN, en }

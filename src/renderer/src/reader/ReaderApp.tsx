@@ -461,6 +461,8 @@ function Footer(): React.JSX.Element | null {
     )
   }
   const page = r.pageRight ?? r.pageLeft
+  // the book's pages, once counted: an estimate can be far off (pages of pictures aren't in it)
+  const total = r.pagesCounted === false ? undefined : r.totalPages
   const left = r.pagesLeftInChapter
   // what is left of the chapter, and about how long it takes at this sitting's pace
   const minutes = left ? pace.minutesFor(left) : undefined
@@ -475,9 +477,12 @@ function Footer(): React.JSX.Element | null {
       {chapter}
       <span className="footer-page" data-testid="page-number">
         {chapterLeft && <span className="footer-left">{chapterLeft}</span>}
-        <span className="footer-count" title={page && r.totalPages ? t('pageOf', { n: page, total: r.totalPages }) : undefined}>
+        <span
+          className="footer-count"
+          title={page && total ? t('pageOf', { n: page, total }) : page && r.pagesCounted === false ? t('countingPages') : undefined}
+        >
           {/* a book just opened: no page numbers yet, and no percentage until its text is measured */}
-          {page ? (r.totalPages ? `${page} / ${r.totalPages}` : page) : r.progressGuessed ? '' : `${pct}%`}
+          {page ? (total ? `${page} / ${total}` : page) : r.progressGuessed ? '' : `${pct}%`}
         </span>
       </span>
     </footer>
