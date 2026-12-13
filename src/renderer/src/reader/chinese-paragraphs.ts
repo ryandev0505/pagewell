@@ -11,11 +11,13 @@
  *   as headings and give a book without contents its chapters;
  * - prose is often wrapped at a fixed width with <br>, as verse is set; a <br> that ends no
  *   sentence is marked, and the page hides it, so the prose runs on as a paragraph;
- * Apart from the first, only attributes change: no CFI moves.
+ * - the punctuation of Big5-era text is set in the forms a book is printed in, one
+ *   character for one (chinese.ts);
+ * Apart from the first, only attributes change, and characters one for one: no CFI moves.
  */
 
 import { isChapterHeading } from '../lib/txt'
-import { hasHan } from './chinese'
+import { convertDocument, endsWithFullStops, fullWidthPunctuation, hasHan } from './chinese'
 
 /** a paragraph that already starts with an indent of ideographic spaces */
 export const LEAD_ATTR = 'data-folio-lead'
@@ -155,6 +157,8 @@ export function prepareChineseChapter(doc: Document): void {
   splitRunOnParagraphs(doc)
   markParagraphs(doc)
   markLineBreaks(doc)
+  const fullStops = endsWithFullStops((doc.body ?? doc.documentElement)?.textContent ?? '')
+  convertDocument(doc, (text) => fullWidthPunctuation(text, fullStops))
 }
 
 /** The rules that set Chinese paragraphs as a book does (injected with the reader's CSS). */

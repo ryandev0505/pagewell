@@ -5,7 +5,9 @@ import {
   curlyQuotes,
   tidyCjkSpaces,
   verticalMarkup,
+  endsWithFullStops,
   equalLengthTerms,
+  fullWidthPunctuation,
   isChineseText,
   lengthKeeping,
   loadSimplified,
@@ -163,9 +165,21 @@ describe('Simplified books shown in Traditional', () => {
     expect(tidyCjkSpaces('he said “ok” and left')).toBe('he said “ok” and left')
     // after a comma, or before an opening mark, the line may break
     expect(tidyCjkSpaces('海藏中，\n那一塊')).toBe(`海藏中，${SPACE}那一塊`)
-    expect(tidyCjkSpaces('叫道：\n「小的們')).toBe(`叫道：${SPACE}「小的們`)
+    // ...but between two marks the gap goes after them, so the browser sets the pair close
+    expect(tidyCjkSpaces('叫道：\n「小的們')).toBe(`叫道：「${JOINER}小的們`)
     // text as the reader means it (copied, read aloud) has neither
     expect(stripSoftHyphens(tidyCjkSpaces('海藏中\n，那一塊 天河'))).toBe('海藏中，那一塊天河')
+  })
+
+  it('sets two punctuation marks close where a line break was between them', () => {
+    const JOINER = String.fromCharCode(0x2060)
+    const SPACE = String.fromCharCode(0x200b)
+    // 三國志演義: Project Gutenberg wraps lines before the full stop; the mark moves up, the gap follows
+    const text = '號為「十常侍」\n。帝尊信張讓'
+    expect(tidyCjkSpaces(text)).toBe(`號為「十常侍」。${SPACE}帝尊信張讓`)
+    expect(tidyCjkSpaces(text)).toHaveLength(text.length)
+    // after an opening bracket the line may not break: a word joiner
+    expect(tidyCjkSpaces('敖欽道：\n「大哥')).toBe(`敖欽道：「${JOINER}大哥`)
   })
 
   it('closes the gaps beside the curly quotes of a mainland edition too', () => {
@@ -173,6 +187,27 @@ describe('Simplified books shown in Traditional', () => {
     expect(tidyCjkSpaces('如何？”\n悟空道：\n“静字门中是甚正果？” 祖师道')).toBe('如何？”​悟空道：​“静字门中是甚正果？”​祖师道')
     // a quotation in Latin text keeps its spaces, even with Chinese inside the quotes
     expect(tidyCjkSpaces('he said “a” “b”, then “你好” and left')).toBe('he said “a” “b”, then “你好” and left')
+  })
+
+  it('sets the punctuation of Big5-era text in the forms a book is printed in, one for one', () => {
+    const text = '子時得陽氣，而丑則雞鳴﹔寅不通光﹖《魯迅︰吶喊》關羽,張飛;劉備:好!'
+    // (the last ! has no Chinese character after it)
+    expect(fullWidthPunctuation(text)).toBe('子時得陽氣，而丑則雞鳴；寅不通光？《魯迅：吶喊》關羽，張飛；劉備：好!')
+    expect(fullWidthPunctuation(text)).toHaveLength(text.length)
+    // a ? between Chinese characters stands for one the transcriber lacked; Latin text keeps its own
+    expect(fullWidthPunctuation('編作?子 Hello, world: 1,000')).toBe('編作?子 Hello, world: 1,000')
+  })
+
+  it('reads ． as a 。 in a text that ends its sentences with it, and as a separator elsewhere', () => {
+    // 紅樓夢 as a GB-era text: ． ends most sentences, which a Traditional face draws as a middle dot
+    const gb = '張如圭者．他本系此地人．雨村自是歡喜．”如海道．３．１４'
+    expect(endsWithFullStops(gb)).toBe(true)
+    expect(fullWidthPunctuation(gb, true)).toBe('張如圭者。他本系此地人。雨村自是歡喜。”如海道。３．１４')
+    expect(fullWidthPunctuation(gb, true)).toHaveLength(gb.length)
+    // a translation that parts a foreign name with ． and ends its sentences with 。
+    const names = '喬治．華盛頓到了。約翰．亞當斯也來了。他們坐下。'
+    expect(endsWithFullStops(names)).toBe(false)
+    expect(fullWidthPunctuation(names)).toBe(names)
   })
 
   it('turns a query typed in Traditional into Simplified for searching', async () => {

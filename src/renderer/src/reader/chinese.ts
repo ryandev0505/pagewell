@@ -204,15 +204,27 @@ const NO_LINE_END = new RegExp(`[${OPENING}“‘]`)
  * A zero-width space lets a line break there, so a gap before a closing mark or after an
  * opening one is a word joiner instead (a line began with the comma of 海藏中⏎，那一塊).
  * Ideographic spaces (indents, verse) are not touched.
+ *
+ * Between two punctuation marks (道：⏎「大哥, 「十常侍」⏎。) any character at all keeps the
+ * browser from setting the pair close, as it does everywhere else on the page: there the
+ * second mark moves up to the first and the gap goes after them (道：「, a word joiner, 大哥: the
+ * same length), where a line may break as it could before.
  */
 export function tidyCjkSpaces(text: string): string {
   return text
+    .replace(PAIR_GAP, (pair: string, first: string, spaces: string, second: string, at: number, all: string) => {
+      const glued = NO_LINE_START.test(all.charAt(at + pair.length)) || NO_LINE_END.test(second)
+      return first + second + (glued ? WORD_JOINER : ZERO_WIDTH_SPACE).repeat(spaces.length)
+    })
     .replace(CJK_GAP, (spaces: string, at: number, all: string) => {
       const glued = NO_LINE_START.test(all.charAt(at + spaces.length)) || NO_LINE_END.test(all.charAt(at - 1))
       return (glued ? WORD_JOINER : ZERO_WIDTH_SPACE).repeat(spaces.length)
     })
     .replace(MARK_GAP, (spaces: string) => WORD_JOINER.repeat(spaces.length))
 }
+
+/** Two punctuation marks with a gap between them: ：⏎「, 」⏎。 (see tidyCjkSpaces). */
+const PAIR_GAP = new RegExp(`([${CLOSING}${OPENING}])([ \\t\\r\\n]+)([${CLOSING}${OPENING}])`, 'g')
 
 /** Curly quotes, which a mainland edition sets between Chinese characters (“…”, ‘…’). */
 const CURLY = '[‘’“”]*'
@@ -249,6 +261,53 @@ export function tidyDocumentSpaces(doc: Document): void {
 function lastChar(text: string): string {
   const code = text.charCodeAt(text.length - 1)
   return text.slice(code >= 0xdc00 && code <= 0xdfff ? -2 : -1)
+}
+
+/** Big5's small and vertical forms of punctuation, and the forms a book is set in. */
+const SMALL_FORMS: Record<string, string> = {
+  '﹐': '，',
+  '﹑': '、',
+  '﹒': '．',
+  '﹔': '；',
+  '﹕': '：',
+  '﹖': '？',
+  '﹗': '！',
+  '﹙': '（',
+  '﹚': '）',
+  '﹛': '｛',
+  '﹜': '｝',
+  '﹝': '〔',
+  '﹞': '〕',
+  '︰': '：',
+  '︓': '：'
+}
+const SMALL_FORM = /[﹐-﹞︰︓]/g
+const ASCII_PUNCTUATION: Record<string, string> = { ',': '，', ';': '；', ':': '：', '!': '！' }
+/** ASCII punctuation between two Chinese characters (not ?, which stands for one the transcriber lacked: 編作?子). */
+const ASCII_BETWEEN_HAN = /(?<=[㐀-䶿一-鿿豈-﫿])[,;:!](?=[㐀-䶿一-鿿豈-﫿])/g
+/** A full-width full stop after a Chinese character or a closing quote: where a sentence may end. */
+const FULL_STOP = /(?<=[㐀-䶿一-鿿豈-﫿”’」』])[．﹒]/g
+
+/**
+ * Punctuation as a Chinese book is set: the small forms (﹔﹖﹐) and the vertical colon (︰)
+ * of Big5-era text, which Project Gutenberg's Chinese books carry and a font draws narrow
+ * and low, and off the column in vertical lines; and ASCII , ; : ! between Chinese
+ * characters. With fullStops (endsWithFullStops), a full stop after a sentence is a 。.
+ * One character for one, so offsets keep.
+ */
+export function fullWidthPunctuation(text: string, fullStops = false): string {
+  const out = text.replace(SMALL_FORM, (c) => SMALL_FORMS[c] ?? c).replace(ASCII_BETWEEN_HAN, (c) => ASCII_PUNCTUATION[c])
+  return fullStops ? out.replace(FULL_STOP, '。') : out
+}
+
+/**
+ * Whether a text ends its sentences with the full-width full stop (．), as many GB-era texts
+ * do, more often than with 。. A Traditional face draws ． as a middle dot, the mark that
+ * parts a foreign name (喬治．華盛頓), which a book that uses it so keeps.
+ */
+export function endsWithFullStops(text: string): boolean {
+  const stops = text.match(FULL_STOP)?.length ?? 0
+  return stops > 2 && stops > (text.match(/。/g)?.length ?? 0)
 }
 
 /** Whether text has Han characters. */
