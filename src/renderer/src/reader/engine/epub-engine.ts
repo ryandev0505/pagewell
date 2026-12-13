@@ -1043,7 +1043,19 @@ export class EpubEngine implements ReaderEngine {
     this.opts.events.onRelocate(relocation)
   }
 
+  /** what the contents' page numbers were last worked out from */
+  private tocPagesFrom: { estimator: PageEstimator | null; version: number; toc: FlatToc[] } | null = null
+
+  /**
+   * The page each contents entry starts on, worked out again only when the pages or the
+   * entries have changed, not at every turn: each entry's page compares CFIs and finds its
+   * location, and a long book has a hundred entries and more.
+   */
   private updateTocPages(): void {
+    const from = { estimator: this.estimator, version: this.estimator?.version ?? 0, toc: this.flatToc }
+    const last = this.tocPagesFrom
+    if (last && last.estimator === from.estimator && last.version === from.version && last.toc === from.toc) return
+    this.tocPagesFrom = from
     if (this.opts.fixedLayout) {
       for (const entry of this.flatToc) if (entry.spineIndex >= 0) entry.item.page = entry.spineIndex + 1
       return

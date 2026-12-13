@@ -54,6 +54,21 @@ describe('PageEstimator', () => {
     expect(est.locationCount(7)).toBe(0)
   })
 
+  it('tells when its pages change, for what is worked out from them (the contents pages)', () => {
+    const est = new PageEstimator([2, 2], 1000)
+    est.setLayout(1000, 'a')
+    const v = est.version
+    est.measure(0, 3)
+    expect(est.version).not.toBe(v)
+    const measured = est.version
+    // a turn measures the page's chapter again, as it was
+    est.measure(0, 3)
+    est.setLayout(1000, 'a')
+    expect(est.version).toBe(measured)
+    est.setLayout(1000, 'b')
+    expect(est.version).not.toBe(measured)
+  })
+
   it('drops measurements when the layout changes', () => {
     const est = new PageEstimator([2, 2], 1000)
     est.setLayout(1000, 'a')

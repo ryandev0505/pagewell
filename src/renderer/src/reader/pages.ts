@@ -113,6 +113,7 @@ export class PageEstimator {
   private layoutKey = ''
   private measured = new Map<number, number>()
   private prefix: number[] | null = null
+  private changes = 0
 
   constructor(counts: number[], charsPerLocation: number) {
     this.counts = counts
@@ -142,10 +143,12 @@ export class PageEstimator {
       this.layoutKey = key
       this.measured.clear()
       this.prefix = null
+      this.changes++
     }
     if (Math.abs(charsPerPage - this.charsPerPage) > 0.5) {
       this.charsPerPage = Math.max(1, charsPerPage)
       this.prefix = null
+      this.changes++
     }
     return changed
   }
@@ -156,7 +159,13 @@ export class PageEstimator {
     if (this.measured.get(section) !== pages) {
       this.measured.set(section, pages)
       this.prefix = null
+      this.changes++
     }
+  }
+
+  /** A number that changes whenever the pages do: what was worked out from them may be out of date. */
+  get version(): number {
+    return this.changes
   }
 
   isMeasured(section: number): boolean {
