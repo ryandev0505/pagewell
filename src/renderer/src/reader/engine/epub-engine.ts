@@ -1520,6 +1520,168 @@ export class EpubEngine implements ReaderEngine {
     }
   }
 
+  // ------------------------------------------------------------- read aloud
+
+  /** the sentence being read aloud (read-aloud/), marked on the page, and the rendition it is marked in */
+  private speechMark: string | null = null
+  private speechMarkIn: AnyRendition | null = null
+
+  /** The chapters on the screen as they are shown (in other characters, hyphenated), to read them aloud. */
+  shownSections(): ShownSection[] {
+    const list = (this.rendition?.getContents() as unknown as Contents[]) ?? []
+    return list
+      .filter((contents) => !!contents.document?.body)
+      .map((contents) => {
+        const c = contents as unknown as { sectionIndex: number; cfiFromRange(r: Range): string; range(cfi: string): Range | null }
+        return {
+          index: c.sectionIndex,
+          document: contents.document,
+          cfiFromRange: (range: Range) => c.cfiFromRange(range),
+          range: (cfi: string) => {
+            try {
+              return c.range(cfi)
+            } catch {
+              return null
+            }
+          }
+        }
+      })
+      .sort((a, b) => a.index - b.index)
+  }
+
+  /** Where the pages in view start and end: a section, and a place in it. */
+  pagesInView(): { start: { index: number; cfi: string }; end: { index: number; cfi: string } } | null {
+    const loc = this.location
+    return loc ? { start: { index: loc.start.index, cfi: loc.start.cfi }, end: { index: loc.end.index, cfi: loc.end.cfi } } : null
+  }
+
+  /**
+   * Where a range of a chapter on the screen is: 0 on the pages in view (in part at least),
+   * -1 before them, 1 after them. `covered`: the pixels at the foot of a scrolled page that
+   * count as out of view (something over them hides them, or the text there is to be
+   * scrolled up before it is read).
+   */
+  placeOfRange(range: Range, section: number, covered = 0): -1 | 0 | 1 {
+    const host = this.opts.container.querySelector('.epub-container') as HTMLElement | null
+    const area = (host ?? this.opts.container).getBoundingClientRect()
+    const bottom = area.bottom - (this.settings.scrolled ? covered : 0)
+    const frame = (range.startContainer.ownerDocument?.defaultView?.frameElement as HTMLElement | null)?.getBoundingClientRect()
+    if (frame) {
+      for (const r of Array.from(range.getClientRects())) {
+        if (!r.width && !r.height) continue
+        const left = frame.left + r.left
+        const top = frame.top + r.top
+        if (left < area.right - 1 && left + r.width > area.left + 1 && top < bottom - 1 && top + r.height > area.top + 1) return 0
+      }
+    }
+    // not in view: before or after the start of the pages, in reading order
+    const loc = this.location
+    if (!loc || section > loc.start.index) return 1
+    if (section < loc.start.index) return -1
+    const contents = this.shownSections().find((s) => s.index === section)
+    const start = contents?.range(loc.start.cfi)
+    if (!start || start.startContainer.ownerDocument !== range.startContainer.ownerDocument) return 1
+    try {
+      return start.comparePoint(range.startContainer, range.startOffset) < 0 ? -1 : 1
+    } catch {
+      return 1
+    }
+  }
+
+  /**
+   * Shows a place read aloud: turns to the page it is on, or scrolls it a third of the way
+   * down a scrolled page. Waits until the page is placed.
+   */
+  async showReadingPlace(range: Range, cfi: string): Promise<void> {
+    const rendition = this.rendition
+    if (!rendition) return
+    if (this.settings.scrolled) {
+      const el = this.opts.container.querySelector('.epub-container') as HTMLElement | null
+      const frame = (range.startContainer.ownerDocument?.defaultView?.frameElement as HTMLElement | null)?.getBoundingClientRect()
+      if (!el || !frame) return
+      const area = el.getBoundingClientRect()
+      const top = frame.top + range.getBoundingClientRect().top
+      el.scrollTo({ top: el.scrollTop + top - area.top - area.height / 3, behavior: 'smooth' })
+      this.extendScroll()
+      return
+    }
+    const relocated = this.nextRelocation()
+    await rendition.display(cfi)
+    await relocated
+  }
+
+  /** Opens a section at its start (reading aloud goes on into the next chapter). */
+  async openSection(index: number): Promise<boolean> {
+    const section = (this.book.spine as any).get(index) as Section | null
+    const rendition = this.rendition
+    if (!section || !rendition) return false
+    const relocated = this.nextRelocation()
+    try {
+      await display(rendition, section.href)
+    } catch {
+      return false
+    }
+    await relocated
+    return true
+  }
+
+  /** Whether a section has any text, read from the book without showing it (a page of pictures has none). */
+  async sectionHasText(index: number): Promise<boolean> {
+    const section = (this.book.spine as any).get(index) as Section | null
+    if (!section) return false
+    try {
+      const loaded = (await section.load(this.book.load.bind(this.book))) as unknown as Node
+      const body = (loaded.ownerDocument ?? (loaded as Document)).body
+      return /\S/.test(body?.textContent ?? loaded.textContent ?? '')
+    } catch {
+      // a section that doesn't load is shown as well as it can be
+      return true
+    } finally {
+      section.unload()
+    }
+  }
+
+  /** The section read after a section (step 1) or before it (-1), leaving out those outside the reading order; -1 for none. */
+  sectionBeside(index: number, step: 1 | -1): number {
+    const section = (this.book.spine as any).get(index) as { next?(): Section | undefined; prev?(): Section | undefined } | null
+    const other = step > 0 ? section?.next?.() : section?.prev?.()
+    return other ? other.index : -1
+  }
+
+  /** The contents entry a place is in, to tell when reading aloud goes on into the next chapter. */
+  chapterAt(section: number, cfi?: string): string | undefined {
+    return this.chapterFor(section, cfi)?.item.id
+  }
+
+  /** Marks the sentence read aloud (null: none). The mark is the page's own: not saved, not a note. */
+  showSpeechMark(cfi: string | null): void {
+    // (a new rendition, for scrolling or vertical lines, starts without it)
+    if (this.speechMark === cfi && this.speechMarkIn === this.rendition) return
+    if (this.speechMark && this.speechMarkIn) {
+      try {
+        this.speechMarkIn.annotations.remove(this.speechMark, 'highlight')
+      } catch {
+        // gone with the view it was on
+      }
+    }
+    this.speechMark = null
+    this.speechMarkIn = null
+    // marks are kept by their range: a highlight of the reader's own on the same words stays
+    if (!cfi || !this.rendition || this.annotations.some((a) => a.cfi === cfi)) return
+    try {
+      // a wash of the page's own ink: not the blue of a selection, nor a highlighter's colour
+      this.rendition.annotations.highlight(cfi, {}, undefined, 'folio-speech', {
+        fill: this.theme.text,
+        'fill-opacity': this.theme.dark ? '0.15' : '0.09',
+        'mix-blend-mode': this.theme.dark ? 'normal' : 'multiply'
+      })
+      this.speechMark = cfi
+      this.speechMarkIn = this.rendition
+    } catch {
+      this.speechMark = null
+    }
+  }
+
   // ---------------------------------------------------------------- cleanup
 
   // ------------------------------------------------- background pagination
@@ -1641,4 +1803,14 @@ export class EpubEngine implements ReaderEngine {
   get fontStack(): string {
     return fontCss(this.settings.fontFamily, this.settings.script, false, this.settings.bitmapFree)
   }
+}
+
+/** A chapter on the screen, as it is shown, for reading it aloud (read-aloud/). */
+export interface ShownSection {
+  /** its place in the book's spine */
+  index: number
+  document: Document
+  cfiFromRange(range: Range): string
+  /** a CFI's range in this chapter, or null */
+  range(cfi: string): Range | null
 }
