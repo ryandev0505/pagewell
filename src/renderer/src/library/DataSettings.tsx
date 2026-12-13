@@ -1,12 +1,24 @@
+import { useEffect, useState } from 'react'
 import { sortLocale } from '@shared/language'
-import type { NotesFormat } from '@shared/data-safety'
-import { showToast } from '../components/Dialogs'
-import { IconExport } from '../components/Icons'
+import type { BackupError, LibraryInfo, NotesFormat } from '@shared/data-safety'
+import { confirmDialog, showToast } from '../components/Dialogs'
+import { IconBackup, IconExport, IconFolderOpen, IconRestore } from '../components/Icons'
 import { openMenuBelow } from '../components/Menu'
+import { ToggleSwitch } from '../components/ToggleSwitch'
 import { useAppStore, useT, type Translate } from '../lib/app-store'
+import { booksText, formatBytes, formatDateTime } from '../lib/data-health'
+import type { I18nKey } from '../lib/i18n'
 import { allNotes } from '../lib/notes-export'
 import { useLibrary } from './library-store'
 import { SettingsCard } from './SettingsPage'
+
+const BACKUP_ERRORS: Record<BackupError, I18nKey> = {
+  notBackup: 'backupErrorNotBackup',
+  busy: 'backupErrorBusy',
+  diskFull: 'reasonDiskFull',
+  noPermission: 'reasonNoPermission',
+  other: 'backupErrorOther'
+}
 
 function fileName(path: string): string {
   return path.split(/[\\/]/).pop() ?? path
@@ -31,12 +43,81 @@ async function exportAllNotes(format: NotesFormat, t: Translate): Promise<void> 
   if (path) showToast(t('exportedTo', { name: fileName(path) }), 3200)
 }
 
-/** Settings > Your data: every highlight and note at once. */
+/**
+ * Settings > Your data: where the library is (and that a Store uninstall deletes it), a
+ * backup to a folder the reader picks, restoring one, and every highlight and note at once.
+ */
 export function DataSettings(): React.JSX.Element {
   const t = useT()
+  const lang = useAppStore((s) => s.settings.language)
+  const [info, setInfo] = useState<LibraryInfo | null>(null)
+  const [includeBooks, setIncludeBooks] = useState(true)
+  const [busy, setBusy] = useState<'backup' | 'restore' | null>(null)
+  const bookCount = useLibrary((s) => s.books.length)
+
+  useEffect(() => {
+    void window.folio.getLibraryInfo().then(setInfo)
+  }, [bookCount])
+
+  const backup = async (): Promise<void> => {
+    setBusy('backup')
+    try {
+      const result = await window.folio.backupLibrary(includeBooks)
+      if (!result) return
+      if (result.error || !result.path) showToast(t('backupFailed', { reason: t(BACKUP_ERRORS[result.error ?? 'other']) }), 6000)
+      else showToast(t('backupDone', { name: fileName(result.path) }), 4000)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const restore = async (): Promise<void> => {
+    const picked = await window.folio.chooseBackup()
+    if (!picked) return
+    if ('error' in picked) {
+      showToast(t('restoreFailed', { reason: t(BACKUP_ERRORS[picked.error ?? 'other']) }), 6000)
+      return
+    }
+    const ok = await confirmDialog({
+      title: t('restoreConfirmTitle', { date: formatDateTime(picked.createdAt, lang) }),
+      body: t('restoreConfirmBody', { books: booksText(picked.books, t), files: t(picked.includesBooks ? 'restoreWithFiles' : 'restoreWithoutFiles') }),
+      okLabel: t('restoreOk')
+    })
+    if (!ok) return
+    setBusy('restore')
+    const result = await window.folio.restoreBackup(picked.token)
+    // done: the window starts again on the restored library
+    if (result.error) {
+      setBusy(null)
+      showToast(t('restoreFailed', { reason: t(BACKUP_ERRORS[result.error]) }), 6000)
+    }
+  }
+
   return (
     <>
       <h2 className="settings-group">{t('yourData')}</h2>
+      <SettingsCard
+        icon={<IconFolderOpen />}
+        title={t('libraryLocation')}
+        description={info ? `${info.path}\n${t(info.removedWithApp ? 'libraryLocationStore' : 'libraryLocationKept')}` : ''}
+      >
+        <button className="btn" onClick={() => void window.folio.openLibraryFolder()}>
+          {t('openFolder')}
+        </button>
+      </SettingsCard>
+      <SettingsCard icon={<IconBackup />} title={t('backupLibrary')} description={t('backupLibraryDesc')}>
+        <button className="btn" disabled={!!busy} onClick={() => void backup()}>
+          {busy === 'backup' ? t('backingUp') : t('backupAction')}
+        </button>
+      </SettingsCard>
+      <SettingsCard icon={null} title={t('includeBookFiles')} description={t('includeBookFilesDesc', { size: formatBytes(info?.booksBytes ?? 0) })}>
+        <ToggleSwitch on={includeBooks} label={t('includeBookFiles')} onChange={setIncludeBooks} />
+      </SettingsCard>
+      <SettingsCard icon={<IconRestore />} title={t('restoreLibrary')} description={t('restoreLibraryDesc')}>
+        <button className="btn" disabled={!!busy} onClick={() => void restore()}>
+          {t('restoreAction')}
+        </button>
+      </SettingsCard>
       <SettingsCard icon={<IconExport />} title={t('exportAllNotes')} description={t('exportAllNotesDesc')}>
         <button
           className="btn"

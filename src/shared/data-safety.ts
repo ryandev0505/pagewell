@@ -23,6 +23,8 @@ export interface LibraryHealth {
   adopted?: number
   /** the sync folder couldn't be reached at start-up (the library on this PC is shown) */
   syncUnavailable?: string
+  /** the library has just been restored from a backup; the one before was kept in `aside` */
+  restored?: { books: number; aside: string }
 }
 
 /** A book's highlights and notes couldn't be read: nothing is saved for it this session. */
@@ -37,6 +39,41 @@ export interface BookDataIssue {
 
 /** The error a book whose file has gone missing fails to open with. */
 export const BOOK_FILE_MISSING = 'BOOK_FILE_MISSING'
+
+/** Where the library is, for Settings. */
+export interface LibraryInfo {
+  /** the folder as File Explorer finds it */
+  path: string
+  books: number
+  /** the book files' size in bytes */
+  booksBytes: number
+  /** uninstalling the app deletes the folder (the Microsoft Store version's AppData) */
+  removedWithApp: boolean
+}
+
+export type BackupError = 'notBackup' | 'busy' | 'diskFull' | 'noPermission' | 'other'
+
+export interface BackupResult {
+  path?: string
+  books?: number
+  bytes?: number
+  error?: BackupError
+}
+
+/** A backup the reader picked, before they agree to restore it. */
+export interface RestorePreview {
+  token: string
+  fileName: string
+  createdAt: number
+  books: number
+  includesBooks: boolean
+}
+
+export interface RestoreResult {
+  books?: number
+  aside?: string
+  error?: BackupError
+}
 
 /** The text formats highlights and notes are exported in. */
 export type NotesFormat = 'md' | 'txt'

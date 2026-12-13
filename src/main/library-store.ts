@@ -1299,6 +1299,33 @@ export class LibraryStore {
     return empty
   }
 
+  /**
+   * The files of a backup: the library as this session knows it, each book's data, covers
+   * and, if asked for, the book files. Paths use forward slashes, as zips do.
+   */
+  backupSources(includeBooks: boolean): { name: string; data?: Buffer; file?: string }[] {
+    const sources: { name: string; data?: Buffer; file?: string }[] = [{ name: 'library.json', data: Buffer.from(JSON.stringify(this.state)) }]
+    for (const book of this.state.books) {
+      const cached = this.bookData.get(book.id)
+      if (cached) {
+        sources.push({ name: `data/${book.id}.json`, data: Buffer.from(JSON.stringify(cached)) })
+      } else {
+        const read = readTextFile(join(this.dataDir, `${book.id}.json`))
+        if (read.kind === 'ok' && isBookDataShape(parseJson(read.text))) sources.push({ name: `data/${book.id}.json`, data: Buffer.from(read.text) })
+      }
+      const cover = this.coverPath(book.id)
+      if (book.hasCover && existsSync(cover)) sources.push({ name: `covers/${book.id}.jpg`, file: cover })
+      const path = book.fileName ? join(this.booksDir, book.fileName) : ''
+      if (includeBooks && path && existsSync(path)) sources.push({ name: `books/${book.fileName}`, file: path })
+    }
+    return sources
+  }
+
+  /** The size of the book files, in bytes. */
+  get booksBytes(): number {
+    return this.state.books.reduce((n, b) => n + (b.fileName ? b.fileSize || 0 : 0), 0)
+  }
+
   /** Every book's highlights, for exporting them all (books without any are left out). */
   allAnnotations(): Record<string, Annotation[]> {
     const out: Record<string, Annotation[]> = {}

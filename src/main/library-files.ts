@@ -1,6 +1,23 @@
 // Reading the library's own files without mistaking "can't read it" for "there is nothing".
 import { readFileSync } from 'fs'
+import { win32 } from 'path'
 import { errorCode } from '../shared/data-safety'
+
+/**
+ * Where File Explorer finds a folder under %APPDATA% when Pagewell runs as the Microsoft
+ * Store version: Windows keeps a packaged app's AppData in a private folder of its package,
+ * %LOCALAPPDATA%\Packages\<family name>\LocalCache\Roaming, and removes it with the app.
+ * Null when the app isn't packaged or the folder isn't under %APPDATA%.
+ */
+export function packagedPath(path: string, execPath: string, appData: string, localAppData: string): string | null {
+  // ...\WindowsApps\<Name>_<Version>_<Architecture>_<ResourceId>_<PublisherId>\...
+  const m = /[\\/]WindowsApps[\\/]([^\\/]+)[\\/]/i.exec(execPath)
+  const parts = m ? m[1].split('_') : []
+  if (parts.length < 5 || !parts[0] || !parts[parts.length - 1]) return null
+  const rel = win32.relative(appData, path)
+  if (!rel || rel.startsWith('..') || win32.isAbsolute(rel)) return null
+  return win32.join(localAppData, 'Packages', `${parts[0]}_${parts[parts.length - 1]}`, 'LocalCache', 'Roaming', rel)
+}
 
 /** A file read: not there, there but unreadable (in use, a cloud file offline), or its text. */
 export type ReadOutcome = { kind: 'missing' } | { kind: 'unreadable'; code: string } | { kind: 'ok'; text: string }

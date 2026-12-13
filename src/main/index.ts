@@ -23,7 +23,7 @@ import { cpSync, createReadStream, createWriteStream, existsSync, mkdirSync, rea
 import { rm } from 'fs/promises'
 import { release, userInfo } from 'os'
 import { Readable } from 'stream'
-import { basename, dirname, join, resolve } from 'path'
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'path'
 import { fileURLToPath } from 'url'
 import {
   APP_NAME,
@@ -53,7 +53,9 @@ import { UpdateChecker } from './updates'
 import { migrateLegacyData, syncTarget } from './legacy-data'
 import { formatFromPath, LibraryStore } from './library-store'
 import { allowedFileUrl } from './file-guard'
-import type { LibraryHealth, NotesFormat } from '../shared/data-safety'
+import { errorCode, fileErrorReason, type BackupError, type LibraryHealth, type LibraryInfo, type NotesFormat } from '../shared/data-safety'
+import { backupFileName, freeFileName, readBackup, RestoreBusyError, restoreLibrary, writeBackup } from './backup'
+import { packagedPath } from './library-files'
 
 /** Height of the title bar area (the Windows caption buttons are drawn in it). */
 const TITLEBAR_HEIGHT = 48
@@ -971,10 +973,22 @@ function openStore(root: string, language: Language): LibraryStore {
   return opened
 }
 
+/** Another PC changed the shared folder: reload and refresh every window. */
+function watchSyncedLibrary(): void {
+  store.watchExternalChanges((change) => {
+    if (change.library) broadcastLibrary()
+    if (change.bookId) broadcastBookData(change.bookId, store.getBookData(change.bookId))
+  })
+}
+
+/** The library was restored from a backup this session (shown once, in the library). */
+let restoredInfo: LibraryHealth['restored']
+
 function libraryHealth(): LibraryHealth {
   return {
     ...store.getHealth(),
-    ...(syncState.unavailable ? { syncUnavailable: syncState.unavailable } : {})
+    ...(syncState.unavailable ? { syncUnavailable: syncState.unavailable } : {}),
+    ...(restoredInfo ? { restored: restoredInfo } : {})
   }
 }
 
@@ -992,6 +1006,22 @@ function adoptOrphanedBooks(): void {
   void store.adoptOrphans(title).then((n) => {
     if (n) broadcastLibrary()
   })
+}
+
+/** A folder as File Explorer finds it (the Store version's AppData is inside its package). */
+function folderShown(path: string): string {
+  if (!process.windowsStore) return path
+  const shown = packagedPath(path, process.execPath, app.getPath('appData'), process.env.LOCALAPPDATA ?? '')
+  return shown && existsSync(shown) ? shown : path
+}
+
+function libraryFolderShown(): string {
+  return folderShown(store.root)
+}
+
+function backupError(err: unknown): BackupError {
+  const reason = fileErrorReason(errorCode(err))
+  return reason === 'unreadable' ? 'other' : reason
 }
 
 /** A file name Windows accepts, from a book title. */
@@ -1059,6 +1089,95 @@ function registerDataIpc(): void {
     if (hiddenWindows) (globalThis as { __pagewellClipboard?: string }).__pagewellClipboard = str(text)
     else clipboard.writeText(str(text))
   })
+
+  // the Microsoft Store version; tests stand in for it with PAGEWELL_STORE_APP=1
+  const storeApp = !!process.windowsStore || (isTest && process.env.PAGEWELL_STORE_APP === '1')
+  ipcMain.handle(IPC.libraryInfo, (): LibraryInfo => {
+    // Windows deletes a packaged app's AppData with it (the folder that holds the user-data
+    // folder); a library elsewhere, such as a sync folder, stays
+    const rel = relative(dirname(app.getPath('userData')), store.root)
+    const inAppData = !!rel && !rel.startsWith('..') && !isAbsolute(rel)
+    return { path: libraryFolderShown(), books: store.getState().books.length, booksBytes: store.booksBytes, removedWithApp: storeApp && inAppData }
+  })
+  // only these two folders: never a path a window names
+  ipcMain.handle(IPC.openLibraryFolder, async (_e, which: unknown) => {
+    const path = which === 'restoredAside' ? restoredInfo?.aside : store.root
+    if (path && !isTest) await shell.openPath(folderShown(path))
+  })
+
+  ipcMain.handle(IPC.backupLibrary, async (event, includeBooks: unknown) => {
+    let dir = isTest ? process.env.PAGEWELL_BACKUP_DIR : undefined
+    if (!dir) {
+      const options: Electron.OpenDialogOptions = {
+        title: title(),
+        defaultPath: app.getPath('documents'),
+        properties: ['openDirectory', 'createDirectory']
+      }
+      const win = parentOf(event)
+      const res = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
+      if (res.canceled || !res.filePaths[0]) return null
+      dir = res.filePaths[0]
+    }
+    store.flushAll()
+    const books = store.getState().books.length
+    const path = join(dir, freeFileName(dir, backupFileName(new Date())))
+    try {
+      const withBooks = includeBooks === true
+      const manifest = { app: 'Pagewell' as const, version: app.getVersion(), createdAt: Date.now(), books, includesBooks: withBooks }
+      const bytes = await writeBackup(path, manifest, store.backupSources(withBooks))
+      return { path, books, bytes }
+    } catch (err) {
+      console.error('Backup failed', err)
+      return { error: backupError(err) }
+    }
+  })
+
+  /** Backups picked but not restored yet, by the token the window refers to them with. */
+  const picked = new Map<string, string>()
+  ipcMain.handle(IPC.chooseBackup, async (event) => {
+    let file = isTest ? process.env.PAGEWELL_RESTORE_FILE : undefined
+    if (!file) {
+      const options: Electron.OpenDialogOptions = {
+        title: title(),
+        defaultPath: app.getPath('documents'),
+        properties: ['openFile'],
+        filters: [{ name: 'Pagewell backup', extensions: ['zip'] }]
+      }
+      const win = parentOf(event)
+      const res = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
+      if (res.canceled || !res.filePaths[0]) return null
+      file = res.filePaths[0]
+    }
+    const manifest = await readBackup(file)
+    if (!manifest) return { error: 'notBackup' }
+    const token = createHash('sha1').update(`${file}\n${Date.now()}`).digest('hex')
+    picked.set(token, file)
+    return { token, fileName: basename(file), createdAt: manifest.createdAt, books: manifest.books, includesBooks: manifest.includesBooks }
+  })
+
+  ipcMain.handle(IPC.restoreBackup, async (_e, token: unknown) => {
+    const file = picked.get(str(token))
+    if (!file) return { error: 'notBackup' }
+    picked.delete(str(token))
+    const root = store.root
+    const language = store.getSettings().language
+    await settleForSwitch()
+    let aside: string
+    try {
+      aside = await restoreLibrary(file, root)
+    } catch (err) {
+      console.error('Restore failed', err)
+      if (syncState.enabled) watchSyncedLibrary()
+      return { error: err instanceof RestoreBusyError ? 'busy' : backupError(err) }
+    }
+    store = openStore(root, language)
+    restoredInfo = { books: store.getState().books.length, aside }
+    if (syncState.enabled) watchSyncedLibrary()
+    applyAppTheme()
+    // the library window starts again on the restored library
+    setTimeout(() => libraryWindow?.webContents.reload(), 100)
+    return { books: restoredInfo.books, aside }
+  })
 }
 
 // ---------------------------------------------------------------------------
@@ -1102,11 +1221,7 @@ if (gotLock) {
     if (synced && existsSync(synced)) {
       store = openStore(synced, language)
       syncState = { enabled: true, path: synced }
-      // another PC changed the shared folder: reload and refresh every window
-      store.watchExternalChanges((change) => {
-        if (change.library) broadcastLibrary()
-        if (change.bookId) broadcastBookData(change.bookId, store.getBookData(change.bookId))
-      })
+      watchSyncedLibrary()
     } else {
       store = openStore(localLibraryPath(), language)
       syncState = { enabled: false, path: store.root, unavailable: synced ?? undefined }

@@ -3,6 +3,7 @@ import { execFileSync, spawn } from 'child_process'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
+import JSZip from 'jszip'
 import { FIXTURES, importFixtures, launchApp, openReader } from './launch'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -342,7 +343,20 @@ test.describe.serial('Pagewell your data is safe and yours', () => {
     rmSync(userData, { recursive: true, force: true })
   })
 
-  test.describe.serial('export', () => {
+  test('Settings warns that uninstalling the Microsoft Store version deletes the library', async () => {
+    const userData = tempDir('pagewell-e2e-store-')
+    const { app, library } = await launchApp(userData, { PAGEWELL_STORE_APP: '1' })
+    try {
+      await openSettings(library)
+      const card = library.locator('.settings-card:has-text("書櫃位置")')
+      await expect(card).toContainText('從 Microsoft Store 安裝的頁頁解除安裝或重設時，這個資料夾會一併刪除。')
+    } finally {
+      await app.close()
+    }
+    rmSync(userData, { recursive: true, force: true })
+  })
+
+  test.describe.serial('export, backup and restore', () => {
     let userData = ''
     let out = ''
     let id = ''
@@ -404,6 +418,73 @@ test.describe.serial('Pagewell your data is safe and yours', () => {
       const md = readFileSync(file, 'utf8')
       expect(md).toMatch(/^# 我的畫線與筆記\n\n\*\d{4}年\d{1,2}月\d{1,2}日 從頁頁匯出\*\n/)
       expect(md).toContain("## Alice's Adventures in Wonderland\n\nLewis Carroll\n\n### Down the Rabbit-Hole")
+    })
+
+    test('Settings says where the library is', async () => {
+      await openSettings(opened.library)
+      const card = opened.library.locator('.settings-card:has-text("書櫃位置")')
+      await expect(card).toContainText(join(userData, 'library'))
+      await expect(card).toContainText('解除安裝頁頁不會刪除這個資料夾。')
+    })
+
+    test('the library backed up to a zip, then restored, with the library before kept aside', async () => {
+      const { app, library } = opened
+      await app.evaluate((_electron, dir) => {
+        process.env.PAGEWELL_BACKUP_DIR = dir
+      }, out)
+      await openSettings(library)
+      await library.locator('.settings-card:has-text("備份書櫃") button').click()
+      await expect(library.locator('.toast')).toContainText('已備份到「Pagewell-backup-')
+      const zipName = readdirSync(out).find((f) => f.startsWith('Pagewell-backup-') && f.endsWith('.zip'))!
+      const zip = await JSZip.loadAsync(readFileSync(join(out, zipName)))
+      const record = JSON.parse(await zip.file('library.json')!.async('string')).books[0]
+      expect(Object.keys(zip.files).sort()).toEqual(
+        ['books/' + record.fileName, `covers/${id}.jpg`, `data/${id}.json`, 'library.json', 'pagewell-backup.json'].sort()
+      )
+      expect(JSON.parse(await zip.file(`data/${id}.json`)!.async('string')).annotations).toHaveLength(3)
+      expect(JSON.parse(await zip.file('pagewell-backup.json')!.async('string'))).toMatchObject({ app: 'Pagewell', books: 1, includesBooks: true })
+
+      // the reader loses the book, then restores the backup
+      await library.evaluate((bookId) => window.folio.removeBooks([bookId]), id)
+      expect(await bookCount(library)).toBe(0)
+      await app.evaluate((_electron, path) => {
+        process.env.PAGEWELL_RESTORE_FILE = path
+      }, join(out, zipName))
+      await library.locator('.settings-card:has-text("從備份還原") button').click()
+      const dialog = library.locator('.dialog')
+      await expect(dialog).toContainText('的備份取代目前的書櫃嗎？')
+      await expect(dialog).toContainText('備份裡有 1 本書，包含書籍檔案')
+      await dialog.locator('button.primary').click()
+      // the library window starts again on the restored library
+      await expect(library.locator('.info-bar[data-notice="restored"]')).toContainText('還原了 1 本書', { timeout: 30_000 })
+      expect(await bookCount(library)).toBe(1)
+      const data = await library.evaluate((bookId) => window.folio.getBookData(bookId), id)
+      expect(data.annotations).toHaveLength(3)
+      const state = await library.evaluate(() => window.folio.getLibrary())
+      expect(state.collections.map((c: any) => [c.name, c.bookIds])).toEqual([['Favourites', [id]]])
+      const aside = readdirSync(userData).filter((f) => f.startsWith('library.before-restore-'))
+      expect(aside).toHaveLength(1)
+      // the library before the restore, without the book, is kept as it was
+      expect(JSON.parse(readFileSync(join(userData, aside[0], 'library.json'), 'utf8')).books).toHaveLength(0)
+      // and the book opens
+      const reader = await openReader(app, library, 'Alice')
+      await reader.waitForFunction(() => (window as any).__folioReader?.useReader.getState().status === 'ready', null, { timeout: 60_000 })
+      await reader.evaluate(() => window.folio.closeWindow())
+    })
+
+    test('a zip that is not a backup is refused, and nothing changes', async () => {
+      const { app, library } = opened
+      const other = join(out, 'photos.zip')
+      const zip = new JSZip()
+      zip.file('photo.jpg', 'jpg')
+      writeFileSync(other, await zip.generateAsync({ type: 'nodebuffer' }))
+      await app.evaluate((_electron, path) => {
+        process.env.PAGEWELL_RESTORE_FILE = path
+      }, other)
+      await openSettings(library)
+      await library.locator('.settings-card:has-text("從備份還原") button').click()
+      await expect(library.locator('.toast')).toContainText('無法還原：這不是頁頁的備份檔')
+      expect(await bookCount(library)).toBe(1)
     })
   })
 })

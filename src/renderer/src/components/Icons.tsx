@@ -71,6 +71,8 @@ import {
 } from '@fluentui/react-icons'
 // your data is safe and yours
 import {
+  Archive20Regular,
+  ArchiveArrowBack20Regular,
   ArrowExportLtr20Regular,
   CheckmarkCircle20Filled,
   ErrorCircle20Filled,
@@ -173,3 +175,5 @@ export const IconErrorFilled = (p: IconProps): React.JSX.Element => <ErrorCircle
 export const IconWarningFilled = (p: IconProps): React.JSX.Element => <Warning20Filled {...p} />
 export const IconSuccessFilled = (p: IconProps): React.JSX.Element => <CheckmarkCircle20Filled {...p} />
 export const IconExport = (p: IconProps): React.JSX.Element => <ArrowExportLtr20Regular {...p} />
+export const IconBackup = (p: IconProps): React.JSX.Element => <Archive20Regular {...p} />
+export const IconRestore = (p: IconProps): React.JSX.Element => <ArchiveArrowBack20Regular {...p} />

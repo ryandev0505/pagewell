@@ -7,6 +7,7 @@ import {
   isLibraryShape,
   libraryBookCount,
   mayReplaceBackup,
+  packagedPath,
   parseJson
 } from '../src/main/library-files'
 
@@ -60,5 +61,22 @@ describe('what a file error means to the reader', () => {
     for (const code of ['EBUSY', 'ENOENT', 'EIO', 'UNKNOWN', '']) expect(fileErrorReason(code)).toBe('unreadable')
     expect(saveFailureOf('ENOSPC')).toBe('diskFull')
     expect(saveFailureOf('EBUSY')).toBe('other')
+  })
+})
+
+describe('the library folder of the Microsoft Store version', () => {
+  const appData = 'C:\\Users\\Mei\\AppData\\Roaming'
+  const local = 'C:\\Users\\Mei\\AppData\\Local'
+  const exe = 'C:\\Program Files\\WindowsApps\\12345Ryan.Pagewell_1.9.0.0_x64__8wekyb3d8bbwe\\app\\Pagewell.exe'
+
+  it('is in the private folder of its package', () => {
+    expect(packagedPath(`${appData}\\Pagewell\\library`, exe, appData, local)).toBe(
+      'C:\\Users\\Mei\\AppData\\Local\\Packages\\12345Ryan.Pagewell_8wekyb3d8bbwe\\LocalCache\\Roaming\\Pagewell\\library'
+    )
+  })
+
+  it('is where it is for an installed copy, or a library outside AppData', () => {
+    expect(packagedPath(`${appData}\\Pagewell\\library`, 'C:\\Users\\Mei\\AppData\\Local\\Programs\\Pagewell\\Pagewell.exe', appData, local)).toBeNull()
+    expect(packagedPath('D:\\OneDrive\\Pagewell Library', exe, appData, local)).toBeNull()
   })
 })

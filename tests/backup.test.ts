@@ -1,0 +1,144 @@
+import { execFileSync } from 'child_process'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { backupFileName, freeFileName, readBackup, restoredPath, restoreLibrary, writeBackup } from '../src/main/backup'
+import { LibraryStore } from '../src/main/library-store'
+import { writeZip, ZipReader } from '../src/main/zip'
+
+let dir: string
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'pagewell-zip-'))
+})
+afterEach(() => {
+  rmSync(dir, { recursive: true, force: true })
+})
+
+describe('zip', () => {
+  for (const zip64 of [false, true]) {
+    it(`writes and reads back JSON, streamed files and Chinese names${zip64 ? ' (ZIP64 records)' : ''}`, async () => {
+      const book = join(dir, '紅樓夢.txt')
+      const bytes = Buffer.from(Array.from({ length: 3_000_000 }, (_, i) => (i * 7919) % 251))
+      writeFileSync(book, bytes)
+      writeFileSync(join(dir, 'empty.jpg'), '')
+      const json = Buffer.from(JSON.stringify({ books: Array.from({ length: 200 }, (_, i) => ({ id: `b${i}`, title: '書名' })) }))
+      const zip = join(dir, 'out.zip')
+      await writeZip(
+        zip,
+        [
+          { name: 'library.json', data: json },
+          { name: 'books/紅樓夢.txt', file: book },
+          { name: 'covers/empty.jpg', file: join(dir, 'empty.jpg') }
+        ],
+        { zip64 }
+      )
+      const reader = await ZipReader.open(zip)
+      try {
+        expect(reader.entries.map((e) => e.name)).toEqual(['library.json', 'books/紅樓夢.txt', 'covers/empty.jpg'])
+        expect(reader.find('library.json')!.method).toBe(8) // JSON is deflated
+        expect((await reader.read(reader.find('library.json')!)).equals(json)).toBe(true)
+        await reader.extract(reader.find('books/紅樓夢.txt')!, join(dir, 'back.txt'))
+        expect(readFileSync(join(dir, 'back.txt')).equals(bytes)).toBe(true)
+        await reader.extract(reader.find('covers/empty.jpg')!, join(dir, 'back.jpg'))
+        expect(readFileSync(join(dir, 'back.jpg')).length).toBe(0)
+      } finally {
+        await reader.close()
+      }
+      // the tools Windows has open it as well (its own tar.exe reads zips)
+      const windowsTar = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe')
+      if (process.platform === 'win32' && existsSync(windowsTar)) {
+        const listed = execFileSync(windowsTar, ['-tf', zip], { encoding: 'utf8' })
+        expect(listed).toContain('library.json')
+        expect(listed).toContain('covers/empty.jpg')
+      }
+    })
+  }
+
+  it('finds damage instead of restoring it', async () => {
+    const zip = join(dir, 'bad.zip')
+    await writeZip(zip, [{ name: 'library.json', data: Buffer.from('{"books":[]}') }])
+    const bytes = readFileSync(zip)
+    bytes[30 + 'library.json'.length + 2] ^= 0xff // inside the entry's bytes
+    writeFileSync(zip, bytes)
+    const reader = await ZipReader.open(zip)
+    await expect(reader.read(reader.entries[0])).rejects.toThrow()
+    await reader.close()
+    writeFileSync(join(dir, 'not.zip'), 'not a zip at all')
+    await expect(ZipReader.open(join(dir, 'not.zip'))).rejects.toThrow('Not a zip')
+  })
+})
+
+describe('backups', () => {
+  it('are named by the time they were made, never over another', () => {
+    expect(backupFileName(new Date(2026, 11, 13, 9, 5))).toBe('Pagewell-backup-2026-12-13-0905.zip')
+    writeFileSync(join(dir, 'a.zip'), '')
+    writeFileSync(join(dir, 'a-2.zip'), '')
+    expect(freeFileName(dir, 'a.zip')).toBe('a-3.zip')
+    expect(freeFileName(dir, 'b.zip')).toBe('b.zip')
+  })
+
+  it("restore only the library's own files, under their own names", () => {
+    expect(restoredPath('library.json')).toBe('library.json')
+    expect(restoredPath('data/0b6a-1.json')).toBe(join('data', '0b6a-1.json'))
+    expect(restoredPath('covers/0b6a-1.jpg')).toBe(join('covers', '0b6a-1.jpg'))
+    expect(restoredPath('books/0b6a-1.epub')).toBe(join('books', '0b6a-1.epub'))
+    for (const bad of [
+      '../library.json',
+      'data/../../x.json',
+      'books/../../evil.epub',
+      'books/a\\b.epub',
+      'books/x.exe',
+      'books/..',
+      'covers/a.png',
+      'data/a.json.bak',
+      'C:/Windows/x.json',
+      'pagewell-backup.json',
+      'library.json.corrupt-1'
+    ]) {
+      expect(restoredPath(bad), bad).toBeNull()
+    }
+  })
+
+  it('round trip: a library backed up, changed, and restored, with the one before kept aside', async () => {
+    const root = join(dir, 'library')
+    const src = join(dir, 'src')
+    mkdirSync(src)
+    writeFileSync(join(src, 'a.epub'), 'book a')
+    writeFileSync(join(src, 'b.epub'), 'book b')
+    const store = new LibraryStore(root, 'en')
+    const { added } = await store.importFiles([join(src, 'a.epub'), join(src, 'b.epub')])
+    store.saveBookData(added[0].id, { annotations: [{ id: 'h', color: 'blue', text: 'q', createdAt: 1, updatedAt: 1 }] })
+    await store.saveCover(added[0].id, new Uint8Array([1, 2, 3]))
+    store.flushAll()
+
+    const notesOnly = join(dir, 'notes-only.zip')
+    await writeBackup(notesOnly, { app: 'Pagewell', version: '1.9.0', createdAt: 5, books: 2, includesBooks: false }, store.backupSources(false))
+    const full = join(dir, 'full.zip')
+    await writeBackup(full, { app: 'Pagewell', version: '1.9.0', createdAt: 6, books: 2, includesBooks: true }, store.backupSources(true))
+    expect(await readBackup(full)).toMatchObject({ createdAt: 6, books: 2, includesBooks: true })
+    expect(await readBackup(notesOnly)).toMatchObject({ books: 2, includesBooks: false })
+    writeFileSync(join(dir, 'other.zip'), readFileSync(full).subarray(0, 100))
+    expect(await readBackup(join(dir, 'other.zip'))).toBeNull()
+
+    // the reader removes a book and its notes, then restores the backup without book files
+    await store.removeBooks([added[0].id])
+    store.flushAll()
+    const aside = await restoreLibrary(notesOnly, root)
+    expect(existsSync(join(aside, 'library.json'))).toBe(true)
+    const restored = new LibraryStore(root, 'en')
+    expect(restored.getState().books.map((b) => b.id).sort()).toEqual(added.map((b) => b.id).sort())
+    expect(restored.getBookData(added[0].id).annotations.map((a) => a.text)).toEqual(['q'])
+    expect(readFileSync(restored.coverPath(added[0].id))).toEqual(Buffer.from([1, 2, 3]))
+    // the book still on this PC is taken from the library set aside; the removed one is not there
+    expect((await restored.readBookFile(added[1].id)).toString()).toBe('book b')
+    await expect(restored.readBookFile(added[0].id)).rejects.toThrow('BOOK_FILE_MISSING')
+
+    // the full backup brings the book files too
+    await restoreLibrary(full, root)
+    const again = new LibraryStore(root, 'en')
+    expect((await again.readBookFile(added[0].id)).toString()).toBe('book a')
+    expect(readdirSync(dir).filter((f) => f.startsWith('library.before-restore-'))).toHaveLength(2)
+  })
+})

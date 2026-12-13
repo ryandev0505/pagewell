@@ -30,6 +30,18 @@ export function booksText(n: number, t: Translate): string {
   return n === 1 ? t('nBooksOne') : t('nBooksMany', { n })
 }
 
+/** A size in bytes the way File Explorer shows it. */
+export function formatBytes(bytes: number): string {
+  const units = ['bytes', 'KB', 'MB', 'GB', 'TB']
+  let value = bytes
+  let unit = 0
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024
+    unit++
+  }
+  return unit === 0 ? `${bytes} bytes` : `${value < 10 ? value.toFixed(1) : Math.round(value)} ${units[unit]}`
+}
+
 export const SAVE_FAILURE_LABELS: Record<SaveFailure, I18nKey> = {
   diskFull: 'saveFailedDiskFull',
   noPermission: 'saveFailedNoPermission',

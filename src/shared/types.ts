@@ -1,5 +1,14 @@
 import type { CardSpec } from './quote-card'
-import type { BookDataIssue, ImportRejectReason, LibraryHealth, NotesFormat } from './data-safety'
+import type {
+  BackupResult,
+  BookDataIssue,
+  ImportRejectReason,
+  LibraryHealth,
+  LibraryInfo,
+  NotesFormat,
+  RestorePreview,
+  RestoreResult
+} from './data-safety'
 // Types shared between the main process, preload and renderer.
 
 export type BookFormat = 'epub' | 'pdf' | 'txt' | 'mobi' | 'audio'
@@ -404,6 +413,15 @@ export interface FolioApi {
   saveTextFile(name: string, text: string, format: NotesFormat): Promise<string | null>
   /** put text on the clipboard */
   copyText(text: string): Promise<void>
+  getLibraryInfo(): Promise<LibraryInfo>
+  /** open the library folder in File Explorer, or the one set aside by the last restore */
+  openLibraryFolder(which?: 'library' | 'restoredAside'): Promise<void>
+  /** a zip of the library in a folder the reader picks; null when cancelled */
+  backupLibrary(includeBooks: boolean): Promise<BackupResult | null>
+  /** pick a backup to restore; null when cancelled */
+  chooseBackup(): Promise<RestorePreview | { error: BackupResult['error'] } | null>
+  /** replace the library with the backup picked (the current one is kept aside) */
+  restoreBackup(token: string): Promise<RestoreResult>
 }
 
 export const IPC = {
@@ -464,7 +482,12 @@ export const IPC = {
   locateBookFile: 'data:locate-book',
   allAnnotations: 'data:all-annotations',
   saveTextFile: 'data:save-text',
-  copyText: 'data:copy-text'
+  copyText: 'data:copy-text',
+  libraryInfo: 'data:library-info',
+  openLibraryFolder: 'data:open-library-folder',
+  backupLibrary: 'data:backup',
+  chooseBackup: 'data:choose-backup',
+  restoreBackup: 'data:restore'
 } as const
 
 export interface SyncInfo {

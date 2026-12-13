@@ -77,6 +77,16 @@ export function LibraryNotices(): React.JSX.Element | null {
   if (health.syncUnavailable) {
     notices.push({ key: 'sync', severity: 'warning', title: t('healthSyncTitle'), body: t('healthSyncBody', { p: health.syncUnavailable }), lasting: true })
   }
+  if (health.restored) {
+    notices.push({
+      key: 'restored',
+      severity: 'success',
+      title: t('healthRestoredTitle'),
+      body: t('healthRestoredBody', { books: booksText(health.restored.books, t) }),
+      // the library from before, set aside whole
+      action: { label: t('openFolder'), run: () => void window.folio.openLibraryFolder('restoredAside') }
+    })
+  }
   if (health.adopted) {
     notices.push({ key: 'adopted', severity: 'info', title: t('healthAdoptedTitle', { books: booksText(health.adopted, t) }), body: t('healthAdoptedBody') })
   }

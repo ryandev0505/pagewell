@@ -75,7 +75,12 @@ const api: FolioApi = {
   locateBookFile: (id) => ipcRenderer.invoke(IPC.locateBookFile, id),
   getAllAnnotations: () => ipcRenderer.invoke(IPC.allAnnotations),
   saveTextFile: (name, text, format) => ipcRenderer.invoke(IPC.saveTextFile, name, text, format),
-  copyText: (text) => ipcRenderer.invoke(IPC.copyText, text)
+  copyText: (text) => ipcRenderer.invoke(IPC.copyText, text),
+  getLibraryInfo: () => ipcRenderer.invoke(IPC.libraryInfo),
+  openLibraryFolder: (which) => ipcRenderer.invoke(IPC.openLibraryFolder, which ?? 'library'),
+  backupLibrary: (includeBooks) => ipcRenderer.invoke(IPC.backupLibrary, includeBooks),
+  chooseBackup: () => ipcRenderer.invoke(IPC.chooseBackup),
+  restoreBackup: (token) => ipcRenderer.invoke(IPC.restoreBackup, token)
 }
 
 contextBridge.exposeInMainWorld('folio', api)
