@@ -548,7 +548,8 @@ const zh = {
   restoreStuckTitle: '書櫃沒能還原，也沒能放回原處',
   restoreStuckBody: '為了不覆蓋任何東西，這次不會儲存變更。請關閉頁頁再開啟，頁頁會再試一次；還原前的書櫃在這個資料夾裡。',
   restoreUndoneTitle: '上次的還原沒有完成',
-  restoreUndoneBody: '書櫃維持還原前的樣子。'
+  restoreUndoneBody: '書櫃維持還原前的樣子。',
+  backupErrorDamaged: '這個備份檔已損毀或不完整'
 }
 
 export type I18nKey = keyof typeof zh
@@ -1097,7 +1098,8 @@ const en: Record<I18nKey, string> = {
   restoreStuckTitle: 'The library could neither be restored nor put back',
   restoreStuckBody: 'So that nothing is overwritten, changes won’t be saved this time. Close Pagewell and open it again to try once more; the library from before the restore is in this folder.',
   restoreUndoneTitle: 'The last restore didn’t finish',
-  restoreUndoneBody: 'Your library is as it was before.'
+  restoreUndoneBody: 'Your library is as it was before.',
+  backupErrorDamaged: 'the backup file is damaged or incomplete'
 }
 
 const dictionaries: Record<Language, Record<I18nKey, string>> = { 'zh-TW': zh, 'zh-CN': zhCN, en }

@@ -1,11 +1,11 @@
 // "Back up library…" and "Restore from backup…": the library as one zip in a folder the
 // reader picks, and that zip put back in place of the library (the one before is kept aside).
-import { copyFileSync, existsSync, linkSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from 'fs'
+import { copyFileSync, existsSync, linkSync, mkdirSync, readdirSync, renameSync, rmSync, statfsSync, writeFileSync } from 'fs'
 import { rename } from 'fs/promises'
 import { basename, dirname, join } from 'path'
 import { formatFromPath } from './library-store'
 import { isLibraryShape, parseJson, readTextFile } from './library-files'
-import { writeZip, ZipReader, type ZipSource } from './zip'
+import { writeZip, ZipError, ZipReader, type ZipSource } from './zip'
 
 /** The file every backup starts with: what it is and what it holds. */
 export const BACKUP_MANIFEST = 'pagewell-backup.json'
@@ -68,32 +68,91 @@ export async function writeBackup(path: string, manifest: BackupManifest, source
   }
 }
 
-/** A Pagewell backup the reader picked: what it holds. Null when the zip isn't one. */
-export async function readBackup(file: string): Promise<BackupManifest | null> {
-  let zip: ZipReader
-  try {
-    zip = await ZipReader.open(file)
-  } catch {
-    return null
+/** A zip that isn't a Pagewell backup, or a backup that is damaged or would not fit. */
+export class BackupRefusedError extends Error {
+  constructor(readonly reason: 'notBackup' | 'damaged' | 'diskFull') {
+    super(reason)
   }
+}
+
+/** The largest JSON file of a backup (library.json, a book's data). */
+const MAX_JSON_BYTES = 256 * 1024 * 1024
+
+/**
+ * What a backup holds, checked as a whole before any of it is written: a manifest and a
+ * library.json of the right shape, book files and covers stored as they are (never
+ * compressed: a few kilobytes can't then stand for gigabytes), JSON of a sane size. Returns
+ * the manifest and how many bytes restoring it writes.
+ */
+async function checkBackup(zip: ZipReader): Promise<{ manifest: BackupManifest; bytes: number }> {
+  const manifestEntry = zip.find(BACKUP_MANIFEST)
+  const libraryEntry = zip.find('library.json')
+  if (!manifestEntry || !libraryEntry) throw new BackupRefusedError('notBackup')
+  let manifest: Partial<BackupManifest> | undefined
+  let library: unknown
   try {
-    const manifestEntry = zip.find(BACKUP_MANIFEST)
-    const libraryEntry = zip.find('library.json')
-    if (!manifestEntry || !libraryEntry) return null
-    const manifest = parseJson((await zip.read(manifestEntry, 1024 * 1024)).toString('utf8')) as Partial<BackupManifest> | undefined
-    const library = parseJson((await zip.read(libraryEntry)).toString('utf8')) as { books: unknown[] } | undefined
-    if (!manifest || manifest.app !== 'Pagewell' || !isLibraryShape(library)) return null
-    return {
+    manifest = parseJson((await zip.read(manifestEntry, 1024 * 1024)).toString('utf8')) as Partial<BackupManifest> | undefined
+    library = parseJson((await zip.read(libraryEntry, MAX_JSON_BYTES)).toString('utf8'))
+  } catch {
+    throw new BackupRefusedError('damaged')
+  }
+  if (!manifest || manifest.app !== 'Pagewell') throw new BackupRefusedError('notBackup')
+  if (!isLibraryShape(library)) throw new BackupRefusedError('damaged')
+  let bytes = 0
+  for (const entry of zip.entries) {
+    const rel = restoredPath(entry.name)
+    if (!rel) continue
+    const binary = entry.name.startsWith('books/') || entry.name.startsWith('covers/')
+    if (binary ? entry.method !== 0 || entry.compressedSize !== entry.size : entry.size > MAX_JSON_BYTES) {
+      throw new BackupRefusedError('damaged')
+    }
+    bytes += entry.size
+  }
+  return {
+    manifest: {
       app: 'Pagewell',
       version: String(manifest.version ?? ''),
       createdAt: Number(manifest.createdAt) || 0,
-      books: library!.books.length,
+      books: (library as { books: unknown[] }).books.length,
       includesBooks: zip.entries.some((e) => e.name.startsWith('books/'))
-    }
-  } catch {
-    return null
+    },
+    bytes
+  }
+}
+
+/** Opens a backup: a zip that isn't one, or is damaged (overlapping or twice-named entries), is refused. */
+async function openBackup(file: string): Promise<ZipReader> {
+  try {
+    return await ZipReader.open(file)
+  } catch (err) {
+    throw new BackupRefusedError(err instanceof ZipError && err.message !== 'Not a zip' ? 'damaged' : 'notBackup')
+  }
+}
+
+/** A Pagewell backup the reader picked: what it holds, or why it can't be restored. */
+export async function readBackup(file: string): Promise<{ manifest: BackupManifest } | { error: 'notBackup' | 'damaged' }> {
+  let zip: ZipReader
+  try {
+    zip = await openBackup(file)
+  } catch (err) {
+    return { error: err instanceof BackupRefusedError && err.reason === 'damaged' ? 'damaged' : 'notBackup' }
+  }
+  try {
+    return { manifest: (await checkBackup(zip)).manifest }
+  } catch (err) {
+    return { error: err instanceof BackupRefusedError && err.reason === 'damaged' ? 'damaged' : 'notBackup' }
   } finally {
     await zip.close()
+  }
+}
+
+/** Bytes free on the disk a folder is on (none known: as good as unlimited). */
+function freeBytes(dir: string): number {
+  try {
+    const fs = statfsSync(dir)
+    return fs.bavail * fs.bsize
+  } catch {
+    return Number.MAX_SAFE_INTEGER
   }
 }
 
@@ -148,12 +207,23 @@ export interface RestoreOptions {
   rename?: (from: string, to: string) => void
   /** tests: stop as a crash would, right after the journal reaches this step */
   crashAt?: RestoreJournal['step']
+  /** tests: the bytes free on the disk */
+  freeBytes?: number
 }
 
-/** Unpacks a backup into `staging`: its files, and the book files it leaves out, from `root`. */
-async function unpack(file: string, root: string, staging: string): Promise<void> {
-  const zip = await ZipReader.open(file)
+/** What is kept free on the disk after a restore, for Windows and the reader's next save. */
+const SPARE_BYTES = 64 * 1024 * 1024
+
+/**
+ * Unpacks a backup into `staging`: its files, and the book files it leaves out, from `root`.
+ * The whole backup is checked again first (the file may have changed since it was picked),
+ * and it must fit on the disk with room to spare.
+ */
+async function unpack(file: string, root: string, staging: string, options: RestoreOptions): Promise<void> {
+  const zip = await openBackup(file)
   try {
+    const { bytes } = await checkBackup(zip)
+    if (bytes + SPARE_BYTES > (options.freeBytes ?? freeBytes(dirname(root)))) throw new BackupRefusedError('diskFull')
     for (const dir of ['', 'books', 'covers', 'data']) mkdirSync(join(staging, dir), { recursive: true })
     for (const entry of zip.entries) {
       const rel = restoredPath(entry.name)
@@ -190,7 +260,7 @@ export async function restoreLibrary(file: string, root: string, options: Restor
     if (options.crashAt === step) throw new Error(`stopped at ${step}`)
   }
   try {
-    await unpack(file, root, journal.staging)
+    await unpack(file, root, journal.staging, options)
   } catch (err) {
     removeIfPossible(journal.staging)
     throw err

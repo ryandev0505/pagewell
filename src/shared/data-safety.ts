@@ -58,7 +58,7 @@ export interface LibraryInfo {
   removedWithApp: boolean
 }
 
-export type BackupError = 'notBackup' | 'busy' | 'diskFull' | 'noPermission' | 'other' | 'stuck'
+export type BackupError = 'notBackup' | 'damaged' | 'busy' | 'diskFull' | 'noPermission' | 'other' | 'stuck'
 
 export interface BackupResult {
   path?: string

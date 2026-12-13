@@ -57,6 +57,7 @@ import { formatFromPath, LibraryStore } from './library-store'
 import { allowedFileUrl } from './file-guard'
 import { errorCode, fileErrorReason, type BackupError, type LibraryHealth, type LibraryInfo, type NotesFormat } from '../shared/data-safety'
 import {
+  BackupRefusedError,
   backupFileName,
   finishInterruptedRestore,
   freeFileName,
@@ -1193,8 +1194,9 @@ function registerDataIpc(): void {
       if (res.canceled || !res.filePaths[0]) return null
       file = res.filePaths[0]
     }
-    const manifest = await readBackup(file)
-    if (!manifest) return { error: 'notBackup' }
+    const backup = await readBackup(file)
+    if ('error' in backup) return { error: backup.error }
+    const { manifest } = backup
     const token = createHash('sha1').update(`${file}\n${Date.now()}`).digest('hex')
     picked.set(token, file)
     return { token, fileName: basename(file), createdAt: manifest.createdAt, books: manifest.books, includesBooks: manifest.includesBooks }
@@ -1226,7 +1228,7 @@ function registerDataIpc(): void {
         // the library is as it was: open it again
         store = openStore(root, language)
         if (syncState.enabled) watchSyncedLibrary()
-        return { error: err instanceof RestoreBusyError ? 'busy' : backupError(err) }
+        return { error: err instanceof RestoreBusyError ? 'busy' : err instanceof BackupRefusedError ? err.reason : backupError(err) }
       }
       store = openStore(root, language)
       restoredInfo = { books: store.getState().books.length, aside }

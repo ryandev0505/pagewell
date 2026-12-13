@@ -196,7 +196,9 @@ export class ZipReader {
   private constructor(
     private readonly path: string,
     private readonly handle: FileHandle,
-    readonly entries: ZipEntry[]
+    readonly entries: ZipEntry[],
+    /** where each entry's bytes start, past its local header */
+    private readonly starts: Map<ZipEntry, number>
   ) {}
 
   static async open(path: string): Promise<ZipReader> {
@@ -264,7 +266,29 @@ export class ZipReader {
         entries.push(entry)
         p += 46 + nameLength + extraLength + commentLength
       }
-      return new ZipReader(path, handle, entries)
+      // two entries of one name (Windows names ignore case): which one wins would be up to chance
+      const names = new Set<string>()
+      for (const entry of entries) {
+        const name = entry.name.toLowerCase()
+        if (names.has(name)) throw new ZipError(`Damaged zip: two entries named ${entry.name}`)
+        names.add(name)
+      }
+      // every entry's bytes in a place of its own, before the directory: a crafted zip could
+      // otherwise point many entries at one file's bytes, and write them out many times over
+      const dataAt = new Map<ZipEntry, number>()
+      const header = Buffer.alloc(30)
+      for (const entry of entries) {
+        await handle.read(header, 0, 30, entry.headerOffset)
+        if (header.readUInt32LE(0) !== LOCAL_HEADER) throw new ZipError('Damaged zip')
+        dataAt.set(entry, entry.headerOffset + 30 + header.readUInt16LE(26) + header.readUInt16LE(28))
+      }
+      const byPlace = [...entries].sort((a, b) => a.headerOffset - b.headerOffset)
+      byPlace.forEach((entry, i) => {
+        const end = dataAt.get(entry)! + entry.compressedSize
+        const next = i + 1 < byPlace.length ? byPlace[i + 1].headerOffset : directoryAt
+        if (end > next) throw new ZipError('Damaged zip: entries overlap')
+      })
+      return new ZipReader(path, handle, entries, dataAt)
     } catch (err) {
       await handle.close()
       throw err
@@ -277,10 +301,9 @@ export class ZipReader {
 
   /** Where an entry's bytes start, past its local header. */
   private async dataAt(entry: ZipEntry): Promise<number> {
-    const header = Buffer.alloc(30)
-    await this.handle.read(header, 0, 30, entry.headerOffset)
-    if (header.readUInt32LE(0) !== LOCAL_HEADER) throw new ZipError('Damaged zip')
-    return entry.headerOffset + 30 + header.readUInt16LE(26) + header.readUInt16LE(28)
+    const at = this.starts.get(entry)
+    if (at === undefined) throw new ZipError(`${entry.name} is not in this zip`)
+    return at
   }
 
   /** A small entry's bytes, checked; never more than `limit` bytes (a zip bomb stops there). */

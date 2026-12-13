@@ -14,6 +14,7 @@ import { SettingsCard } from './SettingsPage'
 
 const BACKUP_ERRORS: Record<BackupError, I18nKey> = {
   notBackup: 'backupErrorNotBackup',
+  damaged: 'backupErrorDamaged',
   busy: 'backupErrorBusy',
   diskFull: 'reasonDiskFull',
   noPermission: 'reasonNoPermission',

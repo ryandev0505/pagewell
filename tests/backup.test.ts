@@ -128,10 +128,10 @@ describe('backups', () => {
     await writeBackup(notesOnly, { app: 'Pagewell', version: '1.9.0', createdAt: 5, books: 2, includesBooks: false }, store.backupSources(false))
     const full = join(dir, 'full.zip')
     await writeBackup(full, { app: 'Pagewell', version: '1.9.0', createdAt: 6, books: 2, includesBooks: true }, store.backupSources(true))
-    expect(await readBackup(full)).toMatchObject({ createdAt: 6, books: 2, includesBooks: true })
-    expect(await readBackup(notesOnly)).toMatchObject({ books: 2, includesBooks: false })
+    expect(await readBackup(full)).toMatchObject({ manifest: { createdAt: 6, books: 2, includesBooks: true } })
+    expect(await readBackup(notesOnly)).toMatchObject({ manifest: { books: 2, includesBooks: false } })
     writeFileSync(join(dir, 'other.zip'), readFileSync(full).subarray(0, 100))
-    expect(await readBackup(join(dir, 'other.zip'))).toBeNull()
+    expect(await readBackup(join(dir, 'other.zip'))).toEqual({ error: 'notBackup' })
 
     // the reader removes a book and its notes, then restores the backup without book files
     await store.removeBooks([added[0].id])

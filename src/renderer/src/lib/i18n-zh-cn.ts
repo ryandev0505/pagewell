@@ -551,5 +551,6 @@ export const zhCN: Record<I18nKey, string> = {
   restoreStuckTitle: '书库没能恢复，也没能放回原处',
   restoreStuckBody: '为了不覆盖任何东西，这次不会保存更改。请关闭页页再打开，页页会再试一次；恢复前的书库在这个文件夹里。',
   restoreUndoneTitle: '上次的恢复没有完成',
-  restoreUndoneBody: '书库保持恢复前的样子。'
+  restoreUndoneBody: '书库保持恢复前的样子。',
+  backupErrorDamaged: '这个备份文件已损坏或不完整'
 }
