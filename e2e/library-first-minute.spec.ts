@@ -146,5 +146,45 @@ test.describe.serial('Pagewell books open with a click or the keys', () => {
     await expect(library.locator('.dialog-backdrop')).toHaveCount(0)
     await library.keyboard.press('Escape')
   })
+
+  test('in the reader, Space presses a focused button and the arrows choose in a group; on the page they turn it', async () => {
+    const { app, library } = ctx
+    const reader = await openReader(app, library, 'Alice')
+    await waitReady(reader)
+    const place = (): Promise<string> => reader.evaluate(() => (window as any).__folioReader.useReader.getState().relocation?.location ?? '')
+    // on the page the keys turn it
+    const start = await place()
+    await reader.keyboard.press('ArrowRight')
+    await expect.poll(place).not.toBe(start)
+    // a click on a toolbar button leaves the keys with the page
+    const turned = await place()
+    await reader.click('button[aria-label="加入書籤"]')
+    await reader.keyboard.press('ArrowRight')
+    await expect.poll(place).not.toBe(turned)
+    // Space on a focused toolbar button presses it: the contents open, the page stays
+    const before = await place()
+    await reader.locator('button[aria-label="目錄"]').focus()
+    await reader.keyboard.press('Space')
+    await expect(reader.locator('.popover .toc-row').first()).toBeVisible()
+    await reader.waitForTimeout(400)
+    expect(await place()).toBe(before)
+    await reader.keyboard.press('Escape')
+    await reader.locator('button[aria-label="閱讀設定"]').focus()
+    // in Reading settings, the arrows move through the papers and choose; the page stays
+    await reader.keyboard.press('Enter')
+    await expect(reader.locator('.reading-pane')).toBeVisible()
+    const paper = (): Promise<string> => reader.evaluate(async () => (await window.folio.getLibrary()).settings.reader.paper)
+    const was = await paper()
+    await reader.locator('.paper-swatch[aria-checked="true"]').focus()
+    await reader.keyboard.press('ArrowRight')
+    await expect.poll(paper).not.toBe(was)
+    await expect(reader.locator('.paper-swatch[aria-checked="true"]')).toBeFocused()
+    await expect(reader.locator('.reading-pane')).toBeVisible()
+    expect(await place()).toBe(before)
+    await reader.keyboard.press('ArrowLeft')
+    await expect.poll(paper).toBe(was)
+    await reader.keyboard.press('Escape')
+    await reader.close()
+  })
 })
 

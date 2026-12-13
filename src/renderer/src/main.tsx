@@ -1,4 +1,5 @@
 import { createRoot } from 'react-dom/client'
+import { moveInRadioGroup } from './components/radio-keys'
 import './styles/base.css'
 
 const params = new URLSearchParams(window.location.search)
@@ -17,6 +18,9 @@ document.documentElement.dataset.window = windowKind
   window.addEventListener('blur', update)
   update()
 }
+
+// Arrow keys move through radio groups in every window, before the window's own keys.
+window.addEventListener('keydown', moveInRadioGroup, true)
 
 // Bundled open-licensed reading fonts (EPUB pages @import the same file).
 {

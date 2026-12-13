@@ -102,6 +102,7 @@ export function Segmented<K extends string>({
           role="radio"
           aria-checked={value === o.key}
           aria-label={o.label}
+          tabIndex={value === o.key ? 0 : -1}
           onClick={() => onChange(o.key)}
         >
           {o.label}
@@ -150,6 +151,7 @@ export function PaperSwatches({
             role="radio"
             aria-checked={selected}
             aria-label={name}
+            tabIndex={selected ? 0 : -1}
             title={name}
             style={{ '--paper-bg': c.bg, '--paper-ink': c.text, '--paper-face': paperColors(p, false).bg } as React.CSSProperties}
             onClick={() => onChange(p)}
