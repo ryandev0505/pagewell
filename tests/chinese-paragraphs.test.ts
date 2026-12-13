@@ -1,6 +1,8 @@
 import { DOMParser } from '@xmldom/xmldom'
 import { describe, expect, it } from 'vitest'
 import {
+  chineseHeadingCss,
+  chineseNumber,
   HEADING_ATTR,
   markLineBreaks,
   markParagraphs,
@@ -106,20 +108,40 @@ describe('prose wrapped with <br>', () => {
 
 describe('chapter headings', () => {
   it('knows the parts of 論語 and 孫子兵法, and the volumes of 聊齋志異', () => {
-    const doc = chapter('<p>學而第一</p><p>1. 子曰：「學而時習之」</p><p>始計第一</p><p>九地第十一</p><p>卷二</p><p>天下第一的好漢</p><p>第一回　靈根育孕源流出</p>')
+    const doc = chapter(
+      '<p>學而第一</p><p>1. 子曰：「學而時習之」</p><p>為政第二</p><p>八佾第三</p><p>九地第十一</p><p>九變第十二</p><p>卷二</p><p>天下第一的好漢</p><p>第一回　靈根育孕源流出</p>'
+    )
     markParagraphs(doc)
     const marked = Array.from(doc.getElementsByTagName('p')).map((p) => p.hasAttribute(HEADING_ATTR))
-    expect(marked).toEqual([true, false, true, true, true, false, true])
+    expect(marked).toEqual([true, false, true, true, true, true, true, false, true])
+  })
+
+  it('takes a part’s title for one only beside the part before or after it', () => {
+    // a paragraph that only reads 天下第一, in a publisher's book: no title, and no page of its own
+    const doc = chapter('<p>他說：</p><p>天下第一</p><p>後面還有一段文字。</p><p>第三回　遊戲</p><p>武林第五</p>')
+    markParagraphs(doc)
+    expect(Array.from(doc.getElementsByTagName('p')).map((p) => p.hasAttribute(HEADING_ATTR))).toEqual([false, false, false, true, false])
+    expect(chineseNumber('十二')).toBe(12)
+    expect(chineseNumber('二十一')).toBe(21)
+    expect(chineseNumber('一百')).toBe(100)
   })
 
   it('numbers chapter headings as 1.8 did, and section titles apart, so a saved place keeps its heading', () => {
-    const doc = chapter('<p>卷一</p><p>第一回　靈根育孕源流出</p><p>學而第一</p><p>第二回　悟徹菩提真妙理</p>')
+    const doc = chapter('<p>卷一</p><p>第一回　靈根育孕源流出</p><p>學而第一</p><p>為政第二</p><p>第二回　悟徹菩提真妙理</p>')
     markParagraphs(doc)
     expect(Array.from(doc.getElementsByTagName('p')).map((p) => p.getAttribute('id'))).toEqual([
       'folio-section-0',
       'folio-heading-0',
       'folio-section-1',
+      'folio-section-2',
       'folio-heading-1'
     ])
+  })
+
+  it('starts a page at a heading only in a book wrapped at a fixed width', () => {
+    const css = chineseHeadingCss().join('\n')
+    expect(css).toContain('html[data-folio-wrapped] p[data-folio-heading] { break-before: column; }')
+    expect(css).toMatch(/^p\[data-folio-heading\] \{ break-after: avoid;/)
+    expect(css).not.toMatch(/^p\[data-folio-heading\] \{[^}]*break-before/)
   })
 })

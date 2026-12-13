@@ -3669,4 +3669,21 @@ test.describe.serial('Pagewell typesetting of a publisher’s Chinese book', () 
     await expect.poll(() => text('code'), { timeout: 20_000 }).toBe('print("你好,世界");')
     await reader.close()
   })
+
+  test('takes no paragraph that reads like a title (天下第一) for a heading, nor starts a page at it', async () => {
+    const { app, library } = ctx
+    await library.evaluate((id) => window.folio.saveBookData(id, { location: undefined } as any), (await library.evaluate(() => window.folio.getLibrary())).books.find((b) => b.title === '詩與信')!.id)
+    const reader = await openReader(app, library, '詩與信')
+    await waitReady(reader)
+    const tianxia = (): Promise<{ heading: boolean; breakBefore: string } | null> =>
+      reader.evaluate(() => {
+        for (const frame of document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')) {
+          const p = frame.contentDocument?.getElementById('tianxia')
+          if (p) return { heading: p.hasAttribute('data-folio-heading'), breakBefore: frame.contentWindow!.getComputedStyle(p).breakBefore }
+        }
+        return null
+      })
+    await expect.poll(tianxia, { timeout: 20_000 }).toEqual({ heading: false, breakBefore: 'auto' })
+    await reader.close()
+  })
 })

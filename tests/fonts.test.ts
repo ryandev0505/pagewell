@@ -234,7 +234,9 @@ describe('As published', () => {
     const css = buildEpubCss(settings, theme, false, false, true)
     expect(css).toContain('html { orphans: 1; widows: 1; }')
     expect(css).toContain('br[data-folio-soft] { display: none; }')
-    expect(css).toMatch(/p\[data-folio-heading\] \{ break-before: column; break-after: avoid;/)
+    // (a page of its own only in a book wrapped at a fixed width, whose headings are paragraphs)
+    expect(css).toMatch(/p\[data-folio-heading\] \{ break-after: avoid;/)
+    expect(css).toContain('html[data-folio-wrapped] p[data-folio-heading] { break-before: column; }')
     // a page whose publisher names no font: justified, its lines at least 1.75 apart, in whole characters
     expect(css).toContain(':where(html[data-folio-plain]) :where(p:not(:lang(en))) { text-align: justify; }')
     expect(css).toContain('html[data-folio-leading]')

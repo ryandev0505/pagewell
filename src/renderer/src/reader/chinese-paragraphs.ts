@@ -34,6 +34,8 @@ export const SOFT_BREAK_ATTR = 'data-folio-soft'
 export const VERSE_ATTR = 'data-folio-verse'
 /** a line of Latin letters before a Chinese book's text: Produced by …, Language: Chinese */
 export const CREDIT_ATTR = 'data-folio-credit'
+/** a chapter of a book wrapped at a fixed width (Project Gutenberg's, plain text), whose headings are paragraphs */
+export const WRAPPED_ATTR = 'data-folio-wrapped'
 
 /** A new line, then an indent of two ideographic spaces: where a paragraph of plain text starts. */
 const RUN_ON = /\n[ \t]*　　/g
@@ -80,28 +82,50 @@ export function splitRunOnParagraphs(doc: Document): number {
 }
 
 /**
- * 學而第一, 始計第一: the title of a book's part, as 論語 and 孫子兵法 head theirs; 卷一, a
- * volume (聊齋志異). Only in a book's markup: a plain-text book keeps the chapters it had.
+ * 學而第一, 始計第一: the title of a book's part, as 論語 and 孫子兵法 head theirs, taken for
+ * one only beside the part before or after it (為政第二), so that a paragraph that only reads
+ * 天下第一 is no title. 卷一: a volume (聊齋志異), whose volumes fill a file or more each.
+ * Only in a book's markup: a plain-text book keeps the chapters it had.
  */
-const SECTION_TITLE = /^(?:[^\s第]{1,6}第|卷)[一二三四五六七八九十百]{1,4}$/
+const PART_TITLE = /^[^\s第]{1,6}第([一二三四五六七八九十百]{1,4})$/
+const VOLUME_TITLE = /^卷[一二三四五六七八九十百]{1,4}$/
+
+/** 十二 → 12, 二十一 → 21, 一百 → 100. */
+export function chineseNumber(text: string): number {
+  let total = 0
+  let digit = 0
+  for (const c of text) {
+    const value = '〇一二三四五六七八九'.indexOf(c)
+    if (value >= 0) digit = value
+    else if (c === '十' || c === '百') {
+      total += (digit || 1) * (c === '十' ? 10 : 100)
+      digit = 0
+    }
+  }
+  return total + digit
+}
 
 /**
  * Marks paragraphs that start with an ideographic indent of their own, and paragraphs that
  * are chapter headings (with an id, so the contents can link to them). A chapter heading's
- * id counts the chapter headings before it, as in 1.8; a section title (SECTION_TITLE, new
- * in 1.9) counts its own, so the ids of the chapter headings after it, which saved places
- * name, stay what they were.
+ * id counts the chapter headings before it, as in 1.8; a section title (PART_TITLE,
+ * VOLUME_TITLE, new in 1.9) counts its own, so the ids of the chapter headings after it,
+ * which saved places name, stay what they were.
  */
 export function markParagraphs(doc: Document): void {
-  let chapters = 0
-  let sections = 0
-  for (const p of paragraphs(doc)) {
+  const found = paragraphs(doc).map((p) => {
     const text = p.textContent ?? ''
     if (/^\s*　/.test(text)) p.setAttribute(LEAD_ATTR, '')
-    if (!hasHan(text)) continue
-    const line = text.replace(/\s+/g, ' ').trim()
-    const chapter = isChapterHeading(line)
-    if (!chapter && !SECTION_TITLE.test(line)) continue
+    const line = hasHan(text) ? text.replace(/\s+/g, ' ').trim() : ''
+    const part = PART_TITLE.exec(line)
+    return { p, chapter: !!line && isChapterHeading(line), part: part ? chineseNumber(part[1]) : 0, volume: VOLUME_TITLE.test(line) }
+  })
+  const parts = new Set(found.map((f) => f.part).filter(Boolean))
+  let chapters = 0
+  let sections = 0
+  for (const { p, chapter, part, volume } of found) {
+    const section = volume || (part > 0 && (parts.has(part - 1) || parts.has(part + 1)))
+    if (!chapter && !section) continue
     p.setAttribute(HEADING_ATTR, '')
     if (!p.getAttribute('id')) p.setAttribute('id', chapter ? `folio-heading-${chapters}` : `folio-section-${sections}`)
     if (chapter) chapters++
@@ -227,6 +251,7 @@ export function markCredits(doc: Document): void {
  * text): each is shown as 。.
  */
 export function prepareChineseChapter(doc: Document, hardWrapped: boolean, fullStops = false): void {
+  if (hardWrapped) doc.documentElement?.setAttribute(WRAPPED_ATTR, '')
   splitRunOnParagraphs(doc)
   markParagraphs(doc)
   markLineBreaks(doc, hardWrapped)
@@ -235,13 +260,18 @@ export function prepareChineseChapter(doc: Document, hardWrapped: boolean, fullS
 }
 
 /**
- * Chapter headings keep to their text, and each chapter (回) starts a page, as in a printed
- * novel; its title breaks where its two halves meet (議溫明董卓叱丁原，／餽金珠李肅說呂布)
- * rather than wherever the line is full, in lines of about one length. For every Chinese
- * book (themes.ts).
+ * Chapter headings keep to their text, and its title breaks where its two halves meet
+ * (議溫明董卓叱丁原，／餽金珠李肅說呂布) rather than wherever the line is full, in lines of
+ * about one length. In a book wrapped at a fixed width (WRAPPED_ATTR), whose headings are
+ * paragraphs, each chapter (回) starts a page, as in a printed novel; another book's
+ * headings are its publisher's to place, and a paragraph that only reads like one (番外…)
+ * forces no page. For every Chinese book (themes.ts).
  */
 export function chineseHeadingCss(): string[] {
-  return [`p[${HEADING_ATTR}] { break-before: column; break-after: avoid; word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; }`]
+  return [
+    `p[${HEADING_ATTR}] { break-after: avoid; word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; }`,
+    `html[${WRAPPED_ATTR}] p[${HEADING_ATTR}] { break-before: column; }`
+  ]
 }
 
 /** A heading's text, a little larger than the paragraphs'. */
