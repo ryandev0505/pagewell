@@ -2,7 +2,7 @@ import { expect, Page, test } from '@playwright/test'
 import { mkdtempSync, readFileSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { importFixtures, launchApp, Launched, openReader } from './launch'
+import { FIXTURES, importFixtures, launchApp, Launched, openReader } from './launch'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -191,6 +191,84 @@ test.describe.serial('Pagewell books open with a click or the keys', () => {
     await expect.poll(paper).toBe(was)
     await reader.keyboard.press('Escape')
     await reader.close()
+  })
+})
+
+/** Serves 西遊記 (Project Gutenberg #23962, the first classic offered) from the fixtures. */
+async function serveXiyouji(ctx: Launched): Promise<void> {
+  const epub = readFileSync(join(FIXTURES, 'xiyouji.epub')).toString('base64')
+  await ctx.app.evaluate(({ session }, epubBase64) => {
+    const g = globalThis as unknown as { __downloads: number }
+    g.__downloads = 0
+    for (const ses of [session.defaultSession, session.fromPartition('store-net')]) {
+      ses.protocol.handle('https', async (req) => {
+        const url = new URL(req.url)
+        if (url.hostname === 'www.gutenberg.org' && url.pathname === '/ebooks/23962.epub3.images') {
+          g.__downloads++
+          // slow enough for the ring over the cover to be seen
+          await new Promise((r) => setTimeout(r, 600))
+          return new Response(Buffer.from(epubBase64, 'base64'), { headers: { 'content-type': 'application/epub+zip' } })
+        }
+        return new Response('not found', { status: 404 })
+      })
+    }
+  }, epub)
+}
+
+/** The text on the page of a reader window. */
+async function shownText(page: Page): Promise<string> {
+  await waitReady(page)
+  return page.evaluate(() => (window as any).__folioReader.getEngine().visibleText() as string)
+}
+
+test.describe.serial('Pagewell, the first minute', () => {
+  test('one click on a classic on the welcome screen opens it at its first chapter', async () => {
+    const ctx = await launchApp(undefined, { PAGEWELL_HIDDEN: '1' })
+    try {
+      await serveXiyouji(ctx)
+      const { library } = ctx
+      const tile = library.locator('.welcome-row .store-tile').first()
+      await expect(tile.locator('.store-tile-title')).toHaveText('西遊記')
+      await tile.click()
+      // while it downloads, a ring over its cover
+      await expect(tile.locator('.download-ring')).toBeVisible()
+      await expect(tile).toHaveAttribute('aria-busy', 'true')
+      const book = await expect
+        .poll(() => readers(ctx).length, { timeout: 60_000 })
+        .toBe(1)
+        .then(() => readers(ctx)[0])
+      await expect.poll(() => shownText(book)).toContain('第一回')
+      // no sheet to close, no second click; the library has the book
+      await expect(library.locator('.store-sheet')).toHaveCount(0)
+      await expect(library.locator('.welcome')).toHaveCount(0)
+      expect((await library.evaluate(() => window.folio.getLibrary())).books.map((b) => b.title)).toEqual(['西遊記'])
+      expect(await ctx.app.evaluate(() => (globalThis as unknown as { __downloads: number }).__downloads)).toBe(1)
+    } finally {
+      await ctx.app.close()
+    }
+  })
+
+  test('Read free in Free books opens the book; a book already taken opens at once', async () => {
+    const ctx = await launchApp(undefined, { PAGEWELL_HIDDEN: '1' })
+    try {
+      await serveXiyouji(ctx)
+      const { library } = ctx
+      await library.click('nav >> text="免費書庫"')
+      await library.locator('[data-shelf="gutenberg-zh"] .store-tile', { hasText: '西遊記' }).click()
+      const get = library.locator('.store-sheet [data-testid="store-get"]')
+      await expect(get).toHaveText('免費閱讀')
+      await get.click()
+      await expect.poll(() => readers(ctx).length, { timeout: 60_000 }).toBe(1)
+      await expect(library.locator('.store-sheet')).toHaveCount(0)
+      await closeReaders(ctx)
+      // its sheet now opens it
+      await library.locator('[data-shelf="gutenberg-zh"] .store-tile', { hasText: '西遊記' }).click()
+      await library.locator('.store-sheet .store-get').click()
+      await expect.poll(() => readers(ctx).length).toBe(1)
+      expect(await ctx.app.evaluate(() => (globalThis as unknown as { __downloads: number }).__downloads)).toBe(1)
+    } finally {
+      await ctx.app.close()
+    }
   })
 })
 

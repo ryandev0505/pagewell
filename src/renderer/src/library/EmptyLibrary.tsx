@@ -1,21 +1,19 @@
-import { useState } from 'react'
 import { IconChevronRight, IconLibrary } from '../components/Icons'
 import { useAppStore, useT } from '../lib/app-store'
-import type { StoreItem } from '../lib/catalog'
 import { starterBooks } from '../lib/classics'
 import { addBooksViaDialog } from './actions'
 import { useLibrary } from './library-store'
-import { StoreDetail, StoreTile } from './StoreView'
+import { StoreTile, useDownloads } from './StoreView'
 
 /**
  * The library before its first book. A reader who has files adds them; one who has none
- * (most who find the app in the Store) can start with a classic from Free books in two
- * clicks, instead of facing an empty window.
+ * (most who find the app in the Store) clicks a classic, which downloads and opens at its
+ * text: one click, as the line under the classics promises.
  */
 export function EmptyLibrary(): React.JSX.Element {
   const t = useT()
   const language = useAppStore((s) => s.settings.language)
-  const [selected, setSelected] = useState<StoreItem | null>(null)
+  const { downloads, read } = useDownloads()
   return (
     <div className="welcome">
       <div className="empty-state welcome-add">
@@ -37,11 +35,10 @@ export function EmptyLibrary(): React.JSX.Element {
         </div>
         <div className="welcome-row">
           {starterBooks(language).map((item) => (
-            <StoreTile key={item.source} item={item} onOpen={setSelected} />
+            <StoreTile key={item.source} item={item} onOpen={(it) => void read(it)} progress={downloads[item.source]} />
           ))}
         </div>
       </section>
-      {selected && <StoreDetail item={selected} onClose={() => setSelected(null)} />}
     </div>
   )
 }

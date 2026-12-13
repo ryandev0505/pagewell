@@ -1091,6 +1091,57 @@
 .store-tile.is-audio .store-tile-cover {
   --cover-h: 132px;
 }
+/* a book on its way: a ring in the middle of its cover fills as it downloads */
+.store-tile-cover {
+  position: relative;
+}
+.store-tile.busy {
+  cursor: progress;
+}
+.store-tile.busy .book-cover {
+  filter: brightness(0.86);
+}
+.download-ring {
+  position: absolute;
+  /* the middle of a 2:3 cover, which sits at the left of its box */
+  left: calc(var(--cover-h) / 3 - 22px);
+  top: calc(50% - 22px);
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--layer-solid);
+  box-shadow: var(--flyout-shadow);
+}
+.store-tile.is-audio .download-ring {
+  left: calc(var(--cover-h) / 2 - 22px);
+}
+.download-ring svg {
+  width: 34px;
+  height: 34px;
+}
+.download-ring-track,
+.download-ring-value {
+  fill: none;
+  stroke-width: 3.5;
+}
+.download-ring-track {
+  stroke: var(--control-strong);
+}
+.download-ring-value {
+  stroke: var(--accent);
+  stroke-linecap: round;
+  transition: stroke-dasharray 0.2s linear;
+}
+.download-ring.unknown svg {
+  animation: spin 0.9s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .download-ring.unknown svg {
+    animation-duration: 3s;
+  }
+}
 .store-tile-title {
   margin-top: 10px;
   font-weight: 600;

@@ -285,7 +285,6 @@ const zh = {
   audiobooks: "有聲書",
   formatAudio: "有聲書",
   emptyAudiobooks: "加入的有聲書（MP3、M4A、M4B 等）會顯示在這裡。",
-  more: "更多",
   settingsTitle: "設定",
   general: "一般",
   reading: "閱讀",
@@ -403,8 +402,6 @@ const zh = {
   storeError: "無法連線到書庫，請檢查網路連線。",
   retry: "重試",
   loadingStore: "載入中…",
-  getFree: "取得",
-  addedToLibrary: "已加入資料庫",
   downloadsN: "{n} 次下載",
   publicDomain: "公有領域",
   chaptersN: "{n} 個章節",
@@ -506,7 +503,8 @@ const zh = {
   exportAllNotesDesc: '存成一個 Markdown 或純文字檔，每本書一節。',
   exportAction: '匯出…',
   // the first minute, the library, keyboard and Windows (1.9)
-  moreFor: '更多：{title}'
+  moreFor: '更多：{title}',
+  readFree: '免費閱讀'
 }
 
 export type I18nKey = keyof typeof zh
@@ -792,7 +790,6 @@ const en: Record<I18nKey, string> = {
   audiobooks: "Audiobooks",
   formatAudio: "Audiobook",
   emptyAudiobooks: "Audiobooks you add (MP3, M4A, M4B…) appear here.",
-  more: "More",
   settingsTitle: "Settings",
   general: "General",
   reading: "Reading",
@@ -910,8 +907,6 @@ const en: Record<I18nKey, string> = {
   storeError: "Can’t connect to the catalogue. Check your internet connection.",
   retry: "Try again",
   loadingStore: "Loading…",
-  getFree: "Get",
-  addedToLibrary: "Added to your library",
   downloadsN: "{n} downloads",
   publicDomain: "Public domain",
   chaptersN: "{n} chapters",
@@ -1013,7 +1008,8 @@ const en: Record<I18nKey, string> = {
   exportAllNotesDesc: 'One Markdown or plain text file, with a section for each book.',
   exportAction: 'Export…',
   // the first minute, the library, keyboard and Windows (1.9)
-  moreFor: 'More options for {title}'
+  moreFor: 'More options for {title}',
+  readFree: 'Read free'
 }
 
 const dictionaries: Record<Language, Record<I18nKey, string>> = { 'zh-TW': zh, 'zh-CN': zhCN, en }

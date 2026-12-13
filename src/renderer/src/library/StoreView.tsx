@@ -6,6 +6,7 @@ import { CardRow } from '../components/CardRow'
 import { showToast } from '../components/Dialogs'
 import { IconHeadphones, IconX } from '../components/Icons'
 import { useAppStore, useT } from '../lib/app-store'
+import type { Translate } from '../lib/app-store'
 import { classicStoreItems } from '../lib/classics'
 import { gutenbergBooks, librivoxBooks, StoreItem } from '../lib/catalog'
 import type { I18nKey } from '../lib/i18n'
@@ -93,12 +94,50 @@ export function StoreCover({ item }: { item: StoreItem }): React.JSX.Element {
   )
 }
 
-/** A catalogue card: cover, title and author. */
-export function StoreTile({ item, onOpen }: { item: StoreItem; onOpen(item: StoreItem): void }): React.JSX.Element {
+/** A ring over a cover while its book downloads: how much has come, or turning while unknown. */
+function DownloadRing({ fraction }: { fraction: number }): React.JSX.Element {
+  const r = 17
+  const c = 2 * Math.PI * r
+  const known = fraction >= 0
   return (
-    <button className={`store-tile ${item.kind === 'audiobook' ? 'is-audio' : 'is-book'}`} onClick={() => onOpen(item)} title={item.title}>
+    <span className={`download-ring${known ? '' : ' unknown'}`} aria-hidden="true">
+      <svg viewBox="0 0 40 40">
+        <circle cx="20" cy="20" r={r} className="download-ring-track" />
+        <circle
+          cx="20"
+          cy="20"
+          r={r}
+          className="download-ring-value"
+          strokeDasharray={known ? `${c * Math.max(0.04, fraction)} ${c}` : `${c * 0.28} ${c}`}
+          transform="rotate(-90 20 20)"
+        />
+      </svg>
+    </span>
+  )
+}
+
+/** A catalogue card: cover, title and author; while its book downloads, a ring over the cover. */
+export function StoreTile({
+  item,
+  onOpen,
+  progress
+}: {
+  item: StoreItem
+  onOpen(item: StoreItem): void
+  /** the download under way: 0..1, or -1 while its size is unknown */
+  progress?: number
+}): React.JSX.Element {
+  const busy = progress !== undefined
+  return (
+    <button
+      className={`store-tile ${item.kind === 'audiobook' ? 'is-audio' : 'is-book'}${busy ? ' busy' : ''}`}
+      onClick={() => !busy && onOpen(item)}
+      aria-busy={busy || undefined}
+      title={item.description ? `${item.title}\n${item.description}` : item.title}
+    >
       <div className="store-tile-cover">
         <StoreCover item={item} />
+        {busy && <DownloadRing fraction={progress} />}
       </div>
       <div className="store-tile-title">{item.title}</div>
       <div className="store-tile-author">{item.author}</div>
@@ -147,50 +186,70 @@ function StoreShelf({ def, onOpen }: { def: ShelfDef; onOpen(item: StoreItem): v
   )
 }
 
-/** Details of a catalogue book: Get, or Open once it is in the library. */
+/**
+ * Takes a free book into the library and opens it at its text (an audiobook in the player):
+ * one action from a cover to reading. A book already taken just opens.
+ */
+export async function readFree(item: StoreItem, t: Translate): Promise<void> {
+  try {
+    const res = await window.folio.storeGet({
+      kind: item.kind,
+      source: item.source,
+      title: item.title,
+      author: item.author,
+      coverUrl: item.coverUrl,
+      url: item.epubUrl,
+      tracks: item.tracks
+    })
+    openBook(res.book.id)
+  } catch (err) {
+    console.error(err)
+    showToast(t('storeError'))
+  }
+}
+
+/** Downloads under way, by the catalogue's source: 0..1, or -1 while the size is unknown. */
+export function useDownloads(): { downloads: Record<string, number>; read(item: StoreItem): Promise<void> } {
+  const t = useT()
+  const [downloads, setDownloads] = useState<Record<string, number>>({})
+  useEffect(
+    () =>
+      window.folio.onStoreProgress((source, fraction) =>
+        setDownloads((d) => (source in d ? { ...d, [source]: fraction } : d))
+      ),
+    []
+  )
+  const read = async (item: StoreItem): Promise<void> => {
+    setDownloads((d) => ({ ...d, [item.source]: -1 }))
+    try {
+      await readFree(item, t)
+    } finally {
+      setDownloads(({ [item.source]: _done, ...rest }) => rest)
+    }
+  }
+  return { downloads, read }
+}
+
+/** Details of a catalogue book: Read free, or Open once it is in the library. */
 export function StoreDetail({ item, onClose }: { item: StoreItem; onClose(): void }): React.JSX.Element {
   const t = useT()
   const language = useAppStore((s) => s.settings.language)
   const owned = useLibrary((s) => s.books.find((b) => b.source === item.source))
-  const [busy, setBusy] = useState<null | number>(null)
+  const { downloads, read } = useDownloads()
+  const busy = downloads[item.source]
 
   useEffect(() => {
-    const off = window.folio.onStoreProgress((source, fraction) => {
-      if (source === item.source) setBusy(fraction)
-    })
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') onClose()
     }
     window.addEventListener('keydown', onKey)
-    return () => {
-      off()
-      window.removeEventListener('keydown', onKey)
-    }
-  }, [item.source, onClose])
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
 
-  const get = async (): Promise<void> => {
-    setBusy(-1)
-    try {
-      const res = await window.folio.storeGet({
-        kind: item.kind,
-        source: item.source,
-        title: item.title,
-        author: item.author,
-        coverUrl: item.coverUrl,
-        url: item.epubUrl,
-        tracks: item.tracks
-      })
-      showToast(t('addedToLibrary'))
-      if (item.kind === 'audiobook') openBook(res.book.id)
-    } catch (err) {
-      console.error(err)
-      showToast(t('storeError'))
-    } finally {
-      setBusy(null)
-    }
-  }
+  // the book opens in its own window; the sheet has done its work
+  const get = (): void => void read(item).then(onClose)
 
-  const progress = busy !== null ? (busy >= 0 ? `${Math.round(busy * 100)}%` : t('loadingStore')) : null
+  const progress = busy !== undefined ? (busy >= 0 ? `${Math.round(busy * 100)}%` : t('loadingStore')) : null
   const meta = [bookLanguageName(item.language, language), item.durationText, item.downloads ? t('downloadsN', { n: item.downloads.toLocaleString() }) : '', t('publicDomain')]
 
   return (
@@ -216,8 +275,8 @@ export function StoreDetail({ item, onClose }: { item: StoreItem; onClose(): voi
                   {t('open')}
                 </button>
               ) : (
-                <button className="btn accent store-get" data-testid="store-get" disabled={busy !== null} onClick={() => void get()}>
-                  {progress ?? t('getFree')}
+                <button className="btn accent store-get" data-testid="store-get" disabled={busy !== undefined} onClick={get}>
+                  {progress ?? t('readFree')}
                 </button>
               )}
             </div>

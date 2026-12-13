@@ -288,7 +288,6 @@ export const zhCN: Record<I18nKey, string> = {
   audiobooks: '有声书',
   formatAudio: '有声书',
   emptyAudiobooks: '添加的有声书（MP3、M4A、M4B 等）会显示在这里。',
-  more: '更多',
   settingsTitle: '设置',
   general: '常规',
   reading: '阅读',
@@ -406,8 +405,6 @@ export const zhCN: Record<I18nKey, string> = {
   storeError: '无法连接到书城，请检查网络连接。',
   retry: '重试',
   loadingStore: '正在加载…',
-  getFree: '获取',
-  addedToLibrary: '已添加到书库',
   downloadsN: '{n} 次下载',
   publicDomain: '公版',
   chaptersN: '{n} 章',
@@ -509,5 +506,6 @@ export const zhCN: Record<I18nKey, string> = {
   exportAllNotesDesc: '保存为一个 Markdown 或纯文本文件，每本书一节。',
   exportAction: '导出…',
   // the first minute, the library, keyboard and Windows (1.9)
-  moreFor: '更多：{title}'
+  moreFor: '更多：{title}',
+  readFree: '免费阅读'
 }

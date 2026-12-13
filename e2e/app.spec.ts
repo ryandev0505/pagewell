@@ -2161,13 +2161,7 @@ test.describe.serial('Pagewell before its first book', () => {
         await expect.poll(facesOfNames, { message: language }).toEqual(Array(6).fill([expect.stringContaining(face)]))
       }
       await library.evaluate(() => window.folio.updateSettings({ language: 'zh-TW' }))
-      // a book opens its sheet from Free books
-      await tiles.first().click()
-      const sheet = library.locator('.store-sheet')
-      await expect(sheet.locator('.store-sheet-title')).toHaveText('西遊記')
-      await expect(sheet.locator('[data-testid="store-get"]')).toHaveText('取得')
-      await library.keyboard.press('Escape')
-      await expect(sheet).toHaveCount(0)
+      // (a click on one downloads it and opens it: library-first-minute.spec.ts)
       // English classics under the English interface
       await library.evaluate(() => window.folio.updateSettings({ language: 'en' }))
       await expect(tiles.first().locator('.store-tile-title')).toHaveText('Pride and Prejudice')
@@ -3009,17 +3003,19 @@ test.describe.serial('Pagewell free books (network)', () => {
       await library.click('nav >> text="免費書庫"')
       const freeShelf = library.locator('[data-shelf="gutenberg-popular"] .store-tile')
       await expect(freeShelf.first()).toBeVisible({ timeout: 90_000 })
-      // Get downloads a classic into the library. Alice is on the popular shelf and is a
-      // small file, so the download doesn't depend on how fast the server is today.
+      // Read free downloads a classic into the library and opens it. Alice is on the popular
+      // shelf and is a small file, so the download doesn't depend on how fast the server is today.
       const alice = library.locator('.store-tile', { hasText: "Alice's Adventures in Wonderland" })
       await expect(alice.first()).toBeVisible({ timeout: 90_000 })
       await alice.first().click()
       await expect(library.locator('.store-sheet')).toBeVisible()
-      await library.click('.store-sheet [data-testid="store-get"]')
-      await expect
-        .poll(async () => (await library.evaluate(() => window.folio.getLibrary())).books.length, { timeout: 120_000 })
-        .toBe(1)
-      await library.click('.store-sheet-close')
+      const [book] = await Promise.all([
+        app.waitForEvent('window', { timeout: 120_000 }),
+        library.click('.store-sheet [data-testid="store-get"]')
+      ])
+      expect(book.url()).toContain('window=reader')
+      await expect(library.locator('.store-sheet')).toHaveCount(0)
+      await book.close()
       await library.click('nav >> text="全部"')
       await expect(library.locator('.book-tile')).toHaveCount(1)
 
