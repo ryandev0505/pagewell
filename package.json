@@ -147,7 +147,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^5.1.4",
-    "electron": "^45.5.0",
+    "electron": "^45.7.0",
     "electron-builder": "^26.18.0",
     "electron-vite": "^4.0.1",
     "epubjs": "^0.3.93",
