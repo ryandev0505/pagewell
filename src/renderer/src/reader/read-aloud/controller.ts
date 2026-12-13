@@ -67,6 +67,8 @@ const MOST_CHARS = 1500
 const MOST_QUEUED = 12
 /** the bar over the foot of a scrolled page: text under it is out of view */
 const BAR_COVER = 76
+/** how long a page turn of reading aloud may take before the rest goes on without it */
+const TURN_LIMIT = 4000
 
 /** Where reading starts: the page in view, or a place in the book (a selection's CFI). */
 export type StartPoint = { page: true } | { cfi: string }
@@ -484,12 +486,12 @@ class ReadAloudController {
     const shown = engine.shownSections().find((s) => s.index === section)
     if (shown) return shown
     this.moving = true
-    try {
-      if (!(await engine.openSection(section))) return null
-    } finally {
-      this.moving = false
-      this.movedAt = Date.now()
-    }
+    const opening = engine.openSection(section).catch(() => false)
+    const opened = await inTime(opening, TURN_LIMIT)
+    this.moving = false
+    this.movedAt = Date.now()
+    // late (a window that draws no frames): the section is turned to all the same, once it draws
+    if (!(opened === 'late' ? await opening : opened)) return null
     return engine.shownSections().find((s) => s.index === section) ?? null
   }
 
@@ -607,7 +609,7 @@ class ReadAloudController {
       return
     }
     this.moving = true
-    void engine.showReadingPlace(range, cfi).finally(() => {
+    void inTime(engine.showReadingPlace(range, cfi).catch(() => undefined), TURN_LIMIT).then(() => {
       this.moving = false
       this.movedAt = Date.now()
     })
@@ -684,6 +686,20 @@ function spineOf(cfi: string): number {
   }
 }
 
+/**
+ * A promise's value, or 'late' after `ms`. epub.js turns pages on animation frames, which a
+ * window that draws nothing holds back: reading aloud does not wait on a turn for ever.
+ */
+function inTime<T>(promise: Promise<T>, ms: number): Promise<T | 'late'> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve('late'), ms)
+    void promise.then((value) => {
+      clearTimeout(timer)
+      resolve(value)
+    })
+  })
+}
+
 /** A point, as a range one character long (a collapsed range has no box on the page). */
 function expand(range: Range): Range {
   if (!range.collapsed) return range
@@ -694,6 +710,16 @@ function expand(range: Range): Range {
 }
 
 export const readAloud = new ReadAloudController()
+
+// While a voice reads, main keeps this window's timers and frames going when it is minimized;
+// paused or stopped, the window is slowed again as any window in the background is.
+let unslowed = false
+useReadAloud.subscribe((s) => {
+  const reading = s.phase === 'playing' || s.phase === 'starting'
+  if (reading === unslowed) return
+  unslowed = reading
+  window.folio.setReadingAloud(reading)
+})
 
 /** Reads from the page in view, or from a place. */
 export function startReadAloud(from: StartPoint): void {

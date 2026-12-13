@@ -796,6 +796,15 @@ function registerIpc(): void {
     }
   })
 
+  // A voice reading a book aloud goes on in a minimized window: Chromium would otherwise slow
+  // its timers and stop its frames, which epub.js waits on to turn a page. Only the sending
+  // window changes, and only that; windows hidden for the tests are never slowed.
+  ipcMain.on(IPC.setReadingAloud, (event, on: unknown) => {
+    const reading = on === true
+    if (isTest) (globalThis as { pagewellReadingAloud?: boolean }).pagewellReadingAloud = reading
+    if (!hiddenWindows) event.sender.setBackgroundThrottling(!reading)
+  })
+
   ipcMain.handle(IPC.importFiles, async (event, paths?: unknown) => {
     if (restoring) return { added: [], duplicates: [], rejected: [] }
     let files: string[]

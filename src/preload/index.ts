@@ -59,6 +59,7 @@ const api: FolioApi = {
   renderCard: (spec, action) => ipcRenderer.invoke(IPC.renderCard, spec, action),
   clearReadingStats: () => ipcRenderer.invoke(IPC.clearReadingStats),
   setKeepAwake: (on) => ipcRenderer.send(IPC.setKeepAwake, on),
+  setReadingAloud: (on) => ipcRenderer.send(IPC.setReadingAloud, on),
   bookFileUrl: (id) => `folio://book/${encodeURIComponent(id)}`,
   openSettings: () => ipcRenderer.send(IPC.openSettings),
   onOpenSettings: (cb) => subscribe<[]>(IPC.openSettingsEvent, cb),

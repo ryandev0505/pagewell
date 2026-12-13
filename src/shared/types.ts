@@ -390,6 +390,8 @@ export interface FolioApi {
   clearReadingStats(): Promise<void>
   /** keep the display awake (Settings > Reading) */
   setKeepAwake(on: boolean): void
+  /** a voice reads this window's book aloud: its timers and frames go on when it is minimized */
+  setReadingAloud(on: boolean): void
   /** URL that streams a book file (supports HTTP range requests; used for audiobooks) */
   bookFileUrl(id: string): string
   /** fetch JSON from the free catalogues used by the stores (allow-listed hosts) */
@@ -477,6 +479,7 @@ export const IPC = {
   renderCard: 'card:render',
   clearReadingStats: 'stats:clear',
   setKeepAwake: 'power:keep-awake',
+  setReadingAloud: 'window:reading-aloud',
   openSettings: 'window:open-settings',
   openSettingsEvent: 'event:open-settings',
   quit: 'app:quit',
