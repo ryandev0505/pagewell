@@ -1,4 +1,5 @@
-import { execFile } from 'child_process'
+import { existsSync } from 'fs'
+import { dirname, join } from 'path'
 
 /** Pagewell's application in its Store package (package.json build.appx.applicationId). */
 export const STORE_APP_ID = 'Pagewell'
@@ -27,12 +28,11 @@ export function defaultAppsUri(app: { packageFamily?: string | null; registeredF
   return 'ms-settings:defaultapps'
 }
 
-/** Whether the GitHub installer registered Pagewell with Default apps for this Windows user. */
-export function isRegisteredForUser(): Promise<boolean> {
-  if (process.platform !== 'win32') return Promise.resolve(false)
-  return new Promise((resolve) => {
-    execFile('reg.exe', ['query', 'HKCU\\Software\\RegisteredApplications', '/v', REGISTERED_NAME], { windowsHide: true, timeout: 5000 }, (err) =>
-      resolve(!err)
-    )
-  })
+/**
+ * Whether the GitHub installer put this copy in place, and with it registered Pagewell with
+ * Default apps: its uninstaller stands next to Pagewell.exe (the portable copy and a run from
+ * source have none). Read from the disk, not the registry: no program is started for it.
+ */
+export function installedByInstaller(exePath: string): boolean {
+  return existsSync(join(dirname(exePath), 'Uninstall Pagewell.exe'))
 }

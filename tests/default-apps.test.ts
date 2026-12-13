@@ -1,5 +1,8 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
 import { describe, expect, it } from 'vitest'
-import { defaultAppsUri, packageFamilyFromPath } from '../src/main/default-apps'
+import { defaultAppsUri, installedByInstaller, packageFamilyFromPath } from '../src/main/default-apps'
 
 describe("Windows' Default apps page for Pagewell", () => {
   it("knows a Store package's family from where it is installed", () => {
@@ -16,5 +19,17 @@ describe("Windows' Default apps page for Pagewell", () => {
     )
     expect(defaultAppsUri({ registeredForUser: true })).toBe('ms-settings:defaultapps?registeredAppUser=Pagewell')
     expect(defaultAppsUri({})).toBe('ms-settings:defaultapps')
+  })
+
+  it('knows a copy the GitHub installer put in place by its uninstaller, without asking the registry', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pagewell-install-'))
+    try {
+      writeFileSync(join(dir, 'Pagewell.exe'), '')
+      expect(installedByInstaller(join(dir, 'Pagewell.exe'))).toBe(false)
+      writeFileSync(join(dir, 'Uninstall Pagewell.exe'), '')
+      expect(installedByInstaller(join(dir, 'Pagewell.exe'))).toBe(true)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })
