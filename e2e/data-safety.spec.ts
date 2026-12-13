@@ -47,8 +47,14 @@ async function seedAlice(userData: string): Promise<string> {
 /** Settings in the library window (Ctrl+,), once the library is showing. */
 async function openSettings(library: Page): Promise<void> {
   await expect(library.locator('.page-title')).toBeVisible()
-  await library.keyboard.press('Control+,')
-  await expect(library.locator('.settings-page')).toBeVisible()
+  // (a key pressed the moment a warm launch shows its page can arrive before the window has
+  // the keyboard: press until Settings shows)
+  await expect
+    .poll(async () => {
+      if (!(await library.locator('.settings-page').isVisible())) await library.keyboard.press('Control+,')
+      return library.locator('.settings-page').isVisible()
+    })
+    .toBe(true)
 }
 
 async function bookCount(library: Page): Promise<number> {
