@@ -33,6 +33,7 @@ import {
   visibleBookmark
 } from './reader-store'
 import { SearchPanel } from './SearchPanel'
+import { StoryEnd } from './StoryEnd'
 import { BookNotePopover } from './BookNotePopover'
 import { NoteEditor, SelectionMenu } from './SelectionMenu'
 import { publishedLayout, REFLOWABLE } from './published-layout'
@@ -354,9 +355,10 @@ function makeEvents(bookId: string): EngineEvents {
       scheduleSave(bookId, { ...r, location: readAloud.place() ?? r.location })
       readAloud.relocated()
       // Books adds a book to Finished automatically at its end — only when the
-      // reader actually reaches it (not when a book opens on its last page).
+      // reader actually reaches it (not when a book opens on its last page). A book's end
+      // is its story's, before Project Gutenberg's licence.
       const book = useReader.getState().book
-      if (!r.atEnd) sawNotAtEnd = true
+      if (!r.atEnd && !r.storyEnded) sawNotAtEnd = true
       else if (sawNotAtEnd && book && !book.finished && !autoFinished) {
         autoFinished = true
         void window.folio.updateBook(book.id, { finished: true })
@@ -407,7 +409,13 @@ function Footer(): React.JSX.Element | null {
   const ask = useReader((s) => s.conversionPrompt)
   if (!r) return null
   const pct = Math.round(r.progress * 100)
-  const chapter = ask ? <ConversionPrompt to={ask} /> : <span className="footer-chapter">{singleLine(r.chapterLabel)}</span>
+  const chapter = ask ? (
+    <ConversionPrompt to={ask} />
+  ) : r.storyEnded ? (
+    <StoryEnd />
+  ) : (
+    <span className="footer-chapter">{singleLine(r.chapterLabel)}</span>
+  )
   if (scrolled) {
     return (
       <footer className="reader-footer scrolled">

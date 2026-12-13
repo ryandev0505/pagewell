@@ -273,6 +273,10 @@
 .chrome-idle .reader-footer .footer-chapter {
   opacity: 0;
 }
+/* ...but the note at the end of a book's story stays (StoryEnd.tsx) */
+.chrome-idle .reader-footer .footer-end {
+  opacity: 1;
+}
 .reader-footer.scrolled {
   left: 22px;
   right: 22px;

@@ -42,6 +42,7 @@ import {
 } from '../themes'
 import { CREDIT_ATTR, HEADING_ATTR, markUnindented, prepareChineseChapter } from '../chinese-paragraphs'
 import { markPage } from '../page-marks'
+import { PG_LICENCE_TITLE } from '../../lib/txt'
 import type {
   BookMetadata,
   BookmarkSnapshot,
@@ -123,6 +124,19 @@ function basename(href: string): string {
   return clean.slice(clean.lastIndexOf('/') + 1)
 }
 
+/** The last text with something in it in a chapter, before an element when one is given. */
+function lastTextBefore(doc: Document, marker?: Element): Text | null {
+  const root = doc.body ?? doc.documentElement
+  if (!root) return null
+  const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+  let last: Text | null = null
+  for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+    if (marker && (marker.contains(node) || marker.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING)) break
+    if (node.data.trim() && !node.parentElement?.closest('script, style')) last = node
+  }
+  return last
+}
+
 /**
  * epub.js's display(), except that it fails when a chapter cannot be loaded (a file the
  * book lists but does not hold): epub.js then only emits an error, and the promise it
@@ -182,6 +196,11 @@ export class EpubEngine implements ReaderEngine {
   /** last known position, used to recover from a blank view */
   private lastCfi: string | null = null
   private cfiHelper = new EpubCFI()
+  /**
+   * Where the story ends, in a book that goes on past it (Project Gutenberg's licence): just
+   * after its last character, and how far into the book that is, once the book is measured.
+   */
+  private storyEnd: { index: number; cfi: string; share?: number } | null = null
 
   constructor(opts: EpubEngineOptions) {
     this.opts = opts
@@ -249,6 +268,7 @@ export class EpubEngine implements ReaderEngine {
 
     await this.createRendition(this.opts.initialLocation ?? (await this.startOfText()))
     void this.locateAnchors()
+    void this.locateStoryEnd()
     // a Chinese book converted from plain text lists no chapters: find them in the text
     if (this.chinese && this.flatToc.length <= 2) void this.findChapters()
 
@@ -313,6 +333,53 @@ export class EpubEngine implements ReaderEngine {
       return second.href
     } finally {
       second.unload()
+    }
+  }
+
+  /**
+   * Where the story of a book from Project Gutenberg ends: before its end marker ("*** END OF
+   * THE PROJECT GUTENBERG EBOOK …", then 20-odd pages of licence; in a book made from its
+   * plain text, the licence's chapter). A reader who gets there has read the book.
+   */
+  private async locateStoryEnd(): Promise<void> {
+    const sections = ((this.book.spine as any).spineItems ?? []) as Section[]
+    const load = async (section: Section): Promise<Document> =>
+      ((await section.load(this.book.load.bind(this.book))) as unknown as Element).ownerDocument
+    for (let i = sections.length - 1; i >= Math.max(1, sections.length - 3) && !this.destroyed; i--) {
+      try {
+        const doc = await load(sections[i])
+        const marker =
+          doc.querySelector('#pg-footer, #pg-end-separator, .pgfooter') ??
+          Array.from(doc.querySelectorAll('h1, h2')).find((h) => (h.textContent ?? '').trim() === PG_LICENCE_TITLE)
+        if (!marker) continue
+        // the story's last character: before the marker in its file, or at the end of the one before
+        let section = sections[i]
+        let last = lastTextBefore(doc, marker)
+        if (!last) {
+          section = sections[i - 1]
+          last = lastTextBefore(await load(section))
+        }
+        if (!last || this.destroyed) return
+        const range = (last.ownerDocument ?? doc).createRange()
+        range.setStart(last, last.data.trimEnd().length)
+        this.storyEnd = { index: section.index, cfi: section.cfiFromRange(range) }
+        this.emitRelocation()
+        return
+      } catch {
+        return
+      }
+    }
+  }
+
+  /** Whether the pages in view reach the end of the story (locateStoryEnd). */
+  private storyEnded(loc: EpubLocation): boolean {
+    const end = this.storyEnd
+    if (!end) return false
+    if (loc.end.index !== end.index) return loc.end.index > end.index
+    try {
+      return this.cfiHelper.compare(loc.end.cfi, end.cfi) >= 0
+    } catch {
+      return false
     }
   }
 
@@ -852,7 +919,15 @@ export class EpubEngine implements ReaderEngine {
       const d = loc.start.displayed
       progress = (loc.start.index + (d.total ? (d.page - 1) / d.total : 0)) / spineLength
     }
-    if (loc.atEnd) progress = 1
+    // A book that goes on past its story (Project Gutenberg's licence) is read at the story's
+    // end: 100% there, and its progress runs to it.
+    const storyEnded = this.storyEnded(loc)
+    const end = this.storyEnd
+    if (end && this.locationsReady) {
+      end.share ??= this.book.locations.percentageFromCfi(end.cfi) ?? undefined
+      if (end.share) progress = progress / end.share
+    }
+    if (loc.atEnd || storyEnded) progress = 1
     // Turning pages, the spread is in the chapter whose heading is on it, if one starts
     // there (Project Gutenberg's longer books run chapters on in one file); scrolling, the
     // chapter at the top. A page before the first chapter that shows its heading is in it.
@@ -863,11 +938,12 @@ export class EpubEngine implements ReaderEngine {
     const relocation: Relocation = {
       location: loc.start.cfi,
       progress: Math.max(0, Math.min(1, progress)),
-      progressGuessed: !this.locationsReady && !this.opts.fixedLayout && !loc.atEnd,
+      progressGuessed: !this.locationsReady && !this.opts.fixedLayout && !loc.atEnd && !storyEnded,
       chapterId: chapter?.item.id,
       chapterLabel: chapter?.item.label,
       atStart: !!loc.atStart,
-      atEnd: !!loc.atEnd
+      atEnd: !!loc.atEnd,
+      storyEnded
     }
 
     if (this.opts.fixedLayout) {
@@ -920,7 +996,15 @@ export class EpubEngine implements ReaderEngine {
         if (geom.divisor > 1 && ed && loc.end.index === loc.start.index && ed.page !== sd.page) {
           relocation.pageRight = before + ed.page
         }
-        relocation.totalPages = Math.max(this.estimator.total(), relocation.pageRight ?? relocation.pageLeft)
+        // a book that goes on past its story counts the story's pages: its last is the book's
+        // (the licence after it, read on, counts the book's)
+        const shown = relocation.pageRight ?? relocation.pageLeft
+        let total = this.estimator.total()
+        if (end) {
+          const storyPages = storyEnded ? shown : this.pageAt(end.index, end.cfi)
+          if (storyPages !== undefined && shown <= storyPages) total = storyPages
+        }
+        relocation.totalPages = Math.max(total, shown)
         this.updateTocPages()
         // a chapter that ends inside this section: count up to the page the next one starts on
         const next = this.nextChapterInSection(loc.end.index, loc.end.cfi)

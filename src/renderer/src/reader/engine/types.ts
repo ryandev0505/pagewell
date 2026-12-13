@@ -29,6 +29,11 @@ export interface Relocation {
   pagesLeftInChapter?: number
   atStart: boolean
   atEnd: boolean
+  /**
+   * the story is read to its end: the page shows its last line, or what follows it (Project
+   * Gutenberg's licence, after its end marker)
+   */
+  storyEnded?: boolean
 }
 
 export interface SelectionInfo {

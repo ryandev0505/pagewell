@@ -536,7 +536,11 @@ const zh = {
   readAloudSleepChapter: '讀完這一章就暫停',
   readAloudEnd: '已讀到書末',
   readAloudNothing: '這裡沒有可朗讀的文字',
-  readAloudStuck: '語音沒有回應，已暫停朗讀。'
+  readAloudStuck: '語音沒有回應，已暫停朗讀。',
+  // Chinese typesetting and the end of a book (1.9)
+  storyEnded: '讀完了',
+  storyEndedAfter: '讀完了 · 共讀 {time}',
+  hoursMinutes: '{h} 小時 {m} 分鐘'
 }
 
 export type I18nKey = keyof typeof zh
@@ -1073,7 +1077,11 @@ const en: Record<I18nKey, string> = {
   readAloudSleepChapter: 'Pauses at the end of this chapter',
   readAloudEnd: 'Read to the end of the book',
   readAloudNothing: 'There’s no text here to read',
-  readAloudStuck: 'The voice stopped responding, so reading aloud is paused.'
+  readAloudStuck: 'The voice stopped responding, so reading aloud is paused.',
+  // Chinese typesetting and the end of a book (1.9)
+  storyEnded: 'Finished',
+  storyEndedAfter: 'Finished · {time} of reading',
+  hoursMinutes: '{h} h {m} min'
 }
 
 const dictionaries: Record<Language, Record<I18nKey, string>> = { 'zh-TW': zh, 'zh-CN': zhCN, en }

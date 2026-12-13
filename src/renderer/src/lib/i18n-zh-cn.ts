@@ -539,5 +539,9 @@ export const zhCN: Record<I18nKey, string> = {
   readAloudSleepChapter: '读完这一章就暂停',
   readAloudEnd: '已读到书末',
   readAloudNothing: '这里没有可朗读的文字',
-  readAloudStuck: '语音没有响应，已暂停朗读。'
+  readAloudStuck: '语音没有响应，已暂停朗读。',
+  // Chinese typesetting and the end of a book (1.9)
+  storyEnded: '读完了',
+  storyEndedAfter: '读完了 · 共读 {time}',
+  hoursMinutes: '{h} 小时 {m} 分钟'
 }
