@@ -99,8 +99,14 @@ export function fromLibriVox(b: LibriVoxBook): StoreItem | null {
   }
 }
 
-export async function gutenbergBooks(query: string): Promise<StoreItem[]> {
-  const data = (await window.folio.storeFetch(`https://gutendex.com/books/?${query}`)) as { results?: GutendexBook[] }
+/**
+ * Books from the Gutendex catalogue, most downloaded first (its default order).
+ * Don't add `sort=popular`: it returns the same order but isn't cached by
+ * gutendex.com, and on 2026-12-13 it took over 60 s or never answered.
+ */
+export async function gutenbergBooks(query = ''): Promise<StoreItem[]> {
+  const url = query ? `https://gutendex.com/books/?${query}` : 'https://gutendex.com/books/'
+  const data = (await window.folio.storeFetch(url)) as { results?: GutendexBook[] }
   return (data.results ?? []).map(fromGutendex).filter((x): x is StoreItem => !!x)
 }
 

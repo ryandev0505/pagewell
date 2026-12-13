@@ -25,7 +25,7 @@ interface ShelfDef {
 }
 
 const BOOK_SHELVES: ShelfDef[] = [
-  { key: 'gutenberg-popular', title: 'shelfPopular', sub: 'shelfPopularSub', load: () => gutenbergBooks('sort=popular') },
+  { key: 'gutenberg-popular', title: 'shelfPopular', sub: 'shelfPopularSub', load: () => gutenbergBooks() },
   // listed in the app: shows at once, in the interface's characters, with drawn covers
   {
     key: 'gutenberg-zh',
@@ -34,9 +34,9 @@ const BOOK_SHELVES: ShelfDef[] = [
     local: true,
     load: async () => classicStoreItems(useAppStore.getState().settings.language === 'zh-CN' ? 'hans' : 'hant')
   },
-  { key: 'gutenberg-adventure', title: 'shelfAdventure', sub: 'shelfAdventureSub', load: () => gutenbergBooks('topic=adventure&sort=popular') },
-  { key: 'gutenberg-children', title: 'shelfChildren', sub: 'shelfChildrenSub', load: () => gutenbergBooks('topic=children&sort=popular') },
-  { key: 'gutenberg-poetry', title: 'shelfPoetry', sub: 'shelfPoetrySub', load: () => gutenbergBooks('topic=poetry&sort=popular') }
+  { key: 'gutenberg-adventure', title: 'shelfAdventure', sub: 'shelfAdventureSub', load: () => gutenbergBooks('topic=adventure') },
+  { key: 'gutenberg-children', title: 'shelfChildren', sub: 'shelfChildrenSub', load: () => gutenbergBooks('topic=children') },
+  { key: 'gutenberg-poetry', title: 'shelfPoetry', sub: 'shelfPoetrySub', load: () => gutenbergBooks('topic=poetry') }
 ]
 
 const AUDIO_SHELVES: ShelfDef[] = [
