@@ -113,6 +113,12 @@
 .reader-toolbar.idle .back-btn {
   opacity: 0;
 }
+/* ...but never while a key has brought focus into it: the reader must see where they are */
+.reader-toolbar.idle:has(:focus-visible) .tb-commands,
+.reader-toolbar.idle:has(:focus-visible) .tb-title,
+.reader-toolbar.idle:has(:focus-visible) .back-btn {
+  opacity: 1;
+}
 /* an inactive window: the title bar steps back, as Windows title bars do */
 :root[data-window-active='false'] .reader-toolbar:not(.idle) > * {
   opacity: 0.5;
@@ -201,7 +207,8 @@
 .page-arrow.right {
   right: 0;
 }
-.page-arrow:hover {
+.page-arrow:hover,
+.page-arrow:focus-visible {
   opacity: 1;
 }
 .page-arrow:active svg {

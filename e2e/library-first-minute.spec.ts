@@ -169,7 +169,10 @@ test.describe.serial('Pagewell books open with a click or the keys', () => {
     await reader.waitForTimeout(400)
     expect(await place()).toBe(before)
     await reader.keyboard.press('Escape')
+    // the toolbar stays in view while the keyboard is in it
     await reader.locator('button[aria-label="閱讀設定"]').focus()
+    await reader.waitForTimeout(3500)
+    await expect(reader.locator('.reader-toolbar .tb-commands')).toHaveCSS('opacity', '1')
     // in Reading settings, the arrows move through the papers and choose; the page stays
     await reader.keyboard.press('Enter')
     await expect(reader.locator('.reading-pane')).toBeVisible()
