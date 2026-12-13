@@ -45,6 +45,11 @@
       "package.json"
     ],
     "asar": true,
+    "electronLanguages": [
+      "en-US",
+      "zh-TW",
+      "zh-CN"
+    ],
     "extraFiles": [
       {
         "from": "LICENSE",
@@ -136,6 +141,7 @@
     "@fontsource-variable/noto-sans-sc": "^5.3.1",
     "@fontsource-variable/noto-sans-tc": "^5.3.1",
     "@fontsource-variable/noto-serif-sc": "^5.3.1",
+    "@fontsource-variable/noto-serif-tc": "^5.3.1",
     "@fontsource/charis-sil": "^5.3.0",
     "@fontsource/crimson-pro": "^5.3.0",
     "@fontsource/fira-sans": "^5.3.0",
@@ -152,7 +158,9 @@
     "electron-vite": "^4.0.1",
     "epubjs": "^0.3.93",
     "foliate-js": "git+https://github.com/johnfactotum/foliate-js.git#78914aef4466eb960965702401634c2cb348e9b1",
+    "hyphen": "^1.14.1",
     "jszip": "^3.10.2",
+    "opencc-js": "1.4.2",
     "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -161,11 +169,6 @@
     "vite": "^7.3.8",
     "vitest": "^5.1.2",
     "zustand": "^5.1.0"
-  },
-  "dependencies": {
-    "@fontsource-variable/noto-serif-tc": "^5.3.1",
-    "hyphen": "^1.14.1",
-    "opencc-js": "1.4.2"
   },
   "overrides": {
     "@xmldom/xmldom": "0.8.15",
