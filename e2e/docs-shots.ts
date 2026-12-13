@@ -162,33 +162,47 @@ async function coversIn(page: Page, scope: string): Promise<void> {
 /**
  * On to a spread without a question mark in ASCII: Project Gutenberg's 西遊記 has one for
  * each character its transcriber's computer lacked, which reads as a fault of Pagewell's.
+ * (In vertical lines the next page is to the left.)
  */
-async function wholeText(page: Page): Promise<void> {
+async function wholeText(page: Page, next = 'ArrowRight'): Promise<void> {
   for (let i = 0; i < 10; i++) {
     const gaps = await page.evaluate(() => {
       const view = document.querySelector('.reader-viewport')!.getBoundingClientRect()
       let count = 0
       for (const frame of document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')) {
-        const left = frame.getBoundingClientRect().left
+        const at = frame.getBoundingClientRect()
         const doc = frame.contentDocument!
         const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT)
         const range = doc.createRange()
         for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
-          for (let at = node.data.indexOf('?'); at >= 0; at = node.data.indexOf('?', at + 1)) {
-            range.setStart(node, at)
-            range.setEnd(node, at + 1)
+          for (let pos = node.data.indexOf('?'); pos >= 0; pos = node.data.indexOf('?', pos + 1)) {
+            range.setStart(node, pos)
+            range.setEnd(node, pos + 1)
             const box = range.getBoundingClientRect()
-            if (left + box.left >= view.left && left + box.right <= view.right) count++
+            const shown =
+              at.left + box.left >= view.left && at.left + box.right <= view.right && at.top + box.top >= view.top && at.top + box.bottom <= view.bottom
+            if (shown) count++
           }
         }
       }
       return count
     })
     if (!gaps) return
-    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press(next)
     await page.waitForTimeout(900)
   }
   throw new Error('wholeText: a character missing on every spread')
+}
+
+/** Turns pages, from the one shown, until these words are on the spread. */
+async function turnToWords(page: Page, words: string): Promise<void> {
+  for (let i = 0; i < 6; i++) {
+    const text: string = await page.evaluate(() => (window as any).__folioReader.getEngine().visibleText())
+    if (text.replace(/\s+/g, ' ').includes(words)) return
+    await page.keyboard.press('ArrowRight')
+    await page.waitForTimeout(900)
+  }
+  throw new Error(`no spread with "${words}"`)
 }
 
 /** Opens the reader on a contents entry. */
@@ -200,18 +214,15 @@ async function toChapter(page: Page, label: string): Promise<void> {
 }
 
 /**
- * To where a chapter's text starts: the page after the one the contents lead to, when that
- * one is the chapter's picture, on the right of the screen beside the end of the chapter
- * before. (Pride and Prejudice's first chapter, since Project Gutenberg's notice keeps to
- * pages of its own: its headpiece fills a right page, and its heading and its first lines
- * stand at the top of the next.)
+ * To the spread of a chapter with these words on it: the contents lead to the chapter's
+ * headpiece, which may fill a page of its own before its heading and first lines.
  */
-async function toChapterText(page: Page, label: string, contents = '目錄'): Promise<void> {
+async function toChapterText(page: Page, label: string, words: string, contents = '目錄'): Promise<void> {
   await page.click(`button[aria-label="${contents}"]`)
   await page.click(`.toc-row:has-text("${label}")`)
   await page.waitForTimeout(1500)
-  await page.keyboard.press('ArrowRight')
-  await page.waitForTimeout(900)
+  await turnToWords(page, words)
+  await settleJump(page)
 }
 
 /**
@@ -281,6 +292,7 @@ async function simplifiedShots(app: ElectronApplication, library: Page): Promise
   // into the chapter's text: in vertical lines the next page is to the left
   await zh.keyboard.press('ArrowLeft')
   await zh.waitForTimeout(1200)
+  await wholeText(zh, 'ArrowLeft')
   await wake(zh)
   await rest(zh)
   await shot(zh, 'vertical-zh-CN')
@@ -327,6 +339,7 @@ async function chineseShots(app: ElectronApplication, library: Page): Promise<vo
   // into the chapter's text: in vertical lines the next page is to the left
   await zh.keyboard.press('ArrowLeft')
   await zh.waitForTimeout(1200)
+  await wholeText(zh, 'ArrowLeft')
   await wake(zh)
   await rest(zh)
   await shot(zh, 'vertical')
@@ -464,7 +477,7 @@ async function main(): Promise<void> {
     const r = await openReader(app, library, 'Pride and Prejudice')
     await size(app, r, 'reader', READER)
     await waitReady(r)
-    await toChapterText(r, 'Chapter I.')
+    await toChapterText(r, 'Chapter I.', 'universally acknowledged')
     await wake(r)
     await shot(r, 'reader')
     // rice paper and the Classic type, on a page of plain text
@@ -592,7 +605,7 @@ async function main(): Promise<void> {
     const en = await openReader(app, library, 'Pride and Prejudice')
     await size(app, en, 'reader', READER)
     await waitReady(en)
-    await toChapterText(en, 'Chapter I.', 'Table of contents')
+    await toChapterText(en, 'Chapter I.', 'universally acknowledged', 'Table of contents')
     await wake(en)
     await shot(en, 'reader-en')
     await en.close()
