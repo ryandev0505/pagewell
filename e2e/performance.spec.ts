@@ -176,6 +176,23 @@ test.describe.serial('Pagewell background work', () => {
     await closeReader(reader)
   })
 
+  test("Search offers to go to a page as soon as the book's page count reaches it", async () => {
+    const reader = await openReader(ctx.app, ctx.library, 'Alice')
+    await waitReady(reader)
+    await reader.keyboard.press('Control+f')
+    await reader.locator('.search-panel input').fill('500')
+    // the search for the text is done, and the book has fewer pages
+    await expect.poll(() => reader.evaluate(() => (window as any).__folioReader.useReader.getState().searchDone)).toBe(true)
+    await expect(reader.locator('.goto-row')).toHaveCount(0)
+    // the page count grows (a smaller window, a larger type): the offer follows it
+    await reader.evaluate(() => {
+      const { useReader } = (window as any).__folioReader
+      useReader.setState((s: any) => ({ relocation: { ...s.relocation, totalPages: 900 } }))
+    })
+    await expect(reader.locator('.goto-row')).toBeVisible()
+    await closeReader(reader)
+  })
+
   test("a Chinese book's chapters are counted at the pages the page shows them on", async () => {
     // counted afresh: what the hidden page counts, before any chapter is shown
     const id = await ctx.library.evaluate(async () => (await window.folio.getLibrary()).books.find((b) => b.title.includes('西遊記'))!.id)

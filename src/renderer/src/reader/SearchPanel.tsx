@@ -82,9 +82,11 @@ export function SearchPanel({ anchorRef }: { anchorRef: RefObject<HTMLElement | 
     void getEngine()?.showSearchResult(r, query.trim())
   }
 
-  // The search field also accepts a page number.
+  // The search field also accepts a page number (up to the page count, as it becomes known:
+  // the panel follows it, as the reader doesn't redraw at every turn).
+  const shownTotal = useReader((s) => s.relocation?.totalPages)
   const engineTotal = (getEngine() as unknown as { totalPages?: number } | null)?.totalPages ?? 0
-  const totalPages = useReader.getState().relocation?.totalPages || engineTotal
+  const totalPages = shownTotal || engineTotal
   const pageNum = /^\d{1,5}$/.test(query.trim()) ? parseInt(query.trim(), 10) : NaN
   // only offer "Go to Page" once the book's page count is known
   const pageQuery = totalPages > 0 && pageNum >= 1 && pageNum <= totalPages ? pageNum : null
