@@ -3,6 +3,9 @@
 // ones of the same book, `--books` only the comic and the note;
 // `--no-search` leaves the search shot as it is).
 //
+// Each is taken with the settings a new reader has (the white page, As published), except
+// those that show a setting: rice paper, vertical text, the dark library.
+//
 // The windows are drawn off screen (PAGEWELL_HIDDEN=1), so taking the screenshots never
 // gets in the way of someone using the computer, and captured at 1.5× through the
 // DevTools protocol, as on a display scaled to 150%. The window paints its own paper,
@@ -227,7 +230,8 @@ async function toChapterText(page: Page, label: string, words: string, contents 
 
 /**
  * The screenshots of README.zh-CN.md: the Simplified Chinese interface, and a Simplified
- * book set in the Simplified face of 思源宋體, across the page and in vertical lines.
+ * book as a new reader sees it (in the Simplified face of 思源宋體), across the page and in
+ * vertical lines.
  */
 async function simplifiedShots(app: ElectronApplication, library: Page): Promise<void> {
   await importFixtures(library, ['xiyouji-simplified.epub'])
@@ -267,15 +271,18 @@ async function simplifiedShots(app: ElectronApplication, library: Page): Promise
   await library.evaluate(() => document.querySelectorAll('*').forEach((el) => el.scrollTop && (el.scrollTop = 0)))
   await shot(library, 'library-zh-CN')
 
-  await library.evaluate(() => window.folio.updateSettings({ reader: { paper: 'rice', typeStyle: 'ming' } as any }))
   const zh = await openReader(app, library, '西游记')
   await size(app, zh, 'reader', READER)
   await waitReady(zh)
   await zh.click('button[aria-label="目录"]')
   await zh.click('.toc-row >> nth=3')
   await zh.waitForTimeout(1500)
-  await zh.keyboard.press('ArrowRight')
-  await zh.waitForTimeout(800)
+  // a spread further on than the Traditional shot's: that one has 騄駬 and 駃騠, which the
+  // Simplified face lacks
+  for (let i = 0; i < 2; i++) {
+    await zh.keyboard.press('ArrowRight')
+    await zh.waitForTimeout(800)
+  }
   await wholeText(zh)
   await wake(zh)
   await shot(zh, 'chinese-zh-CN')
@@ -293,20 +300,23 @@ async function simplifiedShots(app: ElectronApplication, library: Page): Promise
   await zh.keyboard.press('ArrowLeft')
   await zh.waitForTimeout(1200)
   await wholeText(zh, 'ArrowLeft')
+  // a page on from the Traditional shot's, whose 諕 the Simplified face lacks
+  await zh.keyboard.press('ArrowLeft')
+  await zh.waitForTimeout(1200)
+  await wholeText(zh, 'ArrowLeft')
   await wake(zh)
   await rest(zh)
   await shot(zh, 'vertical-zh-CN')
   await zh.click('button[aria-label="阅读设置"]')
   await zh.locator('.rp-chinese .rp-toggle:has-text("竖排") button').click()
   await zh.close()
-  await library.evaluate(() => window.folio.updateSettings({ language: 'zh-TW', reader: { paper: 'white', typeStyle: 'book' } as any }))
+  await library.evaluate(() => window.folio.updateSettings({ language: 'zh-TW' }))
 }
 
 /** A Chinese classic in Traditional characters, across the page and in vertical lines. */
 async function chineseShots(app: ElectronApplication, library: Page): Promise<void> {
-  // a Chinese classic on rice paper, in the Chinese serif type style, and in vertical lines
-  // (西遊記: Project Gutenberg's 紅樓夢 mixes in Simplified characters and ends sentences with '.')
-  await library.evaluate(() => window.folio.updateSettings({ reader: { paper: 'rice', typeStyle: 'ming' } as any }))
+  // as a new reader sees it, and in vertical lines (西遊記: Project Gutenberg's 紅樓夢 mixes
+  // in Simplified characters)
   const zh = await openReader(app, library, '西遊記')
   await size(app, zh, 'reader', READER)
   await waitReady(zh)
@@ -346,7 +356,6 @@ async function chineseShots(app: ElectronApplication, library: Page): Promise<vo
   await zh.click('button[aria-label="閱讀設定"]')
   await zh.locator('.rp-chinese .rp-toggle:has-text("直排") button').click()
   await zh.close()
-  await library.evaluate(() => window.folio.updateSettings({ reader: { paper: 'white', typeStyle: 'book' } as any }))
 }
 
 /** A search that finds the library's own copy, and Free books' covers of the author's other books. */
@@ -449,6 +458,11 @@ async function main(): Promise<void> {
     }
 
     // ---------------------------------------------------------------- library
+    // a Taiwanese reader's shelf: a Chinese classic first in Continue reading
+    await library.evaluate(async () => {
+      const book = (await window.folio.getLibrary()).books.find((b) => b.title.includes('西遊記'))
+      if (book) await window.folio.updateBook(book.id, { lastOpenedAt: Date.now() + 1000 })
+    })
     await library.click('nav >> text="首頁"')
     await shot(library, 'library')
     await library.click('nav >> text="全部"')
@@ -488,16 +502,15 @@ async function main(): Promise<void> {
     await r.keyboard.press('Escape')
     await r.waitForTimeout(600)
     await toChapter(r, 'CHAPTER IV.')
-    // two spreads into the chapter: text only, the paper's fibres between the lines (its
-    // opening letter, floated, can fall at the top of the page after its paragraph begins)
-    for (let i = 0; i < 2; i++) {
-      await r.keyboard.press('ArrowRight')
-      await r.waitForTimeout(900)
-    }
+    // a spread into the chapter: text only, the paper's fibres between the lines
+    await r.keyboard.press('ArrowRight')
+    await r.waitForTimeout(900)
     await wake(r)
     await shot(r, 'paper-rice')
+    // back to a new reader's page for the rest
     await r.click('button[aria-label="閱讀設定"]')
-    await r.click('.paper-swatch[aria-label="牛皮紙"]')
+    await r.click('.paper-swatch[aria-label="白紙"]')
+    await r.click('.type-item[aria-label="原書"]')
     await r.keyboard.press('Escape')
     await r.click('button[aria-label="搜尋"]')
     await r.fill('.search-panel input', 'Darcy')
@@ -525,11 +538,6 @@ async function main(): Promise<void> {
     }
     await rest(r)
     await shot(r, 'search-in-book')
-    await r.keyboard.press('Escape')
-    await r.click('button[aria-label="閱讀設定"]')
-    await r.click('.reading-pane button[role="radio"][aria-label="深色"]')
-    await r.click('.paper-swatch[aria-label="白紙"]')
-    await r.click('.type-item[aria-label="原書"]')
     await r.keyboard.press('Escape')
     await r.waitForTimeout(800)
     // a page of the story to mark (toChapter also clears the "back to page" of the search)
@@ -559,12 +567,12 @@ async function main(): Promise<void> {
     await r.waitForTimeout(500)
     await r.click('button[aria-label="筆記與書籤"]')
     await r.waitForTimeout(800)
+    // to the second mark, so the page beside the list shows marks too
+    await r.click('.note-card >> nth=1')
+    await r.waitForTimeout(1500)
     await wake(r)
     await shot(r, 'notes')
     await r.click('button[aria-label="筆記與書籤"]')
-    await r.click('button[aria-label="閱讀設定"]')
-    await r.click('.reading-pane button[role="radio"][aria-label="淺色"]')
-    await r.keyboard.press('Escape')
     await r.close()
 
     await chineseShots(app, library)
