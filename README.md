@@ -34,7 +34,7 @@ Or download the latest version from [Releases](https://github.com/ryandev0505/pa
 - Requires Windows 11 (64-bit). It should also run on Windows 10, which Electron supports, but it hasn't been tested there.
 - The files on Releases are not code-signed yet, so SmartScreen may warn you the first time. Choose **More info**, then **Run anyway**.
 
-Add books with **Add books**, `Ctrl+O`, or by dragging files into the window, and double-click a cover to open it. To scroll instead of turning pages, open **Reading settings** in the reader and choose **Vertical scrolling**.
+Add books with **Add books**, `Ctrl+O`, or by dragging files into the window, and click a cover to open it (one book added on its own opens by itself). In File Explorer, **Open with** offers Pagewell for EPUB, PDF, TXT, MOBI and AZW3, and **Settings › Default e-book reader** opens Windows' Default apps to make it the default. To scroll instead of turning pages, open **Reading settings** in the reader and choose **Vertical scrolling**.
 
 ## Features
 
@@ -42,10 +42,11 @@ Add books with **Add books**, `Ctrl+O`, or by dragging files into the window, an
 - Search in the title bar (`Ctrl+F`) across your books, Free Books and Free Audiobooks.
 - Home with Continue, Want to read, Recently added, Finished and **Reading goals**: minutes read today with your streak, and books finished this year.
 - **Reading review**: a year or a month of reading as cards to share: a colophon of what it came to (time read, days, the longest run, books finished, the hour you usually read, the book you spent longest with); a calendar with a vermilion circle round each day you read; and the books you finished as a contents page. In Chinese, the colophon and the contents run in vertical lines.
-- Views for All, Want to read, Finished, Books, Audiobooks, PDFs and My samples, plus your own collections (drag books into them).
+- A short sidebar: Home, Library (filtered by Books, Audiobooks or PDFs), Want to read, Finished and Free books, plus your own collections (drag books into them).
+- A click opens a book; `Ctrl` and `Shift` select. With the keyboard, Tab reaches the books, the arrow keys move between them, Enter opens one and the Menu key opens its menu.
 - Grid or list, sorted by recent, title, author or by hand.
 - A book without a cover gets one drawn by Pagewell: a thread-bound book with its title on a paper slip for a Chinese title, a cloth binding for any other. **Edit info** changes a book's title, author and cover. A TXT book takes its title and author from its first lines or from its file name (《書名》作者).
-- **Free books** from Project Gutenberg and **Free audiobooks** from LibriVox, all in the public domain. Get a sample first if you like. A library with no books yet offers six classics to start with.
+- **Free books** from Project Gutenberg, and in a tab of their own **audiobooks** from LibriVox, all in the public domain. A library with no books yet offers six classics to start with: one click downloads one and opens it at its text.
 - **Sync**: keep the library in a OneDrive, Dropbox or Google Drive folder, and share collections, bookmarks, highlights, progress and goals between PCs.
 - English, Traditional Chinese and Simplified Chinese (the first start follows the Windows language), light and dark.
 
