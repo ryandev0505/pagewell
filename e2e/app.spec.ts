@@ -1979,28 +1979,38 @@ test.describe.serial('Pagewell books as publishers make them', () => {
       await waitReady(reader)
       await reader.evaluate(() => (window as any).__folioReader.getEngine().goTo('chapter-1.xhtml#fnref-1'))
       await expect.poll(async () => (await readerState(reader)).relocation.chapterLabel ?? '').toMatch(/^CHAPTER I\./)
-      // 50,000 elements of text after the mark, in its paragraph; the text measured is counted
+      // 50,000 pieces of empty markup and white space right beside the mark, in its paragraph,
+      // between it and the letters next to it; the pieces looked at and the text measured are
+      // counted
       const added = await reader.evaluate(() => {
         for (const frame of document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')) {
           const mark = frame.contentDocument?.getElementById('fnref-1')
           if (!mark) continue
           const doc = mark.ownerDocument
-          const pieces = doc.createDocumentFragment()
-          for (let i = 0; i < 50_000; i++) pieces.append(doc.createElement('span'), doc.createTextNode(i % 2 ? ' ' : 'x'))
-          mark.closest('p')!.append(pieces)
-          const ranges = (frame.contentWindow as any).Range.prototype
-          const measure = ranges.getClientRects
-          ;(window as any).__measured = 0
-          ranges.getClientRects = function (this: Range) {
-            ;(window as any).__measured++
-            return measure.call(this)
+          const empty = (): DocumentFragment => {
+            const pieces = doc.createDocumentFragment()
+            for (let i = 0; i < 12_500; i++) pieces.append(doc.createElement('span'), doc.createTextNode(' '))
+            return pieces
           }
+          mark.before(empty())
+          mark.after(empty())
+          const win = frame.contentWindow as any
+          const count = (proto: any, name: string, counter: string): void => {
+            const own = proto[name]
+            ;(window as any)[counter] = 0
+            proto[name] = function (this: unknown, ...args: unknown[]) {
+              ;(window as any)[counter]++
+              return own.apply(this, args)
+            }
+          }
+          count(win.Range.prototype, 'getClientRects', '__measured')
+          count(win.TreeWalker.prototype, 'nextNode', '__walked')
+          count(win.TreeWalker.prototype, 'previousNode', '__walked')
           return true
         }
         return false
       })
       expect(added).toBe(true)
-      const started = Date.now()
       await reader.evaluate(() => {
         for (const frame of document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')) {
           const mark = frame.contentDocument?.getElementById('fnref-1')
@@ -2008,11 +2018,12 @@ test.describe.serial('Pagewell books as publishers make them', () => {
         }
       })
       await expect(reader.locator('.book-note-text')).toContainText('the White Rabbit is late for the Duchess')
-      const took = Date.now() - started
-      // the letters either side of the mark, not the paragraph's 50,000 pieces (50,002, and
-      // 1.3 s from the click, before; 2 and 0.8 s after, on a fast PC)
-      expect(await reader.evaluate(() => (window as any).__measured)).toBeLessThanOrEqual(4)
-      expect(took).toBeLessThan(3000)
+      // the slip opens on the mark's own box (no letter in reach), having looked at no more than
+      // 64 pieces on each side and measured the mark's figure: not the 50,000 (before, every
+      // piece of the paragraph was measured)
+      const { measured, walked } = await reader.evaluate(() => ({ measured: (window as any).__measured, walked: (window as any).__walked }))
+      expect(walked).toBeLessThanOrEqual(2 * 64 + 2)
+      expect(measured).toBeLessThanOrEqual(4)
       await reader.close()
     } finally {
       await app.close()
