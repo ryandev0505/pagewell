@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { curlyQuotes } from '../src/renderer/src/reader/chinese'
 import { hasLatinQuote, LATIN_QUOTES_ATTR, pageLang, sameFamilies, textParagraph } from '../src/renderer/src/reader/page-marks'
 
 /** A chapter of paragraphs (text, and whether it is marked as quoting English), as textParagraph reads one. */
@@ -23,10 +24,17 @@ describe('page marks', () => {
   })
 
   it('tell an English apostrophe or quotation mark from a Chinese one', () => {
-    for (const text of ['他說：It’s a day', 'isn’t it', '‘good’ day', 'the Foundation’s']) expect(hasLatinQuote(text), text).toBe(true)
-    for (const text of ['怎么叫做‘未入流’？', '老孙便是。’却', '“那个是妖仙？”', '‘ 1999 ’', 'Project Gutenberg-tm']) expect(hasLatinQuote(text), text).toBe(false)
-    // (a node that starts after an element: <em>It</em>’s)
+    for (const text of ['他說：It’s a day', 'isn’t it', '‘Hello’', 'the Foundation’s', 'café’s', '‘Été’', 'the ’90s']) {
+      expect(hasLatinQuote(text), text).toBe(true)
+    }
+    // Chinese quotation marks, a Traditional book's 『』 shown as ‘’ among them, around full-width letters too
+    for (const text of ['‘老孙便是。’', '老孙便是。’却', '“那个是妖仙？”', curlyQuotes('道：『未入流』？'), '‘ＯＫ’', '‘ 1999 ’', 'Project Gutenberg-tm']) {
+      expect(hasLatinQuote(text), text).toBe(false)
+    }
+    // a node that starts after an element (<em>It</em>’s), and a mark alone in one (Don<i>’</i>t)
     expect(hasLatinQuote('’s goals')).toBe(true)
+    expect(hasLatinQuote('’', 'n', 't')).toBe(true)
+    expect(hasLatinQuote('’', '是', '却')).toBe(false)
   })
 
   it('measure a chapter on a paragraph without English quotation marks, or on one with them where all have them', () => {

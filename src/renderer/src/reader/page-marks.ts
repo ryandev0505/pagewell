@@ -95,9 +95,23 @@ export function textParagraph(doc: Pick<Document, 'getElementsByTagNameNS'>): El
   return quoting
 }
 
-/** ‘ or ’ beside a Latin letter: an English apostrophe or quotation mark (It’s, ‘good’), not a Chinese quotation mark. */
-export function hasLatinQuote(text: string): boolean {
-  return /[A-Za-z][‘’]|[‘’][A-Za-z]/.test(text)
+/** A Latin letter (café) or a digit ('90s), but not one of the full-width letters Chinese text sets (ＯＫ). */
+function isLatin(char: string): boolean {
+  return /^[\p{Script=Latin}0-9]$/u.test(char) && !/[Ａ-Ｚａ-ｚ]/.test(char)
+}
+
+/**
+ * Whether a text has ‘ or ’ beside a Latin letter or a digit: an English apostrophe or
+ * quotation mark (It’s, café’s, ’90s, ‘Hello’), not a Chinese quotation mark. `before` and
+ * `after`: the characters on either side of the text, for a mark alone in an element
+ * (Don<i>’</i>t).
+ */
+export function hasLatinQuote(text: string, before = '', after = ''): boolean {
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] !== '‘' && text[i] !== '’') continue
+    if (isLatin(i > 0 ? text[i - 1] : before) || isLatin(i + 1 < text.length ? text[i + 1] : after)) return true
+  }
+  return false
 }
 
 /**
@@ -110,7 +124,12 @@ export function hasLatinQuote(text: string): boolean {
 function markLatinQuotes(doc: Document): void {
   const walker = doc.createTreeWalker(doc.body ?? doc.documentElement, NodeFilter.SHOW_TEXT)
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    if (hasLatinQuote(node.nodeValue ?? '')) node.parentElement?.setAttribute(LATIN_QUOTES_ATTR, '')
+    const text = node.nodeValue ?? ''
+    if (!text.includes('‘') && !text.includes('’')) continue
+    // the text beside it: its own siblings', or its element's (Don<i>’</i>t)
+    const before = (node.previousSibling ?? node.parentElement?.previousSibling)?.textContent ?? ''
+    const after = (node.nextSibling ?? node.parentElement?.nextSibling)?.textContent ?? ''
+    if (hasLatinQuote(text, before.slice(-1), after.charAt(0))) node.parentElement?.setAttribute(LATIN_QUOTES_ATTR, '')
   }
 }
 
