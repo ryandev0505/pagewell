@@ -3598,9 +3598,8 @@ test.describe.serial('Pagewell typesetting', () => {
       expect(last, `at ${width}`).toMatch(/^0 of [1-9]/)
       before = last
     }
-    // (the window the next tests open is the size it was)
+    // (the window the next tests open is the size it was: its size is kept as it closes)
     await resize({ width: was.width, height: was.height })
-    await reader.waitForTimeout(500)
     await reader.close()
   })
 
