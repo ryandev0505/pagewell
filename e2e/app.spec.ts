@@ -1443,6 +1443,27 @@ test.describe.serial('Pagewell chapters in one file', () => {
       // name the page the chapter just gone to starts on
       expect([atSecond.pageLeft, atSecond.pageRight]).toContain(toc[1].page)
 
+      // a picture that loads late moves the chapters after it: their starts are measured again
+      // where the page shows them (a tall block, put in before chapter III, stands in for it)
+      const chapterIII = toc[2] as { page: number; target: string }
+      await reader.evaluate((id) => {
+        for (const frame of document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')) {
+          const anchor = frame.contentDocument?.getElementById(id)
+          if (!anchor) continue
+          const block = anchor.ownerDocument.createElement('div')
+          block.style.height = `${3 * window.innerHeight}px`
+          anchor.before(block)
+          return
+        }
+      }, chapterIII.target.split('#')[1])
+      await reader.keyboard.press('ArrowRight')
+      await expect.poll(async () => (await readerState(reader)).toc[2].page, { timeout: 15_000 }).toBeGreaterThan(chapterIII.page)
+      await reader.click('button[aria-label="目錄"]')
+      await reader.click('.toc-row >> nth=2')
+      await expect.poll(async () => (await readerState(reader)).relocation.chapterLabel ?? '').toMatch(/^CHAPTER III\. /)
+      const { relocation: atThird, toc: tocNow } = await readerState(reader)
+      expect([atThird.pageLeft, atThird.pageRight]).toContain(tocNow[2].page)
+
       await reader.click('button[aria-label="目錄"]')
       await reader.click('.toc-row >> nth=0')
       await expect.poll(async () => (await readerState(reader)).relocation.chapterLabel ?? '').toMatch(/^CHAPTER I\. /)

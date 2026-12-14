@@ -239,6 +239,8 @@ export class EpubEngine implements ReaderEngine {
    */
   private chapterStarts = new Map<string, number>()
   private chapterStartsKey = ''
+  /** changes whenever a start does: what was worked out from them (the contents) is out of date */
+  private chapterStartsVersion = 0
 
   constructor(opts: EpubEngineOptions) {
     this.opts = opts
@@ -969,22 +971,31 @@ export class EpubEngine implements ReaderEngine {
 
   /**
    * Notes where the chapters that start inside a laid-out section begin in it: the page of
-   * the section their first letter is set on. (Pages run down a section in vertical lines; a
-   * book whose pages turn right to left is left to the reckoning by its text.)
+   * the section their first picture or letter is set on (chapter-starts.ts). `again`: those
+   * known already are measured again, where the page shows them: a picture that loads late
+   * moves what follows it. Whether any start changed. (Pages run down a section in vertical
+   * lines; a book whose pages turn right to left is left without them.)
    */
-  private measureChapterStarts(view: LaidOutView, layout: { pageWidth?: number; height?: number } | undefined, key: string): void {
+  private measureChapterStarts(view: LaidOutView, layout: { pageWidth?: number; height?: number } | undefined, key: string, again = false): boolean {
     const index = view.section?.index
     const doc = view.contents?.document
-    if (index === undefined || !doc || key !== this.chapterStartsKey) return
+    if (index === undefined || !doc || key !== this.chapterStartsKey) return false
     const vertical = this.settings.vertical
-    if (!vertical && (this.book as any).package?.metadata?.direction === 'rtl') return
+    if (!vertical && (this.book as any).package?.metadata?.direction === 'rtl') return false
     const size = vertical ? layout?.height : layout?.pageWidth
-    if (!size || size <= 0) return
+    if (!size || size <= 0) return false
+    let changed = false
     for (const entry of this.flatToc) {
-      if (entry.spineIndex !== index || !entry.cfi || this.chapterStarts.has(entry.cfi)) continue
+      if (entry.spineIndex !== index || !entry.cfi || (!again && this.chapterStarts.has(entry.cfi))) continue
       const at = chapterStartAt(doc, entry.item.target, vertical)
-      if (at !== undefined && at >= 0) this.chapterStarts.set(entry.cfi, sectionPage(at, size))
+      const page = at !== undefined && at >= 0 ? sectionPage(at, size) : undefined
+      if (page === this.chapterStarts.get(entry.cfi)) continue
+      if (page === undefined) this.chapterStarts.delete(entry.cfi)
+      else this.chapterStarts.set(entry.cfi, page)
+      changed = true
     }
+    if (changed) this.chapterStartsVersion++
+    return changed
   }
 
   /**
@@ -1101,6 +1112,7 @@ export class EpubEngine implements ReaderEngine {
         if (this.chapterStartsKey !== key) {
           this.chapterStartsKey = key
           this.chapterStarts = savedChapterStarts(this.pageCounts, key)
+          this.chapterStartsVersion++
         }
         this.schedulePagination(key)
         if (sd?.total) {
@@ -1130,10 +1142,13 @@ export class EpubEngine implements ReaderEngine {
         if (!relocation.pagesCounted && !this.estimator.countedBefore(loc.start.index)) relocation.pageGuessed = true
         if (this.uncounted()) relocation.tooLongToCount = true
         this.pagesNamed = !!relocation.pagesCounted && !this.uncounted()
-        // where the chapters starting inside the sections in view begin, now that they are laid out
+        // where the chapters starting inside the sections in view begin, as they are laid out now
+        // (again at each move: a picture that loads late moves them, as it moves the page count)
+        let startsMoved = false
         for (const view of (this.rendition?.manager?.views?.all?.() ?? []) as LaidOutView[]) {
-          this.measureChapterStarts(view, this.rendition?._layout, key)
+          if (this.measureChapterStarts(view, this.rendition?._layout, key, true)) startsMoved = true
         }
+        if (startsMoved && relocation.pagesCounted) this.savePageCounts(key)
         this.updateTocPages()
         // a chapter that ends inside this section: count up to the page the next one starts on,
         // where it is laid out (not known there, the chapter's pages left are not named)
@@ -1168,7 +1183,7 @@ export class EpubEngine implements ReaderEngine {
    * location, and a long book has a hundred entries and more.
    */
   private updateTocPages(): void {
-    const from = { estimator: this.estimator, version: this.estimator?.version ?? 0, toc: this.flatToc, named: this.pagesNamed, starts: this.chapterStarts.size }
+    const from = { estimator: this.estimator, version: this.estimator?.version ?? 0, toc: this.flatToc, named: this.pagesNamed, starts: this.chapterStartsVersion }
     const last = this.tocPagesFrom
     if (last && (['estimator', 'version', 'toc', 'named', 'starts'] as const).every((k) => last[k] === from[k])) return
     this.tocPagesFrom = from
@@ -2035,7 +2050,10 @@ export class EpubEngine implements ReaderEngine {
     this.pageCounts = this.pageCounts.filter((c) => c.key !== key)
     this.opts.events.onPageCounts?.(this.pageCounts)
     this.estimator?.forget()
-    if (this.chapterStartsKey === key) this.chapterStarts = new Map()
+    if (this.chapterStartsKey === key) {
+      this.chapterStarts = new Map()
+      this.chapterStartsVersion++
+    }
     this.paginator?.cancel()
     this.paginator = null
     this.schedulePagination(key)
