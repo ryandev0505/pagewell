@@ -163,8 +163,12 @@ export function markedLine(anchor: Element): { line: DOMRect; flow: LineFlow } {
   if (start > end) [start, end] = [markStart, markEnd]
   // ...and half the spacing to the next line on each side: its line box, as far as the
   // paragraph's line height tells, whose edge is the edge of the lines either side
-  const lineHeight = parseFloat(view?.getComputedStyle(block).lineHeight ?? '')
-  const half = Number.isFinite(lineHeight) ? Math.max(0, (lineHeight - (end - start)) / 2) : 0
+  // (a line height of "normal" is the font's own: about 1.2 times its size)
+  const style = view?.getComputedStyle(block)
+  const lineHeight = parseFloat(style?.lineHeight ?? '')
+  const fontSize = parseFloat(style?.fontSize ?? '')
+  const lineBox = Number.isFinite(lineHeight) ? lineHeight : Number.isFinite(fontSize) ? 1.2 * fontSize : 0
+  const half = Math.max(0, (lineBox - (end - start)) / 2)
   start -= half
   end += half
   // ...and the mark's own figures, raised a little past it (by 3.4 px in a book set in its
