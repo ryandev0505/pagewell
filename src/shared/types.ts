@@ -290,6 +290,11 @@ export interface PageCounts {
   key: string
   /** the pages of each section of the book, in reading order; 0 for one not counted yet */
   pages: number[]
+  /**
+   * the page of its section (1, its first) each chapter that starts inside a section begins
+   * on, by the CFI of its start, as far as it was laid out
+   */
+  starts?: Record<string, number>
 }
 
 /** How a Chinese book is shown. Only the page changes, never the book file. */

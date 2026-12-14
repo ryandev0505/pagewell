@@ -10,6 +10,7 @@ import {
   ReadingPace,
   rememberedPageCounts,
   rememberPageCounts,
+  savedChapterStarts,
   savedPageCounts,
   type PaginationLayout
 } from '../src/renderer/src/reader/pages'
@@ -97,6 +98,26 @@ describe('PageEstimator', () => {
     // a new size of type: nothing before the page is counted in it yet
     est.setLayout(800, 'b')
     expect(est.countedBefore(2)).toBe(false)
+  })
+})
+
+describe('where chapters inside a section start, saved with the counts', () => {
+  it('takes the pages saved for the layout, and only well-formed ones', () => {
+    const list = [
+      { key: 'b', pages: [3, 4], starts: { 'epubcfi(/6/2!/4/10)': 7 } },
+      {
+        key: 'a',
+        pages: [3, 4],
+        starts: { 'epubcfi(/6/2!/4/2)': 1, 'epubcfi(/6/2!/4/8)': 3, 'epubcfi(/6/4!/4/6)': 0, 'epubcfi(/6/4!/4/9)': 2.5, constructor: 4 }
+      }
+    ] as never
+    expect([...savedChapterStarts(list, 'a')]).toEqual([
+      ['epubcfi(/6/2!/4/2)', 1],
+      ['epubcfi(/6/2!/4/8)', 3]
+    ])
+    // counts saved before the starts were (1.9) have none
+    expect(savedChapterStarts([{ key: 'a', pages: [3, 4] }], 'a').size).toBe(0)
+    expect(savedChapterStarts([{ key: 'a', pages: [3, 4], starts: 'x' }] as never, 'a').size).toBe(0)
   })
 })
 

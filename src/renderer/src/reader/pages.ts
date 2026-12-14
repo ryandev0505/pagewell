@@ -123,6 +123,20 @@ export function savedPageCounts(list: readonly PageCounts[], key: string, sectio
   return pages.every((n) => Number.isInteger(n) && n >= 0) ? pages : null
 }
 
+/**
+ * The page of its section each chapter starting inside a section begins on, saved for a
+ * layout, as far as they are well formed (a CFI, and a whole page from 1).
+ */
+export function savedChapterStarts(list: readonly PageCounts[], key: string): Map<string, number> {
+  const starts = list.find((c) => c.key === key)?.starts
+  const out = new Map<string, number>()
+  if (!starts || typeof starts !== 'object') return out
+  for (const [cfi, page] of Object.entries(starts)) {
+    if (cfi.startsWith('epubcfi(') && Number.isInteger(page) && page >= 1) out.set(cfi, page)
+  }
+  return out
+}
+
 export class PageEstimator {
   private readonly counts: number[]
   private readonly charsPerLocation: number

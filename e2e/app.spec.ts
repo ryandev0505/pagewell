@@ -1439,6 +1439,9 @@ test.describe.serial('Pagewell chapters in one file', () => {
       const { relocation: atSecond, toc } = await readerState(reader)
       expect(atSecond.pagesLeftInChapter).toBe(toc[2].page - 1 - (atSecond.pageRight ?? atSecond.pageLeft))
       expect(atSecond.pagesLeftInChapter).toBeGreaterThan(0)
+      // ...where it is set, not where its share of the file's text would put it: the contents
+      // name the page the chapter just gone to starts on
+      expect([atSecond.pageLeft, atSecond.pageRight]).toContain(toc[1].page)
 
       await reader.click('button[aria-label="目錄"]')
       await reader.click('.toc-row >> nth=0')
