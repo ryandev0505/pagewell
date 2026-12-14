@@ -2917,12 +2917,17 @@ test.describe.serial('Pagewell in the Microsoft Store', () => {
     const state = (): Promise<any> => reader.evaluate(() => (window as any).__folioReader.useReader.getState().relocation)
     await expect.poll(async () => (await state())?.pagesLeftInChapter, { timeout: 60_000 }).toBeDefined()
     // the third chapter's start, then a page back: the second chapter's last page
-    await reader.evaluate(() => {
+    const third = await reader.evaluate(async () => {
       const { getEngine, useReader } = (window as any).__folioReader
       const toc = useReader.getState().toc as { label: string }[]
-      return getEngine().goToToc(toc.find((item) => /CHAPTER III\b/.test(item.label)) ?? toc[4])
+      const item = toc.find((t) => /CHAPTER III\b/.test(t.label)) ?? toc[4]
+      await getEngine().goToToc(item)
+      return item.label
     })
-    await expect.poll(async () => (await state())?.chapterLabel).toBeTruthy()
+    // Wait for the jump itself: the place the book opened at may be any chapter (even the
+    // second's last page, when the last run's final turn was not saved), and reading the
+    // chapter before the jump lands makes the turns below finish too early.
+    await expect.poll(async () => (await state())?.chapterLabel).toBe(third)
     const second = (await state()).chapterId
     await reader.keyboard.press('ArrowLeft')
     await expect.poll(async () => (await state())?.chapterId).not.toBe(second)
