@@ -126,11 +126,34 @@ function markLatinQuotes(doc: Document): void {
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const text = node.nodeValue ?? ''
     if (!text.includes('‘') && !text.includes('’')) continue
-    // the text beside it: its own siblings', or its element's (Don<i>’</i>t)
-    const before = (node.previousSibling ?? node.parentElement?.previousSibling)?.textContent ?? ''
-    const after = (node.nextSibling ?? node.parentElement?.nextSibling)?.textContent ?? ''
-    if (hasLatinQuote(text, before.slice(-1), after.charAt(0))) node.parentElement?.setAttribute(LATIN_QUOTES_ATTR, '')
+    // the characters beside it: its own siblings', or its element's (Don<i>’</i>t)
+    const before = edgeChar(node.previousSibling ?? node.parentElement?.previousSibling, 'last')
+    const after = edgeChar(node.nextSibling ?? node.parentElement?.nextSibling, 'first')
+    if (hasLatinQuote(text, before, after)) node.parentElement?.setAttribute(LATIN_QUOTES_ATTR, '')
   }
+}
+
+/** How many nodes edgeChar steps through, into an element and past empty text, before it gives up. */
+const EDGE_STEPS = 32
+const TEXT_NODE = 3
+
+/**
+ * The first or last character of a node: of its text, or of the text at that edge inside it,
+ * found in a few steps (EDGE_STEPS) or not at all (''). Never the whole text of an element:
+ * a hostile or a huge chapter would make that the work of every text node beside it.
+ */
+export function edgeChar(node: Node | null | undefined, edge: 'first' | 'last'): string {
+  let at = node
+  for (let steps = 0; at && steps < EDGE_STEPS; steps++) {
+    if (at.nodeType === TEXT_NODE) {
+      const text = at.nodeValue ?? ''
+      if (text) return edge === 'last' ? text.slice(-1) : text.charAt(0)
+      at = edge === 'last' ? at.previousSibling : at.nextSibling
+    } else {
+      at = edge === 'last' ? at.lastChild : at.firstChild
+    }
+  }
+  return ''
 }
 
 /**

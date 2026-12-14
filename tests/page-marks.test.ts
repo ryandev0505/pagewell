@@ -1,6 +1,25 @@
 import { describe, expect, it } from 'vitest'
 import { curlyQuotes } from '../src/renderer/src/reader/chinese'
-import { hasLatinQuote, LATIN_QUOTES_ATTR, pageLang, sameFamilies, textParagraph } from '../src/renderer/src/reader/page-marks'
+import { edgeChar, hasLatinQuote, LATIN_QUOTES_ATTR, pageLang, sameFamilies, textParagraph } from '../src/renderer/src/reader/page-marks'
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+/** A text node and an element, as edgeChar reads them: an element whose whole text is read throws. */
+const textNode = (value: string): any => ({ nodeType: 3, nodeValue: value, previousSibling: null, nextSibling: null })
+const element = (children: any[]): any => {
+  children.forEach((child, i) => {
+    child.previousSibling = children[i - 1] ?? null
+    child.nextSibling = children[i + 1] ?? null
+  })
+  return {
+    nodeType: 1,
+    nodeValue: null,
+    firstChild: children[0] ?? null,
+    lastChild: children[children.length - 1] ?? null,
+    get textContent(): string {
+      throw new Error('read an element’s whole text')
+    }
+  }
+}
 
 /** A chapter of paragraphs (text, and whether it is marked as quoting English), as textParagraph reads one. */
 const chapter = (paragraphs: [string, boolean][]): Pick<Document, 'getElementsByTagNameNS'> =>
@@ -35,6 +54,24 @@ describe('page marks', () => {
     expect(hasLatinQuote('’s goals')).toBe(true)
     expect(hasLatinQuote('’', 'n', 't')).toBe(true)
     expect(hasLatinQuote('’', '是', '却')).toBe(false)
+  })
+
+  it('read only the character beside a quotation mark, however large the element there', () => {
+    // Don<b>…a chapter's worth of text…n</b><i>’</i><b>t…</b>
+    const many = Array.from({ length: 200_000 }, () => textNode('中文的段落'))
+    const before = element([textNode('Do'), ...many, element([element([textNode('n'), textNode('')])])])
+    const after = element([element([textNode(''), textNode('t worry')]), ...many.slice(0, 1000)])
+    const started = performance.now()
+    expect(edgeChar(before, 'last')).toBe('n')
+    expect(edgeChar(after, 'first')).toBe('t')
+    expect(hasLatinQuote('’', edgeChar(before, 'last'), edgeChar(after, 'first'))).toBe(true)
+    expect(edgeChar(textNode('老孙'), 'last')).toBe('孙')
+    // nothing found within a few steps (an element nested a thousand deep) is nothing beside it
+    let deep = element([textNode('a')])
+    for (let i = 0; i < 1000; i++) deep = element([deep])
+    expect(edgeChar(deep, 'first')).toBe('')
+    expect(edgeChar(null, 'last')).toBe('')
+    expect(performance.now() - started).toBeLessThan(50)
   })
 
   it('measure a chapter on a paragraph without English quotation marks, or on one with them where all have them', () => {
