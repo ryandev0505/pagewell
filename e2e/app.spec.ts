@@ -1882,6 +1882,19 @@ test.describe.serial('Pagewell books as publishers make them', () => {
       await resize([windowSize[0] + 40, windowSize[1]])
       await expect(note).toHaveCount(0)
       await resize(windowSize)
+      // (the page back at its size and still: a slip opened while it changes is put away)
+      const stageSize = (): Promise<string> =>
+        reader.evaluate(() => {
+          const stage = document.querySelector('.reader-viewport')!
+          return `${stage.clientWidth}×${stage.clientHeight}×${(window as any).__folioReader.useReader.getState().relocation.location}`
+        })
+      let settledAt = ''
+      await expect
+        .poll(async () => {
+          const [was, now] = [settledAt, (settledAt = await stageSize())]
+          return was === now
+        }, { intervals: [400] })
+        .toBe(true)
       await follow('fnref-1')
       await expect(note).toHaveCount(1)
       await library.evaluate(() => window.folio.updateSettings({ reader: { fontSize: 110 } } as never))
