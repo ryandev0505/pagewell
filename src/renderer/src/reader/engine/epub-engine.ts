@@ -884,8 +884,11 @@ export class EpubEngine implements ReaderEngine {
     if (!target) return
     const kind = linkKind(anchor)
     if (kind !== 'jump') {
+      // (a note in another file is read from it first: the page can turn meanwhile, and its
+      // mark is then elsewhere or gone, so the note is dropped rather than shown at it)
+      const movedAt = this.movedAt
       const content = await this.noteAt(target, anchor, contents, kind === 'note').catch(() => null)
-      if (this.destroyed) return
+      if (this.destroyed || this.movedAt !== movedAt || !anchor.isConnected) return
       if (content) {
         // the mark and its line, in the window's coordinates
         const frame = (contents.window.frameElement as HTMLElement | null)?.getBoundingClientRect() ?? new DOMRect()

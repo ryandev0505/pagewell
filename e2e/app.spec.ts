@@ -1902,6 +1902,24 @@ test.describe.serial('Pagewell books as publishers make them', () => {
       await library.evaluate(() => window.folio.updateSettings({ reader: { fontSize: 100 } } as never))
       await goTo('chapter-1.xhtml')
       await expect.poll(chapter).toMatch(/^CHAPTER I\./)
+      // a note read from another file while the page turns isn't shown where its mark was
+      const turned = (await readerState(reader)).relocation.location
+      await reader.evaluate(() => {
+        const { getEngine } = (window as any).__folioReader
+        for (const frame of document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')) {
+          const mark = frame.contentDocument?.getElementById('noteref-1')
+          if (mark) {
+            mark.click()
+            getEngine().next()
+            return
+          }
+        }
+      })
+      await expect.poll(async () => (await readerState(reader)).relocation.location).not.toBe(turned)
+      await reader.waitForTimeout(500)
+      await expect(note).toHaveCount(0)
+      await reader.keyboard.press('ArrowLeft')
+      await expect.poll(async () => (await readerState(reader)).relocation.location).toBe(turned)
 
       // Go to note opens the note where the book has it; the footer leads back
       const before = (await readerState(reader)).relocation.location
