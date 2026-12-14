@@ -119,6 +119,25 @@ describe('where chapters inside a section start, saved with the counts', () => {
     expect(savedChapterStarts([{ key: 'a', pages: [3, 4] }], 'a').size).toBe(0)
     expect(savedChapterStarts([{ key: 'a', pages: [3, 4], starts: 'x' }] as never, 'a').size).toBe(0)
   })
+
+  it('takes nothing from starts another PC or a damaged file wrote wrong', () => {
+    const saved = (starts: unknown): number[] =>
+      [...savedChapterStarts([{ key: 'a', pages: [3, 4], starts }] as never, 'a').values()]
+    for (const starts of [null, 7, true, ['epubcfi(/6/2!/4/2)', 1], [[1, 2]]]) expect(saved(starts), JSON.stringify(starts)).toEqual([])
+    const wrong = { 'epubcfi(/6/2!/4/2)': -1, 'epubcfi(/6/2!/4/4)': '3', 'epubcfi(/6/2!/4/6)': null, 'epubcfi(/6/2!/4/8)': Infinity, '/6/2!/4/10': 2, '': 2 }
+    expect(saved(wrong)).toEqual([])
+    // ...and none for a layout they weren't saved for
+    expect(savedChapterStarts([{ key: 'b', pages: [3], starts: { 'epubcfi(/6/2!/4/2)': 1 } }], 'a').size).toBe(0)
+  })
+
+  it('are kept with their counts: when a layout is counted again, and read back from the data file', () => {
+    const starts = { 'epubcfi(/6/2!/4/8)': 3 }
+    const list = rememberPageCounts([{ key: 'b', pages: [1] }], { key: 'a', pages: [3, 4], starts })
+    expect(list[0]).toEqual({ key: 'a', pages: [3, 4], starts })
+    expect(rememberPageCounts(list, { key: 'b', pages: [2] }).find((c) => c.key === 'a')?.starts).toEqual(starts)
+    expect(rememberedPageCounts(JSON.parse(JSON.stringify(list)))[0].starts).toEqual(starts)
+    expect([...savedChapterStarts(rememberedPageCounts(JSON.parse(JSON.stringify(list))), 'a')]).toEqual([['epubcfi(/6/2!/4/8)', 3]])
+  })
 })
 
 describe('the pages the footer names', () => {
