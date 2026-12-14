@@ -175,16 +175,21 @@ function markMeasures(doc: Document, view: Window): void {
   }
 }
 
+/** Chinese, Japanese or Korean characters. */
+const CJK_TEXT = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u
+
 /**
  * Marks the paragraphs set justified, by the book's style or the reader's: their word
  * spaces may close up a little (themes.ts). A browser only ever widens the spaces of a
  * justified line; a typesetter also lets them narrow, so that a line can take one word
  * more instead of opening wide gaps. A chapter is marked as it is laid out: a change of
- * the reader's setting lays it out again.
+ * the reader's setting lays it out again. A paragraph with Chinese, Japanese or Korean in it
+ * is set as it was (a book that does not say it is in Chinese is taken for one in Latin
+ * letters).
  */
 function markJustified(doc: Document, view: Window): void {
   for (const p of Array.from(doc.getElementsByTagNameNS('*', 'p'))) {
-    p.toggleAttribute(JUSTIFIED_ATTR, view.getComputedStyle(p).textAlign === 'justify')
+    p.toggleAttribute(JUSTIFIED_ATTR, view.getComputedStyle(p).textAlign === 'justify' && !CJK_TEXT.test(p.textContent ?? ''))
   }
 }
 

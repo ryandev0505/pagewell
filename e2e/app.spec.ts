@@ -3604,7 +3604,7 @@ test.describe.serial('Pagewell typesetting', () => {
     await reader.close()
   })
 
-  test('a Chinese book that does not say it is in Chinese: its dashes are set as before', async () => {
+  test('a Chinese book that does not say it is in Chinese: its dashes and spaces are set as before', async () => {
     // 西遊記 without its language: the reader takes it for a book in Latin letters
     const zip = await JSZip.loadAsync(readFileSync(join(FIXTURES, 'xiyouji.epub')))
     const opf = Object.keys(zip.files).find((name) => name.endsWith('.opf'))!
@@ -3620,7 +3620,8 @@ test.describe.serial('Pagewell typesetting', () => {
         .toBe(true)
       const reader = await openReader(app, library, 'Untagged journey')
       await waitReady(reader)
-      // “俗語云：‘蒼蠅包網兒——好大面皮。’”: nothing put in beside the dashes
+      // “俗語云：‘蒼蠅包網兒——好大面皮。’”: nothing put in beside the dashes, and its spaces
+      // as wide as the book sets them
       const location = await reader.evaluate(async () => {
         let found = ''
         await (window as any).__folioReader.getEngine().search('網兒——好', (list: any[]) => (found = found || list[0]?.location || ''), new AbortController().signal)
@@ -3635,12 +3636,21 @@ test.describe.serial('Pagewell typesetting', () => {
             const walker = frame.contentDocument!.createTreeWalker(body, NodeFilter.SHOW_TEXT)
             for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
               const at = node.data.indexOf('網兒')
-              if (at >= 0) return { text: node.data.slice(at, at + 9), added: /[\u00a0\u200b\u2060]/.test(node.data) }
+              if (at >= 0) {
+                const p = node.parentElement!.closest('p')!
+                return {
+                  text: node.data.slice(at, at + 9),
+                  added: /[\u00a0\u200b\u2060]/.test(node.data),
+                  justified: frame.contentWindow!.getComputedStyle(p).textAlign === 'justify',
+                  spacing: p.hasAttribute('data-folio-justified') || frame.contentWindow!.getComputedStyle(p).wordSpacing !== '0px'
+                }
+              }
             }
           }
           return null
         })
-      await expect.poll(dashes, { timeout: 20_000 }).toEqual({ text: '網兒——好大面皮。', added: false })
+      // (a paragraph its stylesheet justifies, whose word spaces would otherwise close up)
+      await expect.poll(dashes, { timeout: 20_000 }).toEqual({ text: '網兒——好大面皮。', added: false, justified: true, spacing: false })
       await reader.close()
     } finally {
       await app.close()
