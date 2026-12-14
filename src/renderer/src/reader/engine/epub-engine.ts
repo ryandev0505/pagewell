@@ -890,8 +890,8 @@ export class EpubEngine implements ReaderEngine {
         // the mark and its line, in the window's coordinates
         const frame = (contents.window.frameElement as HTMLElement | null)?.getBoundingClientRect() ?? new DOMRect()
         const shown = (r: DOMRect): DOMRect => new DOMRect(frame.left + r.left, frame.top + r.top, r.width, r.height)
-        const { line, vertical } = markedLine(anchor)
-        this.opts.events.onNote?.({ content, target, rect: shown(anchor.getBoundingClientRect()), line: shown(line), vertical })
+        const { line, flow } = markedLine(anchor)
+        this.opts.events.onNote?.({ content, target, rect: shown(anchor.getBoundingClientRect()), line: shown(line), flow })
         return
       }
     }

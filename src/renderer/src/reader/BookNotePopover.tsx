@@ -46,7 +46,7 @@ function placeSlip(el: HTMLElement, note: BookNote | null): SlipPlace {
   return placeNoteSlip({
     mark: edges(note.rect),
     line: edges(note.line),
-    vertical: note.vertical,
+    flow: note.flow,
     page,
     window: win,
     size: { width: el.offsetWidth, height: el.offsetHeight }

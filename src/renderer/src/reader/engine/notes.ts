@@ -103,17 +103,31 @@ function letterAt(text: string, last: boolean): number {
 }
 
 /**
+ * How lines run: across the page, one under the other, or down it, one beside the other,
+ * read right to left (vertical-rl, sideways-rl: Chinese and Japanese) or left to right
+ * (vertical-lr, sideways-lr: Mongolian).
+ */
+export type LineFlow = 'horizontal' | 'vertical-rl' | 'vertical-lr'
+
+/** How the lines of a writing mode (CSS writing-mode, as computed) run. */
+export function lineFlow(writingMode: string): LineFlow {
+  if (!writingMode || writingMode.startsWith('horizontal')) return 'horizontal'
+  return writingMode.endsWith('-lr') ? 'vertical-lr' : 'vertical-rl'
+}
+
+/**
  * The line a note's mark is on, in its chapter's coordinates: the letters set beside the
  * mark with the spacing between their line and the lines either side (in vertical lines,
  * from its left to its right), so its note can open clear of it, over whole lines of the
  * others. The mark alone is no guide: raised, it ends above the foot of its line. Only the
  * letter just before the mark and the one just after it are measured, so a block of any
- * size costs no more. `vertical`: the mark is in vertical lines.
+ * size costs no more. `flow`: how the mark's lines run.
  */
-export function markedLine(anchor: Element): { line: DOMRect; vertical: boolean } {
+export function markedLine(anchor: Element): { line: DOMRect; flow: LineFlow } {
   const doc = anchor.ownerDocument
   const view = doc.defaultView
-  const vertical = /^vertical/.test(view?.getComputedStyle(anchor).writingMode ?? '')
+  const flow = lineFlow(view?.getComputedStyle(anchor).writingMode ?? '')
+  const vertical = flow !== 'horizontal'
   const mark = anchor.getBoundingClientRect()
   const [markStart, markEnd] = vertical ? [mark.left, mark.right] : [mark.top, mark.bottom]
   const middle = (markStart + markEnd) / 2
@@ -164,7 +178,7 @@ export function markedLine(anchor: Element): { line: DOMRect; vertical: boolean 
     end = Math.max(end, to)
   }
   const line = vertical ? new DOMRect(start, mark.top, end - start, mark.height) : new DOMRect(mark.left, start, mark.width, end - start)
-  return { line, vertical }
+  return { line, flow }
 }
 
 /** The most text a note has when only its link's mark says it is one. */

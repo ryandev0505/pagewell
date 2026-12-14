@@ -1,10 +1,13 @@
 /**
  * Where the slip of a book's note opens: beside the line its mark is on, never over it, so
  * the line being read stays in view with the mark. It covers what was read before the line,
- * where there is room for it (above the line; in vertical lines, to their right, as they
- * are read right to left), and what comes after it otherwise. It keeps to the page the mark
+ * where there is room for it (above the line; in vertical lines, on the side they are read
+ * from: their right in Chinese and Japanese, their left in Mongolian), and what comes after
+ * it otherwise. It keeps to the page the mark
  * is on, and where neither side has room for it, it is made smaller (its text scrolls).
  */
+
+import type { LineFlow } from './engine/notes'
 
 export interface Box {
   left: number
@@ -36,7 +39,7 @@ const clamp = (value: number, low: number, high: number): number => Math.max(low
 export function placeNoteSlip({
   mark,
   line,
-  vertical,
+  flow,
   page,
   window: win,
   size
@@ -44,8 +47,8 @@ export function placeNoteSlip({
   /** the note's mark and the line it is on, in the window's coordinates */
   mark: Box
   line: Box
-  /** the text is set in vertical lines (read right to left) */
-  vertical: boolean
+  /** how the lines run: across the page, or down it read right to left or left to right */
+  flow: LineFlow
   /** the page the mark is on (one of a spread's two), inside the window's margins */
   page: Box
   /** the window inside its margins: the slip leaves the page for it only when the page has no room */
@@ -54,7 +57,7 @@ export function placeNoteSlip({
   size: { width: number; height: number }
 }): SlipPlace {
   const { width: w, height: h } = size
-  if (!vertical) {
+  if (flow === 'horizontal') {
     // across the page: centred on the mark, on its page when it fits there
     const across = page.right - page.left >= w ? page : win
     const left = clamp(Math.round((mark.left + mark.right) / 2 - w / 2), across.left, across.right - w)
@@ -80,7 +83,9 @@ export function placeNoteSlip({
     bounds = win
     room = roomIn(win)
   }
-  const side = room.right >= w ? 'right' : room.left >= w ? 'left' : room.right >= room.left ? 'right' : 'left'
+  // the side the lines were read from first, then the other; else the roomier, made narrower
+  const [read, ahead] = flow === 'vertical-rl' ? (['right', 'left'] as const) : (['left', 'right'] as const)
+  const side = room[read] >= w ? read : room[ahead] >= w ? ahead : room[read] >= room[ahead] ? read : ahead
   const maxWidth = Math.max(side === 'right' ? room.right : room.left, Math.min(w, SLIP_MIN_WIDTH))
   const shown = Math.min(w, maxWidth)
   const left = clamp(side === 'right' ? edgeRight : edgeLeft - shown, bounds.left, bounds.right - shown)

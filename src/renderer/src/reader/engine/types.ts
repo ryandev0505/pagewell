@@ -1,6 +1,6 @@
 import type { Annotation, Bookmark, PageCounts } from '@shared/types'
 import type { EngineSettings, ThemeColors } from '../themes'
-import type { NoteNode } from './notes'
+import type { LineFlow, NoteNode } from './notes'
 
 /** The engine's error when a PDF locked by a password was not opened: none was given. */
 export const PDF_PASSWORD_REFUSED = 'pdf-password-refused'
@@ -96,8 +96,8 @@ export interface BookNote {
   rect: DOMRect
   /** the line the link is on, in viewport coordinates: the note opens clear of it */
   line: DOMRect
-  /** the line is vertical (read right to left) */
-  vertical: boolean
+  /** how the line runs (across the page, or down it read right to left or left to right) */
+  flow: LineFlow
 }
 
 export interface EngineEvents {
