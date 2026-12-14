@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { hyphenationLanguage, loadHyphenator, rawOffset, SHY, stripSoftHyphens, tameHyphens, visibleOffset } from '../src/renderer/src/reader/engine/hyphenation'
 
+/** The opening of a chapter in English (Alice's Adventures in Wonderland), French (Les Misérables) and German (Die Verwandlung). */
+const ENGLISH =
+  'Alice was beginning to get very tired of sitting by her sister on the bank, and of having nothing to do: once or twice she had peeped into the book her sister was reading, but it had no pictures or conversations in it, “and what is the use of a book,” thought Alice “without pictures or conversations?”'
+const FRENCH =
+  'En 1815, M. Charles-François-Bienvenu Myriel était évêque de Digne. C’était un vieillard d’environ soixante-quinze ans; il occupait le siège de Digne depuis 1806. Quoique ce détail ne touche en aucune manière au fond même de ce que nous avons à raconter, il n’est peut-être pas inutile, ne fût-ce que pour être exact en tout, d’indiquer ici les bruits et les propos qui avaient couru sur son compte au moment où il était arrivé dans le diocèse.'
+const GERMAN =
+  'Als Gregor Samsa eines Morgens aus unruhigen Träumen erwachte, fand er sich in seinem Bett zu einem ungeheueren Ungeziefer verwandelt. Er lag auf seinem panzerartig harten Rücken und sah, wenn er den Kopf ein wenig hob, seinen gewölbten, braunen, von bogenförmigen Versteifungen geteilten Bauch, auf dessen Höhe sich die Bettdecke, zum gänzlichen Niedergleiten bereit, kaum noch erhalten konnte.'
+
 describe('auto-hyphenation', () => {
   it('hyphenates English with the TeX patterns', async () => {
     const hyphenate = (await loadHyphenator('en'))!
@@ -62,13 +70,32 @@ describe('auto-hyphenation', () => {
     expect(await loadHyphenator('zh-Hant')).toBeNull()
   })
 
-  it('hyphenates a book by its language however its package names it, and one that names none as English', async () => {
-    for (const tag of ['en', 'en-GB', 'EN_us', 'eng', ' en ', 'und', '', undefined]) expect(hyphenationLanguage(tag), String(tag)).toBe('en')
+  it('hyphenates a book by its language however its package names it', async () => {
+    for (const tag of ['en', 'en-GB', 'EN_us', 'eng', ' en ']) expect(hyphenationLanguage(tag), tag).toBe('en')
     expect(hyphenationLanguage('ger')).toBe('de')
     expect(hyphenationLanguage('fre')).toBe('fr')
     expect(hyphenationLanguage('zho')).toBe('zho')
+    // ...and knows when it names none
+    for (const tag of ['und', 'mul', '', undefined]) expect(hyphenationLanguage(tag), String(tag)).toBe('')
     const hyphenate = (await loadHyphenator('eng'))!
     expect(hyphenate('innumerable').split(SHY).join('-')).toBe('in-nu-mer-able')
+    expect(hyphenate.takes(FRENCH)).toBe(true)
+  })
+
+  it('hyphenates a book that names no language only where its text reads as English', async () => {
+    for (const tag of [undefined, '', 'und']) {
+      const hyphenate = (await loadHyphenator(tag))!
+      expect(hyphenate.takes(ENGLISH), `English, ${tag}`).toBe(true)
+      expect(hyphenate('innumerable').split(SHY).join('-')).toBe('in-nu-mer-able')
+      // English patterns would break French and German where they do not break
+      expect(hyphenate.takes(FRENCH), `French, ${tag}`).toBe(false)
+      expect(hyphenate.takes(GERMAN), `German, ${tag}`).toBe(false)
+      // a chapter of a few words, or of Chinese, does not tell
+      expect(hyphenate.takes('CHAPTER I. Down the Rabbit-Hole')).toBe(false)
+      expect(hyphenate.takes('混沌未分天地亂，茫茫渺渺無人見。自從盤古破鴻濛，開闢從茲清濁辨。')).toBe(false)
+    }
+    // a book that names its language is hyphenated in it, whatever a chapter looks like
+    expect((await loadHyphenator('fr'))!.takes(FRENCH)).toBe(true)
   })
 
   it('maps CFI offsets across soft hyphens both ways', () => {

@@ -10,7 +10,15 @@
  */
 export const SHY = '­'
 
-export type Hyphenator = (text: string) => string
+/** Puts soft hyphens into a text, in a book's language. */
+export interface Hyphenator {
+  (text: string): string
+  /**
+   * Whether a chapter whose text begins so is hyphenated: always, unless the book names no
+   * language and its patterns are a guess (English), which takes only text that reads as English
+   */
+  takes(sample: string): boolean
+}
 
 type PatternModule = { hyphenateSync?: (text: string, options?: object) => string; default?: PatternModule }
 
@@ -28,26 +36,54 @@ const LOADERS: Record<string, () => Promise<PatternModule>> = {
 const THREE_LETTER: Record<string, string> = { eng: 'en', deu: 'de', ger: 'de', fra: 'fr', fre: 'fr', spa: 'es', ita: 'it', por: 'pt', nld: 'nl', dut: 'nl' }
 
 /**
- * The language a book is hyphenated in: its package's, by its two-letter name; English for a
- * book that names none, or says it is undetermined (a Kindle book that names none is opened
- * as "und").
+ * The language a book is hyphenated in: its package's, by its two-letter name; '' for a book
+ * that names none, or says it is undetermined (a Kindle book that names none is opened as
+ * "und") or in several.
  */
 export function hyphenationLanguage(language: string | undefined): string {
   const base = (language ?? '').trim().toLowerCase().split(/[-_]/)[0]
-  if (!base || base === 'und') return 'en'
+  if (!base || base === 'und' || base === 'mul') return ''
   return THREE_LETTER[base] ?? base
 }
 
-/** A hyphenator for the book's language, or null (e.g. Chinese, which is not hyphenated). */
+/**
+ * Words that make up a good part of any English text, and next to none of a text in another
+ * language written in Latin letters (no a, in, is, so, was, on, he, me, no: French, German,
+ * Dutch, Italian or Spanish words too).
+ */
+const ENGLISH_WORDS = new Set(
+  'the and of to that it for with as his be at by you had not her she but which have from they this were are or my all said one would there their we been him what if when who them into your could'.split(' ')
+)
+
+/**
+ * Whether a text reads as English: of its first few hundred words, at least one in eight is
+ * one of the commonest English ones (a chapter of an English novel: a third; of a French or
+ * German one: none). Fewer than twenty words do not tell.
+ */
+export function readsAsEnglish(text: string): boolean {
+  const words = text.slice(0, 6000).toLowerCase().match(/\p{L}+/gu)?.slice(0, 400) ?? []
+  if (words.length < 20) return false
+  let common = 0
+  for (const word of words) if (ENGLISH_WORDS.has(word)) common++
+  return common / words.length >= 0.125
+}
+
+/**
+ * A hyphenator for the book's language, or null (e.g. Chinese, which is not hyphenated). A
+ * book that names no language is taken for English where its text reads as English, and is
+ * not hyphenated elsewhere: English patterns break a French word where it does not break
+ * (con-sid-érer), and keep a German noun whole for its capital.
+ */
 export async function loadHyphenator(language: string | undefined): Promise<Hyphenator | null> {
-  const base = hyphenationLanguage(language)
+  const named = hyphenationLanguage(language)
+  const base = named || 'en'
   const load = LOADERS[base]
   if (!load) return null
   const mod = await load()
   const fn = mod.hyphenateSync ?? mod.default?.hyphenateSync
   if (!fn) return null
   const options = { hyphenChar: SHY, minWordLength: 6 }
-  return (text) => {
+  const hyphenate = (text: string): string => {
     // a run of letters longer than any word (a broken or hostile book's) is left whole, unread:
     // the patterns take time with the square of a word's length (100,000 letters: seconds)
     let out = ''
@@ -58,6 +94,7 @@ export async function loadHyphenator(language: string | undefined): Promise<Hyph
     }
     return tameHyphens(from ? out + fn(text.slice(from), options) : fn(text, options), base === 'en')
   }
+  return Object.assign(hyphenate, { takes: named ? () => true : readsAsEnglish })
 }
 
 /** A word as the hyphenator leaves it: letters, its soft hyphens, and what joins its parts (well-known, www.gutenberg.org). */
@@ -129,6 +166,10 @@ const BLOCK = 'p, div, li, dd, dt, td, th, blockquote, figcaption, caption, sect
 export function hyphenateDocument(doc: Document, hyphenate: Hyphenator): void {
   const body = doc.body
   if (!body || body.hasAttribute('data-folio-hyphenated')) return
+  if (!hyphenate.takes(body.textContent?.slice(0, 6000) ?? '')) {
+    body.setAttribute('data-folio-hyphenated', '')
+    return
+  }
   const view = doc.defaultView
   const textSize = parseFloat(view?.getComputedStyle(body).fontSize ?? '') || 16
   const titles = new Map<Element, boolean>()
