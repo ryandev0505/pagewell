@@ -10,8 +10,10 @@
 # from (the same version, 2.003), with its outlines, its weights (200 to 900) and its
 # OpenType features. The font is under the SIL Open Font License 1.1, as the package is.
 #
-# Needs fontTools and Brotli (pip install fonttools brotli), and the npm packages installed;
-# run from the repository's root:
+# Needs fontTools and Brotli, and the npm packages installed. The files in build/fonts were
+# made with fontTools 4.69.1 and Brotli 1.2.1 (the manifest records them): other versions
+# may cut and compress the same glyphs into other bytes. Run from the repository's root:
+#   pip install fonttools==4.69.1 brotli==1.2.1
 #   python scripts/make-noto-serif-sc.py
 import hashlib
 import json
@@ -20,6 +22,8 @@ import re
 import sys
 import urllib.request
 
+import brotli
+import fontTools
 from fontTools import subset
 from fontTools.ttLib import TTFont
 
@@ -184,6 +188,8 @@ def main():
         # the Google Fonts version of the font the package's slices are cut from: the files
         # here are cut to go with them (copy-fonts.mjs checks it)
         'package': package,
+        # what cut and compressed them: a regeneration matches byte for byte with these
+        'tools': {'fontTools': fontTools.version, 'brotli': brotli.__version__},
         'punctuation': write_subset(punctuation, 'noto-serif-sc-punctuation.woff2'),
         'rare': [write_subset(rare[i : i + size], f'noto-serif-sc-rare-{i // size + 1}.woff2') for i in range(0, len(rare), size)],
     }
