@@ -367,6 +367,8 @@ function handleKey(e: KeyboardEvent): void {
 
 let autoFinished = false
 let sawNotAtEnd = false
+/** the settings and paper the page was last set in (one book per window) */
+let pageSetAs = ''
 /** this sitting's reading pace, for the minutes left in a chapter (one book per window) */
 const pace = new ReadingPace()
 
@@ -766,6 +768,11 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
   // Apply appearance changes to the engine.
   useEffect(() => {
     if (status !== 'ready') return
+    // the page is set again (other type, spacing or paper): a note's mark moves, and its slip
+    // is put away rather than left where the mark was
+    const setAs = JSON.stringify([engSettings, theme])
+    if (pageSetAs && pageSetAs !== setAs && useReader.getState().bookNote) useReader.setState({ bookNote: null })
+    pageSetAs = setAs
     const engine = getEngine()
     void engine?.applySettings(engSettings, theme).then(() => {
       // showing a book in Traditional relabels its contents

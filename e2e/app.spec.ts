@@ -1874,6 +1874,21 @@ test.describe.serial('Pagewell books as publishers make them', () => {
       await expect(note).toHaveCount(0)
       await reader.keyboard.press('ArrowLeft')
       await expect.poll(async () => (await readerState(reader)).relocation.location).toBe(turnedFrom)
+      // ...and so does setting the page again, where its place stays the same: a window made
+      // larger, another size of type (the slip stayed where the mark had been)
+      await follow('fnref-1')
+      await expect(note).toHaveCount(1)
+      const windowSize = await resize(null)
+      await resize([windowSize[0] + 40, windowSize[1]])
+      await expect(note).toHaveCount(0)
+      await resize(windowSize)
+      await follow('fnref-1')
+      await expect(note).toHaveCount(1)
+      await library.evaluate(() => window.folio.updateSettings({ reader: { fontSize: 110 } } as never))
+      await expect(note).toHaveCount(0)
+      await library.evaluate(() => window.folio.updateSettings({ reader: { fontSize: 100 } } as never))
+      await goTo('chapter-1.xhtml')
+      await expect.poll(chapter).toMatch(/^CHAPTER I\./)
 
       // Go to note opens the note where the book has it; the footer leads back
       const before = (await readerState(reader)).relocation.location

@@ -1,4 +1,4 @@
-import { createElement, ReactNode, useCallback } from 'react'
+import { createElement, ReactNode, useCallback, useEffect } from 'react'
 import { Popover } from '../components/Popover'
 import { useAppStore, useT } from '../lib/app-store'
 import { NOTE_TAGS, NoteNode } from './engine/notes'
@@ -63,6 +63,18 @@ export function BookNotePopover(): React.JSX.Element | null {
   const reader = useAppStore((s) => s.settings.reader)
   const script = usePageScript()
   const place = useCallback((el: HTMLElement) => placeSlip(el, note), [note])
+  // the page changes size (the window resized or maximized, a pane opened beside it): its text
+  // is set again and the mark moves, so the slip is put away rather than left where it was
+  useEffect(() => {
+    const stage = note && document.querySelector('.reader-viewport')
+    if (!stage) return
+    const opened = `${stage.clientWidth}×${stage.clientHeight}`
+    const watch = new ResizeObserver(() => {
+      if (`${stage.clientWidth}×${stage.clientHeight}` !== opened) close()
+    })
+    watch.observe(stage)
+    return () => watch.disconnect()
+  }, [note])
   if (!note) return null
   // the type the page is set in (a book in its publisher's fonts: the book face)
   const fontFamily = fontCss(textStyle(reader).fontFamily, script) || fontCss(BOOK_FONT, script)
