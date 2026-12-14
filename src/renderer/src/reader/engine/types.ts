@@ -98,6 +98,8 @@ export interface BookNote {
   line: DOMRect
   /** how the line runs (across the page, or down it read right to left or left to right) */
   flow: LineFlow
+  /** the link was followed from the keyboard (Enter): the slip takes the focus */
+  byKeyboard?: boolean
 }
 
 export interface EngineEvents {

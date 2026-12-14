@@ -860,7 +860,8 @@ export class EpubEngine implements ReaderEngine {
           // a link into the book: a note is shown here, anything else is gone to
           e.preventDefault()
           e.stopPropagation()
-          void this.followLink(anchor, contents)
+          // (a click with no count of presses is a key's: Enter on a focused link)
+          void this.followLink(anchor, contents, e.detail === 0)
         }
       },
       true
@@ -879,7 +880,7 @@ export class EpubEngine implements ReaderEngine {
     }
   }
 
-  private async followLink(anchor: HTMLAnchorElement, contents: Contents): Promise<void> {
+  private async followLink(anchor: HTMLAnchorElement, contents: Contents, byKeyboard = false): Promise<void> {
     const target = this.resolveLink(contents.document, anchor.getAttribute('href') ?? '')
     if (!target) return
     const kind = linkKind(anchor)
@@ -894,7 +895,7 @@ export class EpubEngine implements ReaderEngine {
         const frame = (contents.window.frameElement as HTMLElement | null)?.getBoundingClientRect() ?? new DOMRect()
         const shown = (r: DOMRect): DOMRect => new DOMRect(frame.left + r.left, frame.top + r.top, r.width, r.height)
         const { line, flow } = markedLine(anchor)
-        this.opts.events.onNote?.({ content, target, rect: shown(anchor.getBoundingClientRect()), line: shown(line), flow })
+        this.opts.events.onNote?.({ content, target, rect: shown(anchor.getBoundingClientRect()), line: shown(line), flow, byKeyboard })
         return
       }
     }

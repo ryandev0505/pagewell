@@ -79,7 +79,9 @@ export function BookNotePopover(): React.JSX.Element | null {
   // the type the page is set in (a book in its publisher's fonts: the book face)
   const fontFamily = fontCss(textStyle(reader).fontFamily, script) || fontCss(BOOK_FONT, script)
   return (
-    <Popover anchorRect={note.rect} onClose={close} className="book-note" place={place} label={t('bookNote')}>
+    // opened from the keyboard, the slip takes the focus, on Go to note (Tab keeps to the slip,
+    // Esc gives the focus back to the page); opened with the mouse, the keys stay with the page
+    <Popover anchorRect={note.rect} onClose={close} className="book-note" place={place} label={t('bookNote')} takeFocus={!!note.byKeyboard}>
       <div className="book-note-text" aria-label={t('bookNote')} style={{ fontFamily }}>
         {pieces(note.content)}
       </div>

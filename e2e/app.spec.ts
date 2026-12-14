@@ -1921,6 +1921,24 @@ test.describe.serial('Pagewell books as publishers make them', () => {
       await reader.keyboard.press('ArrowLeft')
       await expect.poll(async () => (await readerState(reader)).relocation.location).toBe(turned)
 
+      // from the keyboard: Enter on a mark opens its note with the focus on Go to note, which
+      // the keys could not reach; Tab keeps to the slip, Esc gives the focus back to the page
+      await page.locator('#noteref-1').focus()
+      await reader.keyboard.press('Enter')
+      await expect(note).toHaveCount(1)
+      await expect(note.locator('.book-note-go')).toBeFocused()
+      await reader.keyboard.press('Tab')
+      expect(await note.evaluate((el) => el.contains(document.activeElement))).toBe(true)
+      await reader.keyboard.press('Escape')
+      await expect(note).toHaveCount(0)
+      expect(await reader.evaluate(() => document.activeElement?.tagName)).toBe('IFRAME')
+      // ...and opened with the mouse, the keys stay with the page
+      await page.locator('#noteref-1').click()
+      await expect(note).toHaveCount(1)
+      expect(await note.evaluate((el) => el.contains(document.activeElement))).toBe(false)
+      await reader.keyboard.press('Escape')
+      await expect(note).toHaveCount(0)
+
       // Go to note opens the note where the book has it; the footer leads back
       const before = (await readerState(reader)).relocation.location
       await page.locator('#noteref-1').click()
