@@ -121,30 +121,48 @@ export function insertedIn(node: Node): readonly number[] | undefined {
 /** The blocks a paragraph's text runs on in: the text beside a dash is looked for in the same one. */
 const BLOCK = 'p, div, li, dd, dt, td, th, blockquote, figcaption, caption, section, h1, h2, h3, h4, h5, h6, body'
 
+/** A text node of a chapter, in order: its text, its paragraph, and whether it is left as it is (code). */
+export interface TextPiece {
+  text: string
+  block: unknown
+  kept?: boolean
+}
+
+/**
+ * The dashes of a chapter's text nodes held (holdDashes), each node with the text beside it
+ * in its paragraph: none past code, which is left as it is (the dash after <code>ls</code>
+ * is not held to it), nor past the paragraph's end. Null for a node left as it was.
+ */
+export function holdPieces(pieces: readonly TextPiece[]): ({ text: string; inserted: number[] } | null)[] {
+  const beside = (k: number, block: unknown): string => {
+    const other = pieces[k]
+    return other && !other.kept && other.block === block ? other.text : ''
+  }
+  return pieces.map(({ text, block, kept }, k) => {
+    if (kept || !ANY_DASH.test(text)) return null
+    const held = holdDashes(text, beside(k - 1, block).slice(-2), beside(k + 1, block).slice(0, 2))
+    return held.text === text ? null : held
+  })
+}
+
 /** Holds the dashes of a content document to the words before them (once). */
 export function holdDocumentDashes(doc: Document): void {
   const body = doc.body
   if (!body || body.hasAttribute('data-folio-dashes')) return
   body.setAttribute('data-folio-dashes', '')
-  const walker = doc.createTreeWalker(body, NodeFilter.SHOW_TEXT, {
-    acceptNode(node) {
-      for (let el = node.parentElement; el && el !== body; el = el.parentElement) {
-        if (SKIP_TAGS.has(el.tagName.toUpperCase())) return NodeFilter.FILTER_REJECT
-      }
-      return NodeFilter.FILTER_ACCEPT
-    }
-  })
-  const nodes: { node: Text; block: Element | null }[] = []
+  const nodes: Text[] = []
+  const pieces: TextPiece[] = []
+  const walker = doc.createTreeWalker(body, NodeFilter.SHOW_TEXT)
   for (let n = walker.nextNode() as Text | null; n; n = walker.nextNode() as Text | null) {
-    if (n.data) nodes.push({ node: n, block: n.parentElement?.closest(BLOCK) ?? null })
+    if (!n.data) continue
+    let kept = false
+    for (let el = n.parentElement; el && el !== body && !kept; el = el.parentElement) kept = SKIP_TAGS.has(el.tagName.toUpperCase())
+    nodes.push(n)
+    pieces.push({ text: n.data, block: n.parentElement?.closest(BLOCK) ?? null, kept })
   }
-  nodes.forEach(({ node, block }, k) => {
-    if (!ANY_DASH.test(node.data)) return
-    const before = k > 0 && nodes[k - 1].block === block ? nodes[k - 1].node.data.slice(-2) : ''
-    const after = k + 1 < nodes.length && nodes[k + 1].block === block ? nodes[k + 1].node.data.slice(0, 2) : ''
-    const held = holdDashes(node.data, before, after)
-    if (held.text === node.data) return
-    node.data = held.text
-    if (held.inserted.length) added.set(node, held.inserted)
+  holdPieces(pieces).forEach((held, k) => {
+    if (!held) return
+    nodes[k].data = held.text
+    if (held.inserted.length) added.set(nodes[k], held.inserted)
   })
 }

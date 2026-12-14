@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { holdDashes } from '../src/renderer/src/reader/engine/dashes'
+import { holdDashes, holdPieces } from '../src/renderer/src/reader/engine/dashes'
 import { stripSoftHyphens } from '../src/renderer/src/reader/engine/hyphenation'
 
 const WJ = String.fromCharCode(0x2060)
@@ -83,6 +83,26 @@ describe('a dash keeps to the word before it', () => {
     expect(holdDashes('網兒——', '', '“好').text).toBe('網兒——')
     // English in the same paragraph is held as before
     expect(shown(holdDashes('網兒——好大面皮。Then twenty—and').text)).toBe('網兒——好大面皮。Then twenty~—and')
+  })
+
+  it('looks for the text beside a dash in its paragraph, not in code beside it', () => {
+    const p = {}
+    const q = {}
+    // <p>barely <i>twenty</i>—and</p>: held to the word in the node before
+    expect(holdPieces([{ text: 'barely ', block: p }, { text: 'twenty', block: p }, { text: '—and', block: p }])).toEqual([
+      null,
+      null,
+      { text: `${WJ}—and`, inserted: [0] }
+    ])
+    // <p>He typed <code>ls</code>—and…</p>: code is left as it is, and nothing is held to it
+    expect(holdPieces([{ text: 'He typed ', block: p }, { text: 'ls', block: p, kept: true }, { text: '—and it ran', block: p }])).toEqual([
+      null,
+      null,
+      null
+    ])
+    expect(holdPieces([{ text: 'a—b', block: p, kept: true }])).toEqual([null])
+    // nor to the paragraph before
+    expect(holdPieces([{ text: 'twenty', block: p }, { text: '—and', block: q }])).toEqual([null, null])
   })
 
   it('leaves dashes that are held already, and those a line never starts with', () => {
