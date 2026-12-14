@@ -39,6 +39,7 @@ import { holdDocumentDashes } from './dashes'
 import { Hyphenator, hyphenateDocument, loadHyphenator, stripSoftHyphens } from './hyphenation'
 import { FixedPageManager } from './fixed-pages'
 import { InkPictures } from './ink-pictures'
+import { chapterStartAt, sectionPage } from './chapter-starts'
 import { linkKind, markedLine, markNoteLinks, noteContent, noteElement, NoteNode } from './notes'
 import {
   bookFontCss,
@@ -104,51 +105,6 @@ interface FlatToc {
 interface LaidOutView {
   section?: Section
   contents?: Contents
-}
-
-/** Elements that are drawn, not written: a chapter can open with one (Project Gutenberg's illustrated headings). */
-const PICTURES: ReadonlySet<string> = new Set(['img', 'svg', 'image', 'video', 'canvas'])
-
-/**
- * Where a chapter starts in its laid-out section, across it (down it, in vertical lines):
- * the first thing drawn at or after the element its contents entry points at, a picture or
- * a letter. (An empty anchor can be left at the foot of the page before its heading.)
- */
-function chapterStartAt(doc: Document, target: string, vertical: boolean): number | undefined {
-  const hash = target.indexOf('#')
-  if (hash < 0) return undefined
-  let id: string
-  try {
-    id = decodeURIComponent(target.slice(hash + 1))
-  } catch {
-    return undefined
-  }
-  const el = doc.getElementById(id) ?? doc.querySelector(`[name="${CSS.escape(id)}"]`)
-  if (!el) return undefined
-  const across = (r: DOMRect | undefined): number | undefined => (r && (r.width || r.height) ? (vertical ? r.top : r.left) : undefined)
-  const walker = doc.createTreeWalker(doc.documentElement, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT)
-  walker.currentNode = el
-  const range = doc.createRange()
-  // (the heading follows its anchor: a few pieces of markup and white space on, at most)
-  for (let i = 0; i < 256; i++) {
-    const node = walker.nextNode()
-    if (!node) break
-    if (node.nodeType === Node.ELEMENT_NODE) {
-      if (!PICTURES.has((node as Element).localName)) continue
-      const at = across((node as Element).getBoundingClientRect())
-      if (at !== undefined) return at
-      continue
-    }
-    const letter = (node.nodeValue ?? '').search(/[^\s­]/)
-    if (letter < 0) continue
-    range.setStart(node, letter)
-    range.setEnd(node, letter + 1)
-    const at = across(range.getClientRects()[0])
-    if (at !== undefined) return at
-    break
-  }
-  const r = el.getBoundingClientRect()
-  return vertical ? r.top : r.left
 }
 
 /** A chapter heading found in the text of a book whose contents don't list its chapters. */
@@ -1027,7 +983,7 @@ export class EpubEngine implements ReaderEngine {
     for (const entry of this.flatToc) {
       if (entry.spineIndex !== index || !entry.cfi || this.chapterStarts.has(entry.cfi)) continue
       const at = chapterStartAt(doc, entry.item.target, vertical)
-      if (at !== undefined && at >= 0) this.chapterStarts.set(entry.cfi, Math.floor((at + 1) / size) + 1)
+      if (at !== undefined && at >= 0) this.chapterStarts.set(entry.cfi, sectionPage(at, size))
     }
   }
 
