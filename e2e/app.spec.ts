@@ -3604,6 +3604,49 @@ test.describe.serial('Pagewell typesetting', () => {
     await reader.close()
   })
 
+  test('a Chinese book that does not say it is in Chinese: its dashes are set as before', async () => {
+    // 西遊記 without its language: the reader takes it for a book in Latin letters
+    const zip = await JSZip.loadAsync(readFileSync(join(FIXTURES, 'xiyouji.epub')))
+    const opf = Object.keys(zip.files).find((name) => name.endsWith('.opf'))!
+    const pkg = await zip.file(opf)!.async('string')
+    zip.file(opf, pkg.replace(/<dc:language>[^<]*<\/dc:language>/, '').replace(/<dc:title>[^<]*</, '<dc:title>Untagged journey<'))
+    const file = join(mkdtempSync(join(tmpdir(), 'pagewell-e2e-untagged-')), 'untagged.epub')
+    writeFileSync(file, await zip.generateAsync({ type: 'nodebuffer' }))
+    const { app, library } = await launchApp()
+    try {
+      await library.evaluate((p) => window.folio.importFiles([p]), file)
+      await expect
+        .poll(() => library.evaluate(async () => (await window.folio.getLibrary()).books.some((b) => b.title === 'Untagged journey' && b.metadataReady)))
+        .toBe(true)
+      const reader = await openReader(app, library, 'Untagged journey')
+      await waitReady(reader)
+      // “俗語云：‘蒼蠅包網兒——好大面皮。’”: nothing put in beside the dashes
+      const location = await reader.evaluate(async () => {
+        let found = ''
+        await (window as any).__folioReader.getEngine().search('網兒——好', (list: any[]) => (found = found || list[0]?.location || ''), new AbortController().signal)
+        return found
+      })
+      await reader.evaluate((c) => (window as any).__folioReader.getEngine().goTo(c), location)
+      const dashes = (): Promise<any> =>
+        reader.evaluate(() => {
+          for (const frame of document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')) {
+            const body = frame.contentDocument?.body
+            if (!body?.hasAttribute('data-folio-dashes')) continue
+            const walker = frame.contentDocument!.createTreeWalker(body, NodeFilter.SHOW_TEXT)
+            for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+              const at = node.data.indexOf('網兒')
+              if (at >= 0) return { text: node.data.slice(at, at + 9), added: /[\u00a0\u200b\u2060]/.test(node.data) }
+            }
+          }
+          return null
+        })
+      await expect.poll(dashes, { timeout: 20_000 }).toEqual({ text: '網兒——好大面皮。', added: false })
+      await reader.close()
+    } finally {
+      await app.close()
+    }
+  })
+
   test('an English page: the word spaces of a justified paragraph close up a little, those of a heading stay', async () => {
     const { app, library } = ctx
     const reader = await openReader(app, library, 'Alice')

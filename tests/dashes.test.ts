@@ -65,6 +65,26 @@ describe('a dash keeps to the word before it', () => {
     expect(holdDashes(' – and', 'said ').text).toBe(' – and')
   })
 
+  it('leaves a dash set among Chinese, Japanese or Korean text as it is, in a book of any language', () => {
+    for (const text of [
+      '蒼蠅包網兒——好大面皮。', // 西遊記
+      '道：「——」',
+      '“——”他說',
+      '中文 — 中文',
+      'he wrote 好——',
+      'カタカナ——ひらがな',
+      '한국어——한국어'
+    ]) {
+      expect(holdDashes(text), text).toEqual({ text, inserted: [] })
+    }
+    // ...the Chinese in the text nodes either side
+    expect(holdDashes('——好', '網兒').text).toBe('——好')
+    expect(holdDashes('網兒——', '', '好大').text).toBe('網兒——')
+    expect(holdDashes('網兒——', '', '“好').text).toBe('網兒——')
+    // English in the same paragraph is held as before
+    expect(shown(holdDashes('網兒——好大面皮。Then twenty—and').text)).toBe('網兒——好大面皮。Then twenty~—and')
+  })
+
   it('leaves dashes that are held already, and those a line never starts with', () => {
     for (const text of [
       `twenty${WJ}—and`, // a book's own joiner (Standard Ebooks)

@@ -13,7 +13,9 @@
  *   character for a character, so nothing moves.
  *
  * A dash that opens a paragraph, one that belongs to the word after it (Millcote, ——shire),
- * and a book's own joiners (Standard Ebooks put one before each em dash) are left as they are.
+ * one beside Chinese, Japanese or Korean text (網兒——好大面皮, set as a Chinese book sets it,
+ * in a book that does not say it is in Chinese as well), and a book's own joiners (Standard
+ * Ebooks put one before each em dash) are left as they are.
  */
 import { SKIP_TAGS } from './hyphenation'
 
@@ -34,6 +36,26 @@ const BREAKING_SPACE = /[ \t\n\r\f]/
 const ANY_DASH = /[\u2013\u2014\u2e3a\u2e3b]/
 /** What may follow a spaced dash: a space, the end of the paragraph, or a mark that closes what went before. */
 const AFTER_SPACED = /^$|^[\s\u00a0”’"'»›)\]}.,;:!?]/
+/** Chinese, Japanese and Korean text: its characters, and the punctuation set among them (「」，、). */
+const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Bopomofo}\u3000-\u303f\ufe30-\ufe4f\uff00-\uffef]/u
+
+/**
+ * Whether Chinese, Japanese or Korean text is beside a run of `text` from `start` up to `end`:
+ * in the two characters before it or the two after it (“——” and 「——」 among Chinese), in this
+ * text or the paragraph's beside it.
+ */
+function besideCjk(text: string, start: number, end: number, before: string, after: string): boolean {
+  const left = (before + text.slice(0, start)).slice(-2)
+  const right = (text.slice(end) + after).slice(0, 2)
+  return CJK.test(left + right)
+}
+
+/** The end of the run of dashes that starts at `i`. */
+function dashRunEnd(text: string, i: number): number {
+  let end = i
+  while (end < text.length && ANY_DASH.test(text[end])) end++
+  return end
+}
 
 /**
  * `text` with each dash held to the word before it (see the module's comment), and the
@@ -60,7 +82,7 @@ export function holdDashes(text: string, before = '', after = ''): { text: strin
       let run = i
       while (run > 0 && CLOSE_DASHES.includes(text[run - 1])) run--
       const word = run > 0 ? text[run - 1] : before.slice(-1)
-      if (run < i && word && !BREAKING_SPACE.test(word)) insert(i, ZERO_WIDTH_SPACE)
+      if (run < i && word && !BREAKING_SPACE.test(word) && !besideCjk(text, run, i, before, after)) insert(i, ZERO_WIDTH_SPACE)
       continue
     }
     if (!SPACED_DASHES.includes(c)) continue
@@ -74,14 +96,14 @@ export function holdDashes(text: string, before = '', after = ''): { text: strin
       const word = start > 0 ? text[start - 1] : before.slice(-1)
       // (white space in the node before as well, or nothing: the paragraph starts with it)
       if (start === i || !word || BREAKING_SPACE.test(word)) continue
-      // ...unless the dash belongs to the word after it (——shire)
-      let end = i
-      while (end < text.length && ANY_DASH.test(text[end])) end++
+      // ...unless the dash belongs to the word after it (——shire), or is set among Chinese
+      const end = dashRunEnd(text, i)
       if (!AFTER_SPACED.test(end < text.length ? text[end] : after.slice(0, 1))) continue
+      if (besideCjk(text, start, end, before, after)) continue
       out += text.slice(from, start) + WORD_JOINER.repeat(i - start - 1) + NO_BREAK_SPACE
       from = i
       changed = true
-    } else if (CLOSE_DASHES.includes(c) && !HOLDS.test(prev)) {
+    } else if (CLOSE_DASHES.includes(c) && !HOLDS.test(prev) && !besideCjk(text, i, dashRunEnd(text, i), before, after)) {
       insert(i, WORD_JOINER)
     }
   }
@@ -118,8 +140,8 @@ export function holdDocumentDashes(doc: Document): void {
   }
   nodes.forEach(({ node, block }, k) => {
     if (!ANY_DASH.test(node.data)) return
-    const before = k > 0 && nodes[k - 1].block === block ? nodes[k - 1].node.data.slice(-1) : ''
-    const after = k + 1 < nodes.length && nodes[k + 1].block === block ? nodes[k + 1].node.data.slice(0, 1) : ''
+    const before = k > 0 && nodes[k - 1].block === block ? nodes[k - 1].node.data.slice(-2) : ''
+    const after = k + 1 < nodes.length && nodes[k + 1].block === block ? nodes[k + 1].node.data.slice(0, 2) : ''
     const held = holdDashes(node.data, before, after)
     if (held.text === node.data) return
     node.data = held.text
