@@ -1030,8 +1030,12 @@ export class EpubEngine implements ReaderEngine {
       relocation.totalPages = spineLength
       const next = this.flatToc.find((entry) => entry.spineIndex > last)
       relocation.pagesLeftInChapter = (next ? next.spineIndex : spineLength) - 1 - last
+      this.pagesNamed = true
       this.updateTocPages()
-    } else if (!this.settings.scrolled) {
+    } else if (this.settings.scrolled) {
+      this.pagesNamed = false
+      this.updateTocPages()
+    } else {
       const sd = loc.start.displayed
       const ed = loc.end.displayed
       if (loc.end.index === loc.start.index && ed?.total) {
@@ -1077,6 +1081,7 @@ export class EpubEngine implements ReaderEngine {
         relocation.pagesCounted = this.estimator.complete || (this.paginator?.key === key && this.paginator.done)
         if (!relocation.pagesCounted && !this.estimator.countedBefore(loc.start.index)) relocation.pageGuessed = true
         if (this.uncounted()) relocation.tooLongToCount = true
+        this.pagesNamed = !!relocation.pagesCounted && !this.uncounted()
         this.updateTocPages()
         // a chapter that ends inside this section: count up to the page the next one starts on
         const next = this.nextChapterInSection(loc.end.index, loc.end.cfi)
@@ -1089,8 +1094,16 @@ export class EpubEngine implements ReaderEngine {
     this.opts.events.onRelocate(relocation)
   }
 
+  /**
+   * The pages of the layout shown are counted, so the contents and search name them: not
+   * while they are counted (the book just opened, or in a new size of window or type), not
+   * in a book too long to count, nor in the scrolling view, which counts none (pages.ts
+   * namedPages, as the footer).
+   */
+  private pagesNamed = false
+
   /** what the contents' page numbers were last worked out from */
-  private tocPagesFrom: { estimator: PageEstimator | null; version: number; toc: FlatToc[] } | null = null
+  private tocPagesFrom: { estimator: PageEstimator | null; version: number; toc: FlatToc[]; named: boolean } | null = null
 
   /**
    * The page each contents entry starts on, worked out again only when the pages or the
@@ -1098,9 +1111,9 @@ export class EpubEngine implements ReaderEngine {
    * location, and a long book has a hundred entries and more.
    */
   private updateTocPages(): void {
-    const from = { estimator: this.estimator, version: this.estimator?.version ?? 0, toc: this.flatToc }
+    const from = { estimator: this.estimator, version: this.estimator?.version ?? 0, toc: this.flatToc, named: this.pagesNamed }
     const last = this.tocPagesFrom
-    if (last && last.estimator === from.estimator && last.version === from.version && last.toc === from.toc) return
+    if (last && last.estimator === from.estimator && last.version === from.version && last.toc === from.toc && last.named === from.named) return
     this.tocPagesFrom = from
     if (this.opts.fixedLayout) {
       for (const entry of this.flatToc) if (entry.spineIndex >= 0) entry.item.page = entry.spineIndex + 1
@@ -1108,8 +1121,8 @@ export class EpubEngine implements ReaderEngine {
     }
     if (!this.estimator) return
     for (const entry of this.flatToc) {
-      // (a book whose pages go uncounted lists its chapters without pages: they would be estimates)
-      const page = this.uncounted() ? undefined : this.pageAt(entry.spineIndex, entry.cfi)
+      // (pages not counted are not named: they would be estimates, which the count then moves)
+      const page = this.pagesNamed ? this.pageAt(entry.spineIndex, entry.cfi) : undefined
       if (page !== undefined) entry.item.page = page
       else delete entry.item.page
     }
@@ -1642,8 +1655,8 @@ export class EpubEngine implements ReaderEngine {
               matchIndex: Math.max(0, matchIndex),
               matchLength: matchIndex >= 0 ? query.length : 0,
               chapter: this.chapterFor(item.index, f.cfi)?.item.label,
-              // (a book whose pages go uncounted shows none: they would be estimates)
-              page: this.uncounted() ? undefined : this.pageAt(item.index, f.cfi)
+              // (pages not counted are not named: they would be estimates)
+              page: this.pagesNamed ? this.pageAt(item.index, f.cfi) : undefined
             })
           }
         }

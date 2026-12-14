@@ -3,6 +3,7 @@ import { Popover } from '../components/Popover'
 import { IconSearch, IconX } from '../components/Icons'
 import { useT } from '../lib/app-store'
 import type { SearchResult } from './engine/types'
+import { namedPages } from './pages'
 import { getEngine, recordJump, setPanel, useReader } from './reader-store'
 
 let controller: AbortController | null = null
@@ -82,16 +83,12 @@ export function SearchPanel({ anchorRef }: { anchorRef: RefObject<HTMLElement | 
     void getEngine()?.showSearchResult(r, query.trim())
   }
 
-  // The search field also accepts a page number (up to the page count, as it becomes known:
-  // the panel follows it, as the reader doesn't redraw at every turn).
-  const shownTotal = useReader((s) => s.relocation?.totalPages)
-  const engineTotal = (getEngine() as unknown as { totalPages?: number } | null)?.totalPages ?? 0
-  const totalPages = shownTotal || engineTotal
+  // The search field also accepts a page number, up to the book's pages once they are counted
+  // (as the footer names them): an estimate is no page to go to, in a book too long to count,
+  // or one whose pages are being counted, in a new layout or the scrolling view
+  const totalPages = useReader((s) => (s.relocation ? namedPages(s.relocation).total : undefined)) ?? 0
   const pageNum = /^\d{1,5}$/.test(query.trim()) ? parseInt(query.trim(), 10) : NaN
-  // a book too long to count its pages has no page numbers to go to (they would be estimates)
-  const uncounted = useReader((s) => !!s.relocation?.tooLongToCount)
-  // only offer "Go to Page" once the book's page count is known
-  const pageQuery = !uncounted && totalPages > 0 && pageNum >= 1 && pageNum <= totalPages ? pageNum : null
+  const pageQuery = totalPages > 0 && pageNum >= 1 && pageNum <= totalPages ? pageNum : null
 
   let status = ''
   if (searching && !results.length) status = t('searching')

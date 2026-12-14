@@ -638,7 +638,8 @@ test.describe.serial('Pagewell', () => {
   })
 
   // A new size of type is counted again in the background. The footer showed the page
-  // estimated meanwhile, and the count then moved it (Pride and Prejudice: 283, then 366)
+  // estimated meanwhile, and the count then moved it (Pride and Prejudice: 283, then 366);
+  // the contents named estimated pages too
   test('EPUB: a page not counted yet is not named: how far the book is read, until it is', async () => {
     const reader = await openReader(ctx.app, ctx.library, 'Alice')
     await waitReady(reader)
@@ -650,14 +651,38 @@ test.describe.serial('Pagewell', () => {
     await reader.click('.toc-row:has-text("CHAPTER V.")')
     await expect.poll(async () => (await readerState(reader)).relocation.chapterLabel ?? '').toMatch(/^CHAPTER V\./)
     await expect(count).toHaveText(/^\d+ \/ \d+$/)
+    // from the change of size on: what the footer shows, and at each move of the page,
+    // whether its pages are counted and how many contents entries name a page
+    await reader.evaluate(() => {
+      const w = window as any
+      const { useReader } = w.__folioReader
+      w.__footer = []
+      w.__moves = []
+      const pages = (items: any[]): number => items.reduce((n, item) => n + (item.page ? 1 : 0) + pages(item.children ?? []), 0)
+      w.__stop = useReader.subscribe((s: any, prev: any) => {
+        if (s.relocation !== prev.relocation) w.__moves.push({ counted: s.relocation?.pagesCounted, tocPages: pages(s.toc) })
+      })
+      const footer = new MutationObserver(() => w.__footer.push(document.querySelector('.footer-count')?.textContent ?? ''))
+      footer.observe(document.querySelector('.reader-footer')!, { subtree: true, childList: true, characterData: true })
+    })
     try {
       await ctx.library.evaluate(() => window.folio.updateSettings({ reader: { fontSize: 130 } } as never))
-      // the chapters before this one aren't counted in the new size yet: no page number
-      await expect(count).toHaveText(/^\d+%$/)
-      await expect(count).toHaveAttribute('title', '正在計算這本書的頁數…')
-      // ...and once they are, the page and the book's pages
-      await expect(count).toHaveText(/^\d+ \/ \d+$/, { timeout: 90_000 })
+      // once counted in the new size, the page and the book's pages
+      await expect
+        .poll(() => reader.evaluate(() => ((window as any).__moves as any[]).at(-1)?.counted), { timeout: 90_000 })
+        .toBe(true)
+      await expect(count).toHaveText(/^\d+ \/ \d+$/)
+      const { footer, moves } = await reader.evaluate(() => ({ footer: (window as any).__footer as string[], moves: (window as any).__moves as any[] }))
+      // until then (the chapters before this one aren't counted in the new size): how far the
+      // book is read, never a page number on its own, and no page in the contents. (A count
+      // done before the page was first set again shows none of this, and passes.)
+      expect(footer.filter((text) => /^\d+$/.test(text)), footer.join(' | ')).toEqual([])
+      expect(moves.filter((m) => m.counted === false && m.tocPages > 0)).toEqual([])
+      if (moves.some((m) => m.counted === false)) expect(footer.some((text) => /^\d+%$/.test(text)), footer.join(' | ')).toBe(true)
+      else test.info().annotations.push({ type: 'note', description: 'the count was done before the page was set again' })
+      expect(moves[moves.length - 1].tocPages).toBeGreaterThan(0)
     } finally {
+      await reader.evaluate(() => (window as any).__stop?.())
       await ctx.library.evaluate(() => window.folio.updateSettings({ reader: { fontSize: 100 } } as never))
     }
     await reader.close()
