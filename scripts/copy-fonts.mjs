@@ -5,6 +5,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'fs'
 import { dirname, join, resolve, sep } from 'path'
 import { fileURLToPath } from 'url'
+import { notoSerifScFaces } from './noto-serif-sc-faces.mjs'
 
 // fontsource package → family name used inside the app (the 'Folio' prefix is the app's earlier name)
 const LATIN = {
@@ -101,27 +102,14 @@ for (const [family, dir, local] of [
   css.push(`@font-face { font-family: '${family}'; font-style: normal; font-weight: 200 900; font-display: swap; src: ${src}; unicode-range: ${range}; }`)
 }
 
-// 思源宋体's punctuation, all of it in one file, which scripts/make-noto-serif-sc.py cuts
-// from Google Fonts' own file of the font (build/fonts): the package's slices spread the
-// marks over a dozen files, and a pair of them closes up (？” ：“, the font's chws and halt)
-// only where one file draws both. Horizontal Simplified text takes every mark from it
-// (themes.ts). The files are cut to go with the package's slices, of the same version.
+// 思源宋体's punctuation in a face of its own, and its rare characters, cut from Google
+// Fonts' own file of the font to go with the package's slices (noto-serif-sc-faces.mjs)
 const extras = JSON.parse(readFileSync(join(root, 'build', 'fonts', 'noto-serif-sc.json'), 'utf8'))
 const notoSerifSc = JSON.parse(readFileSync(join(root, 'node_modules', '@fontsource-variable', 'noto-serif-sc', 'metadata.json'), 'utf8'))
-if (extras.package !== notoSerifSc.version) {
-  throw new Error(`build/fonts is cut for Noto Serif SC ${extras.package}, not ${notoSerifSc.version}: run scripts/make-noto-serif-sc.py`)
-}
-const extraFace = (family, { file, unicodeRange }) => {
-  if (!/^[\w.-]+\.woff2$/.test(file) || !/^U\+[0-9A-F]{4,5}(-[0-9A-F]{4,5})?(, U\+[0-9A-F]{4,5}(-[0-9A-F]{4,5})?)*$/.test(unicodeRange)) {
-    throw new Error(`unexpected entry in build/fonts/noto-serif-sc.json: ${file}`)
-  }
+for (const { file, rule } of notoSerifScFaces(extras, notoSerifSc.version)) {
   copyFileSync(join(root, 'build', 'fonts', file), join(dest, file))
-  return `@font-face { font-family: '${family}'; font-style: normal; font-weight: 200 900; font-display: swap; src: url(${file}) format('woff2-variations'); unicode-range: ${unicodeRange}; }`
+  css.push(rule)
 }
-css.push(extraFace('Folio Noto Serif SC Punctuation', extras.punctuation))
-// ...and the characters of GBK and Big5 the package's slices of 思源宋体 lack, in the
-// family itself: a Simplified page's rarer characters (騄駬, 駃騠) came from 宋体
-for (const part of extras.rare) css.push(extraFace('Folio Noto Serif SC', part))
 
 writeFileSync(join(dest, 'folio-fonts.css'), css.join('\n') + '\n')
 

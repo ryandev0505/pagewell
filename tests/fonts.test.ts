@@ -21,6 +21,7 @@ import {
   TEXT_SCALE
 } from '../src/renderer/src/reader/themes'
 import { DEFAULT_READER_SETTINGS } from '../src/shared/types'
+import { notoSerifScFaces } from '../scripts/noto-serif-sc-faces.mjs'
 
 /** The code points of a CSS unicode-range ("U+00B7, U+2014-2015"). */
 function codePoints(ranges: string): Set<number> {
@@ -242,8 +243,10 @@ describe('reading fonts', () => {
     // the version of 思源宋体 the package's slices are cut from (copy-fonts.mjs stops the build otherwise)
     const slices = JSON.parse(readFileSync(join(__dirname, '..', 'node_modules', '@fontsource-variable', 'noto-serif-sc', 'metadata.json'), 'utf8'))
     expect(made.package).toBe(slices.version)
-    const script = readFileSync(join(__dirname, '..', 'scripts', 'copy-fonts.mjs'), 'utf8')
-    expect(script).toContain("css.push(extraFace('Folio Noto Serif SC Punctuation', extras.punctuation))")
+    // ...declared as a face of its own, for the marks alone
+    const [face] = notoSerifScFaces(made, slices.version)
+    expect(face).toMatchObject({ family: 'Folio Noto Serif SC Punctuation', file: made.punctuation.file })
+    expect(face.rule).toContain(`src: url(${made.punctuation.file}) format('woff2-variations'); unicode-range: ${made.punctuation.unicodeRange}; }`)
   })
 
   it("sets a Simplified page's rarer characters in 思源宋体 too, from the font the slices come from", () => {
@@ -259,8 +262,25 @@ describe('reading fonts', () => {
     expect(rare.size).toBeGreaterThan(8000)
     expect([...rare].filter((c) => slices.has(c))).toEqual([])
     for (const part of made.rare) expect(readFileSync(join(fonts, part.file)).length).toBe(part.bytes)
-    const script = readFileSync(join(__dirname, '..', 'scripts', 'copy-fonts.mjs'), 'utf8')
-    expect(script).toContain("for (const part of extras.rare) css.push(extraFace('Folio Noto Serif SC', part))")
+    // ...declared as more faces of the family itself
+    const faces = notoSerifScFaces(made, made.package).filter((face) => face.family === 'Folio Noto Serif SC')
+    expect(faces.map((face) => face.file)).toEqual(made.rare.map((part: { file: string }) => part.file))
+    faces.forEach((face, i) => expect(face.rule).toContain(`unicode-range: ${made.rare[i].unicodeRange}; }`))
+  })
+
+  it('stops the build on files cut for other slices, or named in a way unsafe to write into a rule', () => {
+    const made = JSON.parse(readFileSync(join(__dirname, '..', 'build', 'fonts', 'noto-serif-sc.json'), 'utf8'))
+    expect(() => notoSerifScFaces(made, 'v37')).toThrow(/run scripts\/make-noto-serif-sc\.py/)
+    const broken = (change: (copy: any) => void): (() => unknown) => {
+      const copy = JSON.parse(JSON.stringify(made))
+      change(copy)
+      return () => notoSerifScFaces(copy, made.package)
+    }
+    expect(broken((m) => (m.punctuation.file = '../../secrets.woff2'))).toThrow(/unexpected entry/)
+    expect(broken((m) => (m.rare[0].file = 'x.woff2) format("woff2"); } body { background: red'))).toThrow(/unexpected entry/)
+    expect(broken((m) => (m.rare[1].unicodeRange = 'U+4E00; } body { background: red'))).toThrow(/unexpected entry/)
+    expect(broken((m) => delete m.rare)).toThrow(/no list of rare characters/)
+    expect(broken(() => {})).not.toThrow()
   })
 
   it('sets Simplified text in the Simplified faces, and names the face it uses', () => {
@@ -405,9 +425,12 @@ describe("a chapter's bundled fonts", () => {
     // a name it can't safely make a file name of stops the build, as does a file outside the folder
     expect(script).toContain("if (!/^[a-z0-9-]+$/.test(slug)) throw new Error(")
     expect(script).toContain('if (!file.startsWith(resolve(dest) + sep)) throw new Error(')
-    // the families it writes: the Latin ones and 粉圓 by name, 思源 by their package's name
+    // the families it writes: the Latin ones and 粉圓 by name, 思源 by their package's name, and
+    // the faces cut from 思源宋体 for Pagewell
+    const made = JSON.parse(readFileSync(join(__dirname, '..', 'build', 'fonts', 'noto-serif-sc.json'), 'utf8'))
+    const cut = notoSerifScFaces(made, made.package).map((face) => face.family)
     for (const family of BUNDLED_FAMILIES) {
-      expect(script.includes(`'${family}'`) || script.includes(`'${family.replace(/^Folio /, '')}'`), family).toBe(true)
+      expect(script.includes(`'${family}'`) || script.includes(`'${family.replace(/^Folio /, '')}'`) || cut.includes(family), family).toBe(true)
     }
   })
 })
