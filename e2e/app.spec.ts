@@ -1470,6 +1470,23 @@ test.describe.serial('Pagewell chapters in one file', () => {
       await reader.keyboard.press('ArrowRight')
       await expect.poll(async () => (await readerState(reader)).relocation.chapterLabel ?? '').toMatch(/^CHAPTER I\. /)
 
+      // A start the page shown missed (here, one forgotten while another file is in view) is
+      // looked for again by the count in the background: till then the contents name no page
+      // for it, not one reckoned from its share of the text
+      await reader.evaluate(() => (window as any).__folioReader.getEngine().goToProgress(1))
+      await expect.poll(async () => (await readerState(reader)).relocation.location).toMatch(/^epubcfi\(\/6\/4!/)
+      const measuredII = (await readerState(reader)).toc[1].page
+      await reader.evaluate(() => {
+        const engine = (window as any).__folioReader.getEngine()
+        const entry = engine.flatToc.find((e: any) => e.cfi && /^CHAPTER II\. /.test(e.item.label))
+        engine.chapterStarts.delete(entry.cfi)
+        engine.chapterStartsVersion++
+      })
+      await reader.keyboard.press('ArrowLeft')
+      await expect.poll(async () => (await readerState(reader)).toc[1].page ?? null).toBeNull()
+      await expect.poll(async () => (await readerState(reader)).toc[1].page, { timeout: 30_000 }).toBe(measuredII)
+      expect((await readerState(reader)).relocation.location).toMatch(/^epubcfi\(\/6\/4!/)
+
       // From the licence, a jump loads the chapters' file afresh, and its fonts arrive after
       // the first layout: the page still has to be the one with chapter III's heading. The
       // faces are declared in a stylesheet the page's style imports; on a slow PC it comes

@@ -241,6 +241,14 @@ export class EpubEngine implements ReaderEngine {
   private chapterStartsKey = ''
   /** changes whenever a start does: what was worked out from them (the contents) is out of date */
   private chapterStartsVersion = 0
+  /**
+   * The chapter starts (CFIs) that can't be measured in this layout: their target missing, or
+   * nothing of them drawn where their section is laid out (hidden). Not looked for again in it,
+   * on the page or in the count; no page is named for them.
+   */
+  private unmeasuredStarts = new Set<string>()
+  /** the layout whose count is done, its sections and their chapters' starts gone through */
+  private countDone: string | null = null
 
   constructor(opts: EpubEngineOptions) {
     this.opts = opts
@@ -986,9 +994,11 @@ export class EpubEngine implements ReaderEngine {
     if (!size || size <= 0) return false
     let changed = false
     for (const entry of this.flatToc) {
-      if (entry.spineIndex !== index || !entry.cfi || (!again && this.chapterStarts.has(entry.cfi))) continue
+      if (entry.spineIndex !== index || !entry.cfi || this.unmeasuredStarts.has(entry.cfi)) continue
+      if (!again && this.chapterStarts.has(entry.cfi)) continue
       const at = chapterStartAt(doc, entry.item.target, vertical)
       const page = at !== undefined && at >= 0 ? sectionPage(at, size) : undefined
+      if (page === undefined) this.unmeasuredStarts.add(entry.cfi)
       if (page === this.chapterStarts.get(entry.cfi)) continue
       if (page === undefined) this.chapterStarts.delete(entry.cfi)
       else this.chapterStarts.set(entry.cfi, page)
@@ -999,17 +1009,46 @@ export class EpubEngine implements ReaderEngine {
   }
 
   /**
+   * Whether a chapter that starts inside a section (in `index`, or in any) has no start
+   * measured yet, nor is known not to be measurable: the count lays its section out for it.
+   */
+  private startsMissing(index?: number): boolean {
+    return this.flatToc.some(
+      (entry) =>
+        !!entry.cfi &&
+        (index === undefined || entry.spineIndex === index) &&
+        entry.spineIndex >= 0 &&
+        !this.chapterStarts.has(entry.cfi) &&
+        !this.unmeasuredStarts.has(entry.cfi)
+    )
+  }
+
+  /** The chapter starts of a section the count has laid out that it found nothing of: not looked for again. */
+  private passStarts(index: number): void {
+    for (const entry of this.flatToc) {
+      if (entry.spineIndex === index && entry.cfi && !this.chapterStarts.has(entry.cfi)) this.unmeasuredStarts.add(entry.cfi)
+    }
+  }
+
+  /**
+   * The page a contents entry starts on: its section's first, or for a chapter starting
+   * inside a section, the page its start is laid out on; not measured, none.
+   */
+  private entryPage(entry: FlatToc): number | undefined {
+    if (!entry.cfi) return this.pageAt(entry.spineIndex)
+    const start = this.chapterStarts.get(entry.cfi)
+    return start === undefined || !this.estimator ? undefined : this.estimator.pagesBefore(entry.spineIndex) + start
+  }
+
+  /**
    * The page a position is on: its section's first page, or for a CFI inside a section,
-   * the page a chapter starting there was laid out on, or else as far into the section's
-   * pages as it is into the section's text.
+   * as far into the section's pages as it is into the section's text. (A chapter's start is
+   * measured instead: entryPage.)
    */
   private pageAt(spineIndex: number, cfi?: string): number | undefined {
     if (this.opts.fixedLayout) return spineIndex >= 0 ? spineIndex + 1 : undefined
     if (!this.estimator || spineIndex < 0) return undefined
     const first = this.estimator.pagesBefore(spineIndex) + 1
-    // a chapter's start, where it was laid out
-    const start = cfi ? this.chapterStarts.get(cfi) : undefined
-    if (start !== undefined) return first - 1 + start
     if (!cfi || !this.locationsReady) return first
     const count = this.estimator.locationCount(spineIndex)
     if (!count) return first
@@ -1112,6 +1151,7 @@ export class EpubEngine implements ReaderEngine {
         if (this.chapterStartsKey !== key) {
           this.chapterStartsKey = key
           this.chapterStarts = savedChapterStarts(this.pageCounts, key)
+          this.unmeasuredStarts = new Set()
           this.chapterStartsVersion++
         }
         this.schedulePagination(key)
@@ -1138,7 +1178,7 @@ export class EpubEngine implements ReaderEngine {
         relocation.totalPages = Math.max(total, shown)
         // counted: every section measured, or the count for this layout done (a section that
         // won't render is passed over, and isn't waited for)
-        relocation.pagesCounted = this.estimator.complete || (this.paginator?.key === key && this.paginator.done)
+        relocation.pagesCounted = this.estimator.complete || (this.paginator?.key === key && this.paginator.done) || this.countDone === key
         if (!relocation.pagesCounted && !this.estimator.countedBefore(loc.start.index)) relocation.pageGuessed = true
         if (this.uncounted()) relocation.tooLongToCount = true
         this.pagesNamed = !!relocation.pagesCounted && !this.uncounted()
@@ -1194,7 +1234,7 @@ export class EpubEngine implements ReaderEngine {
     if (!this.estimator) return
     for (const entry of this.flatToc) {
       // (pages not counted are not named: they would be estimates, which the count then moves)
-      const page = this.pagesNamed ? this.pageAt(entry.spineIndex, entry.cfi) : undefined
+      const page = this.pagesNamed ? this.entryPage(entry) : undefined
       if (page !== undefined) entry.item.page = page
       else delete entry.item.page
     }
@@ -2052,8 +2092,10 @@ export class EpubEngine implements ReaderEngine {
     this.estimator?.forget()
     if (this.chapterStartsKey === key) {
       this.chapterStarts = new Map()
+      this.unmeasuredStarts = new Set()
       this.chapterStartsVersion++
     }
+    if (this.countDone === key) this.countDone = null
     this.paginator?.cancel()
     this.paginator = null
     this.schedulePagination(key)
@@ -2074,15 +2116,18 @@ export class EpubEngine implements ReaderEngine {
    * estimator then reports exact numbers. Restarted when the layout changes.
    */
   private schedulePagination(key: string): void {
-    if (this.paginator?.key === key || this.destroyed || this.opts.fixedLayout) return
+    // (a count done is gone through again for the chapter starts it hasn't got: ones the page
+    // shown missed, or chapters found in the text since)
+    if ((this.paginator?.key === key && !(this.paginator.done && this.startsMissing())) || this.destroyed || this.opts.fixedLayout) return
     // waiting to count this layout already (a page turned meanwhile: whenQuiet waits for that)
     if (this.paginationTimer && this.paginationDue === key) return
     this.paginator?.cancel()
     this.paginator = null
     if (this.paginationTimer) clearTimeout(this.paginationTimer)
     this.paginationTimer = null
-    // every page of this layout is known (saved the last time it was read so): nothing to count
-    if (this.estimator?.complete) {
+    // every page of this layout and every chapter's start in it is known (saved the last time it
+    // was read so): nothing to count
+    if (this.estimator?.complete && !this.startsMissing()) {
       this.paginator = { key, cancel: () => undefined, done: true }
       return
     }
@@ -2166,7 +2211,8 @@ export class EpubEngine implements ReaderEngine {
     void (async () => {
       for (const item of items) {
         if (cancelled || this.destroyed) return
-        if (estimator.isMeasured(item.index)) continue
+        const counted = estimator.isMeasured(item.index)
+        if (counted && !this.startsMissing(item.index)) continue
         await this.whenQuiet()
         if (cancelled || this.destroyed) return
         try {
@@ -2175,7 +2221,7 @@ export class EpubEngine implements ReaderEngine {
           const loc = await Promise.resolve((hidden as any).currentLocation())
           const total = loc?.start?.displayed?.total
           if (!cancelled && total) {
-            estimator.measure(item.index, total)
+            if (!counted) estimator.measure(item.index, total)
             for (const view of ((hidden as any).manager?.views?.all?.() ?? []) as LaidOutView[]) {
               this.measureChapterStarts(view, (hidden as any)._layout, key)
             }
@@ -2187,6 +2233,8 @@ export class EpubEngine implements ReaderEngine {
         } catch {
           // skip sections that fail to render
         }
+        // a chapter's start not found where its section is laid out is not looked for again
+        if (!cancelled && key === this.chapterStartsKey) this.passStarts(item.index)
         // the chapter is let go again, as the other chapters read in the background are: epub.js
         // keeps a chapter it has laid out, with its document, until it is unloaded (counting a
         // novel of 847 chapters held all 847). One the page shows, or is putting up, is the page's.
@@ -2194,6 +2242,7 @@ export class EpubEngine implements ReaderEngine {
       }
       if (cancelled) return
       job.done = true
+      this.countDone = key
       cancel()
       job.cancel = () => undefined
       this.savePageCounts(key)
