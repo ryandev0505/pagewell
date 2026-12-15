@@ -1,230 +1,412 @@
-# Looking a word up in place (DRAFT)
+# Looking a word up in place
 
-> **Status: draft, 2026-12-14.** The measurements below are done. Not done yet: the UX
-> sketches, the exact PRIVACY.md text, the comparison of approaches, and the spike's
-> end-to-end numbers inside the app. Nothing here is approved; the feature is not built.
+> **Status: proposed, 2026-12-15, waiting for approval.** Only a throwaway spike exists.
+> Measured on 2026-12-14 and 15 on one PC in Taiwan, unless a source is quoted.
 
-Today a selection offers Translate and Search the web, which both open the browser. This
-document is about a dictionary inside the reader: 教育部《重編國語辭典修訂本》 (through 萌典)
-for Chinese, and ECDICT (English with Chinese glosses) for English.
+Today a selection offers Translate and Search the web, and both leave the app. This is the
+design of a dictionary inside the reader: 教育部《重編國語辭典修訂本》 for Chinese, and ECDICT
+(English with Chinese glosses) for English.
 
-All numbers were measured on 2026-12-14 from this PC (Taiwan), unless a source is quoted.
+## 1. Recommendation
 
-## 1. Chinese: 《重編國語辭典修訂本》 through 萌典
+1. **Work offline.** The first time a reader looks a word up, Pagewell asks whether to
+   download the dictionary that word needs, and shows its size and source. After that, no
+   lookup goes online.
+2. **Download only what is needed.** Chinese is 14.7 MB (53.7 MB on disk). English is 8.6 MB
+   (31.8 MB on disk).
+3. **Build the Chinese data from the Ministry of Education's own release**, not from 萌典's
+   copy. It is the same dictionary, five years newer, with a version number to credit.
+4. **Open the entry in a slip beside the line**, like a footnote. It comes from the selection
+   menu, the right-click menu, or the D key.
+5. **Leave online lookups out of 1.10.** They would be no faster for the reader, and they
+   would weaken the promise that nothing leaves the PC.
 
-### 1.1 The 萌典 API (www.moedict.tw)
+## 2. Chinese: 《重編國語辭典修訂本》
 
-- **Endpoint:** `GET https://www.moedict.tw/uni/{詞}` returns JSON. There are also `/raw/`
-  (characters outside Big5 as `{[abcd]}` codes), `/a/{詞}.json` (a compact form) and others
-  (g0v/moedict-webkit README). Only `www.moedict.tw` sends CORS headers.
-- **Headers:** `Access-Control-Allow-Origin: *`, `Cache-Control: public, max-age=300`,
-  served by Cloudflare (`CF-Cache-Status: BYPASS`, so every request reaches their Worker).
-- **Rate limits:** none published (READMEs of g0v/moedict-webkit and g0v/moedict.tw), and
-  none seen: no rate-limit or Retry-After headers, no 429 in these runs.
-- **Timings:** 24 different words one after another: p50 109 ms, p90 123 ms, max 163 ms.
-  8 at once: all answered within 259 ms.
-- **Size:** 說 is 3,307 bytes. A miss is a 404 of about 85 bytes:
-  `{"error":"Not Found","message":"找不到詞彙: 不亦說乎","terms":[]}`.
-- **Shape:** `title`, `radical`, `stroke_count`, `non_radical_stroke_count`, and
-  `heteronyms[]`. Each heteronym has `bopomofo`, `pinyin` and `definitions[]`. Each
-  definition has `def`, and optionally `type` (動/名…), `example[]`, `quote[]`, `link[]`,
-  `synonyms` and `antonyms`.
-- **Example, 說:** three readings.
-  - shuō: six senses.
-  - shuì: 用言語勸說…
-  - yuè: 喜悅、高興。通「悅」。Its quotes include 《論語．學而》：「學而時習之，不亦說乎！」
-- **Phrases:** 不亦說乎 and 說乎 are not entries. 不亦 is: 「不也是。反問語氣。」, quoting the
-  same line of 論語.
-- **What the app has to do:** the reader's CSP allows no outside `connect-src`
-  (src/renderer/index.html). Requests therefore go through the main process, in a session
-  that refuses every host but `www.moedict.tw`, redirects included. Free books already
-  works this way (`storeNet()` in src/main/index.ts).
+### 2.1 Which data
 
-### 1.2 The data, offline
+| | The Ministry's release | 萌典's copy (g0v/moedict-data) |
+| --- | --- | --- |
+| Edition | 2015_20260929 (September 2026) | 第六版, November 2021 |
+| Download from its source | 30.6 MB (a zip with one xlsx) | 14.7 MB (JSON, xz) |
+| Headwords | 161,182 | 161,194 |
+| As SQLite | 53.7 MB | 77.8 MB |
+| …packed with brotli | **14.7 MB** | 15.4 MB |
 
-- **g0v/moedict-data:** `dict-revised.json.xz`.
-  - Version: 第六版, 2021-11.
-  - Size: 14,739,512 B compressed, 80,300,977 B of JSON.
-  - 161,194 entries, of which 11,327 are single characters.
-  - Only 20 `{[xxxx]}` private-use codes in the whole file.
-  - The list of headwords alone: 1.45 MB, 640 KB gzipped.
-- **The MOE's own release:** `dict_revised_2015_20260929.zip`.
-  - Size: 30,615,676 B, one xlsx of 31.2 MB.
-  - 163,909 rows, one per reading, with a 異體字 column.
-  - Newer than moedict-data: version 2015_20260929, against 2021-11.
-- **As SQLite:** one row per headword, the entry's JSON unmodified (built by
-  scripts/spike-dictionary-db.py in 3.0 s).
+- **The entries are nearly the same.** 161,172 headwords are in both, and the text of 155 of
+  them differs (word-class labels aside). Some of those are corrections: 来 to 來, 榖 to 穀.
+- **The Ministry's text is complete and in its printed order.** 萌典 splits each entry into
+  definition, example, quotation and "also written" fields, which loses that order.
+- **In 29 places the Ministry's text has a picture** instead of a character (`&f2d9e_.gif;`). The
+  Ministry offers the pictures as a separate 0.9 MB download. Until we use them, each shows
+  as 〓.
 
-| Form | Size |
-| --- | --- |
-| on disk | 77.8 MB |
-| gzip -9 | 23.8 MB |
-| brotli 11 | 15.4 MB |
-| zstd 19 | 16.2 MB |
+The spike still reads 萌典's copy, because its JSON was quicker to draw.
 
-  Unpacking any of them takes 90–140 ms.
+### 2.2 Licence: CC BY-ND 3.0 TW
 
-### 1.3 Licence: CC BY-ND 3.0 TW
-
-The MOE's usage terms (《重編國語辭典修訂本》公眾授權使用說明, reviseddict_10312.pdf, on
-the MOE's 國語辭典公眾授權網) say:
+From the Ministry's usage terms (《重編國語辭典修訂本》公眾授權使用說明):
 
 - **Allowed:** copying and distributing, commercial use included.
-- **Credit:** in this form: 中華民國教育部（Ministry of Education, R.O.C.）。《重編國語辭典修訂本》（版本編號：…）網址：https://dict.revised.moe.edu.tw/
-- **No changes to an entry:** 「使用者對於《重編國語辭典修訂本》個別條目的詞目、部首、筆畫、字形、音讀及釋義等內容不得為任何修改，**或轉為簡化字**。」
-  - Changing character codes by the MOE's table is allowed.
-  - So are adjustments that change none of an entry's content.
-  - moedict-data's README adds the MOE's reading: the no-changes rule covers the text
-    itself, not format conversion or later use.
-- **Keep the terms with the data:** the usage terms must be kept in full, with the data's
-  version, whether or not it is passed on.
+- **Not allowed:** changing an entry, or converting it to Simplified: 「…個別條目的詞目、部首、筆畫、字形、音讀及釋義等內容不得為任何修改，**或轉為簡化字**」.
+- **Required:** the usage terms kept in full with the data, the data's version, and this
+  credit: 中華民國教育部（Ministry of Education, R.O.C.）。《重編國語辭典修訂本》（版本編號：2015_20260929）網址：http://dict.revised.moe.edu.tw/
+- **Changing the file format is fine.** The terms exempt adjustments that leave an entry's
+  content alone, and moedict-data's README quotes the Ministry as saying the same.
 
-What this means for the design:
+So in the design:
 
-- **No Simplified definitions.** A Simplified-Chinese reader sees the definitions in
-  Traditional characters. Converting them is exactly what the terms forbid.
-- **No rearranged entries.** We show whole entries as given. To point at the sense that
-  fits the book (說 as yuè in 論語), we highlight it in place; we do not move it first.
-- **Format conversion is fine:** JSON or xlsx into SQLite.
-- **Ship the terms:** with the data, a file holding the usage terms in full, plus the
-  credit line in the panel and in THIRD_PARTY_NOTICES.
+- Entries are shown whole, in their own order, and always in Traditional characters.
+- In this version the Simplified Chinese interface offers the English dictionary (section 3).
+  The Ministry's is offered in the Traditional Chinese and English interfaces. One that was
+  downloaded stays on the PC, and is offered again when the language is changed back.
+- The sense that fits the line is marked where it stands. Readings are never reordered.
+- The credit is in the slip. The usage terms are downloaded with the data and open from
+  Settings.
 
-**Shipping it next to GPL-3.0 code: my reading, not legal advice.**
+**Beside GPL-3.0 code: my reading, not legal advice.** The dictionary is a separate data file
+that the program reads while it runs. GPL-3.0 section 5 says that including a covered work in
+an aggregate "does not cause this License to apply to the other parts of the aggregate". Our
+code stays GPL and the data stays CC BY-ND, whether we bundle the file or offer it for
+download. If we host the download, we are still distributing it, under the same terms.
 
-- The dictionary would be a separate data file. The program reads it at run time; it is
-  not compiled into the program.
-- GPL-3.0 §5 says putting a covered work in an aggregate "does not cause this License to
-  apply to the other parts of the aggregate". The GPL does not ask for the data to be GPL.
-  Our code stays GPL.
-- The data stays under CC BY-ND, unmodified and credited.
-- This holds whether the installer bundles the data or the app downloads it. If we host
-  the download ourselves, we are still distributing it, under the same terms.
-- Before release, the owner may want a lawyer to confirm this.
+### 2.3 Coverage
 
-### 1.4 Coverage of the books our readers read
-
-The Gutenberg copies in the showcase cache:
-
-| Book | Distinct Han characters | In the 萌典 | Share of running text | What is missing |
+| Book | Distinct characters | With an entry | Share of the running text | Missing |
 | --- | --- | --- | --- | --- |
-| 論語 | 1,350 | 100% | 100% | nothing |
-| 水滸傳 | 3,588 | 99.36% | 99.71% | variant forms (衆 鬬 顔 污) |
-| 紅樓夢 | 4,268 | 99.09% | 99.72% | Simplified characters mixed into the Traditional text (与 极 惊 离) |
+| 論語 | 1,350 | 100% | 100% | none |
+| 水滸傳 | 3,588 | 99.36% | 99.71% | variant forms: 衆 鬬 顔 污 |
+| 紅樓夢 | 4,268 | 99.09% | 99.72% | Simplified characters mixed in: 与 极 惊 |
 
-- **Splitting by longest match:** splitting from the start, longest headword first, puts
-  36% (論語), 47% (水滸傳) and 45% (紅樓夢) of the characters into headwords of two or more
-  characters.
-- **Chromium's own word breaker** (ICU, `Intl.Segmenter('zh-Hant')`, which is also what a
-  double-click selects) gives 學|而|時|習|之|，|不亦|說|乎. That matches the dictionary. It
-  also gives words that are not headwords (原來是, 聽了), so the dictionary split is the one
-  to trust.
-- **Simplified and variant input:** opencc-js is bundled already.
+(Counted with 萌典's copy.) When a word has no entry as written, opencc-js, which we already
+ship, turns 衆, 污 and 与 into forms that have one. 顔 and 鬬 need a small table of our own.
 
-| Conversion | Gives | Does not change |
+### 2.4 Simplified books
+
+The word is converted to Traditional before the lookup, **together with its line**:
+
+| In the book | Converted with its line | Converted alone |
 | --- | --- | --- |
-| cn→tw | 说→說, 衆→眾, 污→汙, 与→與 | |
-| t→tw | 衆→眾, 污→汙 | 顔, 鬬 |
+| 古**云**：“…” | 云 ✓ | 雲 ✗ |
+| 皇**后**听说 | 后 ✓ | 後 ✗ |
+| 白**发**三千丈 | 髮 ✓ | 發 ✗ |
+| **余**幼时即嗜学 | 餘 ✗ (should be 余) | 餘 ✗ |
 
-  顔 and 鬬 would need a small variant table.
-- **Which characters to convert:** the page's script decides, not the book's. A Simplified
-  book shown in Traditional already gives Traditional text when selected.
+The last row shows the line is not always enough. A character with two Traditional forms
+therefore also offers the other one as a button.
 
-## 2. English: ECDICT
+The characters shown on the page decide whether to convert, not the book's own: a Simplified
+book shown in Traditional already gives Traditional text when selected.
 
-**Licence:** MIT ("Copyright (c) 2025 Linwei").
+## 3. English: ECDICT
 
-- `lemma.en.txt` comes under other terms: "free to use for any research and/or
-  educational purposes", and it is built on Someya's lemma list. **Do not use it.**
-- The lemma table is built instead from ECDICT's own `exchange` column, which is under
-  the MIT licence. From the full data it has 56,718 inflected forms. countenances →
-  countenance, entailed → entail, teeth → tooth and went → go all work.
+**Licence: MIT**, as its maintainer states it. Two things to know:
 
-**Sizes:**
+- **`lemma.en.txt` must not be used.** It is in the same repository, but its own header allows
+  only "research and/or educational purposes". Inflected forms come from the `exchange` column
+  of the MIT data instead.
+- **The data was gathered from several places.** The README mentions a crawler for the
+  phonetics, earlier word lists, and WordNet for some English definitions. We cannot check the
+  whole chain. We would credit ECDICT and add WordNet's notice (question 8).
 
-- `ecdict.csv` (in the repo):
-  - 66,009,548 B, 770,611 rows.
-  - 770,238 rows have a Chinese gloss; 160,884 have an English definition.
-  - raw.githubusercontent.com serves it gzipped: a 22.7 MB transfer.
-- `stardict.7z` (in the repo): 51.6 MB.
-- Release 1.0.28 `ecdict-sqlite-28.zip`: 216,765,132 B, holding an 851,288,064 B
-  `stardict.db` (the 3.4-million-word edition). Too big to consider.
+**The subset: 170,073 of 770,238 words.** It has every word with a frequency rank, and every
+single word with an English definition. A "harder word" below is one the book uses in lower
+case that is not on ECDICT's core lists (Collins, Oxford 3000, exams).
 
-**Chinese glosses:** yes, in Simplified characters. For countenance: `n. 面容, 面部表情, 支持, 镇定`.
+| Subset | Words | SQLite | Harder words found: Pride and Prejudice / Jane Eyre / Moby Dick |
+| --- | --- | --- | --- |
+| Ranked only | 56,992 | 10.4 MB | 80 / 71 / 59% |
+| **Chosen** | **170,073** | **30.7 MB** | **96 / 89 / 78%** |
+| Everything | 770,238 | 67.1 MB | 97 / 92 / 83% |
 
-- For Taiwan readers, convert characters only with opencc cn→tw: 鎮定.
-- Do not use cn→twp: its phrase table turns 支持 into 支援, which is wrong for a gloss.
-- MIT allows the conversion, unlike the 萌典's terms.
+- The ranked list misses what a reader of Austen looks up: complaisance, twelvemonth, repine.
+- With 46,701 inflected forms the file is 31.8 MB, or 8.6 MB packed. The full CSV is 66 MB, and
+  ECDICT's own SQLite release unpacks to 851 MB.
+- The subset has no phrases. A selection of several words offers each word.
 
-**Subsets:** which ones still have the words a reader looks up.
+**Glosses** are in Simplified. For a Traditional interface they are converted character by
+character (镇定 to 鎮定). Converting by phrase would turn 支持 into 支援, a different meaning.
 
-- A **harder word** here is one seen in lower case in the book (so not a name) and not on
-  ECDICT's core lists (Collins stars, Oxford 3000, exam lists), directly or through its
-  lemma.
-- There are 749 in Pride and Prejudice, 1,988 in Jane Eyre and 3,540 in Moby Dick.
+**A form is often a word too**, so the base form alone would be wrong:
 
-| Subset | Entries | Chinese only, TSV gzip | SQLite with English definitions | …gzip | Harder words found (P&P / Jane Eyre / Moby Dick) |
-| --- | --- | --- | --- | --- | --- |
-| core lists | 19,358 | 0.8 MB | 4.7 MB | 2.1 MB | 0 / 0 / 0% |
-| ranked (BNC or COCA) | 56,992 | 1.8 MB | 10.4 MB | 4.8 MB | 80 / 71 / 59% |
-| **ranked, plus single words with an English definition** | **170,073** | **4.6 MB** | **30.7 MB** | **11.9 MB** | **96 / 89 / 78%** |
-| single words | 401,614 | 9.3 MB | 44.8 MB | 18.7 MB | 97 / 92 / 83% |
-| full | 770,238 | 15.9 MB | 67.1 MB | 28.0 MB | 97 / 92 / 83% |
-
-- **The ranked subset is not enough for classics.** It misses exactly the words a reader of
-  Pride and Prejudice looks up: quitted, complaisance, twelvemonth, perverseness, repine,
-  discomposure, composedly.
-- **The bold row keeps almost all of the full list** at a quarter of its size. As the
-  spike's SQLite (with a 46,217-form lemma table) it measures:
-
-| Form | Size |
+| Looked up | Shown |
 | --- | --- |
-| on disk | 31.8 MB |
-| gzip | 12.4 MB |
-| brotli 11 | 8.6 MB |
-| zstd 19 | 9.0 MB |
+| countenances | countenance, with "plural or third person of countenance" |
+| saw | saw (the tool), then see |
+| leaves | leaf, then leave |
 
-  Without the English definitions it would be about a third of that.
-- **Example:** countenance: /'kauntәnәns/, n. 面容, 面部表情, 支持, 镇定; Collins ★, GRE
-  list, BNC rank 14,013. countenances: plural of countenance (from `exchange`).
+The rule: a word with a frequency rank shows its own entry first, then the word it is a form
+of. A form with no rank goes straight to its base.
 
-## 3. Platform findings
+## 4. What the reader sees
 
-- **SQLite comes built in.** Electron 45.7 runs Node 24.23, whose built-in `node:sqlite`
-  (`DatabaseSync`) works in Electron. We need no native module and no rebuild.
-- **asar:** SQLite cannot open a file inside app.asar. Bundled data would have to go to
-  extraResources (or asarUnpack); downloaded data goes to userData. *To confirm in the
-  spike.*
-- **Size context:** the 1.9.0 appx is 180 MB, the unpacked app 347 MB, app.asar 37.6 MB.
+### 4.1 Opening it
 
-## 4. Direction so far (preliminary)
+- **Selection menu:** 查字典 / 查词典 / Look up, first in the list.
+- **Right-click menu:** the same command, above Copy.
+- **Keyboard:** D, while something is selected. The focus moves into the slip, Tab goes round
+  its buttons, and Esc closes it and returns to the page. (Ctrl+D stays the bookmark.)
+  Selecting the text still needs a pointer, because the arrow keys turn pages.
+- **How much can be selected:** up to 12 Chinese characters or 4 English words. Beyond that the
+  command is not shown.
 
-- **Offline first.** Both dictionaries are SQLite files read with `node:sqlite`.
-- **Download, not bundle.** The data comes down once, when the reader first asks for it,
-  about 15 MB for 《重編國語辭典修訂本》 and about 9 MB for ECDICT (brotli). Bundling the
-  same data would add about 110 MB on disk for every install.
-- **Nothing goes online per lookup.** After the download, a lookup sends nothing.
-- **Online 萌典 lookups, opt-in, before the download:** to be weighed in the approaches
-  section.
+**Double-click should keep selecting, and not open the dictionary.** Chromium's own choice of
+word is unreliable in Chinese. On the right half of a word's last character it selects the
+*next* word:
 
-## 5. Still to do
+| Double-click on | Left half | Right half |
+| --- | --- | --- |
+| 習 in 學而時習之 | 習 | 之 |
+| 亦 in 不亦說乎 | 不亦 | 說 |
+| 說 in 不亦說乎 | 說 | 乎 |
+| 子 in 君子務本 | 君子 | 務 |
 
-- UX:
-  - SelectionMenu's 查字典 / 查词典 / Look up;
-  - double-click on a word;
-  - the panel (like BookNotePopover);
-  - keyboard access and dark papers;
-  - ASCII sketches for 說 in 論語 and for "countenance" in Pride and Prejudice.
-- Privacy:
-  - what leaves the PC and when;
-  - the exact PRIVACY.md text, in English and zh-TW;
-  - opt-in.
-- Two or three approaches, with their trade-offs, and a recommendation.
-- Spike (scripts/spike-dictionary-db.py, src/main/dictionary.ts and
-  src/shared/dictionary.ts, work in progress):
-  - wire the IPC and a popover;
-  - measure, in the hidden app, from the click to a shown entry (offline and online);
-  - measure the cost of opening the databases;
-  - look up countenances → countenance;
-  - check the asar question.
-- Later work: Wikipedia summaries for names and places; StarDict import (foliate-js
-  dict.js).
+This already affects highlighting today. It is worth a fix of its own: take the character
+under the pointer, then the word it is in. Opening on a double-click could follow that.
+
+### 4.2 What is looked up
+
+The whole selection first. If it has no entry, the slip says so and offers what does: the
+longest words inside it, then single characters. For 不亦說乎 that is 不亦, 說, 乎, 不 and 亦.
+不亦 has an entry that quotes this very line, so offering only single characters would miss the
+best answer. When nothing at all is found, the slip offers Search the web.
+
+### 4.3 The slip
+
+It uses the placement the footnote slip now has in main (note-place.ts): beside the line and never
+over it, on the same page of a spread, beside the column in vertical text. It takes the page's
+paper, so dark pages need nothing extra.
+
+說 in 論語, where the third reading is the one the line uses:
+
+```
+ 1. 子曰：「學而時習之，不亦[說]乎？有朋自遠方
+┌──────────────────────────────────────────────────┐
+│ 說  ㄕㄨㄛ  shuō                                 │
+│ [動]                                             │
+│ 1. 訴說、告訴。南朝宋．劉義慶《世說新語．德行》：│
+│    「有人向張華說此事。」…                       │
+│    (five more senses)                            │
+│ 說  ㄕㄨㄟˋ  shuì                                │
+│ [動] 用言語勸說，使人聽從或採納自己的意見。如：  │
+│    「說客」、「說服」、「遊說」。…               │
+│ 說  ㄩㄝˋ  yuè                                   │
+│▐[動] 喜悅、高興。通「悅」。《詩經．召南．草蟲》：│
+│▐   「未見君子，憂心惙惙；亦既見止，亦既覯止，    │
+│▐   我心則說。」《論語．學而》：「學而時習之，    │
+│▐   不亦說乎！」                          這一句  │
+├──────────────────────────────────────────────────┤
+│ 中華民國教育部（Ministry of Education, R.O.C.）。│
+│ 《重編國語辭典修訂本》（版本編號：2015_20260929）│
+└──────────────────────────────────────────────────┘
+  The text scrolls, and opens at the marked sense (▐). The credit stays in view and links
+  to the dictionary's site.
+```
+
+不亦說乎, which has no entry:
+
+```
+┌──────────────────────────────────────────────────┐
+│ 字典裡沒有「不亦說乎」，可以查：                 │
+│ [不亦] [說] [乎]   [不] [亦]                     │
+├──────────────────────────────────────────────────┤
+│ 中華民國教育部…《重編國語辭典修訂本》…           │
+└──────────────────────────────────────────────────┘
+```
+
+countenance in Pride and Prejudice, Traditional Chinese interface:
+
+```
+┌──────────────────────────────────────────────────┐
+│ countenance  /'kauntənəns/                       │
+│ n. 面容, 面部表情, 支持, 鎮定                    │
+│                                                  │
+│ n. the appearance conveyed by a person's face    │
+│ n. the human face (`kisser' and `smiler' and     │
+│    `mug' are informal terms for `face' …)        │
+├──────────────────────────────────────────────────┤
+│ ECDICT                                           │
+└──────────────────────────────────────────────────┘
+ had a pleasant [countenance], and easy, unaffected man-
+```
+
+("countenances" is not in Pride and Prejudice. The spike tested it in Frankenstein.)
+
+With the English interface, the English definition comes first and the Chinese gloss second.
+
+**Marking the sense** means finding the line being read in one of the entry's own quotations:
+the word and at least four characters round it. It can only mark a line the dictionary
+quotes, so it is rare. It marked a sense for 6%
+of the words with several senses in 論語, and for 0.3 to 0.4% in 水滸傳 and 紅樓夢. It never had
+two candidates. It is a small pleasure in the classics, not a way to pick readings in general.
+
+### 4.4 The first lookup
+
+```
+┌──────────────────────────────────────────────────┐
+│ 下載國語辭典，就能在書裡查字詞。                 │
+│ 教育部《重編國語辭典修訂本》                     │
+│ 下載 14.7 MB，占用 53.7 MB。從頁頁在 GitHub 的   │
+│ 發佈頁下載一次，之後查詢都在這台電腦上，不會連網。│
+│                          [在網路上搜尋]  [下載]  │
+└──────────────────────────────────────────────────┘
+```
+
+Progress shows in the same slip, and the entry opens when the download is done. Settings lists
+the dictionaries with their size, source, licence and Remove.
+
+## 5. Approaches compared
+
+| | **A. Download once (recommended)** | B. Bundle with the app | C. Online 萌典 |
+| --- | --- | --- | --- |
+| Installer | unchanged | about 23 MB more to download | unchanged |
+| Disk | 53.7 and 31.8 MB, for those who want them | 85.5 MB more for everyone | none |
+| Works offline | after the download | from the first click | never |
+| What leaves the PC | one download request | nothing | every word looked up |
+| English | yes | yes | no: still needs ECDICT's file |
+| Entry after the click | 3 ms | 3 ms | 24 to 207 ms |
+| Depends on | GitHub, once | nothing | a volunteer service with no published limits |
+| Work beyond the slip | download, check, remove, Settings | packaging, and app updates carry the data | network errors, opt-in, privacy text |
+
+- **B is the runner-up**, and has the best first experience. It costs every install 85.5 MB for
+  something not everyone uses. (The package of 1.9.0 is 180 MB.) The files could not go inside
+  app.asar (section 7).
+- **C is the least work but the worst fit.** 萌典's API is good: CORS is open, entries are about
+  3 KB, the median answer took 109 ms, and I saw no rate limit. But each request tells
+  moedict.tw and Cloudflare which word is being read. With no list of headwords at hand, a
+  phrase can only fall back to single characters.
+- **A and C together** (online until the download is done) would need C's privacy text for a
+  few seconds' gain.
+
+**How A's download works:**
+
+- **Where from:** a separate release on Pagewell's GitHub. It must not be marked "latest": the
+  update check reads `releases/latest`.
+- **Checks:** the app holds each file's SHA-256 and refuses anything else. A file is written
+  under a temporary name, checked, unpacked (about 0.1 s) and then renamed.
+- **Network:** a session of its own that reaches only GitHub's download hosts, the way
+  `storeNet()` limits Free books.
+
+## 6. Privacy
+
+### 6.1 What leaves the PC, and when
+
+| | A. Offline (recommended) | C. Online |
+| --- | --- | --- |
+| First lookup | after the reader presses Download: one request to GitHub for the file | after the reader turns it on: the word |
+| Later lookups | nothing | the word, each time |
+| Selecting text, opening a book | nothing | nothing |
+
+Offline-only is possible from the first day. The spike looked words up with the network
+switched off. If online lookups are ever added, they should be **opt-in and off by default**,
+because what people look up says what they read.
+
+### 6.2 PRIVACY.md for A, offline
+
+Add at the end of "What stays on your PC":
+
+> Dictionaries you download are kept in the `dictionaries` folder next to the library
+> (`…\Pagewell\dictionaries\`). You can remove them in Settings.
+
+Add to "When Pagewell goes online", after Free Books and Free Audiobooks:
+
+> - **Dictionaries**: the first time you look a word up, Pagewell offers to download a
+>   dictionary, and shows its size and where it comes from. If you agree, the file is downloaded
+>   once from Pagewell's releases on GitHub, which receives the request as it would any web
+>   request, under its own privacy statement. The request says nothing about you, your books or
+>   the word. After that, words are looked up on your PC, and no lookup is sent anywhere.
+
+「留在你電腦裡的資料」的最後加上：
+
+> 你下載的字典存在書櫃旁的 `dictionaries` 資料夾（`…\Pagewell\dictionaries\`），可以在「設定」中移除。
+
+「頁頁什麼時候會連網」中，加在免費書庫與有聲書庫之後：
+
+> - **字典**：第一次查字詞時，頁頁會詢問是否下載字典，並列出檔案大小與來源。你同意後，會從頁頁在 GitHub 的發佈頁下載一次，GitHub 會和一般網站一樣收到這個請求，並依其隱私權聲明處理。請求中不含任何關於你、你的書或所查字詞的資料。之後查詢都在你的電腦上進行，查了什麼不會傳到任何地方。
+
+The closing sentence ("Pagewell sends nothing else…") and the Store listing stay true as they are.
+
+### 6.3 PRIVACY.md for C, online
+
+Add to "When Pagewell goes online":
+
+> - **Look up online**: off unless you turn it on in Settings. While it is on, each Chinese word
+>   you choose to look up is sent to moedict.tw (萌典, run by the g0v community and served
+>   through Cloudflare), which receives it with your IP address, as any website would. Nothing is
+>   sent when you only select text. Your books, your notes and the sentence around the word are
+>   not sent. English words are looked up on your PC.
+
+The closing sentence must then change to:
+
+> Pagewell sends nothing else: not your books, your notes, how long you read, or what you read
+> beyond the words you look up online.
+
+「頁頁什麼時候會連網」中加上：
+
+> - **線上查字典**：預設關閉，要在「設定」中開啟才會使用。開啟後，你每次選擇查詢的中文字詞會傳送到 moedict.tw（萌典，由 g0v 社群維護，經由 Cloudflare 提供服務），對方會和一般網站一樣收到這個字詞與你的 IP 位址。只是選取文字時不會傳送。你的書、筆記和字詞前後的句子都不會傳送。英文字詞則在你的電腦上查詢。
+
+結尾那一句要改成：
+
+> 除此之外，頁頁不傳送任何資料：不包括你的書、筆記、讀了多久，也不包括線上查詢的字詞以外的閱讀內容。
+
+The Store's line "Your books and notes stay on your PC, and no data is collected" would stay
+literally true, but would need the exception beside it.
+
+The Simplified Chinese section of PRIVACY.md gets the same change once the wording is approved,
+about the English dictionary alone (section 2.2).
+
+## 7. What the spike proved
+
+The spike is the one commit after this document, with the subject prefix `spike:`. It runs in
+the built app, off screen. Run it with `npx tsx e2e/spike-dictionary.ts <folder of books>`.
+
+| Question | Answer |
+| --- | --- |
+| Does SQLite work without a native module? | Yes: `node:sqlite` is built into Electron 45.7 (Node 24.23). |
+| How long from the click to the entry? | Offline about 3 ms, 12 to 14 ms the first time. Drawn in about 25 ms, 80 to 130 ms the first time. |
+| …for the first English word? | 50 to 77 ms, which includes loading the Simplified-to-Traditional tables. |
+| How long does a lookup take in the main process? | 0.2 ms for a word, 2.5 ms to split a phrase. |
+| What does it cost in memory? | 0.3 MB with both files open, 3 MB after 4,000 lookups (measured in a process of its own). |
+| Does it work offline? | Yes, with the network switched off. |
+| Can SQLite read a file inside app.asar? | **No**: "unable to open database file". It reads from `app.asar.unpacked`, or any ordinary folder. |
+| Can the page reach 萌典 itself? | No, the content security policy blocks it. Through a main-process session limited to www.moedict.tw it can, and that session refuses other sites. |
+| Vertical text, dark page, keyboard? | All work, and the slip never covered its line. |
+| Inflected words? | countenances, entailed, quitted, saw and leaves all find the right entries. |
+
+Two lessons for the real build:
+
+- **Place the slip by the entry's full height, and only once the entry is there.** An empty slip
+  fits above the line. The entry then arrived and was squeezed into 166 px, with the marked
+  sense out of view.
+- **Never return `scrollIntoView()` from a React effect.** In Chromium 156 it returns a promise,
+  which React calls as a clean-up, and the whole reader goes blank. The app has no such case
+  today.
+
+Not tested: a packaged build, PDFs, a real download, and screen readers.
+
+## 8. Building it, once approved
+
+1. The two data files: a build script from the Ministry's xlsx and ECDICT's CSV, with their
+   licences and checksums.
+2. Lookup in the main process, with unit tests for splitting, forms, variants and conversion.
+3. The slip, the two menu commands and the D key, in three languages, with end-to-end tests for
+   horizontal, vertical, dark and keyboard use.
+4. The download, its errors (offline, disk full, wrong checksum), and Settings.
+5. PRIVACY.md, the README and the Store listing.
+
+**Later:** double-click to open, the Ministry's character pictures, Wikipedia summaries for
+names (online, so opt-in), and importing StarDict dictionaries (foliate-js has a reader for
+them, `dict.js`).
+
+## 9. Questions for the owner
+
+| | Question | Recommended default |
+| --- | --- | --- |
+| 1 | Download once, bundle, or look up online? | Download once, and nothing online after it. |
+| 2 | May Pagewell's GitHub releases host the two files? | Yes, as a separate release that is not "latest". |
+| 3 | Use the Ministry's own 2026 edition instead of 萌典's 2021 copy? | Yes. 萌典 is then not used, so it is not credited as the source. |
+| 4 | Is it all right that readers of Simplified Chinese see Chinese definitions in Traditional? The licence leaves no choice. | Yes. Which interface offers which dictionary is in section 2.2. |
+| 5 | Rely on the Ministry's written terms, or ask the Ministry or a lawyer first? | Rely on them: they allow commercial redistribution outright. |
+| 6 | Should a double-click open the dictionary? | Not in 1.10. Fix which word it selects first. |
+| 7 | Offer the dictionary in the English interface too? | Yes, with English definitions first. |
+| 8 | Accept ECDICT's mixed origins under its MIT label? | Yes, credited, and as a separate file we can withdraw without an app update. |
