@@ -5,7 +5,7 @@
 import { createReadStream, createWriteStream } from 'fs'
 import { open, writeFile, type FileHandle } from 'fs/promises'
 import { pipeline } from 'stream/promises'
-import { crc32, createInflateRaw, deflateRawSync, inflateRawSync } from 'zlib'
+import { constants as zlibConstants, crc32, createInflateRaw, deflateRawSync, inflateRawSync } from 'zlib'
 
 /** A file to put in a zip: its bytes, or a file on disk streamed in. */
 export interface ZipSource {
@@ -18,11 +18,28 @@ export interface ZipSource {
 export interface ZipEntry {
   name: string
   method: number
+  /** general purpose flags: bit 0 is set for an encrypted entry */
+  flags: number
+  /** the name is UTF-8 text; false when it was read byte for byte (see entryName) */
+  utf8Name: boolean
   crc: number
   compressedSize: number
   size: number
   headerOffset: number
 }
+
+/** How strictly a zip is read. Backups take the defaults; a comic from anywhere is capped lower. */
+export interface ZipReadOptions {
+  /** the most entries the zip may have */
+  maxEntries?: number
+  /** the largest its central directory may be, in bytes */
+  maxDirectory?: number
+  /** two entries whose names differ only in case are taken (nothing is written under them) */
+  sameNames?: boolean
+}
+
+/** general purpose flag: the entry is encrypted */
+export const ENCRYPTED = 0x0001
 
 /** A zip that can't be read: not a zip, damaged, or in a form these backups never use. */
 export class ZipError extends Error {}
@@ -187,9 +204,57 @@ export async function writeZip(path: string, sources: Iterable<ZipSource>, optio
   }
 }
 
+/** Deflated bytes inflated to at most `max` bytes; more than that is a damaged entry. */
+function inflate(raw: Buffer, max: number, name: string): Buffer {
+  try {
+    return inflateRawSync(raw, { maxOutputLength: max })
+  } catch (err) {
+    throw new ZipError(`${name} is damaged: ${(err as Error).message}`)
+  }
+}
+
+/**
+ * The first `want` bytes that deflated data (or the start of it) inflates to. It is inflated
+ * a chunk at a time and no further than that: deflate can grow a thousandfold, so a few
+ * kilobytes read for a picture's header could otherwise cost megabytes in every entry.
+ */
+async function inflateStart(raw: Buffer, want: number): Promise<Buffer> {
+  // (cut short, the data ends in the middle of its stream, which is no error here)
+  const inflater = createInflateRaw({ finishFlush: zlibConstants.Z_SYNC_FLUSH, chunkSize: Math.min(Math.max(want, 64), 16 * 1024) })
+  const chunks: Buffer[] = []
+  let size = 0
+  inflater.end(raw)
+  try {
+    for await (const chunk of inflater as AsyncIterable<Buffer>) {
+      chunks.push(chunk)
+      size += chunk.length
+      if (size >= want) break
+    }
+  } catch {
+    // damaged from here on: what came before it may be all that is needed
+  }
+  return Buffer.concat(chunks).subarray(0, want)
+}
+
 /** The most entries and the largest central directory a backup is read with. */
 const MAX_ENTRIES = 1_000_000
 const MAX_DIRECTORY = 256 * 1024 * 1024
+
+const STRICT_UTF8 = new TextDecoder('utf-8', { fatal: true })
+
+/**
+ * An entry's name. Zips made on Windows without the UTF-8 flag name their files in the
+ * system's code page (Big5 in Taiwan), which can't be told from here: such a name is read
+ * byte for byte (latin1), so two names stay two names.
+ */
+function entryName(bytes: Buffer, flags: number): { name: string; utf8Name: boolean } {
+  if (flags & UTF8_NAMES) return { name: bytes.toString('utf8'), utf8Name: true }
+  try {
+    return { name: STRICT_UTF8.decode(bytes), utf8Name: true }
+  } catch {
+    return { name: bytes.toString('latin1'), utf8Name: false }
+  }
+}
 
 /** Reads the entries of a zip and the bytes of each. */
 export class ZipReader {
@@ -201,7 +266,9 @@ export class ZipReader {
     private readonly starts: Map<ZipEntry, number>
   ) {}
 
-  static async open(path: string): Promise<ZipReader> {
+  static async open(path: string, options: ZipReadOptions = {}): Promise<ZipReader> {
+    const maxEntries = options.maxEntries ?? MAX_ENTRIES
+    const maxDirectory = options.maxDirectory ?? MAX_DIRECTORY
     const handle = await open(path, 'r')
     try {
       const fileSize = (await handle.stat()).size
@@ -229,9 +296,8 @@ export class ZipReader {
         directorySize = Number(record.readBigUInt64LE(40))
         directoryAt = Number(record.readBigUInt64LE(48))
       }
-      if (count > MAX_ENTRIES || directorySize > MAX_DIRECTORY || directoryAt + directorySize > fileSize) {
-        throw new ZipError('Damaged zip')
-      }
+      if (count > maxEntries || directorySize > maxDirectory) throw new ZipError('Too many files in the zip')
+      if (directoryAt + directorySize > fileSize) throw new ZipError('Damaged zip')
       const directory = Buffer.alloc(directorySize)
       await handle.read(directory, 0, directorySize, directoryAt)
       const entries: ZipEntry[] = []
@@ -241,9 +307,11 @@ export class ZipReader {
         const nameLength = directory.readUInt16LE(p + 28)
         const extraLength = directory.readUInt16LE(p + 30)
         const commentLength = directory.readUInt16LE(p + 32)
+        const flags = directory.readUInt16LE(p + 8)
         const entry: ZipEntry = {
-          name: directory.toString('utf8', p + 46, p + 46 + nameLength),
+          ...entryName(directory.subarray(p + 46, p + 46 + nameLength), flags),
           method: directory.readUInt16LE(p + 10),
+          flags,
           crc: directory.readUInt32LE(p + 16),
           compressedSize: directory.readUInt32LE(p + 20),
           size: directory.readUInt32LE(p + 24),
@@ -268,7 +336,7 @@ export class ZipReader {
       }
       // two entries of one name (Windows names ignore case): which one wins would be up to chance
       const names = new Set<string>()
-      for (const entry of entries) {
+      for (const entry of options.sameNames ? [] : entries) {
         const name = entry.name.toLowerCase()
         if (names.has(name)) throw new ZipError(`Damaged zip: two entries named ${entry.name}`)
         names.add(name)
@@ -313,10 +381,24 @@ export class ZipReader {
     await this.handle.read(raw, 0, raw.length, await this.dataAt(entry))
     let data: Buffer
     if (entry.method === 0) data = raw
-    else if (entry.method === 8) data = inflateRawSync(raw, { maxOutputLength: Math.max(1, limit) })
+    // (never more than the entry says it holds: a bomb stops at its own claim)
+    else if (entry.method === 8) data = inflate(raw, Math.max(1, entry.size), entry.name)
     else throw new ZipError(`${entry.name} is compressed in a way backups never are`)
     if (data.length !== entry.size || crc32(data) >>> 0 !== entry.crc) throw new ZipError(`${entry.name} is damaged`)
     return data
+  }
+
+  /**
+   * The first bytes of an entry, unchecked (a picture's header, to read its size): at most
+   * `bytes` of them and never more than the entry says it holds, fewer when its start
+   * doesn't inflate. Nothing past them is inflated (see inflateStart).
+   */
+  async head(entry: ZipEntry, bytes: number): Promise<Buffer> {
+    const want = Math.min(bytes, entry.size)
+    if (want <= 0 || (entry.method !== 0 && entry.method !== 8)) return Buffer.alloc(0)
+    const raw = Buffer.alloc(Math.min(bytes, entry.compressedSize))
+    await this.handle.read(raw, 0, raw.length, await this.dataAt(entry))
+    return entry.method === 0 ? raw.subarray(0, want) : inflateStart(raw, want)
   }
 
   /** Writes an entry to a file, streaming it (a book can be large), and checks it. */
