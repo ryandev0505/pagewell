@@ -1,4 +1,5 @@
 import type { CardSpec } from './quote-card'
+import type { DictionaryId, DictionaryState, LookupRequest, LookupResult } from './dictionary'
 import type {
   BackupResult,
   BookDataIssue,
@@ -472,6 +473,16 @@ export interface FolioApi {
   storeFetch(url: string): Promise<unknown>
   storeGet(req: StoreGetRequest): Promise<StoreGetResult>
   onStoreProgress(cb: (source: string, fraction: number) => void): () => void
+  /** look a word up in a dictionary on this PC; nothing goes online */
+  lookUp(req: LookupRequest): Promise<LookupResult>
+  getDictionaries(): Promise<DictionaryState[]>
+  /** download a dictionary, once the reader has asked for it; how it goes comes with onDictionariesChanged */
+  downloadDictionary(id: DictionaryId): Promise<void>
+  cancelDictionary(id: DictionaryId): Promise<void>
+  removeDictionary(id: DictionaryId): Promise<void>
+  /** the licence that came with a dictionary, or null when it isn't on this PC */
+  dictionaryLicense(id: DictionaryId): Promise<string | null>
+  onDictionariesChanged(cb: (states: DictionaryState[]) => void): () => void
   /** library folder sync (the library kept in a OneDrive/Dropbox/Google Drive folder) */
   getSyncInfo(): Promise<SyncInfo>
   /** pick a cloud folder, merge the library into it and relaunch; false if cancelled */
@@ -567,6 +578,13 @@ export const IPC = {
   storeFetch: 'store:fetch',
   storeGet: 'store:get',
   storeProgress: 'event:store-progress',
+  dictionaryLookUp: 'dictionary:look-up',
+  dictionaryStates: 'dictionary:states',
+  dictionaryDownload: 'dictionary:download',
+  dictionaryCancel: 'dictionary:cancel',
+  dictionaryRemove: 'dictionary:remove',
+  dictionaryLicense: 'dictionary:license',
+  dictionariesChanged: 'event:dictionaries-changed',
   syncInfo: 'sync:info',
   syncEnable: 'sync:enable',
   syncDisable: 'sync:disable',

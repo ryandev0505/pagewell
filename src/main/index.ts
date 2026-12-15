@@ -47,6 +47,7 @@ import { checkStoreUrl, isStoreUrl, STORE_API_HOSTS, STORE_DOWNLOAD_HOSTS } from
 import { inLanguage, languageFromLocales } from '../shared/language'
 import { cardImageName, isCardSpec } from '../shared/quote-card'
 import { renderCardPng } from './cards'
+import { registerDictionaries } from './dictionaries'
 import { pageColors } from '../shared/reader-themes'
 import { feedbackUrl } from '../shared/feedback'
 import { STORE_REVIEW_URI } from '../shared/store-app'
@@ -1405,6 +1406,9 @@ if (gotLock) {
 
     registerIpc()
     registerDataIpc()
+    registerDictionaries(isTest, (states) => {
+      for (const win of allWindows()) win.webContents.send(IPC.dictionariesChanged, states)
+    })
     applyAppTheme()
     libraryWindow = createLibraryWindow()
     adoptOrphanedBooks()

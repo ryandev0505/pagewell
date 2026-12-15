@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, IpcRendererEvent, webUtils } from 'electron
 import { IPC } from '../shared/types'
 import type { AppSettings, BookData, FolioApi, LibraryState, ReadingStats, UpdateStatus } from '../shared/types'
 import type { LibraryHealth } from '../shared/data-safety'
+import type { DictionaryState } from '../shared/dictionary'
 
 
 function subscribe<T extends unknown[]>(channel: string, cb: (...args: T) => void): () => void {
@@ -74,6 +75,13 @@ const api: FolioApi = {
   storeFetch: (url) => ipcRenderer.invoke(IPC.storeFetch, url),
   storeGet: (req) => ipcRenderer.invoke(IPC.storeGet, req),
   onStoreProgress: (cb) => subscribe<[string, number]>(IPC.storeProgress, cb),
+  lookUp: (req) => ipcRenderer.invoke(IPC.dictionaryLookUp, req),
+  getDictionaries: () => ipcRenderer.invoke(IPC.dictionaryStates),
+  downloadDictionary: (id) => ipcRenderer.invoke(IPC.dictionaryDownload, id),
+  cancelDictionary: (id) => ipcRenderer.invoke(IPC.dictionaryCancel, id),
+  removeDictionary: (id) => ipcRenderer.invoke(IPC.dictionaryRemove, id),
+  dictionaryLicense: (id) => ipcRenderer.invoke(IPC.dictionaryLicense, id),
+  onDictionariesChanged: (cb) => subscribe<[DictionaryState[]]>(IPC.dictionariesChanged, cb),
   getSyncInfo: () => ipcRenderer.invoke(IPC.syncInfo),
   enableSync: () => ipcRenderer.invoke(IPC.syncEnable),
   disableSync: () => ipcRenderer.invoke(IPC.syncDisable),
