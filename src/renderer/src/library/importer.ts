@@ -1,6 +1,5 @@
 import type { BookRecord } from '@shared/types'
 import { chineseAuthorName, classicByGutenberg, gutenbergNumber } from '../lib/classics'
-import { readId3 } from '../lib/id3'
 import { isGeneratedGutenbergCover } from '../lib/covers'
 
 // epub.js, pdf.js and the TXT, Kindle, FB2 and comic readers load when a book of theirs is
@@ -13,10 +12,10 @@ const COVER_MAX_W = 480
 const COVER_MAX_H = 720
 
 /** A cover from a picture's bytes, or none when they are no picture. */
-async function coverFrom(data: BlobPart): Promise<Uint8Array | undefined> {
+async function coverFrom(data: BlobPart, square = false): Promise<Uint8Array | undefined> {
   const url = URL.createObjectURL(new Blob([data]))
   try {
-    return await imageUrlToJpeg(url)
+    return await imageUrlToJpeg(url, square)
   } catch (err) {
     console.warn('Cover extraction failed', err)
     return undefined
@@ -165,24 +164,27 @@ function audioDuration(url: string): Promise<number | undefined> {
   })
 }
 
-/** Audiobooks: ID3 title/artist/cover (MP3) and the length, without loading the whole file. */
+/** How much of an audiobook is read for its tags at first: nearly always all of them. */
+const TAGS_BYTES = 1024 * 1024
+
+/**
+ * Audiobooks: the title, artist and cover of an ID3 tag (MP3), and the length, without
+ * loading the whole file. The tags of M4B and M4A, FLAC, Ogg and Opus files are of other
+ * kinds, and are not read: those books keep their file's name.
+ */
 async function extractAudio(book: BookRecord): Promise<ExtractedMetadata> {
   const url = window.folio.bookFileUrl(book.id)
   const patch: Partial<BookRecord> = {}
   let cover: Uint8Array | undefined
   try {
-    const head = await fetch(url, { headers: { Range: 'bytes=0-1048575' } })
-    const tags = readId3(new Uint8Array(await head.arrayBuffer()))
+    const { id3Length, readId3 } = await import('../lib/id3')
+    let head = await window.folio.readBookHead(book.id, TAGS_BYTES)
+    // (a large cover makes a longer tag)
+    if (id3Length(head) > head.length) head = await window.folio.readBookHead(book.id, id3Length(head))
+    const tags = readId3(head)
     if (tags?.title) patch.title = tags.title
     if (tags?.artist) patch.author = tags.artist
-    if (tags?.picture?.data.length) {
-      const blobUrl = URL.createObjectURL(new Blob([tags.picture.data as BlobPart], { type: tags.picture.mime }))
-      try {
-        cover = await imageUrlToJpeg(blobUrl, true)
-      } finally {
-        URL.revokeObjectURL(blobUrl)
-      }
-    }
+    if (tags?.picture?.data.length) cover = await coverFrom(tags.picture.data as BlobPart, true)
   } catch (err) {
     console.warn('Audio tag extraction failed', err)
   }

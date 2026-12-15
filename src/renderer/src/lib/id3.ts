@@ -1,3 +1,5 @@
+import { decodeText as detectText } from './txt'
+
 /**
  * Minimal ID3v2.2/2.3/2.4 reader for audiobook metadata: title, artist,
  * album and the attached picture. Only the tag at the start of the file is
@@ -12,6 +14,29 @@ export interface Id3Tags {
 
 function syncsafe(b: Uint8Array, o: number): number {
   return ((b[o] & 0x7f) << 21) | ((b[o + 1] & 0x7f) << 14) | ((b[o + 2] & 0x7f) << 7) | (b[o + 3] & 0x7f)
+}
+
+/** A tag's text: which encoding it says it is in, and its bytes. */
+interface TagText {
+  encoding: number
+  bytes: Uint8Array
+}
+
+const isLatin1 = (text: TagText): boolean => text.encoding === 0 && text.bytes.some((b) => b >= 0x80)
+
+/**
+ * Text said to be in Latin-1 that needn't be: older tools on a Chinese Windows write it in
+ * GBK or Big5 and say the same. The encoding is told from all of a tag's such texts
+ * together, since a title alone is short. '' when they read as no language at all: the
+ * book's file name is a better title than that.
+ */
+function decodeLatin1(text: TagText, all: TagText[]): string {
+  const others = all.filter(isLatin1)
+  const joined = new Uint8Array(others.flatMap((t) => [...t.bytes.filter((b) => b !== 0), 0x0a]))
+  const { encoding } = detectText(joined)
+  const bytes = text.bytes.filter((b) => b !== 0)
+  if (encoding === 'windows-1252' && bytes.filter((b) => b >= 0x80).length * 2 > bytes.length) return ''
+  return new TextDecoder(encoding).decode(bytes).trim()
 }
 
 function decodeText(bytes: Uint8Array, encoding: number): string {
@@ -35,6 +60,11 @@ function skipTerminated(b: Uint8Array, start: number, encoding: number): number 
   return b.length
 }
 
+/** How long the ID3 tag at the start of a file is, its header included; 0 when there is none. */
+export function id3Length(head: Uint8Array): number {
+  return head.length >= 10 && head[0] === 0x49 && head[1] === 0x44 && head[2] === 0x33 ? 10 + syncsafe(head, 6) : 0
+}
+
 export function readId3(buffer: Uint8Array): Id3Tags | null {
   if (buffer.length < 10 || buffer[0] !== 0x49 || buffer[1] !== 0x44 || buffer[2] !== 0x33) return null // "ID3"
   const version = buffer[3]
@@ -48,6 +78,7 @@ export function readId3(buffer: Uint8Array): Id3Tags | null {
     pos += version === 4 ? extSize : extSize + 4
   }
   const tags: Id3Tags = {}
+  const texts: Partial<Record<'title' | 'artist' | 'album', TagText>> = {}
   const idLen = version === 2 ? 3 : 4
   const headerLen = version === 2 ? 6 : 10
   while (pos + headerLen <= end) {
@@ -58,25 +89,27 @@ export function readId3(buffer: Uint8Array): Id3Tags | null {
     else if (version === 4) frameSize = syncsafe(buffer, pos + 4)
     else frameSize = ((buffer[pos + 4] << 24) | (buffer[pos + 5] << 16) | (buffer[pos + 6] << 8) | buffer[pos + 7]) >>> 0
     const body = buffer.subarray(pos + headerLen, Math.min(end, pos + headerLen + frameSize))
+    // a picture cut short would be shown half grey: better none
+    const whole = pos + headerLen + frameSize <= end
     pos += headerLen + frameSize
     if (!body.length) continue
     const enc = body[0]
     switch (id) {
       case 'TIT2':
       case 'TT2':
-        tags.title = decodeText(body.subarray(1), enc)
+        texts.title = { encoding: enc, bytes: body.subarray(1) }
         break
       case 'TPE1':
       case 'TP1':
-        tags.artist = decodeText(body.subarray(1), enc)
+        texts.artist = { encoding: enc, bytes: body.subarray(1) }
         break
       case 'TALB':
       case 'TAL':
-        tags.album = decodeText(body.subarray(1), enc)
+        texts.album = { encoding: enc, bytes: body.subarray(1) }
         break
       case 'APIC': {
         const mimeEnd = body.indexOf(0, 1)
-        if (mimeEnd < 0) break
+        if (mimeEnd < 0 || !whole) break
         const mime = new TextDecoder('latin1').decode(body.subarray(1, mimeEnd)) || 'image/jpeg'
         const descStart = mimeEnd + 2 // picture type byte
         const dataStart = skipTerminated(body, descStart, enc)
@@ -84,12 +117,19 @@ export function readId3(buffer: Uint8Array): Id3Tags | null {
         break
       }
       case 'PIC': {
+        if (!whole) break
         const format = new TextDecoder('latin1').decode(body.subarray(1, 4)).toLowerCase()
         const dataStart = skipTerminated(body, 5, enc)
         tags.picture = { mime: format === 'png' ? 'image/png' : 'image/jpeg', data: body.slice(dataStart) }
         break
       }
     }
+  }
+  const all = Object.values(texts)
+  for (const name of ['title', 'artist', 'album'] as const) {
+    const text = texts[name]
+    const read = text && (isLatin1(text) ? decodeLatin1(text, all) : decodeText(text.bytes, text.encoding))
+    if (read) tags[name] = read
   }
   return tags
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { readId3 } from '../src/renderer/src/lib/id3'
+import { id3Length, readId3 } from '../src/renderer/src/lib/id3'
 
 function frame(id: string, body: Uint8Array): Uint8Array {
   const out = new Uint8Array(10 + body.length)
@@ -42,6 +42,28 @@ describe('readId3', () => {
     body[2] = 0xfe
     for (let i = 0; i < text.length; i++) body[3 + i * 2] = text.charCodeAt(i)
     expect(readId3(tag([frame('TIT2', body)]))?.title).toBe('Alice')
+  })
+
+  it('reads Chinese written in GBK or Big5 and said to be Latin-1, as older tools do', () => {
+    const said = (id: string, bytes: number[]): Uint8Array => frame(id, new Uint8Array([0, ...bytes]))
+    // 三国演义 第一回 / 罗贯中 in GBK
+    const gbk = readId3(tag([said('TIT2', [0xc8, 0xfd, 0xb9, 0xfa, 0xd1, 0xdd, 0xd2, 0xe5, 0x20, 0xb5, 0xda, 0xd2, 0xbb, 0xbb, 0xd8]), said('TPE1', [0xc2, 0xde, 0xb9, 0xe1, 0xd6, 0xd0])]))
+    expect(gbk).toEqual({ title: '三国演义 第一回', artist: '罗贯中' })
+    // 我的中國 in Big5
+    expect(readId3(tag([said('TIT2', [0xa7, 0xda, 0xaa, 0xba, 0xa4, 0xa4, 0xb0, 0xea])]))?.title).toBe('我的中國')
+    // Latin-1 that is so
+    expect(readId3(tag([said('TIT2', [0xc9, 0x6d, 0x69, 0x6c, 0x65, 0x20, 0x5a, 0x6f, 0x6c, 0x61]), said('TPE1', [0x43, 0x61, 0x6e, 0xe7, 0xe3, 0x6f])]))).toEqual({ title: 'Émile Zola', artist: 'Canção' })
+    // and bytes that are no text in any of them: no title rather than a wrong one
+    expect(readId3(tag([said('TIT2', [0x81, 0xff, 0x9f, 0xff, 0x81, 0xff])]))?.title).toBeUndefined()
+  })
+
+  it('tells how long the tag is, and leaves out a picture cut short', () => {
+    const apic = new Uint8Array([0, ...new TextEncoder().encode('image/jpeg'), 0, 3, 0, ...new Uint8Array(500).fill(7)])
+    const whole = tag([frame('TIT2', utf8('Tale')), frame('APIC', apic)])
+    expect(id3Length(whole.subarray(0, 10))).toBe(whole.length)
+    expect(id3Length(new Uint8Array(20))).toBe(0)
+    expect(readId3(whole)?.picture?.data).toHaveLength(500)
+    expect(readId3(whole.subarray(0, 200))).toEqual({ title: 'Tale' })
   })
 
   it('returns null without an ID3 header', () => {

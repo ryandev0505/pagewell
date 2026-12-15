@@ -1,5 +1,6 @@
-// Draws small pictures for the test fixtures (make-comics.mjs, make-fb2.mjs): an RGB PNG from
-// a function of each pixel, and the shapes their pictures are made of.
+// Draws small pictures for the test fixtures (make-comics.mjs, make-fb2.mjs,
+// make-tagged-mp3.mjs): an RGB PNG from a function of each pixel, and the shapes their
+// pictures are made of.
 import { crc32, deflateSync } from 'zlib'
 
 function chunk(type, data) {

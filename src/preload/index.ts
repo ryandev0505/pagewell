@@ -25,6 +25,7 @@ const api: FolioApi = {
   saveCover: (id, bytes) => ipcRenderer.invoke(IPC.saveCover, id, bytes),
   clearCover: (id) => ipcRenderer.invoke(IPC.clearCover, id),
   readBookFile: (id) => ipcRenderer.invoke(IPC.readBookFile, id),
+  readBookHead: (id, bytes) => ipcRenderer.invoke(IPC.readBookHead, id, bytes),
   comicContents: (id) => ipcRenderer.invoke(IPC.comicContents, id),
   comicPage: (id, page) => ipcRenderer.invoke(IPC.comicPage, id, page),
   createCollection: (name, bookIds) => ipcRenderer.invoke(IPC.createCollection, name, bookIds ?? []),

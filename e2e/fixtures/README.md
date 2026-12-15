@@ -23,6 +23,7 @@ them is part of the app.
 | `sample.pdf` | "Pagewell Sample PDF": chapters I–III of *Alice's Adventures in Wonderland* | Made from `alice.epub` by `npx electron scripts/make-sample-pdf.cjs`. The text is in the public domain. |
 | `locked.pdf` | The first two pages of `sample.pdf`, locked by the password `pagewell` (AES-128) | Made from `sample.pdf` by `python scripts/make-locked-pdf.py` (needs pypdf). The text is in the public domain. |
 | `tone-audiobook.wav` | A few seconds of a sine tone, used as an audiobook | Generated for this project. |
+| `tagged-audiobook.mp3` | 《海上的月亮》, 林小頁: six seconds of a tone as an MP3 audiobook, with its title, its author and a square cover in an ID3v2.3 tag | Made by `node scripts/make-tagged-mp3.mjs`, which writes the sound and draws the cover. Made for this project. |
 
 ## The showcase library
 

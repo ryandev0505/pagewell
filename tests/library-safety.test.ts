@@ -4,7 +4,7 @@ import { tmpdir } from 'os'
 import { basename, join } from 'path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { booksInFolder } from '../src/main/import-files'
-import { dayKey, LibraryStore } from '../src/main/library-store'
+import { dayKey, LibraryStore, MAX_BOOK_HEAD } from '../src/main/library-store'
 import { writeZip } from '../src/main/zip'
 import type { Annotation } from '../src/shared/types'
 
@@ -369,6 +369,19 @@ describe('book files without a record', () => {
     expect(readdirSync(join(dir, 'books')).sort()).toEqual([added[0].fileName, lost.fileName].sort())
     expect(JSON.parse(readFileSync(main, 'utf8')).books).toHaveLength(2)
     expect(await open().adoptOrphans()).toBe(0)
+  })
+})
+
+describe('the start of a book’s file', () => {
+  it('is read without the rest, and never more than the most that tags take', async () => {
+    const store = open()
+    const path = join(dir, 'long.mp3')
+    writeFileSync(path, Buffer.alloc(MAX_BOOK_HEAD + 1000, 'abc'))
+    const { added } = await store.importFiles([path])
+    expect(Buffer.from(await store.readBookHead(added[0].id, 4)).toString()).toBe('abca')
+    expect(await store.readBookHead(added[0].id, 1e12)).toHaveLength(MAX_BOOK_HEAD)
+    for (const odd of [-5, NaN, Infinity]) expect((await store.readBookHead(added[0].id, odd)).length).toBeLessThanOrEqual(MAX_BOOK_HEAD)
+    await expect(store.readBookHead('nobody', 4)).rejects.toThrow('Unknown book')
   })
 })
 

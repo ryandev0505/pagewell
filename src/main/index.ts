@@ -908,6 +908,9 @@ function registerIpc(): void {
     return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength)
   })
 
+  // (asked for here and not from folio://book: a page that could fetch from there could read
+  // other books' files, and a book's page is of the same origin as the app's)
+  ipcMain.handle(IPC.readBookHead, (_e, id: unknown, bytes: unknown) => store.readBookHead(str(id), Number(bytes)))
   ipcMain.handle(IPC.comicContents, (_e, id: unknown) => store.comicContents(str(id)))
   ipcMain.handle(IPC.comicPage, async (_e, id: unknown, page: unknown) => new Uint8Array((await store.comicPage(str(id), Number(page))).bytes))
 

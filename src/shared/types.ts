@@ -408,6 +408,8 @@ export interface FolioApi {
   clearCover(id: string): Promise<void>
   /** a book's file; for a zipped FB2, the FB2 inside it (a comic's pages come one at a time: comicContents) */
   readBookFile(id: string): Promise<ArrayBuffer>
+  /** the first bytes of a book's file (an audiobook's tags), at most 16 MB of them */
+  readBookHead(id: string, bytes: number): Promise<Uint8Array>
   /** a comic's pages in reading order (each at folio://comic/<id>/<index>) and its ComicInfo.xml */
   comicContents(id: string): Promise<ComicContents>
   /** the bytes of a comic's page (a page's own <img> loads it from folio://comic) */
@@ -519,6 +521,7 @@ export const IPC = {
   saveCover: 'library:save-cover',
   clearCover: 'library:clear-cover',
   readBookFile: 'library:read-book',
+  readBookHead: 'library:read-book-head',
   comicContents: 'library:comic-contents',
   comicPage: 'library:comic-page',
   createCollection: 'collections:create',

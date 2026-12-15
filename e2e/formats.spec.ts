@@ -287,3 +287,30 @@ test.describe.serial('Pagewell FB2 books', () => {
     await close(reader)
   })
 })
+
+test.describe.serial('Pagewell audiobook tags', () => {
+  test('an MP3’s title, author and cover come from its tags', async () => {
+    const opened = await launchApp()
+    try {
+      const refused: string[] = []
+      opened.library.on('console', (m) => /CORS|tag extraction failed/.test(m.text()) && refused.push(m.text()))
+      await importFixtures(opened.library, ['tagged-audiobook.mp3'])
+      const book = await bookFrom(opened, 'tagged-audiobook.mp3')
+      expect(book).toMatchObject({ title: '海上的月亮', author: '林小頁', format: 'audio', hasCover: true })
+      expect(book.duration).toBeGreaterThan(5)
+      expect(refused).toEqual([])
+      // the cover is the picture in the tag: square, a moon on a dark sky
+      const cover = opened.library.locator('.book-cover img').first()
+      await expect(cover).toBeVisible()
+      expect(await cover.evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight])).toEqual([300, 300])
+      // a book's page still can't read another book's file: the address gives no one leave to
+      const read = await opened.library.evaluate(
+        (id) => fetch(window.folio.bookFileUrl(id)).then(() => 'read', () => 'refused'),
+        book.id
+      )
+      expect(read).toBe('refused')
+    } finally {
+      await opened.app.close()
+    }
+  })
+})

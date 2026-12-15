@@ -14,7 +14,7 @@ import {
   watch,
   writeFileSync
 } from 'fs'
-import { readdir, readFile, rm, stat, writeFile } from 'fs/promises'
+import { open, readdir, readFile, rm, stat, writeFile } from 'fs/promises'
 import { basename, join } from 'path'
 import {
   BOOK_FILE_MISSING,
@@ -100,6 +100,9 @@ const EDITABLE_BOOK_FIELDS: (keyof BookRecord)[] = [
   'pageCount',
   'duration'
 ]
+
+/** The most of a book's file that is read for its tags: they come first, a large cover with them. */
+export const MAX_BOOK_HEAD = 16 * 1024 * 1024
 
 export function formatFromPath(path: string): BookFormat | null {
   return formatOfFile(basename(path))
@@ -1272,6 +1275,21 @@ export class LibraryStore {
       // deleted, or a cloud copy not downloaded yet: the reader offers to find it or remove the book
       if (errorCode(err) === 'ENOENT') throw new Error(BOOK_FILE_MISSING)
       throw err
+    }
+  }
+
+  /** The first bytes of a book's file, at most MAX_BOOK_HEAD of them whatever is asked for. */
+  async readBookHead(id: string, bytes: number): Promise<Uint8Array> {
+    const path = this.bookPath(id)
+    if (!path) throw new Error(`Unknown book ${id}`)
+    const handle = await open(path, 'r')
+    try {
+      const wanted = Math.min(MAX_BOOK_HEAD, Math.max(0, Math.floor(bytes) || 0), (await handle.stat()).size)
+      const head = new Uint8Array(wanted)
+      const { bytesRead } = await handle.read(head, 0, wanted, 0)
+      return head.subarray(0, bytesRead)
+    } finally {
+      await handle.close()
     }
   }
 
