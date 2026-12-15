@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
+<description>
+<title-info>
+<genre>prose_rus_classic</genre>
+<author><first-name>Антон</first-name><middle-name>Павлович</middle-name><last-name>Чехов</last-name></author>
+<book-title>Толстый и тонкий</book-title>
+<annotation><p>Два друга детства встречаются на вокзале.</p></annotation>
+<coverpage><image l:href="#cover.png"/></coverpage>
+<lang>ru</lang>
+</title-info>
+<document-info><author><nickname>Pagewell</nickname></author><date value="2026-12-15">15.12.2026</date><id>pagewell-test-chekhov</id><version>1.0</version></document-info>
+<publish-info><publisher>Осколки</publisher><year>1883</year></publish-info>
+</description>
+<body>
+<title><p>Антон Павлович Чехов</p><p>Толстый и тонкий</p></title>
+<epigraph><p>Краткость — сестра таланта.</p><text-author>А. П. Чехов</text-author></epigraph>
+<section id="ch1">
+<title><p>I</p><p>На вокзале</p></title>
+<p>На вокзале Николаевской железной дороги<a l:href="#n1" type="note">[1]</a> встретились два приятеля: один толстый, другой тонкий. Толстый только что пообедал на вокзале, и губы его, подернутые маслом, лоснились, как спелые вишни. Пахло от него хересом и флер-д’оранжем. Тонкий же только что вышел из вагона и был навьючен чемоданами, узлами и картонками. Пахло от него ветчиной и кофейной гущей. Из-за его спины выглядывала худенькая женщина с длинным подбородком — его жена, и высокий гимназист с прищуренным глазом — его сын.</p>
+<p>— Порфирий! — воскликнул толстый, увидев тонкого. — Ты ли это? Голубчик мой! Сколько зим, сколько лет!</p>
+<p>— Батюшки! — изумился тонкий. — Миша! Друг детства! Откуда ты взялся?</p>
+<p>Приятели <emphasis>троекратно</emphasis> облобызались и устремили друг на друга глаза, полные слез. Оба были приятно ошеломлены.</p>
+<p>— Милый мой! — начал тонкий после лобызания. — Вот не ожидал! Вот сюрприз! Ну, да погляди же на меня хорошенько! Такой же красавец, как и был! Такой же душонок и щеголь! Ах ты, господи! Ну, что же ты? Богат? Женат? Я уже женат, как видишь... Это вот моя жена, Луиза, урожденная Ванценбах... лютеранка... А это сын мой, Нафанаил, ученик III класса. Это, Нафаня, друг моего детства! В гимназии вместе учились!</p>
+<p>Нафанаил немного подумал и снял шапку.</p>
+<p>— В гимназии вместе учились! — продолжал тонкий. — Помнишь, как тебя дразнили? Тебя дразнили Геростратом<a l:href="#n2" type="note">[2]</a> за то, что ты казенную книжку папироской прожег, а меня Эфиальтом за то, что я ябедничать любил. Хо-хо... Детьми были! Не бойся, Нафаня! Подойди к нему поближе... А это моя жена, урожденная Ванценбах... лютеранка.</p>
+<image l:href="#lantern.png" alt="Фонарь на платформе"/>
+</section>
+<section id="ch2">
+<title><p>II</p><p>Две звезды</p></title>
+<p>— Ну, как живешь, друг? — спросил толстый, восторженно глядя на друга. — Служишь где? Дослужился?</p>
+<p>— Служу, милый мой! Коллежским асессором уже второй год и Станислава имею. Жалованье плохое... ну, да бог с ним! Жена уроки музыки дает, я портсигары приватно из дерева делаю. Отличные портсигары! По рублю за штуку продаю.</p>
+<subtitle>* * *</subtitle>
+<p>— Нет, милый мой, поднимай повыше, — сказал толстый. — Я уже до тайного дослужился... Две звезды имею.</p>
+<p>Тонкий вдруг побледнел, окаменел, но скоро лицо его искривилось во все стороны широчайшей улыбкой; казалось, что от лица и глаз его посыпались искры. Сам он съежился, сгорбился, сузился... Его чемоданы, узлы и картонки съежились, поморщились... Длинный подбородок жены стал еще длиннее; Нафанаил вытянулся во фрунт и застегнул все пуговки своего мундира...</p>
+<p>— Я, ваше превосходительство... Очень приятно-с! Друг, можно сказать, детства и вдруг вышли в такие вельможи-с! Хи-хи-с.</p>
+<p>— Ну, полно! — поморщился толстый. — Для чего этот тон? Мы с тобой друзья детства — и к чему тут это чинопочитание! (См. <a l:href="#ch1">начало</a>.)</p>
+</section>
+</body>
+<body name="notes">
+<title><p>Примечания</p></title>
+<section id="n1"><title><p>1</p></title><p>Дорога между Петербургом и Москвой, открытая в 1851 году.</p></section>
+<section id="n2"><title><p>2</p></title><p>Герострат сжег храм Артемиды в Эфесе, чтобы имя его запомнили.</p><p>Эфиальт указал персам тропу в обход Фермопил.</p></section>
+</body>
+<binary id="cover.png" content-type="image/png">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</binary>
+<binary id="lantern.png" content-type="image/png">iVBORw0KGgoAAAANSUhEUgAAAPAAAAB4CAIAAABD1OhwAAADuUlEQVR42u3dQU7jMBQGYM7CYjSH
+mZOynCOx5gRsymKkESKx/Rw7tpN+v1g1Qoj24+fFTZ2Xh8iN8uIpEKBFgBYBWgRoAVrOyef7mycB
+6PtrBh3o+4D+fH8DGuibqM1rBh3oyZqr1P57/AB0AXpaPafUFjUDDfRy9VzUXAXdHAL0Epp/HIpo
+dgYJ9GTNQbXfH48fohno0VNypGt/kM0cqm1uAXpQPf8/FNccH1EE6J71HO/aLdkI9MgcIkCfuIix
+q7NKc3wOMVgDfW49xzU3Qs8PPAJ0dT3HR+EqzcVDNAM9v55/vf6OfKUcG6yBHl3PuwSDjoOyaQZ6
+Wj0fppxiXTVYC9AH63k78nahvGVdqxl0oEOgj2n++Psn8pX69vhpooU8oLvVcwvlImvrHkAPrecu
+lPOs45qBBrqpnrtrDpqmGej+9XwG5Qzr2gubgJaKej5bc8Y0zUB3q+cx3ZwxXbvuATTN5XljIujg
+O+QCdGjeGKw5btprB/TB08HBmremq95nAZrmteo5UtLBXwdo9bxEPRdLmmagy/+grwI6cmoLtHmj
+MG8M1pwxnf8jBBroFes5AppmoC8zb6RAZ/6fAK2e90HvXryxFGiaga6u5wVBpzQDDXTok7ALgqYZ
+6ILm1LyxGmhXKQF9K9CuUgK6ad64CmiUzdAPoIG+/7yx9b0+aI419ANooJ9F87VAe/mArgO97OWj
+NgcD+olAa+hnB53SvOwnVtQz0EdA+0wh0BfWvMIeBuoZ6LNAf39ktX05aAY6JCC446h6BvraoOfu
+bWcPA6BbQReX8EbuPmreAPr4SJ3/pNOs/aHVM9DHQacWPSbu4K+ege4POn93zbPvseJ0EOieq3iR
++wa13wWr6n7JNAPdDbT7FAJ9bdDx08SWO8lmZnegge62ile8bX2ve30fAC1AV4POrHscm0PyUzLN
+QE9b98icw8WXL+xbB/Qqp4m1oCOLGDQDvRbo3cE6vogBNNDT1j0yE8LuGnMtaK8C0EPXPTKFmgId
+6WCggZ6z7hEHXTVUAA30nHWPzITQDtoTDvToqboddPwHCdAjQKeauxG0ZxvoOYN1CnoEdNVPEaBn
+NncLaAF6udrOgNbBQAMtQE8N0EA/EWgBGmgBGmigBWigBWiggRaggRaggQZagAZagAYaaAEaaAEa
+aKAFaKAFaKCBFqCBFqCBBlqABhpooIEGWoAGGmgBGmgBGmiggQYaaAEaaKAFaKAFaKCBFqCBFqCB
+BlqABlqABhpoARpoARpooAXoS+YLhv2nzGYPBkQAAAAASUVORK5CYII=</binary>
+</FictionBook>

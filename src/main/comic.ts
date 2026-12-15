@@ -1,6 +1,6 @@
-// Comics (a CBZ, or a ZIP of pictures), read from files anyone could have made. A comic's
-// pages are read from its file one at a time, when the reader shows them
-// (folio://comic/<id>/<index>): a comic of 300 MB never sits in memory whole.
+// Comics (a CBZ, or a ZIP of pictures) and zipped FB2 books, read from files anyone could
+// have made. A comic's pages are read from its file one at a time, when the reader shows
+// them (folio://comic/<id>/<index>): a comic of 300 MB never sits in memory whole.
 //
 // What a zip can do to the reader, and what stops it here:
 // - a zip bomb: at most COMIC_LIMITS.entries entries; pictures that say they hold more
@@ -27,7 +27,9 @@ export const COMIC_LIMITS = {
   /** bytes inflated to read the sizes of all the pictures */
   headers: 64 * 1024 * 1024,
   /** bytes of ComicInfo.xml */
-  comicInfo: 1024 * 1024
+  comicInfo: 1024 * 1024,
+  /** bytes of the FB2 book in a .fb2.zip */
+  fb2: 64 * 1024 * 1024
 }
 
 /**
@@ -263,4 +265,32 @@ export async function comicPage(path: string, index: number): Promise<{ bytes: B
   if (!size) throw new ZipError(`${entry.name} does not say how large it is`)
   if (isOversized(size)) throw new ZipError(`${entry.name} is too large a picture: ${size.width} × ${size.height}`)
   return { bytes, type }
+}
+
+const openFb2Zip = (path: string): Promise<ZipReader> => ZipReader.open(path, { maxEntries: 1000, maxDirectory: 1024 * 1024, sameNames: true })
+
+/** The FB2 book among the entries of a .fb2.zip: the first by name, as a rule the only one. */
+function fb2Entry(entries: ZipEntry[]): ZipEntry | undefined {
+  const books = entries.filter((e) => {
+    const parts = /\.fb2$/i.test(e.name) ? nameParts(e.name) : null
+    return !!parts && parts[0] !== '__MACOSX' && !(e.flags & ENCRYPTED) && e.size <= COMIC_LIMITS.fb2
+  })
+  return books.sort((a, b) => comparePages(a.name, b.name))[0]
+}
+
+/** Whether a .fb2.zip holds an FB2 book. */
+export function isZippedFb2(path: string): Promise<boolean> {
+  return zipHolds(openFb2Zip(path), (reader) => !!fb2Entry(reader.entries))
+}
+
+/** The FB2 book inside a .fb2.zip. */
+export async function zippedFb2(path: string): Promise<Buffer> {
+  const reader = await openFb2Zip(path)
+  try {
+    const book = fb2Entry(reader.entries)
+    if (!book) throw new ZipError('No FB2 book in this zip')
+    return await reader.read(book, COMIC_LIMITS.fb2)
+  } finally {
+    await reader.close()
+  }
 }

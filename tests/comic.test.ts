@@ -5,10 +5,11 @@ import { crc32, deflateRawSync } from 'zlib'
 import { DOMParser } from '@xmldom/xmldom'
 import JSZip from 'jszip'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { closeAllComics, COMIC_LIMITS, comicContents, comicPage, comicPages, comparePages, isComic, isPageName } from '../src/main/comic'
+import { closeAllComics, COMIC_LIMITS, comicContents, comicPage, comicPages, comparePages, isComic, isPageName, isZippedFb2, zippedFb2 } from '../src/main/comic'
 import { imageSize, isOversized, LARGEST_AREA } from '../src/main/image-size'
-import { formatFromPath, LibraryStore } from '../src/main/library-store'
+import { LibraryStore } from '../src/main/library-store'
 import type { ZipEntry } from '../src/main/zip'
+import { bookExtension, formatOfFile } from '../src/shared/types'
 import { cleanComicName, comicMetadata, comicToEpub, madePages } from '../src/renderer/src/lib/comic'
 import type { ParseXml } from '../src/renderer/src/lib/xml'
 import { publishedLayout } from '../src/renderer/src/reader/published-layout'
@@ -90,9 +91,15 @@ function directoryEntries(bytes: Buffer): number[] {
 }
 
 describe('a comic’s file', () => {
-  it('is told by its extension', () => {
-    expect(formatFromPath('One Piece 01.CBZ')).toBe('comic')
-    expect(formatFromPath('scans.zip')).toBe('comic')
+  it('is told by its extension; a zipped FB2 is an FB2', () => {
+    expect(formatOfFile('One Piece 01.CBZ')).toBe('comic')
+    expect(formatOfFile('scans.zip')).toBe('comic')
+    expect(formatOfFile('book.fb2')).toBe('fb2')
+    expect(formatOfFile('book.FB2.zip')).toBe('fb2')
+    expect(bookExtension('a.b.FB2.ZIP')).toBe('.fb2.zip')
+    expect(bookExtension('a.b.CBZ')).toBe('.cbz')
+    expect(formatOfFile('readme')).toBeNull()
+    expect(formatOfFile('notes.docx')).toBeNull()
   })
 
   it('has its pictures as pages, and nothing a zip carries along', () => {
@@ -246,23 +253,34 @@ describe('a crafted zip', () => {
 })
 
 describe('adding zips to the library', () => {
-  it('takes comics, and refuses other zips', async () => {
+  it('takes comics and zipped FB2 books, and refuses other zips', async () => {
     const store = new LibraryStore(join(dir, 'library'))
     mkdirSync(join(dir, 'novels'))
     const docs = await zipOf('docs.zip', { 'readme.txt': 'hello' })
     const broken = write('broken.cbz', Buffer.from('Rar! this is no zip'))
+    const fb2 = await zipOf('tale.fb2.zip', { 'tale.fb2': '<FictionBook/>' })
+    const wrong = await zipOf('empty.fb2.zip', { 'tale.txt': 'hello' })
     // in a folder, a zip that is no comic is passed over like any other file
     await zipOf(join('novels', 'photos.zip'), { 'a.png': png(1, 2) })
     await zipOf(join('novels', 'backup.zip'), { 'a.txt': 'hello' })
-    const result = await store.importFiles([docs, broken, join(dir, 'novels')])
-    expect(result.rejected).toEqual([docs, broken])
+    const result = await store.importFiles([docs, broken, fb2, wrong, join(dir, 'novels')])
+    expect(result.rejected).toEqual([docs, broken, wrong])
     expect(result.reasons?.[docs]).toBe('unsupported')
-    expect(result.added.map((b) => [b.title, b.format])).toEqual([['photos', 'comic']])
-    const [photos] = result.added
+    expect(result.added.map((b) => [b.title, b.format])).toEqual([['tale', 'fb2'], ['photos', 'comic']])
+    const [tale, photos] = result.added
+    expect(tale.fileName).toBe(`${tale.id}.fb2.zip`)
+    expect((await store.readBookFile(tale.id)).toString()).toBe('<FictionBook/>')
     expect((await store.comicContents(photos.id)).pages).toHaveLength(1)
+    await expect(store.comicContents(tale.id)).rejects.toThrow('Not a comic')
     // (its file, held open while it is read, can still be removed)
     await store.removeBooks([photos.id])
     expect(store.getBook(photos.id)).toBeUndefined()
+  })
+
+  it('reads the FB2 in a zip, and only an FB2 whose name stays in it', async () => {
+    const path = await zipOf('two.fb2.zip', { 'b2.fb2': 'two', 'b1.fb2': 'one', '__MACOSX/._a.fb2': 'x' }, 'DEFLATE')
+    expect((await zippedFb2(path)).toString()).toBe('one')
+    expect(await isZippedFb2(await zipOf('up.fb2.zip', { '../a.fb2': 'x' }))).toBe(false)
   })
 
   it('says why a file can’t be read, and not that it is no comic', async () => {

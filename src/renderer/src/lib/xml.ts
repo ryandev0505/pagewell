@@ -1,4 +1,4 @@
-// XML from files anyone could have made (a comic's ComicInfo.xml), made safe to
+// XML from files anyone could have made (FB2 books, a comic's ComicInfo.xml), made safe to
 // parse: no DOCTYPE, so no entity can be declared, and so none can be expanded (the
 // "billion laughs", where a few hundred bytes of entities grow to gigabytes of text).
 

@@ -3,7 +3,7 @@ import { chineseAuthorName, classicByGutenberg, gutenbergNumber } from '../lib/c
 import { readId3 } from '../lib/id3'
 import { isGeneratedGutenbergCover } from '../lib/covers'
 
-// epub.js, pdf.js and the TXT, Kindle and comic readers load when a book of theirs is
+// epub.js, pdf.js and the TXT, Kindle, FB2 and comic readers load when a book of theirs is
 // imported, not with the library window: they are most of the window's code (about 2 MB).
 
 /** The longest an import waits for epub.js to finish opening a book before closing it. */
@@ -225,6 +225,17 @@ async function extractMobi(data: ArrayBuffer): Promise<ExtractedMetadata> {
   return { patch: chineseNames(patch), cover: book.cover && (await coverFrom(book.cover.slice())) }
 }
 
+/** An FB2 book's title, authors and cover, from its description. */
+async function extractFb2(data: ArrayBuffer): Promise<ExtractedMetadata> {
+  const { readFb2 } = await import('../lib/fb2')
+  const { metadata, cover } = readFb2(new Uint8Array(data))
+  const { title, authors, publisher, language, description } = metadata
+  const patch: Partial<BookRecord> = { publisher, language, description }
+  if (title) patch.title = title
+  if (authors.length) patch.author = authors.join(', ')
+  return { patch: chineseNames(patch), cover: cover && (await coverFrom(cover.slice())) }
+}
+
 /** A comic's title and writer (ComicInfo.xml, or its file's name), and its first page as its cover. */
 async function extractComic(book: BookRecord): Promise<ExtractedMetadata> {
   const { comicMetadata } = await import('../lib/comic')
@@ -253,6 +264,7 @@ export async function extractMetadata(book: BookRecord): Promise<void> {
       if (book.format === 'epub') result = await extractEpub(data)
       else if (book.format === 'pdf') result = await extractPdf(data)
       else if (book.format === 'mobi') result = await extractMobi(data)
+      else if (book.format === 'fb2') result = await extractFb2(data)
       else result = await extractTxt(data, book.title)
     }
   } catch (err) {

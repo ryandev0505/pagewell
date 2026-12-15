@@ -1,2 +1,4 @@
 # kept byte for byte: a text file in Big5 with CRLF line ends, as it was typed
 e2e/fixtures/laozi-big5.txt -text
+# ...and an FB2 in windows-1251, as its first line says
+e2e/fixtures/chekhov.fb2 -text

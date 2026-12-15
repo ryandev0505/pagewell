@@ -11,6 +11,7 @@ import { t, translate } from '../lib/i18n'
 import { txtToEpub } from '../lib/txt'
 import { mobiToEpub, OTHER_KINDLE } from '../lib/mobi'
 import { comicMetadata, comicToEpub } from '../lib/comic'
+import { fb2ToEpub } from '../lib/fb2'
 import { isChineseText, loadDisplayConverter, loadSimplified, loadTraditional, looksMixed, looksSimplified, looksTraditional, offeredConversion } from './chinese'
 import '../styles/reader.css'
 import { CardComposer } from './CardComposer'
@@ -561,6 +562,7 @@ async function readBook(record: BookRecord, data: BookData): Promise<{ file: Arr
   }
   const file = await window.folio.readBookFile(record.id)
   if (record.format === 'mobi') return { file, made: await mobiToEpub(file) }
+  if (record.format === 'fb2') return { file, made: await fb2ToEpub(new Uint8Array(file), record.title) }
   return { file }
 }
 

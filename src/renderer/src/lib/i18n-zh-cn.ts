@@ -57,7 +57,7 @@ export const zhCN: Record<I18nKey, string> = {
   deleteCollectionBody: '收藏夹中的图书仍会保留在书库中。',
   collectionName: '收藏夹名称',
   emptyLibraryTitle: '书库还是空的',
-  emptyLibraryBody: '把 EPUB、MOBI、AZW3、PDF、TXT 或漫画（CBZ、ZIP）文件拖到这里，或点击“添加图书”。',
+  emptyLibraryBody: '把 EPUB、MOBI、AZW3、FB2、PDF、TXT 或漫画（CBZ、ZIP）文件拖到这里，或点击“添加图书”。',
   starterTitle: '或者，先读一本经典',
   starterSub: '公版好书，免费获取，点一下就能开始读。',
   browseFreeBooks: '逛逛免费书城',

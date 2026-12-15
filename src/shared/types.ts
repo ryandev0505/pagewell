@@ -12,7 +12,7 @@ import type {
 } from './data-safety'
 // Types shared between the main process, preload and renderer.
 
-export type BookFormat = 'epub' | 'pdf' | 'txt' | 'mobi' | 'comic' | 'audio'
+export type BookFormat = 'epub' | 'pdf' | 'txt' | 'mobi' | 'comic' | 'fb2' | 'audio'
 
 /**
  * File extension → format. Audio files are audiobooks; Kindle books (AZW3 too) are 'mobi';
@@ -28,6 +28,7 @@ export const EXTENSION_FORMATS: Record<string, BookFormat> = {
   prc: 'mobi',
   cbz: 'comic',
   zip: 'comic',
+  fb2: 'fb2',
   mp3: 'audio',
   m4a: 'audio',
   m4b: 'audio',
@@ -41,6 +42,26 @@ export const EXTENSION_FORMATS: Record<string, BookFormat> = {
 
 export const SUPPORTED_EXTENSIONS: readonly string[] = Object.keys(EXTENSION_FORMATS)
 export const AUDIO_EXTENSIONS: readonly string[] = SUPPORTED_EXTENSIONS.filter((e) => EXTENSION_FORMATS[e] === 'audio')
+
+/** An FB2 book zipped on its own, as FB2 libraries hand them out: book.fb2.zip. */
+const ZIPPED_FB2 = /\.fb2\.zip$/i
+
+/**
+ * A book file's extension as the library keeps it, in lower case with its dot: ".epub",
+ * or ".fb2.zip" for a zipped FB2 (which is an FB2 book, not a comic).
+ */
+export function bookExtension(name: string): string {
+  if (ZIPPED_FB2.test(name)) return '.fb2.zip'
+  const m = /\.[^.\\/]+$/.exec(name)
+  return m ? m[0].toLowerCase() : ''
+}
+
+/** The format of a book file from its name, or null for a file Pagewell doesn't read. */
+export function formatOfFile(name: string): BookFormat | null {
+  const ext = bookExtension(name)
+  if (ext === '.fb2.zip') return 'fb2'
+  return EXTENSION_FORMATS[ext.slice(1)] ?? null
+}
 
 export interface BookRecord {
   id: string
@@ -381,7 +402,7 @@ export interface FolioApi {
   saveCover(id: string, bytes: Uint8Array): Promise<void>
   /** remove a book's cover picture: Pagewell draws one instead */
   clearCover(id: string): Promise<void>
-  /** a book's file (a comic's pages come one at a time: comicContents) */
+  /** a book's file; for a zipped FB2, the FB2 inside it (a comic's pages come one at a time: comicContents) */
   readBookFile(id: string): Promise<ArrayBuffer>
   /** a comic's pages in reading order (each at folio://comic/<id>/<index>) and its ComicInfo.xml */
   comicContents(id: string): Promise<ComicContents>

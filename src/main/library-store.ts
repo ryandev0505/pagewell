@@ -15,7 +15,7 @@ import {
   writeFileSync
 } from 'fs'
 import { readdir, readFile, rm, stat, writeFile } from 'fs/promises'
-import { basename, extname, join } from 'path'
+import { basename, join } from 'path'
 import {
   BOOK_FILE_MISSING,
   BookDataIssue,
@@ -38,18 +38,19 @@ import {
   readTextFile
 } from './library-files'
 import { booksInFolder, copyWhole, firstLine, MAX_FOLDER_FILES, SAVE_EVERY_FILES } from './import-files'
-import { closeComic, comicContents, comicPage, isComic } from './comic'
+import { closeComic, comicContents, comicPage, isComic, isZippedFb2, zippedFb2 } from './comic'
 import {
   Annotation,
   AppSettings,
   BookData,
+  bookExtension,
   BookFormat,
   BookRecord,
   Collection,
   ComicContents,
   DEFAULT_READER_SETTINGS,
   DEFAULT_SETTINGS,
-  EXTENSION_FORMATS,
+  formatOfFile,
   ImportResult,
   Language,
   LibraryState,
@@ -100,8 +101,18 @@ const EDITABLE_BOOK_FIELDS: (keyof BookRecord)[] = [
 ]
 
 export function formatFromPath(path: string): BookFormat | null {
-  const ext = extname(path).slice(1).toLowerCase()
-  return EXTENSION_FORMATS[ext] ?? null
+  return formatOfFile(basename(path))
+}
+
+/**
+ * Whether a file of a format that is a zip holds what that format needs: a comic, a
+ * picture; a .fb2.zip, an FB2 book. Any other zip is no book. Other formats are taken as
+ * they are named (a damaged one says so when it is opened).
+ */
+async function holdsABook(path: string, format: BookFormat): Promise<boolean> {
+  if (format === 'comic') return isComic(path)
+  if (format === 'fb2' && bookExtension(path) === '.fb2.zip') return isZippedFb2(path)
+  return true
 }
 
 function hashFile(path: string): Promise<string> {
@@ -1018,7 +1029,7 @@ export class LibraryStore {
           reject(path, 'unreadable')
           continue
         }
-        if (format === 'comic' && !(await isComic(path))) {
+        if (!(await holdsABook(path, format))) {
           // a zip found in a folder that holds no pictures is passed over, as other files are
           if (paths.includes(path)) reject(path, 'unsupported')
           continue
@@ -1033,9 +1044,9 @@ export class LibraryStore {
           continue
         }
         const id = randomUUID()
-        const fileName = `${id}${extname(path).toLowerCase()}`
+        const fileName = `${id}${bookExtension(path)}`
         await copyWhole(path, join(this.booksDir, fileName))
-        const title = basename(path, extname(path))
+        const title = basename(path).slice(0, -bookExtension(path).length || undefined)
         const minOrder = this.state.books.reduce((m, b) => Math.min(m, b.order), 0)
         const record: BookRecord = {
           id,
@@ -1123,7 +1134,7 @@ export class LibraryStore {
           }
           continue
         }
-        const stem = basename(name, extname(name))
+        const stem = name.slice(0, -bookExtension(name).length || undefined)
         const id = SAFE_BOOK_ID.test(stem) && !this.getBook(stem) ? stem : randomUUID()
         const minOrder = this.state.books.reduce((m, b) => Math.min(m, b.order), 0)
         const hasCover = existsSync(this.coverPath(id))
@@ -1256,7 +1267,8 @@ export class LibraryStore {
     const path = this.bookPath(id)
     if (!path) throw new Error(`Unknown book ${id}`)
     try {
-      return await readFile(path)
+      // a zipped FB2 is read as the FB2 in it
+      return await (bookExtension(path) === '.fb2.zip' ? zippedFb2(path) : readFile(path))
     } catch (err) {
       // deleted, or a cloud copy not downloaded yet: the reader offers to find it or remove the book
       if (errorCode(err) === 'ENOENT') throw new Error(BOOK_FILE_MISSING)

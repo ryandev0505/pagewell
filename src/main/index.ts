@@ -825,6 +825,7 @@ function registerIpc(): void {
           { name: inLanguage(store.getSettings().language, { 'zh-TW': '純文字', 'zh-CN': '纯文本', en: 'Text' }), extensions: ['txt'] },
           { name: 'Kindle (MOBI, AZW3)', extensions: ['mobi', 'azw3', 'azw', 'prc'] },
           { name: inLanguage(store.getSettings().language, { 'zh-TW': '漫畫 (CBZ, ZIP)', 'zh-CN': '漫画 (CBZ, ZIP)', en: 'Comics (CBZ, ZIP)' }), extensions: ['cbz', 'zip'] },
+          { name: 'FB2', extensions: ['fb2', 'zip'] },
           { name: inLanguage(store.getSettings().language, { 'zh-TW': '有聲書', 'zh-CN': '有声书', en: 'Audiobooks' }), extensions: [...AUDIO_EXTENSIONS] }
         ]
       }
@@ -1125,7 +1126,7 @@ function registerDataIpc(): void {
     const book = store.getBook(str(id))
     if (!book?.fileName) return false
     // a book of a format with several extensions may be found under any of them
-    const sameFormat: Partial<Record<BookFormat, string[]>> = { mobi: ['mobi', 'azw3', 'azw', 'prc'], comic: ['cbz', 'zip'] }
+    const sameFormat: Partial<Record<BookFormat, string[]>> = { mobi: ['mobi', 'azw3', 'azw', 'prc'], comic: ['cbz', 'zip'], fb2: ['fb2', 'zip'] }
     const ext = book.fileName.slice(book.fileName.lastIndexOf('.') + 1).toLowerCase()
     let path = isTest ? process.env.PAGEWELL_LOCATE_FILE : undefined
     if (!path) {

@@ -1,10 +1,10 @@
-// Comics (CBZ, and a ZIP of pictures): added, opened, read, and opened again.
+// Comics (CBZ, and a ZIP of pictures) and FB2 books: added, opened, read, and opened again.
 import { expect, Page, test } from '@playwright/test'
 import { mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import JSZip from 'jszip'
-import { importFixtures, launchApp, Launched } from './launch'
+import { FIXTURES, importFixtures, launchApp, Launched } from './launch'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -205,6 +205,85 @@ await library.locator('.chip-group .chip', { hasText: '漫畫' }).click()
     await reader.click('button[aria-label="閱讀設定"]')
     await twoPages.click()
     await expect.poll(async () => (await pictures(reader)).length).toBe(2)
+    await close(reader)
+  })
+})
+
+test.describe.serial('Pagewell FB2 books', () => {
+  let opened: Launched
+
+  /** The text of the pages in view. */
+  const text = (page: Page): Promise<string> =>
+    page.evaluate(() =>
+      [...document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')].map((f) => f.contentDocument?.body.textContent ?? '').join(' ')
+    )
+  const goTo = async (page: Page, chapter: string): Promise<void> => {
+    await page.click('button[aria-label="目錄"]')
+    await page.click(`.toc-row:has-text("${chapter}")`)
+    await expect.poll(() => page.evaluate(() => (window as any).__folioReader.useReader.getState().relocation?.chapterLabel)).toContain(chapter)
+  }
+
+  test.beforeAll(async () => {
+    opened = await launchApp()
+    // zipped on its own, as FB2 libraries hand them out; and one with a tag left open and an
+    // entity of its own, which an XML parser stops at
+    const zipped = join(dir, 'tale.fb2.zip')
+    const tale = `<?xml version="1.0"?><FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0"><description><title-info><book-title>Zipped Tale</book-title><lang>en</lang></title-info></description><body><section><title><p>One</p></title><p>The whole tale.</p></section></body></FictionBook>`
+    writeFileSync(zipped, await new JSZip().file('tale.fb2', tale).generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }))
+    const faulty = join(dir, 'faulty.fb2')
+    writeFileSync(
+      faulty,
+      `<?xml version="1.0"?><!DOCTYPE FictionBook [<!ENTITY a "boom"><!ENTITY b "&a;&a;&a;">]><FictionBook xmlns:l="http://www.w3.org/1999/xlink"><description><title-info><book-title>Faulty Tale</book-title></title-info></description><body><section><title><p>One</p></title><p>First <emphasis>words</p><p>&b; R&D</p><image l:href="#none"/><p>Last words.<script>document.title='run'</script></p></section><section><title><p>Two</p></title><p>The end.</p></section></body></FictionBook>`
+    )
+    await addFiles(opened, [join(FIXTURES, 'chekhov.fb2'), zipped, faulty])
+  })
+  test.afterAll(async () => opened?.app.close())
+
+  test('the title, author and cover come from the file, zipped or not', async () => {
+    expect(await bookFrom(opened, 'chekhov.fb2')).toMatchObject({ title: 'Толстый и тонкий', author: 'Антон Павлович Чехов', language: 'ru', format: 'fb2', hasCover: true })
+    expect(await bookFrom(opened, 'tale.fb2.zip')).toMatchObject({ title: 'Zipped Tale', format: 'fb2' })
+    const reader = await openFile(opened, 'tale.fb2.zip')
+    expect(await text(reader)).toContain('The whole tale.')
+    await close(reader)
+  })
+
+  test('its chapters, pictures and notes are read as an EPUB’s are, and its place is kept', async () => {
+    const reader = await openFile(opened, 'chekhov.fb2')
+    await goTo(reader, 'На вокзале')
+    // in the encoding the file names (windows-1251)
+    expect(await text(reader)).toContain('встретились два приятеля: один толстый, другой тонкий')
+    const picture = await reader.evaluate(() => {
+      const img = document.querySelector<HTMLIFrameElement>('.reader-viewport iframe')!.contentDocument!.querySelector('img')!
+      return { alt: img.alt, width: img.naturalWidth }
+    })
+    expect(picture).toEqual({ alt: 'Фонарь на платформе', width: 240 })
+
+    // a note opens over the page, without its number
+    const mark = reader.frameLocator('.reader-viewport iframe').locator('a', { hasText: '[1]' })
+    await mark.click()
+    const slip = reader.locator('.book-note')
+    await expect(slip).toContainText('Дорога между Петербургом и Москвой')
+    await expect(slip).not.toContainText(/^\s*1/)
+    await reader.keyboard.press('Escape')
+
+    await goTo(reader, 'Две звезды')
+    await close(reader)
+    const again = await openFile(opened, 'chekhov.fb2')
+    await expect.poll(() => text(again)).toContain('Ну, как живешь, друг?')
+    await close(again)
+  })
+
+  test('a book with faults in its markup is read to its end, and nothing in it runs or expands', async () => {
+    const reader = await openFile(opened, 'faulty.fb2')
+    const shown = await text(reader)
+    expect(shown).toContain('First words')
+    expect(shown).toContain('&b; R&D')
+    expect(shown).not.toContain('boom')
+    expect(shown).toContain('Last words.')
+    expect(await reader.title()).toContain('Faulty Tale')
+    expect(await reader.evaluate(() => document.querySelector<HTMLIFrameElement>('.reader-viewport iframe')!.contentDocument!.querySelector('script'))).toBeNull()
+    await goTo(reader, 'Two')
+    expect(await text(reader)).toContain('The end.')
     await close(reader)
   })
 })

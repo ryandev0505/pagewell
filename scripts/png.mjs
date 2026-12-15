@@ -1,4 +1,4 @@
-// Draws small pictures for the test fixtures (make-comics.mjs): an RGB PNG from
+// Draws small pictures for the test fixtures (make-comics.mjs, make-fb2.mjs): an RGB PNG from
 // a function of each pixel, and the shapes their pictures are made of.
 import { crc32, deflateSync } from 'zlib'
 
