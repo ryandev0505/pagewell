@@ -1,0 +1,18 @@
+[
+  {
+    "id": "zh",
+    "version": "2015_20260929",
+    "file": "moe-revised-2015_20260929.db.br",
+    "sha256": "04d005cd3ccb4620f5bbfe37d19e88db6a514bfb432129e501a829b83179998c",
+    "packedBytes": 14593551,
+    "bytes": 52793344
+  },
+  {
+    "id": "en",
+    "version": "2025-01-02",
+    "file": "ecdict-2025-01-02.db.br",
+    "sha256": "c4839f83ae066953d2865c3e5d709c94e8f824ac201e5c30267bc5d6355fca2c",
+    "packedBytes": 6074542,
+    "bytes": 19496960
+  }
+]
