@@ -1,5 +1,6 @@
 ; The GitHub installer's own registry entries, beside those electron-builder writes for
-; package.json's fileAssociations (EPUB, PDF, MOBI and AZW3, which Pagewell may take).
+; package.json's fileAssociations (EPUB, PDF, MOBI, AZW3, FB2 and CBZ, which Pagewell may
+; take). A .zip is not among them: it is File Explorer's to open, comic or not.
 ;
 ; Plain text and older Kindle books only add Pagewell to File Explorer's "Open with":
 ; electron-builder's association writes the extension's default value, which for .txt
@@ -26,11 +27,13 @@
   WriteRegNone SHELL_CONTEXT "Software\Classes\.prc\OpenWithProgids" "Pagewell.Kindle"
 
   WriteRegStr SHELL_CONTEXT "Software\Pagewell\Capabilities" "ApplicationName" "Pagewell"
-  WriteRegStr SHELL_CONTEXT "Software\Pagewell\Capabilities" "ApplicationDescription" "An e-book reader for EPUB, PDF, TXT, MOBI and AZW3"
+  WriteRegStr SHELL_CONTEXT "Software\Pagewell\Capabilities" "ApplicationDescription" "An e-book reader for EPUB, PDF, TXT, MOBI, AZW3, FB2 and comics (CBZ)"
   WriteRegStr SHELL_CONTEXT "Software\Pagewell\Capabilities\FileAssociations" ".epub" "EPUB"
   WriteRegStr SHELL_CONTEXT "Software\Pagewell\Capabilities\FileAssociations" ".pdf" "PDF"
   WriteRegStr SHELL_CONTEXT "Software\Pagewell\Capabilities\FileAssociations" ".mobi" "MOBI"
   WriteRegStr SHELL_CONTEXT "Software\Pagewell\Capabilities\FileAssociations" ".azw3" "AZW3"
+  WriteRegStr SHELL_CONTEXT "Software\Pagewell\Capabilities\FileAssociations" ".fb2" "FB2"
+  WriteRegStr SHELL_CONTEXT "Software\Pagewell\Capabilities\FileAssociations" ".cbz" "CBZ"
   WriteRegStr SHELL_CONTEXT "Software\Pagewell\Capabilities\FileAssociations" ".txt" "Pagewell.Text"
   WriteRegStr SHELL_CONTEXT "Software\Pagewell\Capabilities\FileAssociations" ".azw" "Pagewell.Kindle"
   WriteRegStr SHELL_CONTEXT "Software\Pagewell\Capabilities\FileAssociations" ".prc" "Pagewell.Kindle"

@@ -2,7 +2,7 @@
   "name": "pagewell",
   "productName": "Pagewell",
   "version": "1.9.0",
-  "description": "An e-book reader for Windows 11: EPUB, MOBI, AZW3, PDF, TXT and audiobooks",
+  "description": "An e-book reader for Windows 11: EPUB, MOBI, AZW3, FB2, PDF, TXT, comics (CBZ) and audiobooks",
   "main": "./out/main/index.js",
   "author": "ryandev0505",
   "license": "GPL-3.0-or-later",
@@ -118,6 +118,20 @@
         "ext": "azw3",
         "name": "AZW3",
         "description": "Kindle 電子書（AZW3）",
+        "role": "Viewer",
+        "icon": "build/icon.ico"
+      },
+      {
+        "ext": "fb2",
+        "name": "FB2",
+        "description": "FB2 電子書",
+        "role": "Viewer",
+        "icon": "build/icon.ico"
+      },
+      {
+        "ext": "cbz",
+        "name": "CBZ",
+        "description": "漫畫（CBZ）",
         "role": "Viewer",
         "icon": "build/icon.ico"
       }

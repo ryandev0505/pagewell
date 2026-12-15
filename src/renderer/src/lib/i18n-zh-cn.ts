@@ -516,7 +516,7 @@ export const zhCN: Record<I18nKey, string> = {
   goToAll: '查看全部图书',
   resumeTitle: '继续读《{title}》',
   defaultReader: '默认电子书阅读器',
-  defaultReaderDesc: '在 Windows 设置中把页页设为 EPUB、MOBI、AZW3、PDF、TXT 文件的默认应用，在文件资源管理器中双击即可用页页打开。',
+  defaultReaderDesc: '在 Windows 设置中把页页设为 EPUB、MOBI、AZW3、FB2、PDF、TXT、CBZ 文件的默认应用，在文件资源管理器中双击即可用页页打开。',
   makeDefault: '设为默认…',
   // read aloud (听书)
   readAloud: '朗读',

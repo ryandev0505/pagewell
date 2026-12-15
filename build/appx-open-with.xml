@@ -1,7 +1,7 @@
 
-        <!-- Pagewell in "Open with" for plain-text novels and older Kindle books. In a package
-             a declaration never takes the default from another app (Notepad keeps .txt);
-             the reader can choose Pagewell, or make it the default in Settings. -->
+        <!-- Pagewell in "Open with" for plain-text novels, older Kindle books, and comics and
+             FB2 books in a .zip. In a package a declaration never takes the default from
+             another app (Notepad keeps .txt, File Explorer .zip); the reader can choose Pagewell, or make it the default in Settings. -->
         <uap:Extension Category="windows.fileTypeAssociation">
           <uap:FileTypeAssociation Name="txt">
             <uap:SupportedFileTypes>
@@ -14,6 +14,13 @@
             <uap:SupportedFileTypes>
               <uap:FileType>.azw</uap:FileType>
               <uap:FileType>.prc</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap:FileTypeAssociation>
+        </uap:Extension>
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap:FileTypeAssociation Name="zip">
+            <uap:SupportedFileTypes>
+              <uap:FileType>.zip</uap:FileType>
             </uap:SupportedFileTypes>
           </uap:FileTypeAssociation>
         </uap:Extension>

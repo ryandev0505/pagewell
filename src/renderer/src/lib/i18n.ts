@@ -513,7 +513,7 @@ const zh = {
   goToAll: '查看全部書籍',
   resumeTitle: '繼續讀《{title}》',
   defaultReader: '預設電子書閱讀器',
-  defaultReaderDesc: '在 Windows 設定裡把頁頁設為 EPUB、MOBI、AZW3、PDF、TXT 檔的預設 App，在檔案總管點兩下就用頁頁開啟。',
+  defaultReaderDesc: '在 Windows 設定裡把頁頁設為 EPUB、MOBI、AZW3、FB2、PDF、TXT、CBZ 檔的預設 App，在檔案總管點兩下就用頁頁開啟。',
   makeDefault: '設為預設…',
   // read aloud (聽書)
   readAloud: '朗讀',
@@ -1089,7 +1089,7 @@ const en: Record<I18nKey, string> = {
   goToAll: 'Go to Library',
   resumeTitle: 'Resume {title}',
   defaultReader: 'Default e-book reader',
-  defaultReaderDesc: 'Make Pagewell the default for EPUB, MOBI, AZW3, PDF and TXT files in Windows Settings, so a double-click in File Explorer opens them here.',
+  defaultReaderDesc: 'Make Pagewell the default for EPUB, MOBI, AZW3, FB2, PDF, TXT and CBZ files in Windows Settings, so a double-click in File Explorer opens them here.',
   makeDefault: 'Make default…',
   // read aloud
   readAloud: 'Read aloud',
