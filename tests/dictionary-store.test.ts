@@ -1,3 +1,4 @@
+import { spawn } from 'child_process'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
@@ -28,6 +29,18 @@ function open(more: Partial<DictionaryStoreOptions> = {}): DictionaryStore {
 }
 const zh = (): DictionaryState => store.states()[0]
 const inFolder = (): string[] => (existsSync(dir) ? readdirSync(dir) : [])
+
+/** Has another program read the file and share it with no one who would delete or replace it. */
+async function hold(path: string): Promise<() => Promise<void>> {
+  const script = `$f = [IO.File]::Open('${path}', 'Open', 'Read', 'Read'); 'held'; [Console]::In.ReadLine() | Out-Null; $f.Close()`
+  const other = spawn('powershell.exe', ['-NoProfile', '-Command', script], { stdio: ['pipe', 'pipe', 'ignore'] })
+  await new Promise<void>((done) => other.stdout.once('data', () => done()))
+  return () =>
+    new Promise((done) => {
+      other.once('exit', () => done())
+      other.stdin.end('\n')
+    })
+}
 
 beforeEach(async () => {
   root = mkdtempSync(join(tmpdir(), 'pagewell-dicts-'))
@@ -163,7 +176,7 @@ describe('a dictionary on this PC', () => {
   it('is removed, though it was just read, and its file goes', async () => {
     await open().download('zh')
     expect(store.lookUp('zh', ['說']).kind).toBe('found')
-    store.remove('zh')
+    expect(await store.remove('zh')).toBe(true)
     expect(inFolder()).toEqual([])
     expect(zh().installed).toBe(false)
     expect(store.lookUp('zh', ['說'])).toEqual({ kind: 'missing' })
@@ -182,8 +195,36 @@ describe('a dictionary on this PC', () => {
     expect(zh().installed).toBe(true)
     expect(store.lookUp('zh', ['說'])).toEqual({ kind: 'missing' })
     expect(zh()).toMatchObject({ installed: false, error: 'damaged' })
-    expect(inFolder()).toEqual([])
+    await vi.waitFor(() => expect(inFolder()).toEqual([]))
     await store.download('zh')
+    expect(store.lookUp('zh', ['說']).kind).toBe('found')
+  })
+
+  it('held by another program for a moment, as an antivirus does, is waited for', async () => {
+    await open().download('zh')
+    const letGo = await hold(join(dir, 'test-zh.db'))
+    const removed = store.remove('zh')
+    setTimeout(letGo, 400)
+    expect(await removed).toBe(true)
+    expect(inFolder()).toEqual([])
+  })
+
+  it('that can’t be deleted says so, and a damaged one can still be downloaded again', async () => {
+    await open({ heldMs: 100 }).download('zh')
+    store.closeAll()
+    const path = join(dir, 'test-zh.db')
+    const data = readFileSync(path)
+    data.fill(0xff, 4096)
+    writeFileSync(path, data)
+    const letGo = await hold(path)
+    expect(store.lookUp('zh', ['說'])).toEqual({ kind: 'missing' })
+    expect(await store.remove('zh')).toBe(false)
+    // its file is still there, and it is offered all the same
+    expect(inFolder()).toEqual(['test-zh.db'])
+    expect(zh()).toMatchObject({ installed: false, error: 'damaged' })
+    await letGo()
+    await store.download('zh')
+    expect(zh().installed).toBe(true)
     expect(store.lookUp('zh', ['說']).kind).toBe('found')
   })
 
@@ -199,6 +240,11 @@ describe('a dictionary on this PC', () => {
     await open().download('en')
     store.closeAll()
     for (const name of ['test-zh.db.part', 'test-zh.db.tmp', 'older-edition.db', 'notes.txt']) writeFileSync(join(dir, name), 'x')
+    const letGo = await hold(join(dir, 'older-edition.db'))
+    open()
+    // (one that is in use waits for the next start, and doesn't stop this one)
+    expect(inFolder().sort()).toEqual(['notes.txt', 'older-edition.db', 'test-en.db'])
+    await letGo()
     open()
     expect(inFolder().sort()).toEqual(['notes.txt', 'test-en.db'])
   })

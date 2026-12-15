@@ -15,6 +15,24 @@ import { type Dictionary, isDamaged, openDictionary } from './dictionary-lookup'
 const STALLED_MS = 30_000
 /** The windows hear of the progress this often, and of the last of it when it stops. */
 const REPORT_MS = 100
+/** A file just written is often held by an antivirus for a moment: tried again for this long. */
+const HELD_MS = 5000
+
+/** Error codes of a file that can't be written, read or replaced (the others are the network's). */
+const FILE_ERROR = /^E(ACCES|PERM|ROFS|NOSPC|DQUOT|BUSY|MFILE|NFILE|NOENT|EXIST|NOTDIR|ISDIR|IO)$/
+
+/** Does something to a file, and again while another program holds it. */
+async function whileHeld(act: () => Promise<void>, ms: number): Promise<void> {
+  const until = Date.now() + ms
+  for (let wait = 50; ; wait *= 2) {
+    try {
+      return await act()
+    } catch (err) {
+      if (!/^E(BUSY|PERM|ACCES)$/.test(errorCode(err)) || Date.now() + wait > until) throw err
+      await new Promise((done) => setTimeout(done, wait))
+    }
+  }
+}
 
 class DictionaryFailure extends Error {
   constructor(readonly reason: DictionaryError, message: string) {
@@ -33,6 +51,7 @@ export interface DictionaryStoreOptions {
   online(): boolean
   onChange(states: DictionaryState[]): void
   stalledMs?: number
+  heldMs?: number
 }
 
 /** Passes a stream on while it is no longer than it should be. */
@@ -50,6 +69,8 @@ export class DictionaryStore {
   private readonly open = new Map<DictionaryId, Dictionary>()
   private readonly jobs = new Map<DictionaryId, { abort: AbortController; done: Promise<void>; progress: number }>()
   private readonly errors = new Map<DictionaryId, DictionaryError>()
+  /** found damaged: no longer counted as here, even while its file can't be deleted */
+  private readonly damaged = new Set<DictionaryId>()
 
   constructor(private readonly options: DictionaryStoreOptions) {
     this.tidy()
@@ -65,7 +86,14 @@ export class DictionaryStore {
       return // nothing was ever downloaded
     }
     const kept = new Set(files.map((f) => this.name(f)))
-    for (const name of names) if (/\.(db|part|tmp)$/.test(name) && !kept.has(name)) rmSync(join(dir, name), { force: true })
+    for (const name of names) {
+      if (!/\.(db|part|tmp)$/.test(name) || kept.has(name)) continue
+      try {
+        rmSync(join(dir, name), { force: true })
+      } catch (err) {
+        console.warn(`${name} is in use: left for the next start`, err)
+      }
+    }
   }
 
   private file(id: DictionaryId): DictionaryFile {
@@ -83,6 +111,7 @@ export class DictionaryStore {
   }
 
   private installed(file: DictionaryFile): boolean {
+    if (this.damaged.has(file.id)) return false
     try {
       return statSync(this.path(file)).size === file.bytes
     } catch {
@@ -144,15 +173,14 @@ export class DictionaryStore {
   private reasonFor(err: unknown): DictionaryError {
     if (err instanceof DictionaryFailure) return err.reason
     const code = errorCode(err)
-    // a file that can't be written; anything else is the network's
-    if (/^E[A-Z]+$/.test(code) && !/^E(CONN|HOST|NET|PIPE|TIMEDOUT|AI_)/.test(code)) return saveFailureOf(code)
+    if (FILE_ERROR.test(code)) return saveFailureOf(code)
     if (/^(Z_|ERR_BROTLI|ERR__ERROR_FORMAT)/.test(code) || isDamaged(err)) return 'damaged'
     if (!this.options.online() || /ERR_(INTERNET_DISCONNECTED|NAME_NOT_RESOLVED|ADDRESS_UNREACHABLE|NETWORK_)/.test(String(err))) return 'offline'
     return 'unreachable'
   }
 
   private async fetch(file: DictionaryFile, job: { abort: AbortController; progress: number }): Promise<void> {
-    const { dir, address, stalledMs = STALLED_MS } = this.options
+    const { dir, address, stalledMs = STALLED_MS, heldMs = HELD_MS } = this.options
     const { signal } = job.abort
     const final = this.path(file)
     const part = `${final}.part`
@@ -196,7 +224,8 @@ export class DictionaryStore {
       // it opens, and is the dictionary it should be
       openDictionary(unpacked, file.id).close()
       signal.throwIfAborted()
-      await rename(unpacked, final)
+      await whileHeld(() => rename(unpacked, final), heldMs)
+      this.damaged.delete(file.id)
     } finally {
       clearTimeout(stalled)
       clearTimeout(report)
@@ -204,17 +233,20 @@ export class DictionaryStore {
     }
   }
 
-  remove(id: DictionaryId): void {
+  /** Whether it is gone (another program may hold its file). */
+  async remove(id: DictionaryId): Promise<boolean> {
     const file = this.file(id)
     this.close(id)
-    this.errors.delete(id)
+    let gone = true
     try {
-      rmSync(this.path(file), { force: true })
+      await whileHeld(() => rm(this.path(file), { force: true }), this.options.heldMs ?? HELD_MS)
+      this.damaged.delete(id)
     } catch (err) {
       console.warn(`Dictionary ${file.file} could not be removed`, err)
-      this.errors.set(id, saveFailureOf(errorCode(err)))
+      gone = false
     }
     this.changed()
+    return gone
   }
 
   private close(id: DictionaryId): void {
@@ -227,7 +259,7 @@ export class DictionaryStore {
     for (const id of [...this.open.keys()]) this.close(id)
   }
 
-  /** Runs on a dictionary that is here; a damaged one is removed, and reported as such. */
+  /** Runs on a dictionary that is here; a damaged one is put away, and reported as such. */
   private with<T>(id: DictionaryId, run: (dictionary: Dictionary) => T): T | null {
     const file = this.file(id)
     try {
@@ -241,9 +273,9 @@ export class DictionaryStore {
     } catch (err) {
       if (!isDamaged(err)) throw err
       console.warn(`Dictionary ${file.file} is damaged`, err)
-      this.remove(id)
+      this.damaged.add(id)
       this.errors.set(id, 'damaged')
-      this.changed()
+      void this.remove(id)
       return null
     }
   }

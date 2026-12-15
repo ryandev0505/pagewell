@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { DictionaryState } from '@shared/dictionary'
+import { showToast } from '../components/Dialogs'
 import { IconDictionary } from '../components/Icons'
 import { useT } from '../lib/app-store'
 import { formatBytes } from '../lib/data-health'
@@ -12,6 +13,9 @@ function DictionaryCard({ state, first, onLicense }: { state: DictionaryState; f
   const { id, installed, progress, error } = state
   const labels = DICTIONARY_LABELS[id]
   const name = t(labels.name)
+  const remove = async (): Promise<void> => {
+    if (!(await window.folio.removeDictionary(id))) showToast(t('dictRemoveFailed', { name }), 5000)
+  }
   const status =
     progress !== undefined
       ? t(progress >= 1 ? 'dictChecking' : 'dictDownloading', { name }) + ` ${Math.floor(progress * 100)}%`
@@ -31,7 +35,7 @@ function DictionaryCard({ state, first, onLicense }: { state: DictionaryState; f
           <button className="btn" aria-label={`${t('viewLicense')}: ${name}`} onClick={onLicense}>
             {t('viewLicense')}
           </button>
-          <button className="btn" aria-label={`${t('removeShort')}: ${name}`} onClick={() => void window.folio.removeDictionary(id)}>
+          <button className="btn" aria-label={`${t('removeShort')}: ${name}`} onClick={() => void remove()}>
             {t('removeShort')}
           </button>
         </>

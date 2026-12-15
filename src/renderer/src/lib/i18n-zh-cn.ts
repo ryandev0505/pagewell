@@ -246,6 +246,7 @@ export const zhCN: Record<Exclude<I18nKey, ChineseDictionaryKey>, string> = {
   dictErrorDiskFull: '磁盘空间不足。腾出 {size} 后，再试一次。',
   dictErrorNoPermission: '页页没有写入词典文件夹的权限。',
   dictErrorOther: '词典没有下载成功。请再试一次。',
+  dictRemoveFailed: '{name}没有移除成功，可能有别的程序正在使用它。过一会儿再试一次。',
   dictNone: '词典里没有“{q}”',
   dictPieces: '词典里没有“{q}”，可以查：',
   dictFormOf: '{form}：{word} 的{kinds}',

@@ -60,9 +60,7 @@ export function registerDictionaries(isTest: boolean, tell: (states: DictionaryS
   ipcMain.handle(IPC.dictionaryCancel, async (_e, id: unknown) => {
     if (isId(id)) await store.cancel(id)
   })
-  ipcMain.handle(IPC.dictionaryRemove, (_e, id: unknown) => {
-    if (isId(id)) store.remove(id)
-  })
+  ipcMain.handle(IPC.dictionaryRemove, (_e, id: unknown) => isId(id) && store.remove(id))
   ipcMain.handle(IPC.dictionaryLicense, (_e, id: unknown) => (isId(id) ? store.license(id) : null))
   ipcMain.handle(IPC.dictionaryLookUp, (_e, raw: unknown) => {
     const req = raw as LookupRequest | null

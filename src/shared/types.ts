@@ -479,7 +479,8 @@ export interface FolioApi {
   /** download a dictionary, once the reader has asked for it; how it goes comes with onDictionariesChanged */
   downloadDictionary(id: DictionaryId): Promise<void>
   cancelDictionary(id: DictionaryId): Promise<void>
-  removeDictionary(id: DictionaryId): Promise<void>
+  /** false when its file couldn't be deleted (another program holds it) */
+  removeDictionary(id: DictionaryId): Promise<boolean>
   /** the licence that came with a dictionary, or null when it isn't on this PC */
   dictionaryLicense(id: DictionaryId): Promise<string | null>
   onDictionariesChanged(cb: (states: DictionaryState[]) => void): () => void
