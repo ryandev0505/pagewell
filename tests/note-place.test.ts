@@ -37,6 +37,18 @@ describe('placeNoteSlip, across the page', () => {
     expect(place.top).toBe(top.bottom + SLIP_GAP)
   })
 
+  it('that will grow opens on the side with room for all of it, close to the line as it is now', () => {
+    const place = placeNoteSlip({ mark, line, flow: 'horizontal', page: leftPage, window: win, size: slip, roomFor: 390 })
+    expect(place.top).toBe(line.bottom + SLIP_GAP)
+    // grown, it is still there
+    const grown = placeNoteSlip({ mark, line, flow: 'horizontal', page: leftPage, window: win, size: { width: 380, height: 390 }, roomFor: 390 })
+    expect(grown).toEqual(place)
+    // and with that room above, it opens above, down to the line
+    const low = box(77, 600, 480, 30)
+    const above = placeNoteSlip({ mark: box(542, 600, 9, 26), line: low, flow: 'horizontal', page: leftPage, window: win, size: slip, roomFor: 390 })
+    expect(slipBox(above).bottom).toBe(low.top - SLIP_GAP)
+  })
+
   it('keeps to the page of its mark, clear of the facing page', () => {
     const place = placeNoteSlip({ mark: box(1210, 352, 9, 26), line: box(660, 355, 560, 30), flow: 'horizontal', page: rightPage, window: win, size: slip })
     expect(place.left).toBeGreaterThanOrEqual(rightPage.left)

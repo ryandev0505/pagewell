@@ -1,10 +1,9 @@
-import { createElement, ReactNode, useCallback, useEffect } from 'react'
+import { createElement, ReactNode, useCallback } from 'react'
 import { Popover } from '../components/Popover'
 import { useAppStore, useT } from '../lib/app-store'
 import { NOTE_TAGS, NoteNode } from './engine/notes'
-import type { BookNote } from './engine/types'
-import { Box, placeNoteSlip, SlipPlace } from './note-place'
-import { getEngine, isEpub, recordJump, usePageScript, useReader } from './reader-store'
+import { getEngine, recordJump, usePageScript, useReader } from './reader-store'
+import { placeSlip, usePutAway } from './slip'
 import { BOOK_FONT, fontCss, textStyle } from './themes'
 
 function close(): void {
@@ -23,36 +22,6 @@ function pieces(nodes: NoteNode[]): ReactNode[] {
   })
 }
 
-/** The window's room kept clear around a slip. */
-const MARGIN = 8
-
-const edges = (r: DOMRect): Box => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom })
-
-/**
- * Where a note's slip goes (note-place.ts): beside the line of its mark, on the page the
- * mark is on, clear of the facing page.
- */
-function placeSlip(el: HTMLElement, note: BookNote | null): SlipPlace {
-  const win = { left: MARGIN, top: MARGIN, right: window.innerWidth - MARGIN, bottom: window.innerHeight - MARGIN }
-  if (!note) return { left: win.left, top: win.top }
-  const stage = document.querySelector('.reader-viewport')?.getBoundingClientRect()
-  const engine = getEngine()
-  const across = isEpub(engine) ? engine.pagesAcross : 1
-  let page = win
-  if (stage && across >= 2) {
-    const middle = stage.left + stage.width / 2
-    page = note.rect.left + note.rect.width / 2 < middle ? { ...win, right: Math.min(win.right, middle) } : { ...win, left: Math.max(win.left, middle) }
-  }
-  return placeNoteSlip({
-    mark: edges(note.rect),
-    line: edges(note.line),
-    flow: note.flow,
-    page,
-    window: win,
-    size: { width: el.offsetWidth, height: el.offsetHeight }
-  })
-}
-
 /**
  * A footnote or an endnote of the book, shown at the link that points at it, so reading
  * goes on from the same page. "Go to note" opens the note where the book has it.
@@ -63,18 +32,7 @@ export function BookNotePopover(): React.JSX.Element | null {
   const reader = useAppStore((s) => s.settings.reader)
   const script = usePageScript()
   const place = useCallback((el: HTMLElement) => placeSlip(el, note), [note])
-  // the page changes size (the window resized or maximized, a pane opened beside it): its text
-  // is set again and the mark moves, so the slip is put away rather than left where it was
-  useEffect(() => {
-    const stage = note && document.querySelector('.reader-viewport')
-    if (!stage) return
-    const opened = `${stage.clientWidth}×${stage.clientHeight}`
-    const watch = new ResizeObserver(() => {
-      if (`${stage.clientWidth}×${stage.clientHeight}` !== opened) close()
-    })
-    watch.observe(stage)
-    return () => watch.disconnect()
-  }, [note])
+  usePutAway(!!note, close)
   if (!note) return null
   // the type the page is set in (a book in its publisher's fonts: the book face)
   const fontFamily = fontCss(textStyle(reader).fontFamily, script) || fontCss(BOOK_FONT, script)

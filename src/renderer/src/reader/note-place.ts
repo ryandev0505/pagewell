@@ -42,7 +42,8 @@ export function placeNoteSlip({
   flow,
   page,
   window: win,
-  size
+  size,
+  roomFor
 }: {
   /** the note's mark and the line it is on, in the window's coordinates */
   mark: Box
@@ -55,6 +56,8 @@ export function placeNoteSlip({
   window: Box
   /** the slip as it is drawn now */
   size: { width: number; height: number }
+  /** across the page: the side is chosen for a slip this high, so that one that grows stays on it */
+  roomFor?: number
 }): SlipPlace {
   const { width: w, height: h } = size
   if (flow === 'horizontal') {
@@ -66,7 +69,8 @@ export function placeNoteSlip({
     const edgeBelow = Math.ceil(line.bottom + SLIP_GAP)
     const above = edgeAbove - page.top
     const below = page.bottom - edgeBelow
-    const side = above >= h ? 'above' : below >= h ? 'below' : above >= below ? 'above' : 'below'
+    const need = Math.max(h, roomFor ?? 0)
+    const side = above >= need ? 'above' : below >= need ? 'below' : above >= below ? 'above' : 'below'
     // (always the room it has: a slip made shorter to fit then still fits, and stays where it is)
     const maxHeight = Math.max(side === 'above' ? above : below, Math.min(h, SLIP_MIN_HEIGHT))
     const shown = Math.min(h, maxHeight)
