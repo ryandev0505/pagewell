@@ -9,7 +9,8 @@ const REASON_LABELS: Record<ImportRejectReason, I18nKey> = {
   unreadable: 'reasonUnreadable',
   diskFull: 'reasonDiskFull',
   noPermission: 'reasonNoPermission',
-  noBooks: 'reasonNoBooks'
+  noBooks: 'reasonNoBooks',
+  backup: 'reasonBackup'
 }
 
 /** How many failed files are named; the rest are counted. */

@@ -38,7 +38,8 @@ import {
   readTextFile
 } from './library-files'
 import { booksInFolder, copyWhole, firstLine, MAX_FOLDER_FILES, SAVE_EVERY_FILES } from './import-files'
-import { closeComic, comicContents, comicPage, isComic, isZippedFb2, zippedFb2 } from './comic'
+import { bookKind } from './book-kind'
+import { closeComic, comicContents, comicPage, zippedFb2 } from './comic'
 import {
   Annotation,
   AppSettings,
@@ -102,17 +103,6 @@ const EDITABLE_BOOK_FIELDS: (keyof BookRecord)[] = [
 
 export function formatFromPath(path: string): BookFormat | null {
   return formatOfFile(basename(path))
-}
-
-/**
- * Whether a file of a format that is a zip holds what that format needs: a comic, a
- * picture; a .fb2.zip, an FB2 book. Any other zip is no book. Other formats are taken as
- * they are named (a damaged one says so when it is opened).
- */
-async function holdsABook(path: string, format: BookFormat): Promise<boolean> {
-  if (format === 'comic') return isComic(path)
-  if (format === 'fb2' && bookExtension(path) === '.fb2.zip') return isZippedFb2(path)
-  return true
 }
 
 function hashFile(path: string): Promise<string> {
@@ -1022,18 +1012,19 @@ export class LibraryStore {
       result.limited = MAX_FOLDER_FILES
     }
     for (const path of await this.bookFilesOf(paths, reject, capped)) {
-      const format = formatFromPath(path)!
       try {
         const info = await stat(path)
         if (!info.isFile()) {
           reject(path, 'unreadable')
           continue
         }
-        if (!(await holdsABook(path, format))) {
-          // a zip found in a folder that holds no pictures is passed over, as other files are
-          if (paths.includes(path)) reject(path, 'unsupported')
+        const kind = await bookKind(path)
+        if ('refused' in kind) {
+          // a zip found in a folder that is no book is passed over, as other files are
+          if (paths.includes(path)) reject(path, kind.refused)
           continue
         }
+        const { format, extension } = kind
         const hash = await hashFile(path)
         const existing = this.state.books.find((b) => b.hash === hash)
         if (existing) {
@@ -1044,7 +1035,7 @@ export class LibraryStore {
           continue
         }
         const id = randomUUID()
-        const fileName = `${id}${bookExtension(path)}`
+        const fileName = `${id}${extension}`
         await copyWhole(path, join(this.booksDir, fileName))
         const title = basename(path).slice(0, -bookExtension(path).length || undefined)
         const minOrder = this.state.books.reduce((m, b) => Math.min(m, b.order), 0)

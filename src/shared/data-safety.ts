@@ -1,8 +1,8 @@
 // What the library tells the reader about their own data: files it couldn't read or save,
 // books it couldn't add, and the copies it keeps. Shared by the main process and the windows.
 
-/** Why a file wasn't added to the library. */
-export type ImportRejectReason = 'unsupported' | 'unreadable' | 'diskFull' | 'noPermission' | 'noBooks'
+/** Why a file wasn't added to the library. ('backup': it is a Pagewell backup, to be restored, not added.) */
+export type ImportRejectReason = 'unsupported' | 'unreadable' | 'diskFull' | 'noPermission' | 'noBooks' | 'backup'
 
 /** Why a save failed. */
 export type SaveFailure = 'diskFull' | 'noPermission' | 'other'

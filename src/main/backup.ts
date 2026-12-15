@@ -1,10 +1,10 @@
 // "Back up library…" and "Restore from backup…": the library as one zip in a folder the
 // reader picks, and that zip put back in place of the library (the one before is kept aside).
 import { copyFileSync, existsSync, linkSync, mkdirSync, readdirSync, renameSync, rmSync, statfsSync, writeFileSync } from 'fs'
-import { rename } from 'fs/promises'
+import { open, rename } from 'fs/promises'
 import { basename, dirname, join } from 'path'
-import { formatFromPath } from './library-store'
 import { isLibraryShape, parseJson, readTextFile } from './library-files'
+import { formatOfFile } from '../shared/types'
 import { writeZip, ZipError, ZipReader, type ZipSource } from './zip'
 
 /** The file every backup starts with: what it is and what it holds. */
@@ -51,7 +51,7 @@ export function restoredPath(name: string): string | null {
   m = /^covers\/([\w-]{1,64})\.jpg$/.exec(name)
   if (m) return join('covers', `${m[1]}.jpg`)
   m = /^books\/([^\\/:*?"<>|\u0000-\u001f]{1,200})$/.exec(name)
-  if (m && m[1] !== '.' && m[1] !== '..' && !m[1].endsWith('.') && formatFromPath(m[1])) return join('books', m[1])
+  if (m && m[1] !== '.' && m[1] !== '..' && !m[1].endsWith('.') && formatOfFile(m[1])) return join('books', m[1])
   return null
 }
 
@@ -79,24 +79,71 @@ export class BackupRefusedError extends Error {
 const MAX_JSON_BYTES = 256 * 1024 * 1024
 
 /**
+ * A backup's manifest. Any other zip is refused as no backup: one without a manifest or a
+ * library.json at its top, or with another app's. A manifest that can't be read is damaged.
+ */
+async function backupManifest(zip: ZipReader): Promise<Partial<BackupManifest>> {
+  const entry = zip.find(BACKUP_MANIFEST)
+  if (!entry || !zip.find('library.json')) throw new BackupRefusedError('notBackup')
+  let manifest: Partial<BackupManifest> | undefined
+  try {
+    manifest = parseJson((await zip.read(entry, 1024 * 1024)).toString('utf8')) as Partial<BackupManifest> | undefined
+  } catch {
+    throw new BackupRefusedError('damaged')
+  }
+  if (!manifest || manifest.app !== 'Pagewell') throw new BackupRefusedError('notBackup')
+  return manifest
+}
+
+/** Whether a file starts with the manifest, as every backup Pagewell writes does. */
+async function startsAsBackup(path: string): Promise<boolean> {
+  const handle = await open(path, 'r')
+  try {
+    const head = Buffer.alloc(30 + BACKUP_MANIFEST.length)
+    const { bytesRead } = await handle.read(head, 0, head.length, 0)
+    return bytesRead === head.length && head.readUInt32LE(0) === 0x04034b50 && head.toString('latin1', 30) === BACKUP_MANIFEST
+  } finally {
+    await handle.close()
+  }
+}
+
+/**
+ * Whether a file added to the library is a Pagewell backup (a damaged one too), told by its
+ * manifest as a restore tells it: its covers are pictures, and would pass for a comic's
+ * pages. A file that can't be read is an error.
+ */
+export async function isBackup(path: string): Promise<boolean> {
+  // a zip from anywhere isn't read through for this, but a large library's backup has a
+  // great many entries: that one is known by its first
+  const limits = (await startsAsBackup(path)) ? { maxEntries: 200_000 } : { maxEntries: 10_000, maxDirectory: 16 * 1024 * 1024 }
+  try {
+    const zip = await ZipReader.open(path, limits)
+    try {
+      await backupManifest(zip)
+      return true
+    } finally {
+      await zip.close()
+    }
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).syscall) throw err
+    return err instanceof BackupRefusedError && err.reason === 'damaged'
+  }
+}
+
+/**
  * What a backup holds, checked as a whole before any of it is written: a manifest and a
  * library.json of the right shape, book files and covers stored as they are (never
  * compressed: a few kilobytes can't then stand for gigabytes), JSON of a sane size. Returns
  * the manifest and how many bytes restoring it writes.
  */
 async function checkBackup(zip: ZipReader): Promise<{ manifest: BackupManifest; bytes: number }> {
-  const manifestEntry = zip.find(BACKUP_MANIFEST)
-  const libraryEntry = zip.find('library.json')
-  if (!manifestEntry || !libraryEntry) throw new BackupRefusedError('notBackup')
-  let manifest: Partial<BackupManifest> | undefined
+  const manifest = await backupManifest(zip)
   let library: unknown
   try {
-    manifest = parseJson((await zip.read(manifestEntry, 1024 * 1024)).toString('utf8')) as Partial<BackupManifest> | undefined
-    library = parseJson((await zip.read(libraryEntry, MAX_JSON_BYTES)).toString('utf8'))
+    library = parseJson((await zip.read(zip.find('library.json')!, MAX_JSON_BYTES)).toString('utf8'))
   } catch {
     throw new BackupRefusedError('damaged')
   }
-  if (!manifest || manifest.app !== 'Pagewell') throw new BackupRefusedError('notBackup')
   if (!isLibraryShape(library)) throw new BackupRefusedError('damaged')
   let bytes = 0
   for (const entry of zip.entries) {

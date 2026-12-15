@@ -428,6 +428,7 @@ export const zhCN: Record<I18nKey, string> = {
   reasonDiskFull: '磁盘已满',
   reasonNoPermission: '没有权限',
   reasonNoBooks: '文件夹里没有书',
+  reasonBackup: '这是页页的备份，请到“设置 › 你的数据 › 从备份恢复”',
   healthReadOnlyTitle: '无法打开书库文件',
   healthReadOnlyBody: '它可能正被其他程序使用，例如网盘同步或杀毒软件。为了不覆盖它，这次不会保存任何更改；请关闭页页，稍后再打开。',
   healthShowingCopy: '当前显示的是 {date} 的备份。',
