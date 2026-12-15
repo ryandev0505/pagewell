@@ -48,6 +48,18 @@ export interface Relocation {
   storyEnded?: boolean
 }
 
+/** The text beside a selection, and the lines it is on. */
+export interface SelectionAround {
+  /** the paragraph's text just before it and just after it */
+  before: string
+  after: string
+  /** the words, on the page they begin on (a selection can go on over the next), in viewport coordinates */
+  rect: DOMRect
+  /** their lines there, with their share of the spacing between lines */
+  line: DOMRect
+  flow: LineFlow
+}
+
 export interface SelectionInfo {
   text: string
   cfi?: string
@@ -55,6 +67,8 @@ export interface SelectionInfo {
   rects?: number[][]
   /** viewport rectangle used to anchor the selection menu */
   clientRect: DOMRect
+  /** where it is in its paragraph, to look it up (a page drawn from its text, not a PDF's) */
+  around?: SelectionAround
   chapter?: string
   progress?: number
 }

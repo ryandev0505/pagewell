@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cjkWordAround, tokenOffsets, wordBounds } from '../src/renderer/src/reader/engine/text-ranges'
+import { cjkWordAround, pageParts, tokenOffsets, wordBounds } from '../src/renderer/src/reader/engine/text-ranges'
 
 const words = (text: string): string[] => tokenOffsets(text).map(([s, e]) => text.slice(s, e))
 
@@ -94,5 +94,40 @@ describe('the Chinese word under a double-click', () => {
     expect(cjkWordAround('說，Alice', 3)).toBeUndefined()
     expect(cjkWordAround('說', 1)).toBeUndefined()
     expect(cjkWordAround('說', -1)).toBeUndefined()
+  })
+})
+
+describe('pageParts', () => {
+  const rect = (left: number, top: number, width: number, height: number) => ({ left, top, right: left + width, bottom: top + height })
+
+  it('keeps the lines of one page together', () => {
+    expect(pageParts([rect(400, 100, 120, 24), rect(80, 134, 460, 24), rect(80, 168, 60, 24)], 'horizontal')).toEqual([rect(80, 100, 460, 92)])
+    // letters in another element on the same line, a little higher
+    expect(pageParts([rect(80, 100, 40, 24), rect(120, 94, 20, 14)], 'horizontal')).toEqual([rect(80, 94, 60, 30)])
+  })
+
+  it('parts words that begin at the foot of a page and end at the head of the next', () => {
+    expect(pageParts([rect(501, 720, 40, 24), rect(641, 75, 20, 24)], 'horizontal')).toEqual([rect(501, 720, 40, 24), rect(641, 75, 20, 24)])
+  })
+
+  it('parts them in vertical lines, whose pages follow one under the other in the frame', () => {
+    // (as 西遊記 is laid out: the last line at the left of a page, the first at the right of the next)
+    expect(pageParts([rect(24, 1319, 31, 557), rect(947, 1958, 31, 557)], 'vertical-rl')).toEqual([rect(24, 1319, 31, 557), rect(947, 1958, 31, 557)])
+    // the next line of the same page is to the left
+    expect(pageParts([rect(560, 600, 24, 100), rect(520, 80, 24, 60)], 'vertical-rl')).toEqual([rect(520, 80, 64, 620)])
+    expect(pageParts([rect(520, 600, 24, 100), rect(560, 80, 24, 60)], 'vertical-lr')).toEqual([rect(520, 80, 64, 620)])
+    expect(pageParts([rect(947, 1319, 31, 557), rect(24, 1958, 31, 557)], 'vertical-lr')).toHaveLength(2)
+  })
+
+  it('keeps a reading set beside its character with it', () => {
+    expect(pageParts([rect(24, 525, 19, 31), rect(21, 518, 25, 15), rect(43, 525, 19, 31)], 'horizontal')).toHaveLength(1)
+    // clear of its line, where lines are far apart
+    expect(pageParts([rect(24, 525, 19, 31), rect(21, 506, 25, 15)], 'horizontal')).toHaveLength(1)
+    expect(pageParts([rect(414, 916, 31, 19), rect(446, 913, 15, 25), rect(414, 935, 31, 19)], 'vertical-rl')).toHaveLength(1)
+  })
+
+  it('leaves out what has no size', () => {
+    expect(pageParts([rect(80, 100, 0, 24), rect(80, 100, 40, 24)], 'horizontal')).toEqual([rect(80, 100, 40, 24)])
+    expect(pageParts([], 'horizontal')).toEqual([])
   })
 })

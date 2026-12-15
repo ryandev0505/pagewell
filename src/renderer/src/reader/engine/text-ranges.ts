@@ -1,3 +1,5 @@
+import { lineFlow, type LineFlow } from './notes'
+
 // CJK ideographs, kana, hangul, full-width forms and CJK punctuation are
 // treated as one token per character (they are not separated by spaces).
 const CJK =
@@ -99,4 +101,85 @@ export function selectCjkWordAt(doc: Document, x: number, y: number): void {
   const under = characterAt(doc, x, y)
   const word = under && cjkWordAround(under.node.data, under.index)
   if (word) doc.getSelection()?.setBaseAndExtent(under.node, word.start, under.node, word.end)
+}
+
+/** The elements whose text is read as one paragraph. */
+const PARAGRAPH = 'p, li, dd, dt, td, th, blockquote, figcaption, h1, h2, h3, h4, h5, h6, div, section, body'
+/** How much of the paragraph on each side of a selection is enough to tell its line by. */
+const AROUND = 40
+
+type Rect = Pick<DOMRect, 'left' | 'top' | 'right' | 'bottom'>
+
+/**
+ * The parts of a range, a rectangle to each page (column) it is on, from its letters' own
+ * rectangles in order: words that begin at the foot of one page and end at the head of the
+ * next have one rectangle over both, as high as the page. A new page begins where the lines
+ * go back the way they came, by more than a reading (ruby) set beside its line: up, or in
+ * vertical lines, whose pages follow one under the other, to the side they started from.
+ */
+export function pageParts(rects: readonly Rect[], flow: LineFlow): Rect[] {
+  const parts: Rect[] = []
+  let last: Rect | null = null
+  for (const r of rects) {
+    if (r.right <= r.left || r.bottom <= r.top) continue
+    const half = last ? (flow === 'horizontal' ? last.bottom - last.top : last.right - last.left) / 2 : 0
+    const back =
+      !!last &&
+      (flow === 'horizontal' ? r.bottom <= last.top - half : flow === 'vertical-rl' ? r.left >= last.right + half : r.right <= last.left - half)
+    if (!last || back) parts.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom })
+    else {
+      const part = parts[parts.length - 1]
+      parts[parts.length - 1] = {
+        left: Math.min(part.left, r.left),
+        top: Math.min(part.top, r.top),
+        right: Math.max(part.right, r.right),
+        bottom: Math.max(part.bottom, r.bottom)
+      }
+    }
+    last = r
+  }
+  return parts
+}
+
+/**
+ * The text of its paragraph on each side of a range, and where it is, in its frame's
+ * coordinates: the words, on the page they begin on (the first one `inView`), and how far
+ * their lines reach with their half of the spacing to the next ones, so that a slip beside
+ * them cuts through none.
+ */
+export function aroundRange(
+  range: Range,
+  inView: (part: Rect) => boolean
+): { before: string; after: string; rect: DOMRect; line: DOMRect; flow: LineFlow } {
+  const doc = range.startContainer.ownerDocument ?? (range.startContainer as Document)
+  const paragraph = (node: Node): Element => {
+    const el = node.nodeType === 1 ? (node as Element) : node.parentElement
+    return el?.closest(PARAGRAPH) ?? doc.body
+  }
+  const text = (from: [Node, number], to: [Node, number]): string => {
+    const r = doc.createRange()
+    r.setStart(...from)
+    r.setEnd(...to)
+    return r.toString()
+  }
+  const first = paragraph(range.startContainer)
+  const last = paragraph(range.endContainer)
+  const style = doc.defaultView!.getComputedStyle(first)
+  const flow = lineFlow(style.writingMode)
+  const rects = [...range.getClientRects()]
+  const parts = pageParts(rects, flow)
+  const part = parts.find(inView) ?? parts[0] ?? range.getBoundingClientRect()
+  const r = new DOMRect(part.left, part.top, part.right - part.left, part.bottom - part.top)
+  // (one line's letters are as high as the rectangle of a range within it)
+  const one = rects.find((rect) => rect.width && rect.height) ?? r
+  const letters = flow === 'horizontal' ? one.height : one.width
+  const spacing = Math.max(0, ((parseFloat(style.lineHeight) || letters) - letters) / 2)
+  const line = flow === 'horizontal' ? new DOMRect(r.x, r.y - spacing, r.width, r.height + 2 * spacing) : new DOMRect(r.x - spacing, r.y, r.width + 2 * spacing, r.height)
+  return {
+    before: text([first, 0], [range.startContainer, range.startOffset]).slice(-AROUND),
+    after: text([range.endContainer, range.endOffset], [last, last.childNodes.length]).slice(0, AROUND),
+    rect: r,
+    line,
+    flow
+  }
 }

@@ -34,7 +34,7 @@ import {
 } from '../chinese'
 import { applyEpubPatches, READER_STYLE_ID as STYLE_ID } from './epub-patches'
 import { isLockedEpub, LOCKED_BOOK } from './drm'
-import { selectCjkWordAt, snapSelectionToWords } from './text-ranges'
+import { aroundRange, selectCjkWordAt, snapSelectionToWords } from './text-ranges'
 import { holdDocumentDashes } from './dashes'
 import { Hyphenator, hyphenateDocument, loadHyphenator, stripSoftHyphens } from './hyphenation'
 import { FixedPageManager } from './fixed-pages'
@@ -1672,6 +1672,11 @@ export class EpubEngine implements ReaderEngine {
     const frame = contents.window.frameElement as HTMLElement | null
     const fr = frame?.getBoundingClientRect() ?? new DOMRect()
     const clientRect = new DOMRect(fr.left + r.left, fr.top + r.top, r.width, r.height)
+    const inWindow = (d: DOMRect): DOMRect => new DOMRect(fr.left + d.x, fr.top + d.y, d.width, d.height)
+    const around = aroundRange(
+      range,
+      (part) => fr.left + part.right > 0 && fr.left + part.left < window.innerWidth && fr.top + part.bottom > 0 && fr.top + part.top < window.innerHeight
+    )
     let progress: number | undefined
     if (this.locationsReady) {
       try {
@@ -1691,6 +1696,13 @@ export class EpubEngine implements ReaderEngine {
       text,
       cfi: cfiRange,
       clientRect,
+      around: {
+        before: stripSoftHyphens(around.before),
+        after: stripSoftHyphens(around.after),
+        rect: inWindow(around.rect),
+        line: inWindow(around.line),
+        flow: around.flow
+      },
       chapter: this.chapterFor(index, cfiRange)?.item.label,
       progress
     }
