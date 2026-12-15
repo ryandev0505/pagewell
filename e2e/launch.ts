@@ -32,8 +32,12 @@ export async function launchApp(
   // Off CI, the windows stay off screen (PAGEWELL_HIDDEN=1): a local run must never put
   // windows on a PC someone is using. CI keeps real windows; PAGEWELL_HIDDEN=0 shows them.
   const hidden = process.env.PAGEWELL_HIDDEN ?? (process.env.CI ? '0' : '1')
+  // PAGEWELL_CI_SIZE=1: reader pages as on CI (a 1024×768 screen at 100%), which hold fewer
+  // words, to see here a failure that only CI shows.
+  const ciSize = process.env.PAGEWELL_CI_SIZE === '1'
+  const size = ciSize ? ['--force-device-scale-factor=1'] : []
   const app = await electron.launch({
-    ...(exe ? { executablePath: exe, args: [lang] } : { args: [ROOT, lang] }),
+    ...(exe ? { executablePath: exe, args: [lang, ...size] } : { args: [ROOT, lang, ...size] }),
     cwd: ROOT,
     ...(systemColors ? { colorScheme: null } : {}),
     env: {
@@ -47,6 +51,9 @@ export async function launchApp(
   })
   const library = await app.firstWindow()
   await library.waitForLoadState('domcontentloaded')
+  if (ciSize) {
+    await library.evaluate(() => window.folio.updateSettings({ readerBounds: { x: 0, y: 0, width: 1024, height: 720 } }))
+  }
   return { app, library, userData: dir }
 }
 
