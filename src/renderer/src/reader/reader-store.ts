@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import type { DictionaryId } from '@shared/dictionary'
 import type { ChineseScript } from '@shared/language'
 import type { Annotation, BookData, Bookmark, BookRecord, ChineseDisplay, HighlightColor } from '@shared/types'
 import { useAppStore } from '../lib/app-store'
@@ -7,6 +8,7 @@ import { shownScript } from './chinese'
 import type { BookNote, ReaderEngine, Relocation, SearchResult, SelectionInfo, TocItem } from './engine/types'
 import type { EpubEngine } from './engine/epub-engine'
 import type { PdfEngine } from './engine/pdf-engine'
+import { dictionaryFor } from './lookup'
 import { namedPages } from './pages'
 
 export type ReaderPanel = 'toc' | 'appearance' | 'search' | null
@@ -16,6 +18,18 @@ export type NotesTab = 'notes' | 'bookmarks'
 export interface JumpTarget {
   location: string
   page?: number
+}
+
+/** A word or a phrase of the page being looked up, and where it is. */
+export interface Lookup {
+  id: number
+  dictionary: DictionaryId
+  text: string
+  /** the text of its paragraph on each side of it */
+  before: string
+  after: string
+  /** the slip opens beside its line */
+  anchor: Pick<BookNote, 'rect' | 'line' | 'flow'>
 }
 
 interface ReaderState {
@@ -36,6 +50,8 @@ interface ReaderState {
   noteEditor: { id: string; rect: DOMRect } | null
   /** a footnote or an endnote of the book, shown at its link */
   bookNote: BookNote | null
+  /** a word looked up in a dictionary, shown beside its line */
+  lookup: Lookup | null
   searchQuery: string
   searchResults: SearchResult[]
   searching: boolean
@@ -101,6 +117,7 @@ export const useReader = create<ReaderState>(() => ({
   activeAnnotation: null,
   noteEditor: null,
   bookNote: null,
+  lookup: null,
   searchQuery: '',
   searchResults: [],
   searching: false,
@@ -209,6 +226,28 @@ function persist(patch: Partial<BookData>): void {
 /** Opens the card maker on a passage. */
 export function openCard(draft: Omit<CardDraft, 'id'>): void {
   useReader.setState({ cardDraft: { ...draft, id: Date.now() }, selection: null, activeAnnotation: null })
+}
+
+const dictionaryOfSelection = (sel: SelectionInfo): DictionaryId | null =>
+  dictionaryFor(sel.text, useReader.getState().book?.language, useAppStore.getState().settings.language)
+
+/** Whether what is selected can be looked up: a few words, in a language there is a dictionary of. */
+export const canLookUp = (sel: SelectionInfo): boolean => dictionaryOfSelection(sel) !== null
+
+let lookups = 0
+
+/** Looks the selection up. It stays marked on the page while its entry is open beside it. */
+export function openLookup(sel: SelectionInfo): void {
+  const dictionary = dictionaryOfSelection(sel)
+  if (!dictionary) return
+  const { before = '', after = '', rect = sel.clientRect, line = rect, flow = 'horizontal' } = sel.around ?? {}
+  const lookup: Lookup = { id: ++lookups, dictionary, text: sel.text, before, after, anchor: { rect, line, flow } }
+  useReader.setState({ lookup, selection: null, activeAnnotation: null, bookNote: null, panel: null })
+}
+
+export function closeLookup(): void {
+  engine?.clearSelection()
+  useReader.setState({ lookup: null })
 }
 
 export function closeCard(): void {

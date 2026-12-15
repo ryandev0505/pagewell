@@ -22,11 +22,13 @@ import { PDF_PASSWORD_REFUSED } from './engine/types'
 import { NotesSidebar } from './NotesSidebar'
 import { pixelRatio, usePixelRatio } from './pixel-ratio'
 import {
+  canLookUp,
   clearJump,
   getEngine,
   isChineseStyled,
   isEpub,
   isPdf,
+  openLookup,
   pageScript,
   recordJump,
   saveLocation,
@@ -42,6 +44,7 @@ import {
 import { SearchPanel } from './SearchPanel'
 import { StoryEnd } from './StoryEnd'
 import { BookNotePopover } from './BookNotePopover'
+import { DictionarySlip } from './DictionarySlip'
 import { NoteEditor, SelectionMenu } from './SelectionMenu'
 import { publishedLayout, REFLOWABLE } from './published-layout'
 import { engineSettings, FIXED_PAGE_MARGIN, marginPx, readerThemeColors, readingMarginPx, singleLine, stepFontSize, textStyle, verticalPageBox } from './themes'
@@ -232,9 +235,9 @@ function handleWheel(e: WheelEvent): void {
 
 function closeTransient(): boolean {
   const s = useReader.getState()
-  if (s.panel || s.selection || s.activeAnnotation || s.bookNote) {
+  if (s.panel || s.selection || s.activeAnnotation || s.bookNote || s.lookup) {
     getEngine()?.clearSelection()
-    useReader.setState({ panel: null, selection: null, activeAnnotation: null, bookNote: null })
+    useReader.setState({ panel: null, selection: null, activeAnnotation: null, bookNote: null, lookup: null })
     return true
   }
   return false
@@ -309,6 +312,15 @@ function handleKey(e: KeyboardEvent): void {
   // vertical text, and a book whose pages turn right to left: the left arrow goes on
   const rtl = isEpub(engine) && (engine.vertical || useReader.getState().rtlBook)
   switch (key) {
+    case 'd':
+    case 'D': {
+      // looks up what is selected, with the focus in its entry
+      const { selection } = useReader.getState()
+      if (!selection || !canLookUp(selection)) break
+      e.preventDefault()
+      openLookup(selection)
+      break
+    }
     case 'ArrowRight':
     case 'PageDown':
       e.preventDefault()
@@ -380,7 +392,7 @@ function makeEvents(bookId: string): EngineEvents {
       pace.record(r.pageRight ?? r.pageLeft, Date.now())
       // a note's slip stays with its page: a turn of the wheel or a scroll takes it away
       const was = useReader.getState()
-      useReader.setState(was.bookNote && was.relocation?.location !== r.location ? { relocation: r, bookNote: null } : { relocation: r })
+      useReader.setState((was.bookNote || was.lookup) && was.relocation?.location !== r.location ? { relocation: r, bookNote: null, lookup: null } : { relocation: r })
       // reading aloud, the place is where the sentence being read begins (perhaps a page back)
       scheduleSave(bookId, { ...r, location: readAloud.place() ?? r.location })
       readAloud.relocated()
@@ -399,7 +411,7 @@ function makeEvents(bookId: string): EngineEvents {
       useReader.setState({ selection: null, activeAnnotation: null, panel: null })
       openMenu(info.x, info.y, contextMenuItems(info, t))
     },
-    onSelection: (sel) => useReader.setState({ selection: sel, activeAnnotation: null, panel: null, chromeVisible: true }),
+    onSelection: (sel) => useReader.setState({ selection: sel, activeAnnotation: null, panel: null, lookup: null, chromeVisible: true }),
     onAnnotationClick: (id, rect) => {
       // a click that ends a text selection is not a highlight click
       if (useReader.getState().selection) return
@@ -409,13 +421,13 @@ function makeEvents(bookId: string): EngineEvents {
     onActivity: (e) => pointerMoved(e),
     onContentMouseDown: () => {
       const s = useReader.getState()
-      if (s.panel || s.selection || s.activeAnnotation || s.bookNote) {
-        useReader.setState({ panel: null, selection: null, activeAnnotation: null, bookNote: null })
+      if (s.panel || s.selection || s.activeAnnotation || s.bookNote || s.lookup) {
+        useReader.setState({ panel: null, selection: null, activeAnnotation: null, bookNote: null, lookup: null })
       }
     },
     onWheel: handleWheel,
     onExternalLink: (url) => void window.folio.openExternal(url),
-    onNote: (note) => useReader.setState({ bookNote: note, selection: null, activeAnnotation: null, panel: null }),
+    onNote: (note) => useReader.setState({ bookNote: note, selection: null, activeAnnotation: null, panel: null, lookup: null }),
     // a link in the text went elsewhere in the book: the footer offers the way back
     onLinkJump: () => recordJump(),
     onLocationsReady: (serialized) => void window.folio.saveBookData(bookId, { locations: serialized, locationsVersion: LOCATIONS_VERSION }),
@@ -795,7 +807,8 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
     // the page is set again (other type, spacing or paper): a note's mark moves, and its slip
     // is put away rather than left where the mark was
     const setAs = JSON.stringify([engSettings, theme])
-    if (pageSetAs && pageSetAs !== setAs && useReader.getState().bookNote) useReader.setState({ bookNote: null })
+    const { bookNote, lookup } = useReader.getState()
+    if (pageSetAs && pageSetAs !== setAs && (bookNote || lookup)) useReader.setState({ bookNote: null, lookup: null })
     pageSetAs = setAs
     const engine = getEngine()
     void engine?.applySettings(engSettings, theme).then(() => {
@@ -997,6 +1010,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
       {panel === 'search' && <SearchPanel anchorRef={searchRef} />}
       <SelectionMenu />
       <BookNotePopover />
+      <DictionarySlip />
       <NoteEditor />
       <MenuHost />
       {cardDraft && <CardComposer key={cardDraft.id} draft={cardDraft} />}

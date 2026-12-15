@@ -8,9 +8,11 @@ import { claimSpeech, onOtherWindowSpeaks, readAloud, startReadAloud, stopReadAl
 import { runSearch } from './SearchPanel'
 import {
   addHighlight,
+  canLookUp,
   getEngine,
   isEpub,
   isPdf,
+  openLookup,
   pageScript,
   removeAnnotation,
   toggleBookmark,
@@ -242,6 +244,7 @@ export function contextMenuItems(info: ContextInfo, t: Translate): MenuItem[] {
         }
       },
       { separator: true },
+      ...(canLookUp(sel) ? [{ label: t('lookUp'), onSelect: () => openLookup(sel) }] : []),
       ...textItems(sel.text, t, sel.cfi)
     ]
   }

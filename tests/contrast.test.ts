@@ -81,9 +81,19 @@ describe('secondary text contrast (WCAG AA)', () => {
       expect(fadedInks.length).toBeGreaterThan(0)
     })
 
+    // a looked-up word's slip tints the sense that quotes the line being read
+    const slipInk = Number(/\.reader-root \.popover,\s*\.reader-root \.menu \{\s*--flyout-bg: color-mix\(in srgb, var\(--r-text\) (\d+)%/.exec(readerCss)![1]) / 100
+    const tint = Number(/--dict-tint: color-mix\(in srgb, var\(--text\) (\d+)%, transparent\)/.exec(readerCss)![1]) / 100
+    const quietInk = Number(/--dict-quiet: color-mix\(in srgb, var\(--text\) (\d+)%, var\(--text-secondary\)\)/.exec(readerCss)![1]) / 100
+
     for (const paper of PAPERS) {
       for (const variant of ['light', 'dark'] as const) {
         const c = PAPER_COLORS[paper][variant]
+        it(`${paper}, ${variant}: a looked-up word's tinted sense`, () => {
+          const text = parseColor(c.text)
+          const tinted = mix(text, mix(text, parseColor(c.bg), slipInk), tint)
+          expect(contrast(mix(text, parseColor(c.secondary), quietInk), tinted)).toBeGreaterThanOrEqual(AA)
+        })
         it(`${paper}, ${variant}`, () => {
           const bg = parseColor(c.bg)
           const text = parseColor(c.text)

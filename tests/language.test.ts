@@ -57,6 +57,10 @@ describe('the Simplified Chinese interface', () => {
     }
   })
 
+  it('says nothing of the Chinese dictionary, which it doesn’t offer', () => {
+    for (const [key, text] of Object.entries(zhCN)) expect(text, key).not.toMatch(/教育部|国语|重编/)
+  })
+
   it('uses mainland quotation marks and terms, not the Traditional ones converted', () => {
     for (const [key, text] of Object.entries(zhCN)) {
       expect(text, key).not.toMatch(/[「」『』]/)

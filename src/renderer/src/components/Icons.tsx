@@ -8,6 +8,7 @@ import {
   ArrowSort20Regular,
   ArrowSync20Regular,
   BookGlobe20Regular,
+  BookLetter20Regular,
   Bookmark20Filled,
   Bookmark20Regular,
   TextQuote20Regular,
@@ -120,6 +121,7 @@ export const IconFeedback = (p: IconProps): React.JSX.Element => <PersonFeedback
 /** the informational InfoBar's icon */
 export const IconInfoFilled = (p: IconProps): React.JSX.Element => <Info20Filled {...p} />
 
+export const IconDictionary = (p: IconProps): React.JSX.Element => <BookLetter20Regular {...p} />
 export const IconSearch = (p: IconProps): React.JSX.Element => <Search20Regular {...p} />
 export const IconX = (p: IconProps): React.JSX.Element => <Dismiss20Regular {...p} />
 export const IconCheck = (p: IconProps): React.JSX.Element => <Checkmark20Regular {...p} />

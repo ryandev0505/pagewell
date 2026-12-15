@@ -3,9 +3,18 @@
  * main process, which keeps and reads them, tells the pages.
  */
 import files from './dictionary-files.json'
+import type { Language } from './types'
 
 /** The Chinese dictionary (教育部《重編國語辭典修訂本》) and the English one (ECDICT). */
 export type DictionaryId = 'zh' | 'en'
+
+/**
+ * Whether the interface in a language offers a dictionary. In this version the Simplified
+ * Chinese interface offers the English one; the Chinese one is offered in the Traditional
+ * Chinese and English interfaces. One that was downloaded stays on the PC, and is offered
+ * again when the language is changed back.
+ */
+export const offersDictionary = (id: DictionaryId, language: Language): boolean => id === 'en' || language !== 'zh-CN'
 
 /** A dictionary's file, as scripts/build-dictionaries.mjs built it. */
 export interface DictionaryFile {

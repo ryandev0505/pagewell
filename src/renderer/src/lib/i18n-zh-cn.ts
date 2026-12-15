@@ -1,12 +1,24 @@
 import { APP_NAME } from '@shared/types'
 import type { I18nKey } from './i18n'
 
+/** The strings of the Chinese dictionary, which this interface doesn't offer (offersDictionary). */
+type ChineseDictionaryKey =
+  | 'dictNameZh'
+  | 'dictGetZh'
+  | 'dictSourceZh'
+  | 'dictLicenseZh'
+  | 'dictMayBe'
+  | 'dictThisLine'
+  | 'dictStrokes'
+  | 'dictSimilar'
+  | 'dictOpposite'
+
 /**
  * The interface in Simplified Chinese, written for readers in mainland China rather than
  * converted from the Traditional text: 书库 and 设置, not 资料库 and 设定; 划线 and
  * 竖排; “” quotation marks rather than 「」.
  */
-export const zhCN: Record<I18nKey, string> = {
+export const zhCN: Record<Exclude<I18nKey, ChineseDictionaryKey>, string> = {
   appName: APP_NAME['zh-CN'],
   appNameFull: `${APP_NAME['zh-CN']} ${APP_NAME.en}`,
   search: '搜索',
@@ -212,7 +224,41 @@ export const zhCN: Record<I18nKey, string> = {
   copied: '已复制',
   searchInBook: '在书中搜索',
   searchWeb: '在网上搜索',
-  lookUp: '查询“{q}”',
+  lookUp: '查词典',
+  dictionaries: '词典',
+  dictNameEn: '英汉词典',
+  dictGetEn: '下载英汉词典',
+  dictOfferBody: '只需下载一次。之后查单词都在这台电脑上，查了什么不会传到任何地方。',
+  dictSource: '来源',
+  dictSourceEn: 'ECDICT，英文单词的中英文释义',
+  dictSize: '大小',
+  dictSizes: '下载 {download}，占用 {disk}',
+  dictLicense: '许可',
+  dictLicenseEn: 'MIT',
+  dictFrom: '下载自',
+  dictFromGitHub: '页页在 GitHub 的发布页',
+  dictDownloading: '正在下载{name}…',
+  dictChecking: '正在检查{name}…',
+  dictProgress: '{done} / {size}',
+  dictErrorOffline: '没有网络连接。连上网络后，再试一次。',
+  dictErrorUnreachable: '现在连不上 GitHub。过一会儿再试一次。',
+  dictErrorDamaged: '词典文件不完整，所以没有保留。请重新下载。',
+  dictErrorDiskFull: '磁盘空间不足。腾出 {size} 后，再试一次。',
+  dictErrorNoPermission: '页页没有写入词典文件夹的权限。',
+  dictErrorOther: '词典没有下载成功。请再试一次。',
+  dictNone: '词典里没有“{q}”',
+  dictPieces: '词典里没有“{q}”，可以查：',
+  dictFormOf: '{form}：{word} 的{kinds}',
+  formAnd: '、',
+  formAny: '变化形式',
+  formPast: '过去式',
+  formParticiple: '过去分词',
+  formIng: '现在分词',
+  formThird: '第三人称单数',
+  formPlural: '复数',
+  formMore: '比较级',
+  formMost: '最高级',
+  dictionaryKept: '已下载，占用 {size}',
   notePlaceholder: '输入笔记…',
   opening: '正在打开…',
   openFailed: '无法打开这本书',
