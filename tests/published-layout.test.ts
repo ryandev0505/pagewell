@@ -48,6 +48,11 @@ describe('opfLayout', () => {
     // (text that reflows is left to right unless it says otherwise)
     expect(opfLayout(opf('ja', ''))).toEqual(REFLOWABLE)
   })
+
+  it('knows fixed pages that are never set side by side', () => {
+    expect(opfLayout(opf('en', '', `${FIXED}<meta property="rendition:spread">none</meta>`)).onePage).toBe(true)
+    expect(opfLayout(opf('en', '', `${FIXED}<meta property="rendition:spread">auto</meta>`)).onePage).toBeUndefined()
+  })
 })
 
 describe('publishedLayout', () => {

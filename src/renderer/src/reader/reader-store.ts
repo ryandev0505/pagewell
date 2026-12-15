@@ -57,6 +57,8 @@ interface ReaderState {
   verticalBook: boolean
   /** every page of the book is drawn at a fixed size (a comic, a picture book): no type to set */
   fixedLayout: boolean
+  /** the book's fixed pages are shown one at a time, never side by side */
+  onePage: boolean
   /** the book's pages turn right to left without vertical lines (Arabic, Hebrew, a manga) */
   rtlBook: boolean
   /** goes up when the book is to be opened again as it is set now (see setRightToLeft) */
@@ -112,6 +114,7 @@ export const useReader = create<ReaderState>(() => ({
   chineseBook: false,
   verticalBook: false,
   fixedLayout: false,
+  onePage: false,
   rtlBook: false,
   openings: 0,
   simplifiedBook: false,
@@ -245,7 +248,8 @@ export function updateChineseDisplay(patch: Partial<ChineseDisplay>): void {
 
 /**
  * Which way the pages of a book of fixed pages turn, kept with the book. The book is opened
- * again at the page it is on: which pages face each other follows from it.
+ * again at the page it is on: which pages face each other, and in a comic how a drawing
+ * across two of them is cut, follow from it.
  */
 export function setRightToLeft(rightToLeft: boolean): void {
   const { data, status } = useReader.getState()

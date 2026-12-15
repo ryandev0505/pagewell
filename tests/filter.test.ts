@@ -52,6 +52,7 @@ describe('booksForSection', () => {
     // the filters offered are the kinds the library has, in their order
     expect(kindsIn(books)).toEqual(['books', 'pdfs'])
     expect(kindsIn([books[1]])).toEqual(['pdfs'])
+    expect(kindsIn([book({ format: 'comic' }), ...books])).toEqual(['books', 'comics', 'pdfs'])
   })
 
   it('keeps collection order when sorting manually', () => {

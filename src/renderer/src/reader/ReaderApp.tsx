@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { Bookmark, BookRecord, ChineseDisplay } from '@shared/types'
+import type { BookData, Bookmark, BookRecord, ChineseDisplay } from '@shared/types'
 import { bookSettings } from '@shared/reader-themes'
 import { withAppName } from '../components/AppName'
 import { noteKeyboardInput } from '../components/dialog-focus'
@@ -10,6 +10,7 @@ import { updateReaderSettings, useAppStore, useT } from '../lib/app-store'
 import { t, translate } from '../lib/i18n'
 import { txtToEpub } from '../lib/txt'
 import { mobiToEpub, OTHER_KINDLE } from '../lib/mobi'
+import { comicMetadata, comicToEpub } from '../lib/comic'
 import { isChineseText, loadDisplayConverter, loadSimplified, loadTraditional, looksMixed, looksSimplified, looksTraditional, offeredConversion } from './chinese'
 import '../styles/reader.css'
 import { CardComposer } from './CardComposer'
@@ -545,6 +546,24 @@ function ConversionPrompt({ to }: { to: 'traditional' | 'simplified' }): React.J
   )
 }
 
+/**
+ * A book's file, and for a format that is read as an EPUB, the EPUB made from it. A comic
+ * gives only that: its file can be hundreds of megabytes, and its pictures are read from it
+ * one at a time.
+ */
+async function readBook(record: BookRecord, data: BookData): Promise<{ file: ArrayBuffer; made?: ArrayBuffer }> {
+  if (record.format === 'comic') {
+    const contents = await window.folio.comicContents(record.id)
+    const metadata = comicMetadata(record.title, contents.comicInfo)
+    // (how a drawing across two pages is cut follows the way the reader chose for them to turn)
+    const made = await comicToEpub(record.id, contents, { ...metadata, rightToLeft: data.rightToLeft ?? metadata.rightToLeft })
+    return { file: made, made }
+  }
+  const file = await window.folio.readBookFile(record.id)
+  if (record.format === 'mobi') return { file, made: await mobiToEpub(file) }
+  return { file }
+}
+
 export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Element {
   const t = useT()
   const storedSettings = useAppStore((s) => s.settings.reader)
@@ -635,15 +654,13 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
       // only the engine the book needs, with its library (pdf.js or epub.js): fetched while the file is read
       void (record.format === 'pdf' ? import('./engine/pdf-engine') : import('./engine/epub-engine')).catch(() => undefined)
       let data = await window.folio.getBookData(bookId)
-      const file = await window.folio.readBookFile(bookId)
-      // a Kindle book is read as the EPUB made from it
-      const kindle = record.format === 'mobi' ? await mobiToEpub(file) : undefined
+      const { file, made } = await readBook(record, data)
       // a book its publisher set in vertical lines opens in them, until the reader says otherwise
-      const layout = record.format === 'epub' || kindle ? await publishedLayout(kindle ?? file).catch(() => REFLOWABLE) : REFLOWABLE
+      const layout = record.format === 'epub' || made ? await publishedLayout(made ?? file).catch(() => REFLOWABLE) : REFLOWABLE
       // fixed pages turn the way the reader chose for this book, or else as the book says
       const rightToLeft = layout.fixed ? (data.rightToLeft ?? layout.rightToLeft) : layout.rightToLeft
       if (layout.vertical && data.chinese?.vertical === undefined) data = { ...data, chinese: { ...data.chinese, vertical: true } }
-      useReader.setState({ data, verticalBook: layout.vertical, fixedLayout: layout.fixed, rtlBook: rightToLeft })
+      useReader.setState({ data, verticalBook: layout.vertical, fixedLayout: layout.fixed, onePage: !!layout.onePage, rtlBook: rightToLeft })
       if (disposed || !viewportRef.current) return
       const app = useAppStore.getState()
       const kind = record.format === 'pdf' ? 'pdf' : 'epub'
@@ -676,7 +693,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
             })
         })
       } else {
-        let epubData = kindle ?? file
+        let epubData = made ?? file
         let cjk: boolean | undefined
         // where a book converted from plain text opens the first time: past Project
         // Gutenberg's notice, at its text
@@ -704,7 +721,8 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
           cjk,
           verticalBook: layout.vertical,
           fixedLayout: layout.fixed,
-          rightToLeft
+          rightToLeft,
+          onePage: layout.onePage
         })
       }
       setEngine(created)

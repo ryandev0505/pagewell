@@ -2,12 +2,12 @@ import type { BookRecord, Collection, LibrarySort } from '@shared/types'
 
 export type SectionId = 'search' | 'settings' | 'store' | 'home' | 'all' | 'want' | 'finished' | `collection:${string}`
 
-/** What the library holds, for the filters at the top of All: books to read, audiobooks, PDFs. */
-export type BookKind = 'books' | 'audiobooks' | 'pdfs'
-export const BOOK_KINDS: BookKind[] = ['books', 'audiobooks', 'pdfs']
+/** What the library holds, for the filters at the top of All: books to read, comics, audiobooks, PDFs. */
+export type BookKind = 'books' | 'comics' | 'audiobooks' | 'pdfs'
+export const BOOK_KINDS: BookKind[] = ['books', 'comics', 'audiobooks', 'pdfs']
 
 export function bookKind(book: BookRecord): BookKind {
-  return book.format === 'audio' ? 'audiobooks' : book.format === 'pdf' ? 'pdfs' : 'books'
+  return book.format === 'audio' ? 'audiobooks' : book.format === 'pdf' ? 'pdfs' : book.format === 'comic' ? 'comics' : 'books'
 }
 
 /** The kinds a set of books has, in the filters' order. */

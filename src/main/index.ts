@@ -30,6 +30,7 @@ import {
   AppSettings,
   AUDIO_EXTENSIONS,
   BookData,
+  BookFormat,
   BookRecord,
   IPC,
   Language,
@@ -823,6 +824,7 @@ function registerIpc(): void {
           { name: 'PDF', extensions: ['pdf'] },
           { name: inLanguage(store.getSettings().language, { 'zh-TW': '純文字', 'zh-CN': '纯文本', en: 'Text' }), extensions: ['txt'] },
           { name: 'Kindle (MOBI, AZW3)', extensions: ['mobi', 'azw3', 'azw', 'prc'] },
+          { name: inLanguage(store.getSettings().language, { 'zh-TW': '漫畫 (CBZ, ZIP)', 'zh-CN': '漫画 (CBZ, ZIP)', en: 'Comics (CBZ, ZIP)' }), extensions: ['cbz', 'zip'] },
           { name: inLanguage(store.getSettings().language, { 'zh-TW': '有聲書', 'zh-CN': '有声书', en: 'Audiobooks' }), extensions: [...AUDIO_EXTENSIONS] }
         ]
       }
@@ -882,6 +884,9 @@ function registerIpc(): void {
     const buf = await store.readBookFile(str(id))
     return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength)
   })
+
+  ipcMain.handle(IPC.comicContents, (_e, id: unknown) => store.comicContents(str(id)))
+  ipcMain.handle(IPC.comicPage, async (_e, id: unknown, page: unknown) => new Uint8Array((await store.comicPage(str(id), Number(page))).bytes))
 
   ipcMain.handle(IPC.createCollection, (_e, name: unknown, bookIds?: unknown) => {
     const c = store.createCollection(str(name), bookIds ? strArray(bookIds) : [])
@@ -1119,14 +1124,15 @@ function registerDataIpc(): void {
   ipcMain.handle(IPC.locateBookFile, async (event, id: unknown) => {
     const book = store.getBook(str(id))
     if (!book?.fileName) return false
-    const kindle = ['mobi', 'azw3', 'azw', 'prc']
+    // a book of a format with several extensions may be found under any of them
+    const sameFormat: Partial<Record<BookFormat, string[]>> = { mobi: ['mobi', 'azw3', 'azw', 'prc'], comic: ['cbz', 'zip'] }
     const ext = book.fileName.slice(book.fileName.lastIndexOf('.') + 1).toLowerCase()
     let path = isTest ? process.env.PAGEWELL_LOCATE_FILE : undefined
     if (!path) {
       const options: Electron.OpenDialogOptions = {
         title: said({ 'zh-TW': '找出檔案', 'zh-CN': '查找文件', en: 'Locate file' }),
         properties: ['openFile'],
-        filters: [{ name: book.title, extensions: book.format === 'mobi' ? kindle : [ext] }]
+        filters: [{ name: book.title, extensions: sameFormat[book.format] ?? [ext] }]
       }
       const win = parentOf(event)
       const res = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
@@ -1340,6 +1346,19 @@ if (gotLock) {
         const path = /^[\w-]+$/.test(id) ? store.bookPath(id) : null
         if (path && existsSync(path)) return fileResponse(path, request)
         return new Response('Not found', { status: 404 })
+      }
+      // folio://comic/<id>/<page>: a page of a comic, read from its file when it is shown
+      if (url.host === 'comic') {
+        const [id, page] = url.pathname.split('/').filter(Boolean)
+        try {
+          const { bytes, type } = await store.comicPage(id, Number(page))
+          return new Response(new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength), {
+            headers: { 'Content-Type': type, 'Content-Length': String(bytes.length), 'Cache-Control': 'private, max-age=3600' }
+          })
+        } catch (err) {
+          console.warn('A page of a comic could not be read', id, page, err)
+          return new Response('Not found', { status: 404 })
+        }
       }
       // folio://cover/<id>
       if (url.host === 'cover') {

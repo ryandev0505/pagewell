@@ -189,6 +189,7 @@ export function ReadingPane(): React.JSX.Element {
   const chineseBook = useReader((s) => s.chineseBook)
   const verticalBook = useReader((s) => s.verticalBook)
   const fixedLayout = useReader((s) => s.fixedLayout)
+  const onePage = useReader((s) => s.onePage)
   const rtlBook = useReader((s) => s.rtlBook)
   // (a Traditional book with Simplified characters mixed in is Traditional to a reader of Simplified)
   const simplifiedBook = useReader((s) => readsAsSimplified({ chinese: s.chineseBook, simplified: s.simplifiedBook, mixed: s.mixedBook }, language))
@@ -415,7 +416,7 @@ export function ReadingPane(): React.JSX.Element {
           )}
           {fixedLayout ? (
             <>
-              <Toggle label={t('twoPages')} on={style.multipleColumns} onChange={(v) => set({ multipleColumns: v })} />
+              {!onePage && <Toggle label={t('twoPages')} on={style.multipleColumns} onChange={(v) => set({ multipleColumns: v })} />}
               <Toggle label={t('pagesRightToLeft')} on={rtlBook} onChange={setRightToLeft} />
             </>
           ) : !isPdf && chinese?.vertical ? (

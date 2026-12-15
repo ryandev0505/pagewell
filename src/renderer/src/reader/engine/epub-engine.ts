@@ -133,6 +133,8 @@ export interface EpubEngineOptions {
   fixedLayout?: boolean
   /** fixed pages: which way they turn (the reader's choice, or what the book says) */
   rightToLeft?: boolean
+  /** fixed pages shown one at a time, however wide the window (rendition:spread none) */
+  onePage?: boolean
 }
 
 function stripHash(href: string): string {
@@ -630,7 +632,7 @@ export class EpubEngine implements ReaderEngine {
   private async createRendition(target?: string): Promise<void> {
     if (target) this.lastCfi = target
     const scrolled = this.settings.scrolled
-    const spread = this.settings.multipleColumns ? 'auto' : 'none'
+    const spread = this.settings.multipleColumns && !this.opts.onePage ? 'auto' : 'none'
     const minSpreadWidth = MIN_SPREAD_WIDTH
     // Each Rendition registers a hook on the book's shared spine and never
     // removes it; drop hooks left behind by renditions destroyed earlier.

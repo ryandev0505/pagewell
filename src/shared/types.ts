@@ -12,9 +12,12 @@ import type {
 } from './data-safety'
 // Types shared between the main process, preload and renderer.
 
-export type BookFormat = 'epub' | 'pdf' | 'txt' | 'mobi' | 'audio'
+export type BookFormat = 'epub' | 'pdf' | 'txt' | 'mobi' | 'comic' | 'audio'
 
-/** File extension → format. Audio files are audiobooks; Kindle books (AZW3 too) are 'mobi'. */
+/**
+ * File extension → format. Audio files are audiobooks; Kindle books (AZW3 too) are 'mobi';
+ * a comic is a CBZ or a ZIP of pictures (one without pictures is refused when added).
+ */
 export const EXTENSION_FORMATS: Record<string, BookFormat> = {
   epub: 'epub',
   pdf: 'pdf',
@@ -23,6 +26,8 @@ export const EXTENSION_FORMATS: Record<string, BookFormat> = {
   azw3: 'mobi',
   azw: 'mobi',
   prc: 'mobi',
+  cbz: 'comic',
+  zip: 'comic',
   mp3: 'audio',
   m4a: 'audio',
   m4b: 'audio',
@@ -73,6 +78,22 @@ export interface BookRecord {
   tracks?: AudioTrack[]
   /** Manual sort order inside "All" */
   order: number
+}
+
+/** A page of a comic: a picture in its file, in reading order. */
+export interface ComicPage {
+  /** the picture's size in pixels, as it is shown (turned as its EXIF says); unknown for a kind not read */
+  width?: number
+  height?: number
+  /** the folder it is in inside the file ('' at the top), when its name could be read: a chapter */
+  folder?: string
+}
+
+/** What a comic holds, read from its file without unpacking its pictures. */
+export interface ComicContents {
+  pages: ComicPage[]
+  /** the text of its ComicInfo.xml (title, series, writer, reading direction), if it has one */
+  comicInfo?: string
 }
 
 export interface AudioTrack {
@@ -360,7 +381,12 @@ export interface FolioApi {
   saveCover(id: string, bytes: Uint8Array): Promise<void>
   /** remove a book's cover picture: Pagewell draws one instead */
   clearCover(id: string): Promise<void>
+  /** a book's file (a comic's pages come one at a time: comicContents) */
   readBookFile(id: string): Promise<ArrayBuffer>
+  /** a comic's pages in reading order (each at folio://comic/<id>/<index>) and its ComicInfo.xml */
+  comicContents(id: string): Promise<ComicContents>
+  /** the bytes of a comic's page (a page's own <img> loads it from folio://comic) */
+  comicPage(id: string, page: number): Promise<Uint8Array>
   createCollection(name: string, bookIds?: string[]): Promise<Collection>
   renameCollection(id: string, name: string): Promise<void>
   deleteCollection(id: string): Promise<void>
@@ -466,6 +492,8 @@ export const IPC = {
   saveCover: 'library:save-cover',
   clearCover: 'library:clear-cover',
   readBookFile: 'library:read-book',
+  comicContents: 'library:comic-contents',
+  comicPage: 'library:comic-page',
   createCollection: 'collections:create',
   renameCollection: 'collections:rename',
   deleteCollection: 'collections:delete',

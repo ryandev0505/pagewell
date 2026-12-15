@@ -38,6 +38,7 @@ import {
   readTextFile
 } from './library-files'
 import { booksInFolder, copyWhole, firstLine, MAX_FOLDER_FILES, SAVE_EVERY_FILES } from './import-files'
+import { closeComic, comicContents, comicPage, isComic } from './comic'
 import {
   Annotation,
   AppSettings,
@@ -45,6 +46,7 @@ import {
   BookFormat,
   BookRecord,
   Collection,
+  ComicContents,
   DEFAULT_READER_SETTINGS,
   DEFAULT_SETTINGS,
   EXTENSION_FORMATS,
@@ -1016,6 +1018,11 @@ export class LibraryStore {
           reject(path, 'unreadable')
           continue
         }
+        if (format === 'comic' && !(await isComic(path))) {
+          // a zip found in a folder that holds no pictures is passed over, as other files are
+          if (paths.includes(path)) reject(path, 'unsupported')
+          continue
+        }
         const hash = await hashFile(path)
         const existing = this.state.books.find((b) => b.hash === hash)
         if (existing) {
@@ -1201,6 +1208,8 @@ export class LibraryStore {
       // streaming audiobooks have no file of their own (empty fileName)
       if (book.fileName && !book.fileName.includes('/') && !book.fileName.includes('\\')) {
         files.push(join(this.booksDir, book.fileName))
+        // (a comic's file is held open while its pages are read)
+        await closeComic(join(this.booksDir, book.fileName))
       }
       for (const file of files) {
         try {
@@ -1255,12 +1264,34 @@ export class LibraryStore {
     }
   }
 
+  private comicPath(id: string): string {
+    const path = this.bookPath(id)
+    if (!path || this.getBook(id)?.format !== 'comic') throw new Error(`Not a comic: ${id}`)
+    return path
+  }
+
+  /** A page of a comic, read from its file: its bytes and media type. */
+  async comicPage(id: string, page: number): Promise<{ bytes: Buffer; type: string }> {
+    return comicPage(this.comicPath(id), page)
+  }
+
+  /** A comic's pages and its ComicInfo.xml (comic.ts), its file missing said as readBookFile says it. */
+  async comicContents(id: string): Promise<ComicContents> {
+    try {
+      return await comicContents(this.comicPath(id))
+    } catch (err) {
+      if (errorCode(err) === 'ENOENT') throw new Error(BOOK_FILE_MISSING)
+      throw err
+    }
+  }
+
   /** A book whose file went missing takes the file the reader found in its place. */
   async relinkBookFile(id: string, path: string): Promise<BookRecord | undefined> {
     const book = this.getBook(id)
     if (!book?.fileName || this.closed) return undefined
     const info = await stat(path)
     if (!info.isFile()) return undefined
+    await closeComic(join(this.booksDir, book.fileName))
     await copyWhole(path, join(this.booksDir, book.fileName))
     book.hash = await hashFile(path)
     book.fileSize = info.size

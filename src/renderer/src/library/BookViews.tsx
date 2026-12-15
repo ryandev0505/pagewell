@@ -18,8 +18,9 @@ function dragIds(book: BookRecord): string[] {
 
 
 /** A book's format as the list shows it: a Kindle book by its own extension (AZW3, MOBI). */
-function formatLabel(book: BookRecord, audio: string): string {
+function formatLabel(book: BookRecord, audio: string, comic: string): string {
   if (book.format === 'audio') return audio
+  if (book.format === 'comic') return comic
   if (book.format === 'mobi') return (/\.(\w+)$/.exec(book.fileName)?.[1] ?? 'mobi').toUpperCase()
   return book.format.toUpperCase()
 }
@@ -255,7 +256,7 @@ export function BookList({ books, lang }: { books: BookRecord[]; lang: Language 
             {book.author || t('unknownAuthor')}
           </div>
           <div className="bl-kind" role="gridcell">
-            {formatLabel(book, t('formatAudio'))}
+            {formatLabel(book, t('formatAudio'), t('formatComic'))}
           </div>
           <div className="bl-progress" role="gridcell">
             <BookStatus book={book} />

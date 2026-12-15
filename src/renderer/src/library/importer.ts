@@ -3,14 +3,27 @@ import { chineseAuthorName, classicByGutenberg, gutenbergNumber } from '../lib/c
 import { readId3 } from '../lib/id3'
 import { isGeneratedGutenbergCover } from '../lib/covers'
 
-// epub.js, pdf.js and the TXT and Kindle readers load when a book of theirs is imported,
-// not with the library window: they are most of the window's code (about 2 MB).
+// epub.js, pdf.js and the TXT, Kindle and comic readers load when a book of theirs is
+// imported, not with the library window: they are most of the window's code (about 2 MB).
 
 /** The longest an import waits for epub.js to finish opening a book before closing it. */
 const OPEN_WAIT_MS = 5000
 
 const COVER_MAX_W = 480
 const COVER_MAX_H = 720
+
+/** A cover from a picture's bytes, or none when they are no picture. */
+async function coverFrom(data: BlobPart): Promise<Uint8Array | undefined> {
+  const url = URL.createObjectURL(new Blob([data]))
+  try {
+    return await imageUrlToJpeg(url)
+  } catch (err) {
+    console.warn('Cover extraction failed', err)
+    return undefined
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
 
 async function canvasToJpeg(canvas: HTMLCanvasElement): Promise<Uint8Array> {
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.86))
@@ -209,18 +222,19 @@ async function extractMobi(data: ArrayBuffer): Promise<ExtractedMetadata> {
   if (book.publisher) patch.publisher = cleanText(book.publisher)
   if (book.language) patch.language = cleanText(book.language)
   if (book.description) patch.description = cleanText(book.description.replace(/<[^>]+>/g, ' ')).slice(0, 2000)
-  let cover: Uint8Array | undefined
-  if (book.cover) {
-    const url = URL.createObjectURL(new Blob([book.cover.slice()]))
-    try {
-      cover = await imageUrlToJpeg(url)
-    } catch (err) {
-      console.warn('MOBI cover extraction failed', err)
-    } finally {
-      URL.revokeObjectURL(url)
-    }
-  }
-  return { patch: chineseNames(patch), cover }
+  return { patch: chineseNames(patch), cover: book.cover && (await coverFrom(book.cover.slice())) }
+}
+
+/** A comic's title and writer (ComicInfo.xml, or its file's name), and its first page as its cover. */
+async function extractComic(book: BookRecord): Promise<ExtractedMetadata> {
+  const { comicMetadata } = await import('../lib/comic')
+  const { comicInfo } = await window.folio.comicContents(book.id)
+  const { title, author, publisher, language, description } = comicMetadata(book.title, comicInfo)
+  const cover = await window.folio
+    .comicPage(book.id, 0)
+    .then((bytes) => coverFrom(bytes as Uint8Array<ArrayBuffer>))
+    .catch(() => undefined)
+  return { patch: { title, ...(author ? { author } : {}), publisher, language, description }, cover }
 }
 
 /** Read title/author/cover from the book file and store them in the library. */
@@ -233,11 +247,14 @@ export async function extractMetadata(book: BookRecord): Promise<void> {
       await window.folio.updateBook(book.id, { ...result.patch, metadataReady: true })
       return
     }
-    const data = await window.folio.readBookFile(book.id)
-    if (book.format === 'epub') result = await extractEpub(data)
-    else if (book.format === 'pdf') result = await extractPdf(data)
-    else if (book.format === 'mobi') result = await extractMobi(data)
-    else result = await extractTxt(data, book.title)
+    if (book.format === 'comic') result = await extractComic(book)
+    else {
+      const data = await window.folio.readBookFile(book.id)
+      if (book.format === 'epub') result = await extractEpub(data)
+      else if (book.format === 'pdf') result = await extractPdf(data)
+      else if (book.format === 'mobi') result = await extractMobi(data)
+      else result = await extractTxt(data, book.title)
+    }
   } catch (err) {
     console.error('Metadata extraction failed for', book.title, err)
     // a PDF locked by a password: opening it, with the password, fills in its title and author

@@ -9,6 +9,8 @@ export interface PublishedLayout {
   fixed: boolean
   /** pages turn right to left without vertical lines: Arabic, Hebrew, or the fixed pages of a manga */
   rightToLeft: boolean
+  /** fixed pages never set side by side (rendition:spread none), as pages wider than tall are */
+  onePage?: boolean
 }
 
 export const REFLOWABLE: PublishedLayout = { vertical: false, fixed: false, rightToLeft: false }
@@ -29,7 +31,8 @@ export function opfLayout(opf: string): PublishedLayout {
   // vertical lines turn right to left; so do Arabic and Hebrew, whose lines are horizontal
   const vertical = turnsLeft && !fixed && /^(zh|zho|chi|ja|jpn|ko|kor)$/i.test(language)
   const rightToLeft = turnsLeft ? !vertical : fixed && !direction && turnsRightToLeft(language)
-  return { vertical, fixed, rightToLeft }
+  const onePage = fixed && /<meta\b[^>]*\bproperty\s*=\s*["']rendition:spread["'][^>]*>\s*none\s*</i.test(opf)
+  return { vertical, fixed, rightToLeft, ...(onePage ? { onePage } : {}) }
 }
 
 /** The layout of an EPUB file (see opfLayout); a file without a package document reflows. */
