@@ -56,6 +56,7 @@ import { UpdateChecker } from './updates'
 import { migrateLegacyData, syncTarget } from './legacy-data'
 import { formatFromPath, LibraryStore } from './library-store'
 import { allowedFileUrl } from './file-guard'
+import { closeAllComics } from './comic'
 import {
   errorCode,
   fileErrorReason,
@@ -407,7 +408,10 @@ function syncedLibraryPath(): string | null {
   }
 }
 
-/** Closes reader/audio windows (they save their position on unload) and flushes the store. */
+/**
+ * Closes reader/audio windows (they save their position on unload) and the comics they were
+ * reading, and flushes the store.
+ */
 async function settleForSwitch(): Promise<void> {
   const others = allWindows().filter((w) => w !== libraryWindow)
   await Promise.all(
@@ -420,6 +424,7 @@ async function settleForSwitch(): Promise<void> {
         })
     )
   )
+  await closeAllComics()
   store.stopWatching()
   store.flushAll()
 }
@@ -1425,6 +1430,7 @@ if (gotLock) {
   // The windows close after before-quit, and save as they close (the place read, their size)
   // on timers the quit doesn't wait for: write it all once they are closed.
   app.on('will-quit', () => {
+    void closeAllComics()
     try {
       store?.flushAll()
     } catch (err) {

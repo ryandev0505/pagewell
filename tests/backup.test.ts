@@ -160,6 +160,25 @@ describe('backups', () => {
     expect(readdirSync(dir).filter((f) => f.startsWith('library.before-restore-'))).toHaveLength(2)
   })
 
+  it('can be restored right after a comic was read, whose file is kept open for its next page', async () => {
+    const root = join(dir, 'library')
+    const store = new LibraryStore(root, 'en')
+    const { added } = await store.importFiles([join(__dirname, '..', 'e2e', 'fixtures', 'manga.cbz')])
+    const backup = join(dir, 'full.zip')
+    await writeBackup(backup, { app: 'Pagewell', version: '1.10.0', createdAt: 6, books: 1, includesBooks: true }, store.backupSources(true))
+    await store.comicContents(added[0].id)
+    // one page read, and another being read as the library closes
+    expect((await store.comicPage(added[0].id, 0)).type).toBe('image/png')
+    const late = store.comicPage(added[0].id, 1)
+    await store.close()
+    expect((await late).type).toBe('image/png')
+    await expect(store.comicPage(added[0].id, 2)).rejects.toThrow('The library is closed')
+    await restoreLibrary(backup, root, { journal: join(dir, 'journal.json') })
+    const restored = new LibraryStore(root, 'en')
+    expect((await restored.comicPage(added[0].id, 2)).type).toBe('image/png')
+    await restored.close()
+  })
+
   it("leave out a book's notes that can't be read, rather than the copy this session shows", async () => {
     const root = join(dir, 'library')
     writeFileSync(join(dir, 'a.epub'), 'a')

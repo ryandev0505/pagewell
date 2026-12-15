@@ -158,6 +158,7 @@ export async function closeComic(path: string): Promise<void> {
   await comic?.reader.close().catch(() => undefined)
 }
 
+/** Closes every comic's file: an open one keeps the library's folder from being renamed. */
 export async function closeAllComics(): Promise<void> {
   await Promise.all([...opened.keys()].map(closeComic))
 }

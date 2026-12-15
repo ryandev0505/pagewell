@@ -39,7 +39,7 @@ import {
 } from './library-files'
 import { booksInFolder, copyWhole, firstLine, MAX_FOLDER_FILES, SAVE_EVERY_FILES } from './import-files'
 import { bookKind } from './book-kind'
-import { closeComic, comicContents, comicPage, zippedFb2 } from './comic'
+import { closeAllComics, closeComic, comicContents, comicPage, zippedFb2 } from './comic'
 import {
   Annotation,
   AppSettings,
@@ -873,11 +873,16 @@ export class LibraryStore {
   private closing = false
   /** nothing is written to the library's folder any more (a restore is replacing it) */
   private closed = false
+  /** no comic is opened any more: an open file keeps the library's folder from moving */
+  private comicsClosed = false
+  /** comics being read from right now: closing the library waits for them */
+  private readonly comicReads = new Set<Promise<unknown>>()
 
   /**
    * Closes the library for good before a restore replaces its folder: imports and the
    * search for books without a record finish, what is pending is saved, and from then on
-   * nothing is written to the folder. Changes made afterwards are dropped.
+   * nothing is written to the folder, and no file in it is held open. Changes made
+   * afterwards are dropped.
    */
   async close(): Promise<void> {
     this.closing = true
@@ -885,6 +890,9 @@ export class LibraryStore {
     this.stopWatching()
     this.flushAll()
     this.closed = true
+    this.comicsClosed = true
+    await Promise.allSettled(this.comicReads)
+    await closeAllComics()
     if (this.saveTimer) clearTimeout(this.saveTimer)
     this.saveTimer = null
     for (const timer of this.dataTimers.values()) clearTimeout(timer)
@@ -1267,21 +1275,29 @@ export class LibraryStore {
     }
   }
 
-  private comicPath(id: string): string {
+  /** Reads from a comic's file, which stays open a while for the next page (comic.ts). */
+  private async fromComic<T>(id: string, read: (path: string) => Promise<T>): Promise<T> {
     const path = this.bookPath(id)
     if (!path || this.getBook(id)?.format !== 'comic') throw new Error(`Not a comic: ${id}`)
-    return path
+    if (this.comicsClosed) throw new Error('The library is closed')
+    const reading = read(path)
+    this.comicReads.add(reading)
+    try {
+      return await reading
+    } finally {
+      this.comicReads.delete(reading)
+    }
   }
 
   /** A page of a comic, read from its file: its bytes and media type. */
   async comicPage(id: string, page: number): Promise<{ bytes: Buffer; type: string }> {
-    return comicPage(this.comicPath(id), page)
+    return this.fromComic(id, (path) => comicPage(path, page))
   }
 
   /** A comic's pages and its ComicInfo.xml (comic.ts), its file missing said as readBookFile says it. */
   async comicContents(id: string): Promise<ComicContents> {
     try {
-      return await comicContents(this.comicPath(id))
+      return await this.fromComic(id, comicContents)
     } catch (err) {
       if (errorCode(err) === 'ENOENT') throw new Error(BOOK_FILE_MISSING)
       throw err

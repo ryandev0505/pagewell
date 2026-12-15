@@ -557,6 +557,32 @@ test.describe.serial('Pagewell your data is safe and yours', () => {
       await reader.evaluate(() => window.folio.closeWindow())
     })
 
+    test('a backup is restored while a comic is being read, and right after', async () => {
+      const { app, library } = opened
+      await library.evaluate((p) => window.folio.importFiles([p]), join(FIXTURES, 'manga.cbz'))
+      await expect.poll(() => library.evaluate(async () => (await window.folio.getLibrary()).books.every((b) => b.metadataReady))).toBe(true)
+      const reader = await openReader(app, library, '紙月亮')
+      // its pages are drawn, read from its file one at a time
+      await expect
+        .poll(() => reader.evaluate(() => [...document.querySelectorAll('iframe')].some((f) => (f.contentDocument?.querySelector('img')?.naturalWidth ?? 0) > 0)))
+        .toBe(true)
+      const zipName = readdirSync(out).find((f) => f.startsWith('Pagewell-backup-') && f.endsWith('.zip'))!
+      await app.evaluate((_electron, path) => {
+        process.env.PAGEWELL_RESTORE_FILE = path
+      }, join(out, zipName))
+      const before = readdirSync(userData).filter((f) => f.startsWith('library.before-restore-')).length
+      await openSettings(library)
+      // (the notice of the restore before this one is still there: the page has to be a new one)
+      await library.evaluate(() => void ((window as any).__beforeRestore = true))
+      await library.locator('.settings-card:has-text("從備份還原") button').click()
+      await library.locator('.dialog button.primary').click()
+      await expect.poll(() => readdirSync(userData).filter((f) => f.startsWith('library.before-restore-')).length, { timeout: 30_000 }).toBe(before + 1)
+      await library.waitForFunction(() => !(window as any).__beforeRestore)
+      // the backup has Alice alone; the library with the comic is kept aside
+      await expect.poll(() => bookCount(library)).toBe(1)
+      await expect(library.locator('.info-bar[data-notice="restored"]')).toContainText('還原了 1 本書')
+    })
+
     test('a zip that is not a backup is refused, and nothing changes', async () => {
       const { app, library } = opened
       const other = join(out, 'photos.zip')
