@@ -76,6 +76,8 @@ Add books with **Add books**, `Ctrl+O`, or by dragging files or a whole folder i
 - **A book file that has gone** (moved, deleted, or not yet downloaded by your sync app): the reader says so, and offers **Locate file…** or to remove the book.
 - Kindle books (MOBI, AZW3, AZW, PRC) open like any EPUB: contents, pictures, links, highlights, vertical text, Simplified/Traditional display and read aloud. Books locked by DRM, and Amazon's KFX, can't be opened; the reader says why.
 - TXT files: the encoding (UTF-8, UTF-16, Big5, GBK…) is detected, text wrapped at a fixed width (most Big5 files, Project Gutenberg's .txt) gets its paragraphs back, and the text is split into chapters.
+- Comics (CBZ, or a ZIP of pictures): two pages side by side, a drawing across two pages shown across both, and right to left for manga, when the file says so or with a switch in **Reading settings**. Pages can be JPEG, PNG, GIF, WebP or BMP. CBR (RAR) files, AVIF pictures and ZIPs with a password can't be opened.
+- FB2 books (`.fb2` and `.fb2.zip`): contents, pictures and notes, in whatever encoding the file names.
 
 **Audiobooks**
 - MP3, M4A, M4B, AAC, WAV, OGG and FLAC, with the title, author and cover read from MP3 tags.
