@@ -1,7 +1,8 @@
 # Looking a word up in place
 
-> **Status: proposed, 2026-12-15, waiting for approval.** Only a throwaway spike exists.
-> Measured on 2026-12-14 and 15 on one PC in Taiwan, unless a source is quoted.
+> **Status: approved and built, 2026-12-15, for 1.10.** Every default in section 9 was accepted.
+> Measured on 2026-12-14 and 15 on one PC in Taiwan, unless a source is quoted. Where building
+> it corrected the proposal, the text below says what is true now.
 
 Today a selection offers Translate and Search the web, and both leave the app. This is the
 design of a dictionary inside the reader: 教育部《重編國語辭典修訂本》 for Chinese, and ECDICT
@@ -12,8 +13,8 @@ design of a dictionary inside the reader: 教育部《重編國語辭典修訂�
 1. **Work offline.** The first time a reader looks a word up, Pagewell asks whether to
    download the dictionary that word needs, and shows its size and source. After that, no
    lookup goes online.
-2. **Download only what is needed.** Chinese is 14.7 MB (53.7 MB on disk). English is 8.6 MB
-   (31.8 MB on disk).
+2. **Download only what is needed.** Chinese is 14.6 MB (52.8 MB on disk). English is 6.1 MB
+   (19.5 MB on disk).
 3. **Build the Chinese data from the Ministry of Education's own release**, not from 萌典's
    copy. It is the same dictionary, five years newer, with a version number to credit.
 4. **Open the entry in a slip beside the line**, like a footnote. It comes from the selection
@@ -30,18 +31,16 @@ design of a dictionary inside the reader: 教育部《重編國語辭典修訂�
 | Edition | 2015_20260929 (September 2026) | 第六版, November 2021 |
 | Download from its source | 30.6 MB (a zip with one xlsx) | 14.7 MB (JSON, xz) |
 | Headwords | 161,182 | 161,194 |
-| As SQLite | 53.7 MB | 77.8 MB |
-| …packed with brotli | **14.7 MB** | 15.4 MB |
+| As SQLite | 52.8 MB | 77.8 MB |
+| …packed with brotli | **14.6 MB** | 15.4 MB |
 
 - **The entries are nearly the same.** 161,172 headwords are in both, and the text of 155 of
   them differs (word-class labels aside). Some of those are corrections: 来 to 來, 榖 to 穀.
 - **The Ministry's text is complete and in its printed order.** 萌典 splits each entry into
   definition, example, quotation and "also written" fields, which loses that order.
-- **In 29 places the Ministry's text has a picture** instead of a character (`&f2d9e_.gif;`). The
-  Ministry offers the pictures as a separate 0.9 MB download. Until we use them, each shows
-  as 〓.
-
-The spike still reads 萌典's copy, because its JSON was quicker to draw.
+- **In 48 places, in 40 entries, the Ministry's text has a picture** instead of a character
+  (`&f2d9e_.gif;`). The file carries the 35 pictures the Ministry offers (23 KB), drawn in the
+  ink of the text. One has no file, and shows as 〓.
 
 ### 2.2 Licence: CC BY-ND 3.0 TW
 
@@ -109,19 +108,24 @@ book shown in Traditional already gives Traditional text when selected.
   phonetics, earlier word lists, and WordNet for some English definitions. We cannot check the
   whole chain. We would credit ECDICT and add WordNet's notice (question 8).
 
-**The subset: 170,073 of 770,238 words.** It has every word with a frequency rank, and every
-single word with an English definition. A "harder word" below is one the book uses in lower
+**The commit matters.** The one of October 2026 gave glosses to 1,499 entries that had none, most
+of them slang whose English is copied from Urban Dictionary, which ECDICT cannot license. The
+files are built from the commit before it (January 2025), where those entries have no gloss and
+are left out.
+
+**The subset: 129,665 words.** It has every word with a frequency rank, and every single word
+with an English definition, except the forms that only lead to another word. A "harder word" below is one the book uses in lower
 case that is not on ECDICT's core lists (Collins, Oxford 3000, exams).
 
 | Subset | Words | SQLite | Harder words found: Pride and Prejudice / Jane Eyre / Moby Dick |
 | --- | --- | --- | --- |
 | Ranked only | 56,992 | 10.4 MB | 80 / 71 / 59% |
-| **Chosen** | **170,073** | **30.7 MB** | **96 / 89 / 78%** |
+| **Chosen** | **129,665** | **19.5 MB** | **96 / 89 / 78%** |
 | Everything | 770,238 | 67.1 MB | 97 / 92 / 83% |
 
 - The ranked list misses what a reader of Austen looks up: complaisance, twelvemonth, repine.
-- With 46,701 inflected forms the file is 31.8 MB, or 8.6 MB packed. The full CSV is 66 MB, and
-  ECDICT's own SQLite release unpacks to 851 MB.
+- That includes 46,539 inflected forms. It is 6.1 MB packed. The full CSV is 66 MB, and ECDICT's
+  own SQLite release unpacks to 851 MB.
 - The subset has no phrases. A selection of several words offers each word.
 
 **Glosses** are in Simplified. For a Traditional interface they are converted character by
@@ -246,7 +250,7 @@ two candidates. It is a small pleasure in the classics, not a way to pick readin
 ┌──────────────────────────────────────────────────┐
 │ 下載國語辭典，就能在書裡查字詞。                 │
 │ 教育部《重編國語辭典修訂本》                     │
-│ 下載 14.7 MB，占用 53.7 MB。從頁頁在 GitHub 的   │
+│ 下載 14 MB，占用 50 MB。從頁頁在 GitHub 的       │
 │ 發佈頁下載一次，之後查詢都在這台電腦上，不會連網。│
 │                          [在網路上搜尋]  [下載]  │
 └──────────────────────────────────────────────────┘
@@ -259,8 +263,8 @@ the dictionaries with their size, source, licence and Remove.
 
 | | **A. Download once (recommended)** | B. Bundle with the app | C. Online 萌典 |
 | --- | --- | --- | --- |
-| Installer | unchanged | about 23 MB more to download | unchanged |
-| Disk | 53.7 and 31.8 MB, for those who want them | 85.5 MB more for everyone | none |
+| Installer | unchanged | about 21 MB more to download | unchanged |
+| Disk | 52.8 and 19.5 MB, for those who want them | 72.3 MB more for everyone | none |
 | Works offline | after the download | from the first click | never |
 | What leaves the PC | one download request | nothing | every word looked up |
 | English | yes | yes | no: still needs ECDICT's file |
@@ -268,7 +272,7 @@ the dictionaries with their size, source, licence and Remove.
 | Depends on | GitHub, once | nothing | a volunteer service with no published limits |
 | Work beyond the slip | download, check, remove, Settings | packaging, and app updates carry the data | network errors, opt-in, privacy text |
 
-- **B is the runner-up**, and has the best first experience. It costs every install 85.5 MB for
+- **B is the runner-up**, and has the best first experience. It costs every install 72.3 MB for
   something not everyone uses. (The package of 1.9.0 is 180 MB.) The files could not go inside
   app.asar (section 7).
 - **C is the least work but the worst fit.** 萌典's API is good: CORS is open, entries are about
@@ -297,8 +301,8 @@ the dictionaries with their size, source, licence and Remove.
 | Later lookups | nothing | the word, each time |
 | Selecting text, opening a book | nothing | nothing |
 
-Offline-only is possible from the first day. The spike looked words up with the network
-switched off. If online lookups are ever added, they should be **opt-in and off by default**,
+Offline-only is possible from the first day: the end-to-end tests count what the app asks their
+server for, and a lookup asks for nothing. If online lookups are ever added, they should be **opt-in and off by default**,
 because what people look up says what they read.
 
 ### 6.2 PRIVACY.md for A, offline
@@ -357,8 +361,8 @@ about the English dictionary alone (section 2.2).
 
 ## 7. What the spike proved
 
-The spike is the one commit after this document, with the subject prefix `spike:`. It runs in
-the built app, off screen. Run it with `npx tsx e2e/spike-dictionary.ts <folder of books>`.
+The spike was dropped once the real thing was built. These are its measurements, in the built
+app, off screen.
 
 | Question | Answer |
 | --- | --- |
@@ -367,7 +371,7 @@ the built app, off screen. Run it with `npx tsx e2e/spike-dictionary.ts <folder 
 | …for the first English word? | 50 to 77 ms, which includes loading the Simplified-to-Traditional tables. |
 | How long does a lookup take in the main process? | 0.2 ms for a word, 2.5 ms to split a phrase. |
 | What does it cost in memory? | 0.3 MB with both files open, 3 MB after 4,000 lookups (measured in a process of its own). |
-| Does it work offline? | Yes, with the network switched off. |
+| Does it work offline? | Yes. (The spike's own check was weak: Electron's network emulation, which it switched to offline, does not affect `session.fetch`. The end-to-end tests check it properly.) |
 | Can SQLite read a file inside app.asar? | **No**: "unable to open database file". It reads from `app.asar.unpacked`, or any ordinary folder. |
 | Can the page reach 萌典 itself? | No, the content security policy blocks it. Through a main-process session limited to www.moedict.tw it can, and that session refuses other sites. |
 | Vertical text, dark page, keyboard? | All work, and the slip never covered its line. |
@@ -382,9 +386,14 @@ Two lessons for the real build:
   which React calls as a clean-up, and the whole reader goes blank. The app has no such case
   today.
 
-Not tested: a packaged build, PDFs, a real download, and screen readers.
+Building it taught two more:
 
-## 8. Building it, once approved
+- **Words can begin on one page and end on the next.** Their bounding box is then as high as the
+  page. The slip opens beside the part on the page they begin on.
+- **Compare the data with a second reading of it.** Doubled line ends in 1,719 entries showed only
+  when another program's reading of the same spreadsheet was set beside ours.
+
+## 8. How it was built
 
 1. The two data files: a build script from the Ministry's xlsx and ECDICT's CSV, with their
    licences and checksums.
@@ -394,8 +403,7 @@ Not tested: a packaged build, PDFs, a real download, and screen readers.
 4. The download, its errors (offline, disk full, wrong checksum), and Settings.
 5. PRIVACY.md, the README and the Store listing.
 
-**Later:** double-click to open, the Ministry's character pictures, Wikipedia summaries for
-names (online, so opt-in), and importing StarDict dictionaries (foliate-js has a reader for
+**Later:** double-click to open, Wikipedia summaries for names (online, so opt-in), and importing StarDict dictionaries (foliate-js has a reader for
 them, `dict.js`).
 
 ## 9. Questions for the owner
