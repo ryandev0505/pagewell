@@ -27,6 +27,7 @@ import { updateReaderSettings, updateSettings, useAppStore, useT } from '../lib/
 import { checkForUpdatesNow, useUpdateStatus } from '../lib/updates'
 import { useStoreApp } from '../lib/store-app'
 import { DataSettings } from './DataSettings'
+import { DictionarySettings } from './DictionarySettings'
 
 /** One row of the settings page (a WinUI "settings card"): icon, title, description, control. */
 export function SettingsCard({
@@ -148,6 +149,8 @@ export function SettingsPage(): React.JSX.Element {
         <ToggleSwitch on={settings.reader.keepAwake} label={t('keepAwake')} onChange={(v) => void updateReaderSettings({ keepAwake: v })} />
       </SettingsCard>
 
+      <DictionarySettings />
+
       <h2 className="settings-group">{t('readingGoals')}</h2>
       <SettingsCard icon={<IconGoal />} title={t('enableReadingGoals')} description={t('readingGoalsDesc')}>
         <ToggleSwitch
@@ -234,30 +237,32 @@ export function SettingsPage(): React.JSX.Element {
         </button>
       </SettingsCard>
       <p className="settings-credits">{t('aboutCredits')}</p>
-      {legal && <LegalTextDialog doc={legal} onClose={closeLegal} />}
+      {legal && <LegalTextDialog title={t(legal === 'license' ? 'licenseTitle' : 'thirdPartyTitle')} read={() => window.folio.readLegalText(legal)} onClose={closeLegal} />}
     </div>
   )
 }
 
-/** The licence or the third-party notices, read from the copies that ship with the app. */
-function LegalTextDialog({ doc, onClose }: { doc: LegalDocument; onClose(): void }): React.JSX.Element {
+/** A licence or the third-party notices, read from the copies that came with what they are of. */
+export function LegalTextDialog({ title, read, onClose }: { title: string; read(): Promise<string>; onClose(): void }): React.JSX.Element {
   const t = useT()
   const [text, setText] = useState<string | null>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
   useDialogFocus(dialogRef)
+  const actions = useRef({ read, onClose })
+  actions.current = { read, onClose }
 
   useEffect(() => {
     let live = true
-    window.folio
-      .readLegalText(doc)
+    actions.current
+      .read()
       .then((value) => live && setText(value))
       .catch((err) => live && setText(String(err)))
     closeRef.current?.focus()
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') {
         e.stopPropagation()
-        onClose()
+        actions.current.onClose()
       }
     }
     window.addEventListener('keydown', onKey, true)
@@ -265,9 +270,8 @@ function LegalTextDialog({ doc, onClose }: { doc: LegalDocument; onClose(): void
       live = false
       window.removeEventListener('keydown', onKey, true)
     }
-  }, [doc, onClose])
+  }, [])
 
-  const title = doc === 'license' ? t('licenseTitle') : t('thirdPartyTitle')
   return (
     <div className="dialog-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={dialogRef} className="dialog legal-dialog" role="dialog" aria-modal="true" aria-label={title}>
