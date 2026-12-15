@@ -271,9 +271,11 @@ test.describe.serial('Pagewell read aloud', () => {
     await expect.poll(async () => (await aloud(reader)).location).not.toBe(before)
     await reader.waitForTimeout(400)
     expect((await aloud(reader)).section).toBe(chapterTwo - 1)
+    const lastPage: string = await reader.evaluate(() => (window as any).__folioReader.getEngine().visibleText())
     await reader.keyboard.press('Control+Shift+U')
-    await expect.poll(async () => (await aloud(reader)).sentence?.section ?? -1).toBe(chapterTwo - 1)
     await expect.poll(async () => (await aloud(reader)).sentence?.section ?? -1, { timeout: 30_000 }).toBe(chapterTwo)
+    // it began on chapter I's last page: a page of little text is read before a poll sees it
+    expect(squeeze(lastPage)).toContain(squeeze((await aloud(reader)).spoken[0].text).slice(0, 20))
     // the page went with it, and the voice goes on reading
     await expect.poll(async () => (await aloud(reader)).section).toBe(chapterTwo)
     await expect.poll(() => markInView(reader)).toBe(true)
