@@ -6,7 +6,7 @@ import { IconCheck, IconChevronDown, IconX } from '../components/Icons'
 import { ToggleSwitch } from '../components/ToggleSwitch'
 import { resetTypeStyle, updateReaderSettings, updateTypeStyle, useAppStore, useT } from '../lib/app-store'
 import type { PdfEngine } from './engine/pdf-engine'
-import { getEngine, isChineseStyled, isPdf, setPanel, updateChineseDisplay, usePageScript, useReader } from './reader-store'
+import { getEngine, isChineseStyled, isPdf, setPanel, setRightToLeft, updateChineseDisplay, usePageScript, useReader } from './reader-store'
 import {
   FONT_CHOICES,
   FONT_SIZES,
@@ -189,6 +189,7 @@ export function ReadingPane(): React.JSX.Element {
   const chineseBook = useReader((s) => s.chineseBook)
   const verticalBook = useReader((s) => s.verticalBook)
   const fixedLayout = useReader((s) => s.fixedLayout)
+  const rtlBook = useReader((s) => s.rtlBook)
   // (a Traditional book with Simplified characters mixed in is Traditional to a reader of Simplified)
   const simplifiedBook = useReader((s) => readsAsSimplified({ chinese: s.chineseBook, simplified: s.simplifiedBook, mixed: s.mixedBook }, language))
   const shownTitle = useReader((s) => s.shownTitle)
@@ -413,7 +414,10 @@ export function ReadingPane(): React.JSX.Element {
             <Toggle label={t('verticalText')} on={!!chinese?.vertical} onChange={(v) => updateChineseDisplay({ vertical: v })} />
           )}
           {fixedLayout ? (
-            <Toggle label={t('twoPages')} on={style.multipleColumns} onChange={(v) => set({ multipleColumns: v })} />
+            <>
+              <Toggle label={t('twoPages')} on={style.multipleColumns} onChange={(v) => set({ multipleColumns: v })} />
+              <Toggle label={t('pagesRightToLeft')} on={rtlBook} onChange={setRightToLeft} />
+            </>
           ) : !isPdf && chinese?.vertical ? (
             <p className="rp-hint">{t('verticalPagesHint')}</p>
           ) : (

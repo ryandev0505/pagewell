@@ -131,6 +131,8 @@ export interface EpubEngineOptions {
   verticalBook?: boolean
   /** every page of the book is drawn at a fixed size (rendition:layout pre-paginated) */
   fixedLayout?: boolean
+  /** fixed pages: which way they turn (the reader's choice, or what the book says) */
+  rightToLeft?: boolean
 }
 
 function stripHash(href: string): string {
@@ -287,6 +289,7 @@ export class EpubEngine implements ReaderEngine {
     // here (ReaderApp), and its horizontal ones read left to right: epub.js lays both out as
     // it does any other book's.
     if (this.opts.verticalBook) (this.book as any).package.metadata.direction = 'ltr'
+    if (this.opts.fixedLayout) (this.book as any).package.metadata.direction = this.opts.rightToLeft ? 'rtl' : 'ltr'
     // A Chinese chapter's paragraphs are split and its headings marked where epub.js loads
     // it, so the page, search and the locations all see the same markup.
     ;(this.book.spine as any).hooks.content.register((doc: Document) => {

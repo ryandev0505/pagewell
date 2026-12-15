@@ -13,14 +13,23 @@ export interface PublishedLayout {
 
 export const REFLOWABLE: PublishedLayout = { vertical: false, fixed: false, rightToLeft: false }
 
-/** Reads a package document's layout: its spine's direction, its language, rendition:layout. */
+/** Whether pictures in a book in this language turn right to left when the book doesn't say. */
+export const turnsRightToLeft = (language: string | undefined): boolean => /^(ja|jpn)\b/i.test(language ?? '')
+
+/**
+ * Reads a package document's layout: its spine's direction, its language, rendition:layout.
+ * Fixed pages whose book gives no direction turn as books in its language do: a Japanese
+ * one's right to left.
+ */
 export function opfLayout(opf: string): PublishedLayout {
-  const turnsLeft = /<spine\b[^>]*\bpage-progression-direction\s*=\s*["']rtl["']/i.test(opf)
+  const direction = /<spine\b[^>]*\bpage-progression-direction\s*=\s*["'](rtl|ltr)["']/i.exec(opf)?.[1].toLowerCase()
+  const turnsLeft = direction === 'rtl'
   const language = /<dc:language\b[^>]*>\s*([A-Za-z]+)/i.exec(opf)?.[1] ?? ''
   const fixed = /<meta\b[^>]*\bproperty\s*=\s*["']rendition:layout["'][^>]*>\s*pre-paginated\s*</i.test(opf)
   // vertical lines turn right to left; so do Arabic and Hebrew, whose lines are horizontal
   const vertical = turnsLeft && !fixed && /^(zh|zho|chi|ja|jpn|ko|kor)$/i.test(language)
-  return { vertical, fixed, rightToLeft: turnsLeft && !vertical }
+  const rightToLeft = turnsLeft ? !vertical : fixed && !direction && turnsRightToLeft(language)
+  return { vertical, fixed, rightToLeft }
 }
 
 /** The layout of an EPUB file (see opfLayout); a file without a package document reflows. */

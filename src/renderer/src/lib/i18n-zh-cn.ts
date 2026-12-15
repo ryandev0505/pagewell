@@ -156,6 +156,7 @@ export const zhCN: Record<I18nKey, string> = {
   verticalPagesHint: '竖排时翻页阅读，从右往左翻。',
   fixedLayoutHint: '这本书是固定版式：每一页按原书的样子显示，字体和文字大小不能调整。',
   twoPages: '双页并排',
+  pagesRightToLeft: '从右往左翻',
   showTraditional: '以繁体显示',
   keepSimplified: '保持简体',
   simplifiedPrompt: '这本书是简体中文，要以繁体显示吗？',

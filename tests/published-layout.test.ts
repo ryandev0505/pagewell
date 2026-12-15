@@ -37,6 +37,17 @@ describe('opfLayout', () => {
     expect(opfLayout(opf('ja', RTL, FIXED))).toEqual({ vertical: false, fixed: true, rightToLeft: true })
     expect(opfLayout(opf('en', '', '<meta property="rendition:layout">reflowable</meta>'))).toEqual(REFLOWABLE)
   })
+
+  it('turns fixed pages as the book says, or right to left when it is Japanese and does not say', () => {
+    const turns = (language: string, spine: string): boolean => opfLayout(opf(language, spine, FIXED)).rightToLeft
+    expect(turns('ja', '')).toBe(true)
+    expect(turns('ja-JP', ' page-progression-direction="default"')).toBe(true)
+    expect(turns('ja', ' page-progression-direction="ltr"')).toBe(false)
+    expect(turns('zh-TW', '')).toBe(false)
+    expect(turns('zh-TW', RTL)).toBe(true)
+    // (text that reflows is left to right unless it says otherwise)
+    expect(opfLayout(opf('ja', ''))).toEqual(REFLOWABLE)
+  })
 })
 
 describe('publishedLayout', () => {

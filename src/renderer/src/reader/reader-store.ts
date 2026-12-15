@@ -59,6 +59,8 @@ interface ReaderState {
   fixedLayout: boolean
   /** the book's pages turn right to left without vertical lines (Arabic, Hebrew, a manga) */
   rtlBook: boolean
+  /** goes up when the book is to be opened again as it is set now (see setRightToLeft) */
+  openings: number
   /** the book's text reads as Simplified (Reading settings offers Traditional); before the
    * text is read, what the book's metadata says (zh-CN) */
   simplifiedBook: boolean
@@ -111,6 +113,7 @@ export const useReader = create<ReaderState>(() => ({
   verticalBook: false,
   fixedLayout: false,
   rtlBook: false,
+  openings: 0,
   simplifiedBook: false,
   traditionalBook: false,
   mixedBook: false,
@@ -238,6 +241,18 @@ export function updateChineseDisplay(patch: Partial<ChineseDisplay>): void {
   const chinese: ChineseDisplay = { ...useReader.getState().data.chinese, ...patch, asked: true }
   useReader.setState((s) => ({ data: { ...s.data, chinese }, conversionPrompt: null }))
   persist({ chinese })
+}
+
+/**
+ * Which way the pages of a book of fixed pages turn, kept with the book. The book is opened
+ * again at the page it is on: which pages face each other follows from it.
+ */
+export function setRightToLeft(rightToLeft: boolean): void {
+  const { data, status } = useReader.getState()
+  // (one opening at a time)
+  if (status !== 'ready') return
+  useReader.setState((s) => ({ data: { ...s.data, rightToLeft }, status: 'loading', openings: s.openings + 1 }))
+  persist({ rightToLeft, ...(data.location ? { location: data.location, progress: data.progress } : {}) })
 }
 
 function setAnnotations(annotations: Annotation[]): void {

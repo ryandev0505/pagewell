@@ -559,6 +559,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
   const ratio = usePixelRatio()
   const fixedLayout = useReader((s) => s.fixedLayout)
   const rtlBook = useReader((s) => s.rtlBook)
+  const openings = useReader((s) => s.openings)
   const engSettings = useMemo(
     () => engineSettings(settings, kindForSettings, chinese, script, ratio, fixedLayout),
     [settings, kindForSettings, chinese, script, ratio, fixedLayout]
@@ -639,8 +640,10 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
       const kindle = record.format === 'mobi' ? await mobiToEpub(file) : undefined
       // a book its publisher set in vertical lines opens in them, until the reader says otherwise
       const layout = record.format === 'epub' || kindle ? await publishedLayout(kindle ?? file).catch(() => REFLOWABLE) : REFLOWABLE
+      // fixed pages turn the way the reader chose for this book, or else as the book says
+      const rightToLeft = layout.fixed ? (data.rightToLeft ?? layout.rightToLeft) : layout.rightToLeft
       if (layout.vertical && data.chinese?.vertical === undefined) data = { ...data, chinese: { ...data.chinese, vertical: true } }
-      useReader.setState({ data, verticalBook: layout.vertical, fixedLayout: layout.fixed, rtlBook: layout.rightToLeft })
+      useReader.setState({ data, verticalBook: layout.vertical, fixedLayout: layout.fixed, rtlBook: rightToLeft })
       if (disposed || !viewportRef.current) return
       const app = useAppStore.getState()
       const kind = record.format === 'pdf' ? 'pdf' : 'epub'
@@ -700,7 +703,8 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
           cachedPageCounts: data.pageCounts,
           cjk,
           verticalBook: layout.vertical,
-          fixedLayout: layout.fixed
+          fixedLayout: layout.fixed,
+          rightToLeft
         })
       }
       setEngine(created)
@@ -733,7 +737,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
       stopSpeaking()
       setEngine(null)
     }
-  }, [bookId])
+  }, [bookId, openings])
 
   // Keep settings and the book record in sync with other windows.
   useEffect(() => {

@@ -2477,6 +2477,51 @@ test.describe.serial('Pagewell books of fixed pages', () => {
       await app.close()
     }
   })
+
+  test('its reader can turn the pages the other way, and the book remembers', async () => {
+    const { app, library } = await launchApp()
+    try {
+      await importFixtures(library, ['fixed.epub'])
+      const open = async (): Promise<Page> => {
+        const page = await openReader(app, library, '固定版面')
+        await waitReady(page)
+        return page
+      }
+      const ids = (page: Page): Promise<string> =>
+        page.evaluate(() =>
+          [...document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')]
+            .sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left)
+            .map((frame) => frame.contentDocument?.querySelector('.sheet')?.id)
+            .join(' ')
+        )
+      const reader = await open()
+      await reader.keyboard.press('ArrowLeft')
+      await expect.poll(() => ids(reader)).toBe('p3 p2')
+      await expect.poll(async () => (await readerState(reader)).relocation.pageLeft).toBe(2)
+      await reader.click('button[aria-label="閱讀設定"]')
+      const toggle = reader.locator('.rp-toggle:has-text("從右往左翻") button')
+      await expect(toggle).toHaveAttribute('aria-checked', 'true')
+      await toggle.click()
+      // page 2, on the side its book puts it, and the right arrow goes on
+      await expect.poll(() => ids(reader)).toBe('p2')
+      await waitReady(reader)
+      await expect(toggle).toHaveAttribute('aria-checked', 'false')
+      await expect(reader.locator('.page-arrow.right')).toHaveAttribute('aria-label', '下一頁')
+      await reader.keyboard.press('Escape')
+      await reader.keyboard.press('ArrowRight')
+      await expect.poll(() => ids(reader)).toBe('p3 p4')
+      await expect.poll(async () => (await readerState(reader)).relocation.pageLeft).toBe(3)
+      const closed = reader.waitForEvent('close')
+      await reader.evaluate(() => window.folio.closeWindow()).catch(() => undefined)
+      await closed
+      const again = await open()
+      await expect.poll(() => ids(again)).toBe('p3 p4')
+      await again.keyboard.press('ArrowLeft')
+      await expect.poll(() => ids(again)).toBe('p2')
+    } finally {
+      await app.close()
+    }
+  })
 })
 
 test.describe.serial('Pagewell before its first book', () => {

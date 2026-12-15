@@ -278,6 +278,8 @@ export interface BookData {
   pdfScale?: string
   /** how this book's Chinese text is shown */
   chinese?: ChineseDisplay
+  /** a book of fixed pages (a comic): the reader's choice of which way its pages turn */
+  rightToLeft?: boolean
   /** where reading aloud was: the CFI of the start of the sentence it read last */
   readAloud?: string
   /** the pages of each chapter file in the last few layouts the book was read in, newest first */
