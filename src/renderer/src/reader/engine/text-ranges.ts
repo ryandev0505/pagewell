@@ -50,3 +50,53 @@ export function snapSelectionToWords(doc: Document): void {
   const b = wordBounds((startContainer as Text).data, startOffset, (endContainer as Text).data, endOffset)
   if (b.start !== startOffset || b.end !== endOffset) selection.setBaseAndExtent(startContainer, b.start, endContainer, b.end)
 }
+
+/** How far around a character its word is looked for: further than any word is long. */
+const WORD_CONTEXT = 64
+
+/**
+ * The Chinese or Japanese word that a character of a text is in. Undefined for anything else
+ * (Latin words, punctuation), where the browser's own choice will do.
+ */
+export function cjkWordAround(text: string, at: number): { start: number; end: number } | undefined {
+  if (at < 0 || at >= text.length || !HAN_OR_KANA.test(text[at])) return undefined
+  const from = Math.max(0, at - WORD_CONTEXT)
+  const segment = new Intl.Segmenter('zh', { granularity: 'word' }).segment(text.slice(from, at + WORD_CONTEXT)).containing(at - from)
+  if (!segment) return undefined
+  let start = from + segment.index
+  let end = start + segment.segment.length
+  // a word's own characters only: a segment can keep a space or an added joiner beside them
+  while (start < at && !HAN_OR_KANA.test(text[start])) start++
+  while (end > at + 1 && !HAN_OR_KANA.test(text[end - 1])) end--
+  return { start, end }
+}
+
+/** The character of a text drawn under a point, in the document's own coordinates. */
+function characterAt(doc: Document, x: number, y: number): { node: Text; index: number } | undefined {
+  const caret = doc.caretPositionFromPoint(x, y)
+  if (caret?.offsetNode.nodeType !== 3) return undefined
+  const node = caret.offsetNode as Text
+  // the caret is at the nearest edge, so the character is on either side of it, past any
+  // characters with no width of their own
+  for (let index = caret.offset + 1; index >= caret.offset - 3; index--) {
+    if (index < 0 || index >= node.data.length) continue
+    const range = doc.createRange()
+    range.setStart(node, index)
+    range.setEnd(node, index + 1)
+    for (const r of range.getClientRects()) {
+      if (r.width > 0 && r.height > 0 && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return { node, index }
+    }
+  }
+  return undefined
+}
+
+/**
+ * Selects the Chinese word under a double-click. The browser selects the word after the edge
+ * between characters nearest to the click: on the second half of a word's last character, the
+ * next word.
+ */
+export function selectCjkWordAt(doc: Document, x: number, y: number): void {
+  const under = characterAt(doc, x, y)
+  const word = under && cjkWordAround(under.node.data, under.index)
+  if (word) doc.getSelection()?.setBaseAndExtent(under.node, word.start, under.node, word.end)
+}

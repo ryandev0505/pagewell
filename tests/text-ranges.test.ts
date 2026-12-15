@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { tokenOffsets, wordBounds } from '../src/renderer/src/reader/engine/text-ranges'
+import { cjkWordAround, tokenOffsets, wordBounds } from '../src/renderer/src/reader/engine/text-ranges'
 
 const words = (text: string): string[] => tokenOffsets(text).map(([s, e]) => text.slice(s, e))
 
@@ -56,5 +56,43 @@ describe('selections widened to whole words', () => {
     const text = 'tired of sit­ting by'
     const b = wordBounds(text, 0, text, text.indexOf('sit') + 2)
     expect(text.slice(b.start, b.end)).toBe('tired of sit­ting')
+  })
+})
+
+const WORD_JOINER = String.fromCodePoint(0x2060)
+
+describe('the Chinese word under a double-click', () => {
+  const at = (text: string, char: string): string | undefined => {
+    const w = cjkWordAround(text, text.indexOf(char))
+    return w && text.slice(w.start, w.end)
+  }
+
+  it('is the word the character is in, whichever of its characters', () => {
+    const text = '卻說雨村忙回頭看時，不是別人，乃是當日同僚'
+    expect(at(text, '雨')).toBe('雨村')
+    expect(at(text, '村')).toBe('雨村')
+    expect(at(text, '僚')).toBe('同僚')
+    // a word of one character is that character
+    expect(at(text, '忙')).toBe('忙')
+  })
+
+  it('keeps out spaces and the characters Pagewell adds beside punctuation', () => {
+    expect(at('通靈　寶玉', '靈')).toBe('通靈')
+    expect(at(`雨村${WORD_JOINER}，忙回頭`, '村')).toBe('雨村')
+    expect(at(`「${WORD_JOINER}開卷`, '開')).toBe('開卷')
+  })
+
+  it('works far into a long paragraph', () => {
+    const text = '話說'.repeat(4000) + '雨村忙回頭'
+    const i = text.indexOf('村')
+    const w = cjkWordAround(text, i)!
+    expect(text.slice(w.start, w.end)).toBe('雨村')
+  })
+
+  it('leaves punctuation, Latin words and places past the end to the browser', () => {
+    expect(cjkWordAround('說，Alice', 1)).toBeUndefined()
+    expect(cjkWordAround('說，Alice', 3)).toBeUndefined()
+    expect(cjkWordAround('說', 1)).toBeUndefined()
+    expect(cjkWordAround('說', -1)).toBeUndefined()
   })
 })

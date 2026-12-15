@@ -743,6 +743,41 @@ test.describe.serial('Pagewell', () => {
     await reader.close()
   })
 
+  test('Chinese: a double-click selects the word under it, on either half of its characters', async () => {
+    const reader = await openReader(ctx.app, ctx.library, '西遊記')
+    await waitReady(reader)
+    // a word of two characters in the middle of the page, and the second half of its second one
+    const target = await reader.evaluate(() => {
+      const view = document.querySelector('.reader-viewport')!.getBoundingClientRect()
+      const segmenter = new Intl.Segmenter('zh', { granularity: 'word' })
+      for (const frame of document.querySelectorAll('.reader-viewport iframe')) {
+        const doc = (frame as HTMLIFrameElement).contentDocument!
+        const at = frame.getBoundingClientRect()
+        const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT)
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          for (const { segment, index, isWordLike } of segmenter.segment(node.textContent ?? '')) {
+            if (!isWordLike || !/^[\u4e00-\u9fff]{2}$/.test(segment)) continue
+            const range = doc.createRange()
+            range.setStart(node, index + 1)
+            range.setEnd(node, index + 2)
+            const r = range.getBoundingClientRect()
+            const x = at.left + r.left + r.width * 0.8
+            const y = at.top + r.top + r.height / 2
+            if (x > view.left + view.width * 0.2 && x < view.right - view.width * 0.2 && y > view.top + 80 && y < view.bottom - 80) return { word: segment, x, y }
+          }
+        }
+      }
+      return null
+    })
+    expect(target).not.toBeNull()
+    await reader.mouse.dblclick(target!.x, target!.y)
+    // the browser alone would take the next word; the selection menu comes up on this one
+    await expect(reader.locator('.sel-actions')).toBeVisible()
+    const selected = await reader.evaluate(() => (window as any).__folioReader.useReader.getState().selection?.text)
+    expect(selected).toBe(target!.word)
+    await reader.close()
+  })
+
   test('Audiobooks: import, Audiobooks section, player with resume position', async () => {
     const { library, app } = ctx
     await importFixtures(library, ['tone-audiobook.wav'])
