@@ -9,7 +9,7 @@ import { IconChevronDown, IconDownload, IconGrid, IconList, IconPlus, IconSearch
 import { isMenuOpen, MenuHost, MenuItem, openMenuBelow } from '../components/Menu'
 import { updateSettings, useAppStore, useLibraryDark, useT } from '../lib/app-store'
 import '../styles/library.css'
-import { addBooksViaDialog, importPaths, newCollection, removeBooksWithConfirm } from './actions'
+import { addBooksViaDialog, importPaths, newCollection, removeBooksWithConfirm, reportImport } from './actions'
 import { BookGrid, BookList } from './BookViews'
 import { EmptyLibrary } from './EmptyLibrary'
 import { EmptyPage } from './EmptyPage'
@@ -139,6 +139,15 @@ export default function LibraryApp(): React.JSX.Element {
   useEffect(() => {
     queueMetadataExtraction(books)
   }, [books])
+
+  // Files opened with Pagewell that it could not add: says why, as an import here does. Asked
+  // for once the library is in (and its language known), and whenever there is more to say.
+  useEffect(() => {
+    if (!loaded) return
+    const tell = (): void => void window.folio.takeOpenReport().then((report) => report && reportImport(report, t))
+    tell()
+    return window.folio.onOpenReport(tell)
+  }, [loaded, t])
 
   // Keep the selected section valid when a collection disappears.
   useEffect(() => {

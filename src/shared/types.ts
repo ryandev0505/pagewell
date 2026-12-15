@@ -395,6 +395,10 @@ export interface FolioApi {
   platform: string
   getLibrary(): Promise<LibraryState>
   importFiles(paths?: string[]): Promise<ImportResult>
+  /** files opened with Pagewell (from File Explorer) were not all added: takeOpenReport says why */
+  onOpenReport(cb: () => void): () => void
+  /** what came of the files last opened with Pagewell, when some could not be added; given once */
+  takeOpenReport(): Promise<ImportResult | null>
   pathForFile(file: File): string
   updateBook(id: string, patch: Partial<BookRecord>): Promise<void>
   removeBooks(ids: string[]): Promise<void>
@@ -507,6 +511,8 @@ export interface FolioApi {
 export const IPC = {
   getLibrary: 'library:get',
   importFiles: 'library:import',
+  openReport: 'event:open-report',
+  takeOpenReport: 'library:take-open-report',
   updateBook: 'library:update-book',
   removeBooks: 'library:remove-books',
   reorderBooks: 'library:reorder-books',

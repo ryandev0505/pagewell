@@ -16,6 +16,8 @@ const api: FolioApi = {
   platform: process.platform,
   getLibrary: () => ipcRenderer.invoke(IPC.getLibrary),
   importFiles: (paths) => ipcRenderer.invoke(IPC.importFiles, paths ?? null),
+  onOpenReport: (cb) => subscribe<[]>(IPC.openReport, cb),
+  takeOpenReport: () => ipcRenderer.invoke(IPC.takeOpenReport),
   pathForFile: (file) => webUtils.getPathForFile(file),
   updateBook: (id, patch) => ipcRenderer.invoke(IPC.updateBook, id, patch),
   removeBooks: (ids) => ipcRenderer.invoke(IPC.removeBooks, ids),

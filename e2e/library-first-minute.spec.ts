@@ -1,7 +1,9 @@
 import { _electron as electron, expect, Page, test } from '@playwright/test'
-import { mkdtempSync, readFileSync, writeFileSync } from 'fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
+import JSZip from 'jszip'
+import { writeBackup } from '../src/main/backup'
 import { FIXTURES, importFixtures, launchApp, Launched, openReader, ROOT } from './launch'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -522,6 +524,36 @@ test.describe.serial('Pagewell on Windows', () => {
       } finally {
         await app.close()
       }
+    }
+  })
+
+  test('a zip opened from File Explorer that is no comic says why it was not added, at a first start and later', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pagewell-openwith-'))
+    const docs = join(dir, 'docs.zip')
+    writeFileSync(docs, await new JSZip().file('readme.txt', 'no comic').generateAsync({ type: 'nodebuffer' }))
+    // a backup as Settings makes one, with a cover in it
+    const backup = join(dir, 'Pagewell-backup-2026-12-15-2100.zip')
+    await writeBackup(backup, { app: 'Pagewell', version: '1.10.0', createdAt: 1, books: 0, includesBooks: false }, [
+      { name: 'library.json', data: Buffer.from('{"books":[]}') },
+      { name: 'covers/a.jpg', file: join(ROOT, 'resources', 'icon.png') }
+    ])
+    const app = await electron.launch({
+      args: [ROOT, '--lang=zh-TW', docs],
+      cwd: ROOT,
+      env: { ...process.env, PAGEWELL_USER_DATA: mkdtempSync(join(tmpdir(), 'pagewell-e2e-')), PAGEWELL_TEST: '1', PAGEWELL_HIDDEN: '1', ELECTRON_RENDERER_URL: '' }
+    })
+    try {
+      const library = await app.firstWindow()
+      await expect(library.locator('.toast')).toContainText('docs.zip（不支援的格式）')
+      // a file opened while Pagewell is running comes as a second start of it
+      await app.evaluate(({ app: electronApp }, path) => {
+        electronApp.emit('second-instance', {}, ['Pagewell.exe', path], process.cwd())
+      }, backup)
+      await expect(library.locator('.toast', { hasText: 'Pagewell-backup-' })).toContainText('這是頁頁的備份，請到「設定 › 你的資料 › 從備份還原」')
+      expect(await library.evaluate(async () => (await window.folio.getLibrary()).books.length)).toBe(0)
+    } finally {
+      await app.close()
+      rmSync(dir, { recursive: true, force: true })
     }
   })
 

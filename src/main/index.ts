@@ -32,6 +32,7 @@ import {
   BookData,
   BookFormat,
   BookRecord,
+  ImportResult,
   IPC,
   Language,
   LegalDocument,
@@ -140,6 +141,12 @@ function bookPathsFromArgv(argv: string[], cwd = process.cwd()): string[] {
     .filter((path) => existsSync(path))
 }
 
+/**
+ * What came of files opened from File Explorer that could not all be added, until the
+ * library window has said so: at a first start the window is not ready to be told.
+ */
+let openReport: ImportResult | null = null
+
 async function openPaths(paths: string[]): Promise<void> {
   if (!store) {
     pendingOpenPaths.push(...paths)
@@ -148,6 +155,10 @@ async function openPaths(paths: string[]): Promise<void> {
   const result = await store.importFiles(paths)
   broadcastLibrary()
   showLibraryWindow()
+  if (result.rejected.length) {
+    openReport = result
+    libraryWindow?.webContents.send(IPC.openReport)
+  }
   const toOpen = [...result.added, ...result.duplicates]
   for (const book of toOpen.slice(0, 5)) openReader(book.id)
 }
@@ -849,6 +860,12 @@ function registerIpc(): void {
     const result = await store.importFiles(files)
     broadcastLibrary()
     return result
+  })
+
+  ipcMain.handle(IPC.takeOpenReport, () => {
+    const report = openReport
+    openReport = null
+    return report
   })
 
   ipcMain.handle(IPC.updateBook, (_e, id: unknown, patch: unknown) => {
