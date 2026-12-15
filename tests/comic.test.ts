@@ -278,9 +278,20 @@ describe('adding zips to the library', () => {
   })
 
   it('reads the FB2 in a zip, and only an FB2 whose name stays in it', async () => {
-    const path = await zipOf('two.fb2.zip', { 'b2.fb2': 'two', 'b1.fb2': 'one', '__MACOSX/._a.fb2': 'x' }, 'DEFLATE')
+    const path = await zipOf('tale2.fb2.zip', { 'b1.fb2': 'one', '__MACOSX/._b1.fb2': 'x', 'cover.jpg': 'x' }, 'DEFLATE')
+    expect(await isZippedFb2(path)).toBe(true)
     expect((await zippedFb2(path)).toString()).toBe('one')
     expect(await isZippedFb2(await zipOf('up.fb2.zip', { '../a.fb2': 'x' }))).toBe(false)
+  })
+
+  it('takes a plain zip with one FB2 in it for that book, and not a zip of several', async () => {
+    const store = new LibraryStore(join(dir, 'library-fb2'))
+    const one = await zipOf('12345.zip', { 'tale.fb2': '<FictionBook/>', 'cover.png': png(1, 2) })
+    const many = await zipOf('library.zip', { 'a.fb2': 'a', 'b.fb2': 'b' })
+    const { added, rejected } = await store.importFiles([one, many])
+    expect(rejected).toEqual([many])
+    expect(added.map((b) => [b.title, b.format, b.fileName])).toEqual([['12345', 'fb2', `${added[0].id}.fb2.zip`]])
+    expect((await store.readBookFile(added[0].id)).toString()).toBe('<FictionBook/>')
   })
 
   it('says why a file can’t be read, and not that it is no comic', async () => {

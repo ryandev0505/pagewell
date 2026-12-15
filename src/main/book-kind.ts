@@ -9,10 +9,10 @@ import { isComic, isZippedFb2 } from './comic'
 export type BookKind = { format: BookFormat; extension: string } | { refused: ImportRejectReason }
 
 /**
- * What a file is as a book. A zip has to hold what its name says (a comic, a picture; a
- * .fb2.zip, an FB2 book); other files are taken as they are named, and a damaged one says
- * so when it is opened. A zip that can't be read (no permission, a cloud copy that isn't
- * here) is an error.
+ * What a file is as a book. A zip with one FB2 in it is that book, whatever the zip is
+ * called, and is kept as a .fb2.zip; one with pictures is a comic; any other is no book.
+ * Other files are taken as they are named, and a damaged one says so when it is opened. A
+ * zip that can't be read (no permission, a cloud copy that isn't here) is an error.
  */
 export async function bookKind(path: string): Promise<BookKind> {
   const name = basename(path)
@@ -22,6 +22,6 @@ export async function bookKind(path: string): Promise<BookKind> {
   const zipped = format === 'comic' || extension === '.fb2.zip'
   if (!zipped) return { format, extension }
   if (await isBackup(path)) return { refused: 'backup' }
-  const holds = format === 'comic' ? await isComic(path) : await isZippedFb2(path)
-  return holds ? { format, extension } : { refused: 'unsupported' }
+  if (await isZippedFb2(path)) return { format: 'fb2', extension: '.fb2.zip' }
+  return format === 'comic' && (await isComic(path)) ? { format, extension } : { refused: 'unsupported' }
 }
