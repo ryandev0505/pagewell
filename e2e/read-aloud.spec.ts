@@ -72,6 +72,28 @@ async function goToChapter(reader: Page, label: string): Promise<void> {
   await reader.waitForTimeout(500)
 }
 
+/**
+ * Opens the last page with some words on it before a chapter, and gives that chapter's section
+ * and the page's text. (On a small window, as on CI, the very last page can hold only a row of
+ * asterisks, which reading aloud passes by.)
+ */
+async function pageBefore(reader: Page, label: string, letters = 40): Promise<{ chapter: number; text: string }> {
+  await goToChapter(reader, label)
+  const chapter = (await aloud(reader)).section
+  const visible = (): Promise<string> => reader.evaluate(() => (window as any).__folioReader.getEngine().visibleText())
+  for (let turns = 0; turns < 4; turns++) {
+    const last = await visible()
+    await reader.keyboard.press('ArrowLeft')
+    await expect.poll(async () => { const now = await visible(); return now && now !== last ? now : '' }).not.toBe('')
+    const text = await visible()
+    if ((text.match(/\p{L}/gu)?.length ?? 0) >= letters) {
+      await expect.poll(async () => (await aloud(reader)).section).toBe(chapter - 1)
+      return { chapter, text }
+    }
+  }
+  throw new Error(`no page with words before ${label}`)
+}
+
 const bar = (reader: Page) => reader.locator('[data-testid="read-aloud-bar"]')
 
 test.describe.serial('Pagewell read aloud', () => {
@@ -263,15 +285,7 @@ test.describe.serial('Pagewell read aloud', () => {
 
   test('reading goes on into the next chapter', async () => {
     const reader = await openBook('Wonderland', { msPerChar: 3 })
-    // the last page of chapter I
-    await goToChapter(reader, 'CHAPTER II.')
-    const chapterTwo = (await aloud(reader)).section
-    const before = (await aloud(reader)).location
-    await reader.keyboard.press('ArrowLeft')
-    await expect.poll(async () => (await aloud(reader)).location).not.toBe(before)
-    await reader.waitForTimeout(400)
-    expect((await aloud(reader)).section).toBe(chapterTwo - 1)
-    const lastPage: string = await reader.evaluate(() => (window as any).__folioReader.getEngine().visibleText())
+    const { chapter: chapterTwo, text: lastPage } = await pageBefore(reader, 'CHAPTER II.')
     await reader.keyboard.press('Control+Shift+U')
     await expect.poll(async () => (await aloud(reader)).sentence?.section ?? -1, { timeout: 30_000 }).toBe(chapterTwo)
     // it began on chapter I's last page: a page of little text is read before a poll sees it
@@ -289,12 +303,7 @@ test.describe.serial('Pagewell read aloud', () => {
     // second (measured on CI, 2026-12-13), which epub.js waits on to turn a page.
     test.skip(process.env.PAGEWELL_HIDDEN === '1', 'minimizes a real window: runs on CI')
     const reader = await openBook('Wonderland', { msPerChar: 3 })
-    await goToChapter(reader, 'CHAPTER II.')
-    const chapterTwo = (await aloud(reader)).section
-    const before = (await aloud(reader)).location
-    await reader.keyboard.press('ArrowLeft')
-    await expect.poll(async () => (await aloud(reader)).location).not.toBe(before)
-    await reader.waitForTimeout(400)
+    const { chapter: chapterTwo } = await pageBefore(reader, 'CHAPTER II.')
     await reader.keyboard.press('Control+Shift+U')
     await expect.poll(async () => (await aloud(reader)).phase).toBe('playing')
     const minimized = (): Promise<boolean> =>
@@ -313,10 +322,7 @@ test.describe.serial('Pagewell read aloud', () => {
 
   test('while the next chapter is looked for, the voice is not started again', async () => {
     const reader = await openBook('Wonderland', { msPerChar: 3 })
-    await goToChapter(reader, 'CHAPTER II.')
-    const chapterTwo = (await aloud(reader)).section
-    await reader.keyboard.press('ArrowLeft')
-    await expect.poll(async () => (await aloud(reader)).section).toBe(chapterTwo - 1)
+    const { chapter: chapterTwo } = await pageBefore(reader, 'CHAPTER II.')
     // looking for the next chapter takes a while, as past a long run of pages of pictures
     await reader.evaluate(() => {
       const engine = (window as any).__folioReader.getEngine()
@@ -382,14 +388,11 @@ test.describe.serial('Pagewell read aloud', () => {
 
   test('the sleep timer pauses at the end of the chapter', async () => {
     const reader = await openBook('Wonderland', { msPerChar: 3 })
-    await goToChapter(reader, 'CHAPTER II.')
-    const chapterTwo = (await aloud(reader)).section
-    await reader.keyboard.press('ArrowLeft')
-    await expect.poll(async () => (await aloud(reader)).section).toBe(chapterTwo - 1)
+    // enough words to pause before they are read (3 ms a letter)
+    const { chapter: chapterTwo } = await pageBefore(reader, 'CHAPTER II.', 400)
     await reader.keyboard.press('Control+Shift+U')
     await expect.poll(async () => (await aloud(reader)).phase).toBe('playing')
-    // set while paused in chapter I: the last page of a chapter can be read before a menu is
-    // opened (on a small screen it holds a few lines)
+    // set while paused in chapter I: a page can be read before a menu is opened
     await reader.keyboard.press('Space')
     await expect.poll(async () => (await aloud(reader)).phase).toBe('paused')
     expect((await aloud(reader)).sentence.section).toBe(chapterTwo - 1)
