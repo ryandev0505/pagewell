@@ -100,6 +100,7 @@ Add books with **Add books**, `Ctrl+O`, or by dragging files or a whole folder i
 | Contents / thumbnails (PDF) | `Ctrl+T` / `Ctrl+Shift+T` |
 | Add bookmark / show bookmarks | `Ctrl+D` / `Ctrl+Shift+D` |
 | Notes and highlights | `Ctrl+Shift+N` |
+| Look up the selected word | `D` |
 | Search (library / book) | `Ctrl+F` |
 | Bigger / smaller / reset text | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` |
 | Go to the start / end | `Home` / `End` |
@@ -116,6 +117,7 @@ Pagewell has no accounts, no ads and no telemetry (the full [privacy policy](PRI
 It goes online only when:
 - it checks GitHub for a new version, at start and once a day (you can turn this off in Settings; the Microsoft Store version leaves updates to the Store);
 - you browse Free books, its books or its audiobooks (gutendex.com, gutenberg.org, librivox.org and archive.org);
+- you agree to download a dictionary, once, from Pagewell's releases on GitHub (looking words up then stays on your PC);
 - you choose **Translate** or **Search Web** for selected text, which opens Google in your browser (Bing in the Simplified Chinese interface, as Google can't be reached from mainland China).
 
 ## Building from source

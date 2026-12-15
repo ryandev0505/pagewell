@@ -115,6 +115,7 @@
 | 目錄 / 縮圖（PDF） | `Ctrl+T` / `Ctrl+Shift+T` |
 | 加入書籤 / 顯示書籤 | `Ctrl+D` / `Ctrl+Shift+D` |
 | 畫線與筆記 | `Ctrl+Shift+N` |
+| 查選取的字詞 | `D` |
 | 搜尋（書櫃 / 書中） | `Ctrl+F` |
 | 放大 / 縮小 / 重設文字 | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` |
 | 跳到開頭 / 結尾 | `Home` / `End` |
@@ -131,6 +132,7 @@ Pagewell 沒有帳號、廣告，也不蒐集任何使用資料（完整的[隱�
 只有以下情況會連網：
 - 啟動時與之後每天一次，向 GitHub 查詢有沒有新版本（可以在「設定」關閉；Microsoft Store 版由 Store 負責更新，不會查詢）。
 - 瀏覽「免費書庫」（書籍與有聲書）時，連到 gutendex.com、gutenberg.org、librivox.org 與 archive.org。
+- 你同意下載字典時，從頁頁在 GitHub 的發佈頁下載一次（之後查字詞都在你的電腦上）。
 - 選取文字後按「翻譯」或「在網路上搜尋」時，會在你的瀏覽器開啟 Google（簡體中文介面改用 Bing，因為中國大陸連不上 Google）。
 
 ## 從原始碼建置

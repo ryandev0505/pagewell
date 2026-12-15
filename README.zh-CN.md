@@ -111,6 +111,7 @@
 | 目录 / 缩略图（PDF） | `Ctrl+T` / `Ctrl+Shift+T` |
 | 添加书签 / 显示书签 | `Ctrl+D` / `Ctrl+Shift+D` |
 | 划线与笔记 | `Ctrl+Shift+N` |
+| 查选中的英文单词 | `D` |
 | 搜索（书库 / 书中） | `Ctrl+F` |
 | 放大 / 缩小 / 重置字号 | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` |
 | 跳到开头 / 结尾 | `Home` / `End` |
@@ -127,6 +128,7 @@
 只有以下情况会联网：
 - 启动时和之后每天一次，向 GitHub 查询有没有新版本（可以在“设置”中关闭；Microsoft Store 版由 Store 负责更新，不会查询）。
 - 浏览“免费书城”（图书和有声书）时，连接 gutendex.com、gutenberg.org、librivox.org 和 archive.org。
+- 你同意下载英汉词典时，从页页在 GitHub 的发布页下载一次（之后查单词都在你的电脑上）。
 - 选中文字后点击“翻译”或“在网上搜索”时，会在你的浏览器中打开必应（简体中文界面）或 Google（其他界面）。
 
 ## 从源代码构建

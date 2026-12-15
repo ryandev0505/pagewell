@@ -2,7 +2,7 @@
 
 English · [繁體中文](#隱私權政策) · [简体中文](#隐私政策)
 
-_Last updated: 13 December 2026_
+_Last updated: 15 December 2026_
 
 Pagewell (頁頁) is an e-book reader for Windows. It has no accounts, no ads, no analytics, no telemetry and no crash reporting. The developer collects no personal information, and none is sent to the developer.
 
@@ -17,6 +17,8 @@ Settings, under Your data, shows where your library is. To keep your books and n
 
 Pagewell also keeps a copy of the library's records and of your notes for each of the last seven days, in the `backups` folder next to the library (`…\Pagewell\backups\`), to recover them if a file is ever damaged. These copies stay on your PC.
 
+Dictionaries you download are kept in the `dictionaries` folder next to the library (`…\Pagewell\dictionaries\`). You can remove them in Settings.
+
 If you turn on sync, your library is kept in the folder you choose instead (for example a OneDrive folder); copying that folder between PCs is done by your cloud service, under its own privacy policy. Deleting that folder deletes the library.
 
 ## When Pagewell goes online
@@ -25,6 +27,7 @@ Pagewell connects to the internet only in these cases:
 
 - **Checking for a new version**: at start and once a day, Pagewell asks api.github.com for the number of the latest version. The request carries nothing about you or your books; GitHub receives it as it would any web request, under its own privacy statement. You can turn this off in Settings, under About. The Microsoft Store version doesn't check: the Store keeps it up to date.
 - **Free Books and Free Audiobooks**: the catalogues are loaded from gutendex.com (Project Gutenberg) and librivox.org, and books and audio from gutenberg.org, its mirror gutenberg.pglaf.org, and archive.org. These services receive the requests your PC makes, as with any website, under their own privacy policies.
+- **Dictionaries**: the first time you look a word up, Pagewell offers to download a dictionary, and shows its size and where it comes from. If you agree, the file is downloaded once from Pagewell's releases on GitHub, which receives the request as it would any web request, under its own privacy statement. The request says nothing about you, your books or the word. After that, words are looked up on your PC, and no lookup is sent anywhere.
 - **Translate** and **Search Web** for selected text open your web browser at Google (or Bing in the Simplified Chinese interface), with the selected text in the address. What happens there is under that site's privacy policy.
 - **Report a problem** and **Suggest an idea** (in Settings, under About) open your web browser at the project's issues on GitHub. A problem report fills in the Pagewell and Windows versions. Nothing is sent until you submit the form yourself.
 
@@ -42,7 +45,7 @@ Changes to this policy are published in this file, with the date above. Question
 
 # 隱私權政策
 
-_最後更新：2026 年 12 月 13 日_
+_最後更新：2026 年 12 月 15 日_
 
 頁頁（Pagewell）是 Windows 的電子書閱讀器。沒有帳號、沒有廣告、沒有使用分析、沒有遙測，也沒有當機回報。開發者不蒐集任何個人資料，也不會有任何個人資料傳給開發者。
 
@@ -57,6 +60,8 @@ _最後更新：2026 年 12 月 13 日_
 
 頁頁也會在書櫃旁的 `backups` 資料夾（`…\Pagewell\backups\`）保留最近七天、每天一份書櫃記錄與筆記的副本，萬一檔案損毀時用來復原。這些副本只留在你的電腦。
 
+你下載的字典存在書櫃旁的 `dictionaries` 資料夾（`…\Pagewell\dictionaries\`），可以在「設定」中移除。
+
 開啟同步後，書櫃改存在你選擇的資料夾（例如 OneDrive 資料夾），在電腦之間的複製由你的雲端服務依其隱私權政策處理。刪除那個資料夾，書櫃就會一併刪除。
 
 ## 頁頁什麼時候會連網
@@ -65,6 +70,7 @@ _最後更新：2026 年 12 月 13 日_
 
 - **檢查新版本**：啟動時與之後每天一次，向 api.github.com 查詢最新的版本號碼。這個請求不含任何關於你或你的書的資料，GitHub 會和一般網站一樣收到它，並依其隱私權聲明處理。可以在「設定」的「關於」中關閉。Microsoft Store 版不會檢查，由 Store 負責更新。
 - **免費書庫與有聲書庫**：書目來自 gutendex.com（Project Gutenberg）與 librivox.org，書籍與音訊來自 gutenberg.org、它的鏡像 gutenberg.pglaf.org，以及 archive.org。這些服務會和一般網站一樣收到你電腦發出的請求，並依其各自的隱私權政策處理。
+- **字典**：第一次查字詞時，頁頁會詢問是否下載字典，並列出檔案大小與來源。你同意後，會從頁頁在 GitHub 的發佈頁下載一次，GitHub 會和一般網站一樣收到這個請求，並依其隱私權聲明處理。請求中不含任何關於你、你的書或所查字詞的資料。之後查詢都在你的電腦上進行，查了什麼不會傳到任何地方。
 - 對選取的文字使用**翻譯**或**在網路上搜尋**時，會在你的瀏覽器開啟 Google（簡體中文介面為 Bing），網址中含有選取的文字。之後的處理依該網站的隱私權政策。
 - 「設定」的「關於」中的**回報問題**與**提出建議**，會在你的瀏覽器開啟本專案在 GitHub 上的問題頁。回報問題時會帶入頁頁與 Windows 的版本。在你自己送出表單之前，不會傳送任何資料。
 
@@ -82,7 +88,7 @@ _最後更新：2026 年 12 月 13 日_
 
 # 隐私政策
 
-_最后更新：2026 年 12 月 13 日_
+_最后更新：2026 年 12 月 15 日_
 
 页页（Pagewell）是 Windows 上的电子书阅读器。没有账号、没有广告、没有使用分析、没有遥测，也没有崩溃报告。开发者不收集任何个人信息，也不会有任何个人信息发送给开发者。
 
@@ -97,6 +103,8 @@ _最后更新：2026 年 12 月 13 日_
 
 页页还会在书库旁边的 `backups` 文件夹（`…\Pagewell\backups\`）保留最近七天、每天一份书库记录和笔记的副本，万一文件损坏时用来恢复。这些副本只留在你的电脑里。
 
+你下载的英汉词典保存在书库旁边的 `dictionaries` 文件夹（`…\Pagewell\dictionaries\`），可以在“设置”中移除。
+
 打开同步后，书库改为保存在你选择的文件夹中（例如 OneDrive 文件夹），在电脑之间的同步由你的网盘服务按其隐私政策处理。删除那个文件夹，书库就会一并删除。
 
 ## 页页什么时候会联网
@@ -105,6 +113,7 @@ _最后更新：2026 年 12 月 13 日_
 
 - **检查新版本**：启动时和之后每天一次，向 api.github.com 查询最新的版本号。这个请求不包含任何关于你或你的书的信息，GitHub 会像普通网站一样收到它，并按其隐私声明处理。可以在“设置”的“关于”中关闭。Microsoft Store 版不会检查，由 Store 负责更新。
 - **免费书城和有声书城**：书目来自 gutendex.com（Project Gutenberg）和 librivox.org，图书和音频来自 gutenberg.org、它的镜像 gutenberg.pglaf.org，以及 archive.org。这些服务会像普通网站一样收到你电脑发出的请求，并按各自的隐私政策处理。
+- **英汉词典**：第一次查英文单词时，页页会询问是否下载英汉词典，并列出文件大小和来源。你同意后，会从页页在 GitHub 的发布页下载一次，GitHub 会像普通网站一样收到这个请求，并按其隐私声明处理。请求中不包含任何关于你、你的书或所查单词的信息。之后的查询都在你的电脑上进行，查了什么不会传到任何地方。
 - 对选中的文字使用**翻译**或**在网上搜索**时，会在你的浏览器中打开必应（简体中文界面）或 Google（其他界面），网址中包含选中的文字。之后的处理按该网站的隐私政策。
 - “设置”的“关于”中的**报告问题**和**提出建议**，会在你的浏览器中打开本项目在 GitHub 上的问题页。报告问题时会填上页页和 Windows 的版本。在你自己提交表单之前，不会发送任何信息。
 
