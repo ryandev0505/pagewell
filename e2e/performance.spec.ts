@@ -429,7 +429,8 @@ async function librariesRun(page: Page): Promise<{ epubjs: boolean; pdfjs: boole
   const run = { epubjs: false, pdfjs: false }
   for (const scriptId of scripts) {
     const { scriptSource } = await cdp.send('Debugger.getScriptSource', { scriptId })
-    run.epubjs ||= scriptSource.includes('epubcfi(')
+    // (its keys in storage; Pagewell's own code reads places, which begin with epubcfi()
+    run.epubjs ||= scriptSource.includes('epubjs:')
     run.pdfjs ||= scriptSource.includes('GlobalWorkerOptions')
   }
   await cdp.detach()
