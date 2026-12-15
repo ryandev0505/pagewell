@@ -1304,14 +1304,24 @@ export class LibraryStore {
     }
   }
 
-  /** A book whose file went missing takes the file the reader found in its place. */
-  async relinkBookFile(id: string, path: string): Promise<BookRecord | undefined> {
+  /**
+   * A book whose file went missing takes the file the reader found in its place, if it is of
+   * the same format: another would not open as this book, nor hold its place and notes.
+   */
+  async relinkBookFile(id: string, path: string): Promise<BookRecord | 'otherFormat' | undefined> {
     const book = this.getBook(id)
     if (!book?.fileName || this.closed) return undefined
     const info = await stat(path)
     if (!info.isFile()) return undefined
-    await closeComic(join(this.booksDir, book.fileName))
-    await copyWhole(path, join(this.booksDir, book.fileName))
+    const kind = await bookKind(path)
+    if ('refused' in kind || kind.format !== book.format) return 'otherFormat'
+    const old = join(this.booksDir, book.fileName)
+    await closeComic(old)
+    // (kept under its own extension, which says how it is read: .fb2 or .fb2.zip, .mp3 or .m4b)
+    const fileName = `${book.fileName.slice(0, -bookExtension(book.fileName).length || undefined)}${kind.extension}`
+    await copyWhole(path, join(this.booksDir, fileName))
+    if (fileName !== book.fileName) await rm(old, { force: true })
+    book.fileName = fileName
     book.hash = await hashFile(path)
     book.fileSize = info.size
     book.originalPath = path

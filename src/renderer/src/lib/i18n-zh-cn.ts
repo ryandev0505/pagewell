@@ -460,6 +460,7 @@ export const zhCN: Record<I18nKey, string> = {
   locateFile: '查找文件…',
   removeFromLibrary: '从书库移除',
   locateFailed: '无法使用这个文件',
+  locateOtherFormat: '这个文件和这本书的格式不同，没有使用',
   exportNotes: '导出划线和笔记',
   exportMarkdownFile: 'Markdown 文件…',
   exportTextFile: '纯文本文件…',

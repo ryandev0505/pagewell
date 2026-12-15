@@ -1163,6 +1163,7 @@ function registerDataIpc(): void {
       path = res.filePaths[0]
     }
     const relinked = await store.relinkBookFile(book.id, path)
+    if (relinked === 'otherFormat') return relinked
     if (relinked) broadcastLibrary()
     return !!relinked
   })

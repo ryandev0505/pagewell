@@ -18,7 +18,9 @@ export function MissingBookFile(): React.JSX.Element {
     setBusy(true)
     try {
       // the book opens again with the file found
-      if (await window.folio.locateBookFile(book.id)) window.location.reload()
+      const found = await window.folio.locateBookFile(book.id)
+      if (found === 'otherFormat') showToast(t('locateOtherFormat'))
+      else if (found) window.location.reload()
     } catch (err) {
       console.error('Could not use the file', err)
       showToast(t('locateFailed'))

@@ -5,6 +5,7 @@ import { basename, join } from 'path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { booksInFolder } from '../src/main/import-files'
 import { dayKey, LibraryStore } from '../src/main/library-store'
+import { writeZip } from '../src/main/zip'
 import type { Annotation } from '../src/shared/types'
 
 let dir: string
@@ -380,6 +381,22 @@ describe('a book whose file is missing', () => {
     await store.relinkBookFile(added[0].id, file('found.epub', 'found'))
     expect((await store.readBookFile(added[0].id)).toString()).toBe('found')
     expect(store.getBook(added[0].id)!.fileSize).toBe(5)
+  })
+
+  it('takes no file of another format, and keeps the one it takes under its own extension', async () => {
+    const store = open()
+    const { added } = await store.importFiles([file('n.epub', 'nnn'), file('tale.fb2', '<FictionBook/>')])
+    const [epub, fb2] = added
+    for (const book of added) rmSync(join(dir, 'books', book.fileName))
+    expect(await store.relinkBookFile(epub.id, file('scan.pdf', 'pdf'))).toBe('otherFormat')
+    expect(await store.relinkBookFile(epub.id, file('comic.zip', 'not a zip'))).toBe('otherFormat')
+    expect(existsSync(join(dir, 'books', epub.fileName))).toBe(false)
+    await expect(store.readBookFile(epub.id)).rejects.toThrow('BOOK_FILE_MISSING')
+    // an FB2 found as it was downloaded, in its zip
+    const zipped = join(dir, '12345.zip')
+    await writeZip(zipped, [{ name: 'tale.fb2', data: Buffer.from('<FictionBook>2</FictionBook>') }])
+    expect(await store.relinkBookFile(fb2.id, zipped)).toMatchObject({ id: fb2.id, fileName: `${fb2.id}.fb2.zip` })
+    expect((await store.readBookFile(fb2.id)).toString()).toBe('<FictionBook>2</FictionBook>')
   })
 
   it('takes the locations and page counts of the file found afresh, and keeps the place and notes', async () => {

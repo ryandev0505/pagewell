@@ -304,6 +304,14 @@ test.describe.serial('Pagewell your data is safe and yours', () => {
       await expect(overlay).toBeVisible({ timeout: 30_000 })
       await expect(overlay).toContainText('找不到這本書的檔案')
       await expect(overlay).not.toContainText('損毀')
+      // a file of another format isn't taken
+      await app.evaluate((_electron, path) => {
+        process.env.PAGEWELL_LOCATE_FILE = path
+      }, join(FIXTURES, 'sample.pdf'))
+      await overlay.locator('button:has-text("找出檔案…")').click()
+      await expect(reader.locator('.toast')).toContainText('這個檔案和這本書的格式不同')
+      await expect(overlay).toBeVisible()
+      expect(existsSync(join(userData, 'library', 'books', record.fileName))).toBe(false)
       await app.evaluate((_electron, path) => {
         process.env.PAGEWELL_LOCATE_FILE = path
       }, join(FIXTURES, 'alice.epub'))
