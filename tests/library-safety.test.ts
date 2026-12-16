@@ -1,5 +1,5 @@
 import { execFileSync } from 'child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { basename, join } from 'path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -452,6 +452,28 @@ describe('a book whose file is missing', () => {
     expect(data.pageCounts).toBeUndefined()
     expect(data.location).toBe('epubcfi(/6/4!/4/2/1:0)')
     expect(data.annotations).toHaveLength(1)
+  })
+})
+
+describe('a comic removed while it is read', () => {
+  it('is let go of before its file is deleted, whatever was being read of it', async () => {
+    const store = open()
+    for (let round = 0; round < 5; round++) {
+      const { added } = await store.importFiles([join(__dirname, '..', 'e2e', 'fixtures', 'manga.cbz')])
+      const { id, fileName } = added[0]
+      // the second page is on its way as the book is removed
+      if (round % 2) await store.comicPage(id, 0)
+      let ended = false
+      const late = store.comicPage(id, 1).then(() => (ended = true))
+      await store.removeBooks([id])
+      expect(ended).toBe(true)
+      expect(existsSync(join(dir, 'books', fileName))).toBe(false)
+      // nothing in the folder is held open: Windows would not let it be renamed
+      renameSync(join(dir, 'books'), join(dir, 'moved'))
+      renameSync(join(dir, 'moved'), join(dir, 'books'))
+      await late
+      await expect(store.comicPage(id, 1)).rejects.toThrow('Not a comic')
+    }
   })
 })
 

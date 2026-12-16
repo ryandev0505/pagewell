@@ -425,17 +425,7 @@ function syncedLibraryPath(): string | null {
  * reading, and flushes the store.
  */
 async function settleForSwitch(): Promise<void> {
-  const others = allWindows().filter((w) => w !== libraryWindow)
-  await Promise.all(
-    others.map(
-      (w) =>
-        new Promise<void>((done) => {
-          w.once('closed', () => done())
-          w.close()
-          setTimeout(done, 2000)
-        })
-    )
-  )
+  await closeWindows(allWindows().filter((w) => w !== libraryWindow))
   await closeAllComics()
   store.stopWatching()
   store.flushAll()
@@ -451,6 +441,20 @@ function suggestedSyncFolder(): string {
     if (candidate && existsSync(candidate)) return candidate
   }
   return app.getPath('documents')
+}
+
+/** Closes windows, and waits until they are gone (what they have open with them), two seconds at most. */
+async function closeWindows(windows: BrowserWindow[]): Promise<void> {
+  await Promise.all(
+    windows.map(
+      (w) =>
+        new Promise<void>((done) => {
+          w.once('closed', () => done())
+          w.close()
+          setTimeout(done, 2000)
+        })
+    )
+  )
 }
 
 function allWindows(): BrowserWindow[] {
@@ -880,10 +884,9 @@ function registerIpc(): void {
 
   ipcMain.handle(IPC.removeBooks, async (_e, ids: unknown) => {
     const list = strArray(ids)
-    for (const id of list) {
-      const win = readerWindows.get(id)
-      if (win && !win.isDestroyed()) win.close()
-    }
+    // (gone before the files are: a window still open reads its book's file, which would be
+    // left behind and taken for a book without a record later)
+    await closeWindows(list.flatMap((id) => readerWindows.get(id) ?? []).filter((w) => !w.isDestroyed()))
     await store.removeBooks(list)
     broadcastLibrary()
   })

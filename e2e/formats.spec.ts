@@ -1,6 +1,6 @@
 // Comics (CBZ, and a ZIP of pictures) and FB2 books: added, opened, read, and opened again.
 import { expect, Page, test } from '@playwright/test'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { crc32, deflateSync } from 'zlib'
@@ -208,6 +208,35 @@ await library.locator('.chip-group .chip', { hasText: '漫畫' }).click()
     await expect.poll(async () => (await pictures(reader)).length).toBe(2)
     await close(reader)
   })
+})
+
+test('a comic removed from the library while it is read: its window goes first, and its file with it', async () => {
+  const opened = await launchApp()
+  try {
+    await importFixtures(opened.library, ['manga.cbz'])
+    const { id, fileName } = await bookFrom(opened, 'manga.cbz')
+    const page = await openFile(opened, 'manga.cbz')
+    const books = join(opened.userData, 'library', 'books')
+    // whether the file is still there as the window closes
+    await opened.app.evaluate(({ BrowserWindow }, [bookId, file]) => {
+      const win = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes(bookId))!
+      const { existsSync } = process.getBuiltinModule('fs')
+      win.once('closed', () => ((globalThis as any).pagewellFileAtClose = existsSync(file)))
+    }, [id, join(books, fileName)])
+    // (on the way to the next pages as it is removed)
+    await page.keyboard.press('ArrowLeft')
+    const left = await opened.library.evaluate(async (bookId) => {
+      await window.folio.removeBooks([bookId])
+      return (await window.folio.getLibrary()).books.length
+    }, id)
+    expect(left).toBe(0)
+    expect(page.isClosed()).toBe(true)
+    expect(await opened.app.evaluate(() => (globalThis as any).pagewellFileAtClose)).toBe(true)
+    expect(readdirSync(books)).not.toContain(fileName)
+    expect(readdirSync(join(opened.userData, 'library', 'data'))).not.toContain(`${id}.json`)
+  } finally {
+    await opened.app.close()
+  }
 })
 
 test.describe.serial('Pagewell FB2 books', () => {

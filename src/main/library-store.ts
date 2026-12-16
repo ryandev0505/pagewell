@@ -884,7 +884,7 @@ export class LibraryStore {
   private closed = false
   /** no part of a book is read any more: an open file keeps the library's folder from moving */
   private readsClosed = false
-  /** books a part is being read of right now: closing the library waits for them */
+  /** books a part is being read of right now: closing the library, or removing a book, waits for them */
   private readonly partReads = new Set<Promise<unknown>>()
 
   /**
@@ -1219,6 +1219,8 @@ export class LibraryStore {
     // a removed book takes its reading time with it; the daily totals stay
     for (const id of set) delete this.state.stats.books?.[id]
     this.scheduleSave()
+    // (a page asked for just now opens its comic once more: the file is let go after that)
+    await Promise.allSettled(this.partReads)
     for (const book of removed) {
       const timer = this.dataTimers.get(book.id)
       if (timer) clearTimeout(timer)
