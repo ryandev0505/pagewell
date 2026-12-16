@@ -4,17 +4,35 @@ import type { MenuItem } from '../components/Menu'
 import type { Translate } from '../lib/app-store'
 import { editBookInfo } from './BookInfoDialog'
 import { collectionIdOf } from './filter'
-import { importSummary } from './import-summary'
+import { importSummary, togetherImported } from './import-summary'
 import { useLibrary } from './library-store'
 
 export function openBook(id: string): void {
   void window.folio.openBook(id)
 }
 
+/** How long the message is shown that some files weren't added, and why. */
+const NOT_ADDED_MS = 8000
+
 export function reportImport(result: ImportResult, t: Translate): void {
   // what was added, what was there already, and why each file that wasn't added wasn't
   const summary = importSummary(result, t)
-  if (summary) showToast(summary, result.rejected.length ? 8000 : 3200)
+  if (summary) showToast(summary, result.rejected.length ? NOT_ADDED_MS : 3200)
+}
+
+let opened: { result: ImportResult; until: number } | undefined
+
+/**
+ * What came of files opened with Pagewell that could not all be added. File Explorer opens
+ * several as one start of Pagewell for each, a moment apart: while the message about the
+ * last ones is shown, the next are added to it, so that none is put out by another.
+ */
+export function reportOpened(results: ImportResult[], t: Translate): void {
+  if (!results.length) return
+  const shown = opened && Date.now() < opened.until ? [opened.result] : []
+  const result = togetherImported([...shown, ...results])
+  opened = { result, until: Date.now() + NOT_ADDED_MS }
+  reportImport(result, t)
 }
 
 export async function addBooksViaDialog(t: Translate): Promise<void> {

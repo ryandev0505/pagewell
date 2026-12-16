@@ -143,9 +143,10 @@ function bookPathsFromArgv(argv: string[], cwd = process.cwd()): string[] {
 
 /**
  * What came of files opened from File Explorer that could not all be added, until the
- * library window has said so: at a first start the window is not ready to be told.
+ * library window has said so: at a first start the window is not ready to be told. A list:
+ * Explorer starts Pagewell once for each of the files selected.
  */
-let openReport: ImportResult | null = null
+let openReports: ImportResult[] = []
 
 async function openPaths(paths: string[]): Promise<void> {
   if (!store) {
@@ -156,7 +157,7 @@ async function openPaths(paths: string[]): Promise<void> {
   broadcastLibrary()
   showLibraryWindow()
   if (result.rejected.length) {
-    openReport = result
+    openReports.push(result)
     libraryWindow?.webContents.send(IPC.openReport)
   }
   const toOpen = [...result.added, ...result.duplicates]
@@ -862,10 +863,10 @@ function registerIpc(): void {
     return result
   })
 
-  ipcMain.handle(IPC.takeOpenReport, () => {
-    const report = openReport
-    openReport = null
-    return report
+  ipcMain.handle(IPC.takeOpenReports, () => {
+    const reports = openReports
+    openReports = []
+    return reports
   })
 
   ipcMain.handle(IPC.updateBook, (_e, id: unknown, patch: unknown) => {

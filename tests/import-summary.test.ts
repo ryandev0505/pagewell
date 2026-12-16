@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ImportResult } from '../src/shared/types'
 import { translate } from '../src/renderer/src/lib/i18n'
-import { importSummary } from '../src/renderer/src/library/import-summary'
+import { importSummary, togetherImported } from '../src/renderer/src/library/import-summary'
 
 describe('what an import says', () => {
   const book = (title: string): ImportResult['added'][number] => ({ title }) as ImportResult['added'][number]
@@ -31,6 +31,24 @@ describe('what an import says', () => {
     expect(importSummary({ added: [], duplicates: [], rejected: ['C:\\books\\金庸'], reasons: { 'C:\\books\\金庸': 'noBooks' } }, zh)).toBe(
       '1 個檔案無法加入：金庸（資料夾裡沒有書）'
     )
+  })
+
+  it('tells several imports as one, each file once', () => {
+    const numbered = (id: string): ImportResult['added'][number] => ({ id, title: id }) as ImportResult['added'][number]
+    const together = togetherImported([
+      { added: [numbered('1')], duplicates: [], rejected: ['C:\\a.zip'], reasons: { 'C:\\a.zip': 'unsupported' } },
+      { added: [], duplicates: [numbered('2')], rejected: ['C:\\b.zip'], reasons: { 'C:\\b.zip': 'backup' }, limited: 10 },
+      // the first file again
+      { added: [], duplicates: [], rejected: ['C:\\a.zip'], reasons: { 'C:\\a.zip': 'unsupported' } }
+    ])
+    expect(together).toEqual({
+      added: [numbered('1')],
+      duplicates: [numbered('2')],
+      rejected: ['C:\\a.zip', 'C:\\b.zip'],
+      reasons: { 'C:\\a.zip': 'unsupported', 'C:\\b.zip': 'backup' },
+      limited: 10
+    })
+    expect(togetherImported([{ added: [], duplicates: [], rejected: ['a'] }])).toEqual({ added: [], duplicates: [], rejected: ['a'], reasons: {} })
   })
 
   it('says when a folder held more books than one import takes', () => {

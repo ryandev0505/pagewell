@@ -16,6 +16,19 @@ const REASON_LABELS: Record<ImportRejectReason, I18nKey> = {
 /** How many failed files are named; the rest are counted. */
 const NAMED = 3
 
+/** Several imports as one, to be told together: a book or a file that was in two counts once. */
+export function togetherImported(results: ImportResult[]): ImportResult {
+  const books = (of: 'added' | 'duplicates'): ImportResult['added'] => [...new Map(results.flatMap((r) => r[of]).map((b) => [b.id, b])).values()]
+  const limited = Math.max(0, ...results.map((r) => r.limited ?? 0))
+  return {
+    added: books('added'),
+    duplicates: books('duplicates'),
+    rejected: [...new Set(results.flatMap((r) => r.rejected))],
+    reasons: Object.assign({}, ...results.map((r) => r.reasons)),
+    ...(limited ? { limited } : {})
+  }
+}
+
 /** 10,000 rather than 10000, in every language, so counts in one message match. */
 function count(n: number): string {
   return n.toLocaleString('en-US')

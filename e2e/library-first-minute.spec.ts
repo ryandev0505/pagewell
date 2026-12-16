@@ -1,4 +1,4 @@
-import { _electron as electron, expect, Page, test } from '@playwright/test'
+import { _electron as electron, ElectronApplication, expect, Page, test } from '@playwright/test'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
@@ -527,32 +527,65 @@ test.describe.serial('Pagewell on Windows', () => {
     }
   })
 
-  test('a zip opened from File Explorer that is no comic says why it was not added, at a first start and later', async () => {
+  test('zips opened from File Explorer that are no comics each say why they were not added, at a first start and later', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'pagewell-openwith-'))
-    const docs = join(dir, 'docs.zip')
-    writeFileSync(docs, await new JSZip().file('readme.txt', 'no comic').generateAsync({ type: 'nodebuffer' }))
+    const [docs, notes] = ['docs.zip', 'notes.zip'].map((name) => join(dir, name))
+    for (const path of [docs, notes]) writeFileSync(path, await new JSZip().file('readme.txt', `no comic: ${path}`).generateAsync({ type: 'nodebuffer' }))
     // a backup as Settings makes one, with a cover in it
     const backup = join(dir, 'Pagewell-backup-2026-12-15-2100.zip')
     await writeBackup(backup, { app: 'Pagewell', version: '1.10.0', createdAt: 1, books: 0, includesBooks: false }, [
       { name: 'library.json', data: Buffer.from('{"books":[]}') },
       { name: 'covers/a.jpg', file: join(ROOT, 'resources', 'icon.png') }
     ])
-    const app = await electron.launch({
-      args: [ROOT, '--lang=zh-TW', docs],
-      cwd: ROOT,
-      env: { ...process.env, PAGEWELL_USER_DATA: mkdtempSync(join(tmpdir(), 'pagewell-e2e-')), PAGEWELL_TEST: '1', PAGEWELL_HIDDEN: '1', ELECTRON_RENDERER_URL: '' }
-    })
+    // a file opened while Pagewell is running comes as a second start of it, as each of several does
+    const openWith = (app: ElectronApplication, ...paths: string[]): Promise<void> =>
+      app.evaluate(({ app: electronApp }, files) => {
+        for (const file of files) electronApp.emit('second-instance', {}, ['Pagewell.exe', file], process.cwd())
+      }, paths)
+    const both = ['docs.zip（不支援的格式）', 'Pagewell-backup-2026-12-15-2100.zip（這是頁頁的備份，請到「設定 › 你的資料 › 從備份還原」）']
     try {
-      const library = await app.firstWindow()
-      await expect(library.locator('.toast')).toContainText('docs.zip（不支援的格式）')
-      // a file opened while Pagewell is running comes as a second start of it
-      await app.evaluate(({ app: electronApp }, path) => {
-        electronApp.emit('second-instance', {}, ['Pagewell.exe', path], process.cwd())
-      }, backup)
-      await expect(library.locator('.toast', { hasText: 'Pagewell-backup-' })).toContainText('這是頁頁的備份，請到「設定 › 你的資料 › 從備份還原」')
-      expect(await library.evaluate(async () => (await window.folio.getLibrary()).books.length)).toBe(0)
+      // the two files selected, at a first start: the second comes before the library window can say anything
+      const first = await electron.launch({
+        args: [ROOT, '--lang=zh-TW', docs],
+        cwd: ROOT,
+        env: { ...process.env, PAGEWELL_USER_DATA: mkdtempSync(join(tmpdir(), 'pagewell-e2e-')), PAGEWELL_TEST: '1', PAGEWELL_HIDDEN: '1', ELECTRON_RENDERER_URL: '' }
+      })
+      try {
+        await openWith(first, backup)
+        const toast = (await first.firstWindow()).locator('.toast')
+        await expect(toast).toContainText('2 個檔案無法加入')
+        for (const reason of both) await expect(toast).toContainText(reason)
+      } finally {
+        await first.close()
+      }
+
+      // and with the library open: the second is added to what is said of the first
+      const { app, library } = await launchApp(undefined, { PAGEWELL_HIDDEN: '1' })
+      try {
+        await expect(library.locator('.welcome')).toBeVisible()
+        const toast = library.locator('.toast')
+        await openWith(app, docs)
+        await expect(toast).toHaveText('1 個檔案無法加入：docs.zip（不支援的格式）')
+        await openWith(app, backup)
+        await expect(toast).toContainText('2 個檔案無法加入')
+        for (const reason of both) await expect(toast).toContainText(reason)
+        // two at once
+        await openWith(app, notes, docs)
+        await expect(toast).toContainText('3 個檔案無法加入')
+        await expect(toast).toContainText('notes.zip（不支援的格式）')
+        expect(await library.evaluate(async () => (await window.folio.getLibrary()).books.length)).toBe(0)
+
+        // and while reading with the library closed: both come before its window opens again
+        await importFixtures(library, ['alice.epub'])
+        await openReader(app, library, 'Alice')
+        await library.close()
+        const [reopened] = await Promise.all([app.waitForEvent('window'), openWith(app, docs, backup)])
+        await expect(reopened.locator('.toast')).toContainText('2 個檔案無法加入')
+        for (const reason of both) await expect(reopened.locator('.toast')).toContainText(reason)
+      } finally {
+        await app.close()
+      }
     } finally {
-      await app.close()
       rmSync(dir, { recursive: true, force: true })
     }
   })
