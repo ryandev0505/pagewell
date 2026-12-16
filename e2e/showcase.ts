@@ -4,9 +4,12 @@
 // book with notes. The books are downloaded once into .cache/showcase (not committed); see
 // e2e/fixtures/README.md for their sources.
 import type { ElectronApplication, Page } from '@playwright/test'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'fs'
 import JSZip from 'jszip'
+import { tmpdir } from 'os'
 import { join } from 'path'
+import { DICTIONARY_FILES } from '../src/shared/dictionary'
+import { serveRelease, writeReleaseFile } from './dictionary-fixture'
 import { FIXTURES, ROOT } from './launch'
 
 export const SHOWCASE = join(ROOT, '.cache', 'showcase')
@@ -183,6 +186,37 @@ export async function meditationsEpub(): Promise<string> {
   return file
 }
 
+/** A copy of an EPUB, one of its files changed, under this name. */
+async function correctedEpub(source: string, part: string, correct: (xhtml: string) => string, name: string): Promise<string> {
+  const zip = await JSZip.loadAsync(readFileSync(source))
+  const path = Object.keys(zip.files).find((n) => n.endsWith(part))!
+  zip.file(path, correct(await zip.file(path)!.async('string')))
+  const file = join(SHOWCASE, name)
+  writeFileSync(file, await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }))
+  return file
+}
+
+/** 《西遊記》 from Project Gutenberg, a colon its transcriber typed twice on the first page put right. */
+export const journeyEpub = (): Promise<string> =>
+  correctedEpub(join(FIXTURES, 'xiyouji.epub'), '0-0.txt.xhtml', (text) => text.replace('邵康節曰：：', '邵康節曰：'), 'journey.epub')
+
+/**
+ * 《論語》 from Project Gutenberg without what its transcriber added: the number before each
+ * passage, and a note in English above the first chapter. One closing quotation mark it lacks
+ * is put back.
+ */
+export const analectsEpub = async (): Promise<string> =>
+  correctedEpub(
+    (await showcaseFiles()).lunyu,
+    '0-0.txt.xhtml',
+    (text) =>
+      text
+        .replace(/<p id="id0000[01]"[^>]*>.*?<\/p>\s*/gs, '')
+        .replace(/(<p id="id\d+">)\d+\. /g, '$1')
+        .replace('抑與之與？子貢曰', '抑與之與？」子貢曰'),
+    'analects.epub'
+  )
+
 /** The Art of War, chapters I–XIII, as the body of an HTML page. */
 async function artOfWarHtml(epub: string): Promise<string> {
   const zip = await JSZip.loadAsync(readFileSync(epub))
@@ -248,6 +282,22 @@ export async function artOfWarPdf(app: ElectronApplication, epub: string): Promi
   }, html)
   writeFileSync(file, Buffer.from(base64, 'base64'))
   return file
+}
+
+/**
+ * Hands out the real dictionaries, as `npm run dictionaries` built them, from this PC in place
+ * of GitHub's release: `env` is for the app to be started with, and the app then downloads,
+ * checks and keeps them as it does a reader's.
+ */
+export async function serveDictionaries(): Promise<{ env: Record<string, string>; close: () => Promise<void> }> {
+  const packed = new Map<string, Buffer>()
+  for (const { file } of DICTIONARY_FILES) {
+    const path = join(ROOT, 'release', 'dictionaries', file)
+    if (existsSync(path)) packed.set(file, readFileSync(path))
+  }
+  const release = await serveRelease(packed)
+  const described = writeReleaseFile(join(mkdtempSync(join(tmpdir(), 'pagewell-dictionaries-')), 'release.json'), release.address)
+  return { env: { PAGEWELL_DICTIONARIES: described }, close: release.close }
 }
 
 /** Imports files and waits until each has its title, author and cover. */
@@ -331,8 +381,8 @@ async function importOverTime(app: ElectronApplication, library: Page, paths: st
 export async function stageShowcase(app: ElectronApplication, library: Page): Promise<void> {
   const files = await showcaseFiles()
   const pdf = await artOfWarPdf(app, files.artofwar)
-  const { artofwar: _skip, ...books } = files
-  await importOverTime(app, library, [...Object.values(books), join(FIXTURES, 'alice.epub'), join(FIXTURES, 'xiyouji.epub'), pdf])
+  const { artofwar: _skip, ...books } = { ...files, lunyu: await analectsEpub() }
+  await importOverTime(app, library, [...Object.values(books), join(FIXTURES, 'alice.epub'), await journeyEpub(), pdf])
   const recording = await librivoxRecording()
   await library.evaluate(
     (r) => window.folio.storeGet({ kind: 'audiobook', source: 'librivox:56', title: r.title, author: r.author, coverUrl: r.coverUrl, tracks: r.tracks }),

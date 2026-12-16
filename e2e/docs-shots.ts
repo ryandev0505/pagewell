@@ -1,7 +1,9 @@
 // Screenshots for the README and the Microsoft Store listing: `npx tsx e2e/docs-shots.ts`
 // (`--zh-CN` takes only the Simplified Chinese ones, `--chinese` those and the Traditional
-// ones of the same book, `--books` only the comic and the note, `--read-aloud` only the
-// three of reading aloud; `--no-search` leaves the search shot as it is).
+// ones of the same book, `--books` only the comic and the note, `--dictionary` only the three
+// of a word looked up, `--read-aloud` only the three of reading aloud; `--no-search` leaves the
+// search shot as it is). The words are looked up in the dictionaries themselves: build them
+// first, with `npm run dictionaries`.
 //
 // Each is taken with the settings a new reader has (the white page, As published), except
 // those that show a setting: rice paper, vertical text, the dark library.
@@ -15,7 +17,7 @@ import type { CDPSession, ElectronApplication, Page } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { FIXTURES, launchApp, openReader, ROOT } from './launch'
-import { importAll, littleNemoEpub, meditationsEpub, stageShelves, stageShowcase } from './showcase'
+import { analectsEpub, importAll, journeyEpub, littleNemoEpub, meditationsEpub, serveDictionaries, showcaseFiles, stageShelves, stageShowcase } from './showcase'
 
 // PAGEWELL_SHOT_SCALE and PAGEWELL_SHOT_DIR take the same shots at another scale, into
 // another folder: the Store's pictures frame them at 2.5× (see store-shots.ts)
@@ -574,9 +576,137 @@ async function bookShots(app: ElectronApplication, library: Page): Promise<void>
   await library.evaluate(() => window.folio.updateSettings({ language: 'zh-TW' }))
 }
 
+/**
+ * The words looked up, in each language of the interface: 發明 on the first page of 西遊記 and 說
+ * in the first line of 論語, whose entries quote those very lines, and a word of the first line
+ * of Pride and Prejudice. The windows are small ones, so that the entries are easy to read in the
+ * pictures, and of heights at which an entry ends in a whole line.
+ */
+const LOOKUPS = [
+  { language: 'zh-TW', name: 'dictionary', book: '西遊記', line: '發明萬物', word: '發明', vertical: true, box: { width: 1080, height: 660 } },
+  { language: 'en', name: 'dictionary-en', book: '論語', line: '不亦說乎', word: '說', vertical: false, box: { width: 1080, height: 616 } },
+  {
+    language: 'zh-CN',
+    name: 'dictionary-zh-CN',
+    book: 'Pride and Prejudice',
+    line: 'universally acknowledged',
+    word: 'acknowledged',
+    vertical: false,
+    box: { width: 1120, height: 720 }
+  }
+] as const
+
+/** Goes to a line of the book, double-clicks a word of it, and looks the word up. */
+async function lookUp(page: Page, line: string, word: string): Promise<void> {
+  await page.evaluate(async (line) => {
+    const engine = (window as any).__folioReader.getEngine()
+    const found: any[] = []
+    await engine.search(line, (results: any[]) => void found.splice(0, found.length, ...results), new AbortController().signal)
+    if (!found.length) throw new Error(`not in the book: ${line}`)
+    await engine.goTo(found[0].location)
+  }, line)
+  await page.waitForTimeout(1500)
+  const at = await page.evaluate(
+    ({ line, word }) => {
+      // the page holds soft hyphens and joiners the reader put in
+      const [whole, part] = [line, word].map((text) => new RegExp([...text].join('[\\u00ad\\u200b\\u2060]*')))
+      for (const frame of document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')) {
+        const doc = frame.contentDocument!
+        const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT)
+        for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+          const match = whole.exec(node.data)
+          if (!match) continue
+          const inner = part.exec(match[0])!
+          const range = doc.createRange()
+          range.setStart(node, match.index + inner.index)
+          range.setEnd(node, match.index + inner.index + inner[0].length)
+          const box = range.getBoundingClientRect()
+          const { left, top } = frame.getBoundingClientRect()
+          return { x: left + box.left + box.width / 2, y: top + box.top + box.height / 2 }
+        }
+      }
+      return null
+    },
+    { line, word }
+  )
+  if (!at) throw new Error(`not on the page: ${line}`)
+  await page.mouse.dblclick(at.x, at.y)
+  await page.waitForSelector('.selection-menu')
+  const selected = await page.evaluate(() => (window as any).__folioReader.useReader.getState().selection?.text)
+  if (selected !== word) throw new Error(`selected ${selected}, not ${word}`)
+  await page.locator('.sel-actions button', { hasText: /^(查字典|查词典|Look up)$/ }).click()
+  await page.waitForSelector('.dict-body')
+  await page.waitForTimeout(900)
+}
+
+/**
+ * Scrolls an entry back by the part of a line its head covers, as a reader would to read the
+ * line, and checks that every line shown is shown whole, and the sense marked as the line being
+ * read too.
+ */
+async function wholeEntryLines(page: Page): Promise<void> {
+  const cut = await page.evaluate(async () => {
+    const body = document.querySelector('.dict-body')!
+    const measure = document.createRange()
+    let cut: string[] = []
+    for (let tries = 0; tries < 2; tries++) {
+      const head = document.querySelector('.dict-head')!.getBoundingClientRect().bottom
+      const foot = body.getBoundingClientRect().bottom
+      cut = []
+      let back = 0
+      const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT)
+      for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+        if (node.parentElement!.closest('.dict-head')) continue
+        measure.selectNodeContents(node)
+        for (const line of measure.getClientRects()) {
+          // (a line's box has some 5 px of room above its letters, and 2 below)
+          const hidden = body.scrollTop > 0 && line.top < head - 1 && line.bottom > head + 2
+          if (hidden) back = Math.max(back, head - line.top)
+          if (hidden || (line.top < foot - 5 && line.bottom > foot + 2)) cut.push(node.data)
+        }
+      }
+      if (!back) break
+      body.scrollTop -= Math.ceil(back) + 1
+      await new Promise((done) => setTimeout(done, 300))
+    }
+    const here = body.querySelector('.dict-sense.here')
+    if (here && here.getBoundingClientRect().bottom > body.getBoundingClientRect().bottom - 4) cut.push(here.textContent!)
+    return cut
+  })
+  if (cut.length) throw new Error(`the entry's lines are cut: ${cut.join(' / ')}`)
+}
+
+/** A word looked up (查字典) in each language of the interface, its entry beside its line. */
+async function dictionaryShots(app: ElectronApplication, library: Page): Promise<void> {
+  for (const id of ['zh', 'en'] as const) await library.evaluate((id) => window.folio.downloadDictionary(id), id)
+  const missing = await library.evaluate(async () => (await window.folio.getDictionaries()).filter((d) => !d.installed).map((d) => d.id))
+  if (missing.length) throw new Error(`no dictionary ${missing.join(', ')}: build them first, with npm run dictionaries`)
+  for (const { language, name, book, line, word, vertical, box } of LOOKUPS) {
+    await library.evaluate(
+      async ({ language, book, vertical }) => {
+        await window.folio.updateSettings({ language, appearance: 'light', reader: { paper: 'white', typeStyle: 'book' } as any })
+        const { id } = (await window.folio.getLibrary()).books.find((b) => b.title.includes(book))!
+        await window.folio.saveBookData(id, { chinese: { asked: true, vertical } as any })
+      },
+      { language, book, vertical }
+    )
+    const page = await openReader(app, library, book)
+    await size(app, page, 'reader', box)
+    await waitReady(page)
+    await page.waitForFunction(counted, null, { polling: 500, timeout: 180_000 })
+    await lookUp(page, line, word)
+    await wholeEntryLines(page)
+    await wake(page)
+    await shot(page, name)
+    await page.close()
+  }
+  await library.evaluate(() => window.folio.updateSettings({ language: 'zh-TW' }))
+}
+
 async function main(): Promise<void> {
   mkdirSync(DOCS, { recursive: true })
-  const { app, library } = await launchApp(undefined, { PAGEWELL_HIDDEN: '1' })
+  const dictionaries = await serveDictionaries()
+  const { app, library } = await launchApp(undefined, { PAGEWELL_HIDDEN: '1', ...dictionaries.env })
   try {
     // Project Gutenberg's own site is at times down for maintenance: Free books' covers come
     // from its mirror, the same files
@@ -589,6 +719,12 @@ async function main(): Promise<void> {
     // --books: only the comic and the book with notes, in an empty library
     if (process.argv.includes('--books')) {
       await bookShots(app, library)
+      return
+    }
+    // --dictionary: only a word looked up, in a library of the books it is looked up in
+    if (process.argv.includes('--dictionary')) {
+      await importAll(library, [await journeyEpub(), await analectsEpub(), (await showcaseFiles()).pride])
+      await dictionaryShots(app, library)
       return
     }
     await stageShowcase(app, library)
@@ -793,6 +929,7 @@ async function main(): Promise<void> {
     await shot(en, 'reader-en')
     await en.close()
     await readAloudEnglish(app, library)
+    await dictionaryShots(app, library)
 
     // ------------------------------------- Simplified Chinese interface (README.zh-CN.md)
     await library.evaluate(async () => {
@@ -809,6 +946,7 @@ async function main(): Promise<void> {
     await bookShots(app, library)
   } finally {
     await app.close()
+    await dictionaries.close()
   }
 }
 
