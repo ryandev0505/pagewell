@@ -68,6 +68,11 @@ describe('a Pagewell backup', () => {
     expect(await bookKind(again)).toEqual({ refused: 'backup' })
     const broken = await zipOf('broken.zip', { [BACKUP_MANIFEST]: Buffer.alloc(2 * 1024 * 1024), 'library.json': '{}', 'covers/a.jpg': PICTURE })
     expect(await bookKind(broken)).toEqual({ refused: 'backup' })
+    // with its folder: a restore wouldn't find its manifest, so it isn't sent there
+    for (const folder of ['Pagewell-backup/', 'backups\\2026\\']) {
+      const foldered = await zipOf('foldered.zip', { [`${folder}covers/a.jpg`]: PICTURE, [`${folder}library.json`]: '{}', [`${folder}${BACKUP_MANIFEST}`]: JSON.stringify(manifest) })
+      expect(await bookKind(foldered)).toEqual({ refused: 'unsupported' })
+    }
     // more entries than a comic may have
     const large = join(dir, 'large.zip')
     const covers = Array.from({ length: 10_050 }, (_, i) => ({ name: `covers/${i}.jpg`, data: Buffer.from('x') }))

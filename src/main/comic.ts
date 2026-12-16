@@ -13,6 +13,7 @@
 import { stat } from 'fs/promises'
 import { imageSize, imageType, isOversized, type ImageSize } from '../shared/image-size'
 import type { ComicContents, ComicPage } from '../shared/types'
+import { BACKUP_MANIFEST } from './backup'
 import { ENCRYPTED, ZipError, ZipReader, type ZipEntry } from './zip'
 
 export const COMIC_LIMITS = {
@@ -181,9 +182,17 @@ async function zipHolds(opening: Promise<ZipReader>, holds: (reader: ZipReader) 
   }
 }
 
-/** Whether a zip is a comic the reader can open: one with at least one picture in it, within the limits. */
+/** A backup's manifest in a folder of the zip. */
+const isFolderedManifest = (entry: ZipEntry): boolean => entry.name.split(/[\\/]/).slice(1).pop() === BACKUP_MANIFEST
+
+/**
+ * Whether a zip is a comic the reader can open: one with at least one picture in it, within
+ * the limits. Not a Pagewell backup unpacked and zipped again with its folder, whose covers
+ * are pictures too; a restore doesn't take that one either, as its manifest isn't at the top.
+ */
 export function isComic(path: string): Promise<boolean> {
   return zipHolds(openZip(path), async (reader) => {
+    if (reader.entries.some(isFolderedManifest)) return false
     const pages = comicPages(reader.entries)
     await pageSizes(reader, pages)
     return pages.length > 0
