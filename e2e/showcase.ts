@@ -71,94 +71,28 @@ export async function showcaseFiles(): Promise<Record<keyof typeof GUTENBERG, st
 
 /**
  * Little Nemo in Slumberland, four Sunday pages of 1905 and 1906 (Winsor McCay, d. 1934:
- * public domain), from Wikimedia Commons, as a book of fixed pages: the comic of the
- * screenshots. The pages are chosen: others of those years, and most after, draw peoples
- * as the caricatures of their time.
+ * public domain), from Wikimedia Commons, as a comic file (CBZ): the comic of the screenshots.
+ * The pages are chosen: others of those years, and most after, draw peoples as the
+ * caricatures of their time.
  */
 const NEMO_PAGES = ['1905-10-15', '1905-12-31', '1906-10-21', '1906-12-30']
 const NEMO_WIDTH = 1100
 
-/** A JPEG's size, from its start-of-frame header. */
-function jpegSize(bytes: Buffer): { width: number; height: number } {
-  for (let i = 2; i + 9 < bytes.length; ) {
-    if (bytes[i] !== 0xff) throw new Error('not a JPEG')
-    const marker = bytes[i + 1]
-    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
-      return { height: bytes.readUInt16BE(i + 5), width: bytes.readUInt16BE(i + 7) }
-    }
-    i += 2 + bytes.readUInt16BE(i + 2)
-  }
-  throw new Error('no frame header in the JPEG')
-}
-
-export async function littleNemoEpub(): Promise<string> {
+export async function littleNemoCbz(): Promise<string> {
   mkdirSync(SHOWCASE, { recursive: true })
-  const file = join(SHOWCASE, 'little-nemo.epub')
+  const file = join(SHOWCASE, 'Little Nemo in Slumberland.cbz')
   if (existsSync(file)) return file
-  const pages: { name: string; bytes: Buffer; width: number; height: number }[] = []
+  const zip = new JSZip()
   for (const date of NEMO_PAGES) {
     const jpg = join(SHOWCASE, `little-nemo-${date}.jpg`)
     await download([`https://commons.wikimedia.org/wiki/Special:FilePath/Little%20Nemo%20${date}.jpg?width=${NEMO_WIDTH}`], jpg)
-    const bytes = readFileSync(jpg)
-    pages.push({ name: `nemo-${date}`, bytes, ...jpegSize(bytes) })
+    zip.file(`${date}.jpg`, readFileSync(jpg), { compression: 'STORE' })
   }
-  const page = (p: (typeof pages)[number]): string => `<?xml version="1.0" encoding="utf-8"?>
-<!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
-<head><meta charset="utf-8"/><title>Little Nemo in Slumberland</title>
-<meta name="viewport" content="width=${p.width}, height=${p.height}"/>
-<style>html, body { margin: 0; padding: 0; } img { display: block; width: ${p.width}px; height: ${p.height}px; }</style></head>
-<body><img src="${p.name}.jpg" alt="Little Nemo in Slumberland, ${p.name.slice(5)}"/></body>
-</html>
-`
-  const zip = new JSZip()
-  zip.file('mimetype', 'application/epub+zip', { compression: 'STORE' })
   zip.file(
-    'META-INF/container.xml',
-    `<?xml version="1.0" encoding="utf-8"?>
-<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
-<rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles>
-</container>
-`
+    'ComicInfo.xml',
+    '<?xml version="1.0" encoding="utf-8"?>\n<ComicInfo><Title>Little Nemo in Slumberland</Title><Writer>Winsor McCay</Writer><LanguageISO>en</LanguageISO></ComicInfo>\n'
   )
-  zip.file(
-    'OEBPS/content.opf',
-    `<?xml version="1.0" encoding="utf-8"?>
-<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id" xml:lang="en" prefix="rendition: http://www.idpf.org/vocab/rendition/#">
-<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
-<dc:identifier id="id">urn:pagewell:showcase:little-nemo-1905</dc:identifier>
-<dc:title>Little Nemo in Slumberland</dc:title>
-<dc:creator>Winsor McCay</dc:creator>
-<dc:language>en</dc:language>
-<meta property="dcterms:modified">2026-12-07T00:00:00Z</meta>
-<meta property="rendition:layout">pre-paginated</meta>
-<meta property="rendition:spread">auto</meta>
-</metadata>
-<manifest>
-<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
-${pages.map((p, i) => `<item id="p${i}" href="${p.name}.xhtml" media-type="application/xhtml+xml"/>\n<item id="i${i}" href="${p.name}.jpg" media-type="image/jpeg"${i === 0 ? ' properties="cover-image"' : ''}/>`).join('\n')}
-</manifest>
-<spine>
-${pages.map((_, i) => `<itemref idref="p${i}"/>`).join('\n')}
-</spine>
-</package>
-`
-  )
-  zip.file(
-    'OEBPS/nav.xhtml',
-    `<?xml version="1.0" encoding="utf-8"?>
-<!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="en"><head><meta charset="utf-8"/><title>Contents</title></head>
-<body><nav epub:type="toc"><ol>
-${pages.map((p) => `<li><a href="${p.name}.xhtml">${p.name.slice(5)}</a></li>`).join('\n')}
-</ol></nav></body></html>
-`
-  )
-  for (const p of pages) {
-    zip.file(`OEBPS/${p.name}.xhtml`, page(p))
-    zip.file(`OEBPS/${p.name}.jpg`, p.bytes, { compression: 'STORE' })
-  }
-  writeFileSync(file, await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }))
+  writeFileSync(file, await zip.generateAsync({ type: 'nodebuffer' }))
   return file
 }
 

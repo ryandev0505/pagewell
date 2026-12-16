@@ -17,7 +17,7 @@ import type { CDPSession, ElectronApplication, Page } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { FIXTURES, launchApp, openReader, ROOT } from './launch'
-import { analectsEpub, importAll, journeyEpub, littleNemoEpub, meditationsEpub, serveDictionaries, showcaseFiles, stageShelves, stageShowcase } from './showcase'
+import { analectsEpub, importAll, journeyEpub, littleNemoCbz, meditationsEpub, serveDictionaries, showcaseFiles, stageShelves, stageShowcase } from './showcase'
 
 // PAGEWELL_SHOT_SCALE and PAGEWELL_SHOT_DIR take the same shots at another scale, into
 // another folder: the Store's pictures frame them at 2.5× (see store-shots.ts)
@@ -25,6 +25,8 @@ const DOCS = process.env.PAGEWELL_SHOT_DIR ?? join(ROOT, 'docs', 'screenshots')
 const SCALE = Number(process.env.PAGEWELL_SHOT_SCALE ?? 1.5)
 const LIBRARY = { width: 1240, height: 800 }
 const READER = { width: 1240, height: 820 }
+/** A comic's two pages fill this one. */
+const COMIC = { width: 1240, height: 900 }
 const AUDIO = { width: 420, height: 700 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -536,7 +538,7 @@ async function bookShots(app: ElectronApplication, library: Page): Promise<void>
   await library.evaluate(() =>
     window.folio.updateSettings({ language: 'zh-TW', appearance: 'light', reader: { paper: 'white', typeStyle: 'book' } as any })
   )
-  await importAll(library, [await littleNemoEpub(), await meditationsEpub()])
+  await importAll(library, [await littleNemoCbz(), await meditationsEpub()])
 
   // in each language of the interface: one set for each README and Store listing
   for (const [language, suffix, contents] of [
@@ -546,7 +548,7 @@ async function bookShots(app: ElectronApplication, library: Page): Promise<void>
   ] as const) {
     await library.evaluate((l) => window.folio.updateSettings({ language: l }), language)
     const comic = await openReader(app, library, 'Little Nemo')
-    await size(app, comic, 'reader', READER)
+    await size(app, comic, 'reader', COMIC)
     await waitReady(comic)
     // the first page stands alone, as a cover does; then two pages meet at the fold
     await comic.keyboard.press('Home')
