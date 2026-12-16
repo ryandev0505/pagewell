@@ -1,9 +1,13 @@
-// Screenshots for the README and the Microsoft Store listing: `npx tsx e2e/docs-shots.ts`
+// Screenshots for the README: `npx tsx e2e/docs-shots.ts`
 // (`--zh-CN` takes only the Simplified Chinese ones, `--chinese` those and the Traditional
 // ones of the same book, `--books` only the comic and the note, `--dictionary` only the three
 // of a word looked up, `--read-aloud` only the three of reading aloud, `--free-books` only
 // Free books; `--no-search` leaves the search shot as it is). The words are looked up in the
 // dictionaries themselves: build them first, with `npm run dictionaries`.
+//
+// `--store` takes the windows the Store's pictures frame (store-shots.ts), into
+// release/store-screenshots-1.10/sources: at 2.5×, the reader's windows smaller, so that
+// their text is easy to read in a picture.
 //
 // Each is taken with the settings a new reader has (the white page, As published), except
 // those that show a setting: rice paper, vertical text, the dark library.
@@ -17,14 +21,14 @@ import type { CDPSession, ElectronApplication, Page } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { FIXTURES, launchApp, openReader, ROOT } from './launch'
-import { analectsEpub, importAll, journeyEpub, littleNemoCbz, meditationsEpub, serveDictionaries, showcaseFiles, stageShelves, stageShowcase } from './showcase'
+import { analectsEpub, importAll, journeyEpub, littleNemoCbz, meditationsEpub, serveDictionaries, showcaseFiles, stageShelves, stageShowcase, STORE_SHOTS } from './showcase'
 
-// PAGEWELL_SHOT_SCALE and PAGEWELL_SHOT_DIR take the same shots at another scale, into
-// another folder: the Store's pictures frame them at 2.5× (see store-shots.ts)
-const DOCS = process.env.PAGEWELL_SHOT_DIR ?? join(ROOT, 'docs', 'screenshots')
-const SCALE = Number(process.env.PAGEWELL_SHOT_SCALE ?? 1.5)
+const STORE = process.argv.includes('--store')
+// (PAGEWELL_SHOT_DIR names another folder, to look at new shots before they replace the old)
+const DOCS = process.env.PAGEWELL_SHOT_DIR ?? (STORE ? join(STORE_SHOTS, 'sources') : join(ROOT, 'docs', 'screenshots'))
+const SCALE = STORE ? 2.5 : 1.5
 const LIBRARY = { width: 1240, height: 800 }
-const READER = { width: 1240, height: 820 }
+const READER = STORE ? { width: 1160, height: 720 } : { width: 1240, height: 820 }
 /** A comic's two pages fill this one. */
 const COMIC = { width: 1240, height: 900 }
 /** Two shelves of Free books, each ending in a whole cover. */
@@ -280,9 +284,9 @@ async function readAloudShot(page: Page, name: string, language: keyof typeof VO
   await page.keyboard.press('Control+Shift+U')
   for (let i = 0; i < 50 && (await state()).sentence === null; i++) await page.waitForTimeout(200)
   if ((await state()).phase !== 'playing') throw new Error(`${name}: not reading aloud (${(await state()).phase})`)
-  // (a sentence long enough to find at a glance, in the Store's small pictures too: a line and
-  // more of English, two lines of Chinese)
-  const long = language === 'en' ? 40 : 30
+  // (a sentence long enough to find at a glance, in the Store's small pictures too: two lines
+  // and more)
+  const long = language === 'en' ? 100 : 30
   for (let i = 0; i < 12 &&([...((await state()).sentence?.text ?? '')].length < long || (await markAt()) < 0.2); i++) {
     await page.click(`.read-aloud-bar button[aria-label="${labels.next}"]`)
     await page.waitForTimeout(800)
@@ -762,6 +766,13 @@ async function main(): Promise<void> {
     }
     if (process.argv.includes('--free-books')) {
       await freeBooksShot(app, library)
+      return
+    }
+    if (STORE) {
+      await freeBooksShot(app, library)
+      await readAloudShots(app, library)
+      await dictionaryShots(app, library)
+      await bookShots(app, library)
       return
     }
 

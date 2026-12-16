@@ -14,6 +14,9 @@ import { FIXTURES, ROOT } from './launch'
 
 export const SHOWCASE = join(ROOT, '.cache', 'showcase')
 
+/** Where the Microsoft Store's pictures go, a folder for each listing, and the windows they show. */
+export const STORE_SHOTS = join(ROOT, 'release', 'store-screenshots-1.10')
+
 /** Project Gutenberg ebook numbers. */
 const GUTENBERG = {
   pride: 1342, // Pride and Prejudice, Jane Austen

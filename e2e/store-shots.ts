@@ -4,18 +4,19 @@
 //   zh-TW: a TXT file in Simplified characters, and the file open in Traditional ones, in
 //          vertical lines
 //   zh-CN: a TXT file, and the file open as a book, its chapters found
-//   en-US: a spread of Pride and Prejudice
+//   en-US: the first page of Pride and Prejudice
 // The other five frame one window each (or three cards) under a headline of their own, the
-// second being reading aloud (FRAMES below). Their windows are the README's shots taken again
-// at 2.5×, and the English library one of English books (the README's holds Chinese ones too).
+// second being a word looked up (FRAMES below). Their windows are docs-shots' own, taken for
+// these pictures, and two taken here: a library of English books, and the reading settings of
+// a Simplified Chinese book.
 // The page is as a new reader has it (the white paper, As published); only what a picture
-// shows is set: vertical lines and Traditional characters.
+// shows is set: vertical lines, Traditional characters and, in the settings, the paper.
 // Drawn off screen (PAGEWELL_HIDDEN=1), so nothing shows on the desktop. After
 // `npm run build`:
-//   PAGEWELL_SHOT_SCALE=2.5 PAGEWELL_SHOT_DIR=release/store-screenshots/sources npx tsx e2e/docs-shots.ts
+//   npx tsx e2e/docs-shots.ts --store
 //   npx tsx e2e/store-shots.ts [zh-TW] [zh-CN] [en-US] [--frames]
-// writes release/store-screenshots/<listing>/01-first.png … 06-….png; `--frames` draws only
-// the five framed ones again, from the windows already taken.
+// writes release/store-screenshots-1.10/<listing>/01-first.png … 06-….png; `--frames` draws
+// only the five framed ones again, from the windows already taken.
 import type { ElectronApplication, Page } from '@playwright/test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'fs'
 import JSZip from 'jszip'
@@ -24,7 +25,7 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 import { pathToFileURL } from 'url'
 import { FIXTURES, launchApp, openReader, ROOT } from './launch'
-import { importAll, meditationsEpub, showcaseFiles } from './showcase'
+import { importAll, meditationsEpub, showcaseFiles, STORE_SHOTS } from './showcase'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Listing = 'zh-TW' | 'zh-CN' | 'en-US'
@@ -38,18 +39,21 @@ const TITLE_BAR = 48
 // (a window this small draws the page's default type large in the picture)
 const TAIWAN_WINDOW = { width: 820, height: 538 }
 const MAINLAND_WINDOW = { width: 1080, height: 708 }
-const ENGLISH_WINDOW = { width: 1240, height: 820 }
+// (the chapter's drawing on the left page, its first lines on the right one)
+const ENGLISH_WINDOW = { width: 1240, height: 510 }
+// (both shelves whole)
+const LIBRARY_WINDOW = { width: 1180, height: 812 }
+const SETTINGS_WINDOW = { width: 1120, height: 780 }
 
 const outDir = (listing: Listing): string => {
-  const dir = join(ROOT, 'release', 'store-screenshots', listing)
+  const dir = join(STORE_SHOTS, listing)
   mkdirSync(dir, { recursive: true })
   return dir
 }
-/** The README's shots taken again at 2.5× (docs-shots with PAGEWELL_SHOT_SCALE), and the English library. */
-const SOURCES = join(ROOT, 'release', 'store-screenshots', 'sources')
+/** The windows framed: docs-shots' (with --store), the English library and the reading settings. */
+const SOURCES = join(STORE_SHOTS, 'sources')
 /** The cards, as card-shots draws them for the README (1080×1350). */
 const CARDS = join(ROOT, 'docs', 'screenshots')
-const LIBRARY_WINDOW = { width: 1240, height: 800 }
 
 // ------------------------------------------------------------------ the text files
 
@@ -68,6 +72,7 @@ async function threeKingdoms(from: string, to: string): Promise<string> {
     .slice(text.indexOf(from), text.indexOf(to))
     .replace(/^(第[^回\n]+回)：([^，\n]+)，([^\n]+)$/gm, '$1　$2　$3')
     .replaceAll('讎', '仇')
+    .replace('餽金珠', '饋金珠')
     .replace('從者住隆中', '從者往隆中')
     .replace('汝皆不聞周文王', '汝豈不聞周文王')
 }
@@ -200,9 +205,15 @@ const captionButtons = (k: number, height: number): string =>
     .map((icon) => `<i style="width:${46 * k}px">${icon}</i>`)
     .join('')}</div>`
 
+/** A window's size, from its picture (the PNG header has the picture's). */
+function windowSize(file: string): { width: number; height: number } {
+  const png = readFileSync(file)
+  return { width: png.readUInt32BE(16) / SCALE, height: png.readUInt32BE(20) / SCALE }
+}
+
 /** A window of the app as it stands on a desktop, drawn `width` wide. */
-const appWindow = (file: string, box: { width: number }, width: number, style: string): string => {
-  const k = width / box.width
+const appWindow = (file: string, width: number, style: string): string => {
+  const k = width / windowSize(file).width
   return `<div class="window" style="width:${width}px;${style}"><img src="${pathToFileURL(file).href}">${captionButtons(k, TITLE_BAR * k)}</div>`
 }
 
@@ -228,7 +239,8 @@ const picture = (lang: string, css: string, title: string, sub: [string, string]
   .caption i { font-style: normal; text-align: center; color: #3a3530; }
   .file { background: #fff; }
   .file header { font: 18px/50px 'Segoe UI', 'Microsoft YaHei UI', sans-serif; padding: 0 24px; color: #4c4c4c; background: #ececec; }
-  .file pre { font: 25px/1.48 SimSun, NSimSun, monospace; padding: 22px 24px 0; color: #2e2e2e; white-space: pre-wrap; word-break: break-all; line-break: anywhere; }
+  /* (sixteen lines, the last one whole) */
+  .file pre { font: 25px/37px SimSun, NSimSun, monospace; height: calc(16 * 37px); overflow: hidden; margin-top: 22px; padding: 0 24px; color: #2e2e2e; white-space: pre-wrap; word-break: break-all; line-break: anywhere; }
   .arrow { position: absolute; width: 108px; height: 108px; border-radius: 50%; background: ${VERMILION}; color: #fff; display: grid; place-items: center;
     box-shadow: 0 6px 18px rgba(0, 0, 0, .4); }
   .arrow svg { width: 54px; height: 54px; }
@@ -236,9 +248,9 @@ const picture = (lang: string, css: string, title: string, sub: [string, string]
 </style>
 <body><h1>${title}</h1><p class="sub">${sub[0]}<b>|</b>${sub[1]}</p>${windows}</body></html>`
 
-const beforeAfter = (text: string, reader: string, box: { width: number }): string =>
-  textWindow(text, 'left:84px;top:354px;width:566px;height:652px') +
-  appWindow(reader, box, 1140, 'left:704px;top:300px') +
+const beforeAfter = (text: string, reader: string): string =>
+  textWindow(text, 'left:84px;top:342px;width:566px;height:684px') +
+  appWindow(reader, 1140, 'left:704px;top:300px') +
   `<div class="arrow" style="left:622px;top:626px">${ARROW}</div>`
 
 /**
@@ -299,8 +311,8 @@ async function taiwan(app: ElectronApplication, library: Page): Promise<void> {
       `h1 { font: 700 116px/1.2 'Folio Noto Serif TC'; letter-spacing: .02em; }
        .sub { font: 38px/1.4 'Folio Noto Sans TC', 'Microsoft JhengHei UI'; letter-spacing: .03em; }`,
       '繁體直排，簡體書也可以',
-      ['EPUB、MOBI、AZW3、PDF、TXT 電子書閱讀器', '免費、沒有廣告，書和畫線都沒有數量上限'],
-      beforeAfter(text, file, TAIWAN_WINDOW)
+      ['EPUB、MOBI、AZW3、PDF、TXT、漫畫都能讀', '免費、沒有廣告，書和畫線沒有數量上限'],
+      beforeAfter(text, file)
     ),
     'zh-TW'
   )
@@ -319,6 +331,24 @@ async function china(app: ElectronApplication, library: Page): Promise<void> {
     await reader.mouse.move(300, 500)
     await reader.waitForTimeout(400)
   })
+  // the reading settings, and what they do: kraft paper and vertical lines, on the page where
+  // the three swear brotherhood in the peach garden
+  const settings = await capture(app, reader, 'reader', SETTINGS_WINDOW, async () => {
+    await reader.keyboard.press('Escape')
+    await reader.click('button[aria-label="阅读设置"]')
+    await reader.click('.paper-swatch[aria-label="牛皮纸"]')
+    await reader.locator('.rp-chinese .rp-toggle:has-text("竖排") button').click()
+    await reader.keyboard.press('Escape')
+    await readerReady(reader)
+    await turnTo(reader, '吾庄后有一桃园', 'ArrowLeft')
+    await reader.click('button[aria-label="阅读设置"]')
+    await readerReady(reader)
+    if (!(await shownText(reader)).includes('吾庄后有一桃园')) throw new Error('the pane moved the page off the peach garden')
+    await reader.mouse.move(300, 640)
+    await reader.waitForTimeout(400)
+  })
+  mkdirSync(SOURCES, { recursive: true })
+  writeFileSync(join(SOURCES, 'reading-settings-store-zh-CN.png'), readFileSync(settings))
   await draw(
     app,
     picture(
@@ -327,8 +357,8 @@ async function china(app: ElectronApplication, library: Page): Promise<void> {
        h1 span { margin-right: .12em; }
        .sub { font: 38px/1.4 'Microsoft YaHei UI', sans-serif; letter-spacing: .03em; }`,
       '打开 TXT<span>，</span>像翻开一本书',
-      ['EPUB、MOBI、AZW3、PDF、TXT 电子书阅读器', '免费、无广告，书和划线都没有数量上限'],
-      beforeAfter(text, file, MAINLAND_WINDOW)
+      ['EPUB、MOBI、AZW3、PDF、TXT、漫画都能读', '免费、没有广告，书和划线没有数量上限'],
+      beforeAfter(text, file)
     ),
     'zh-CN'
   )
@@ -351,7 +381,8 @@ async function english(app: ElectronApplication, library: Page): Promise<void> {
       ['Pride and Prejudice', { progress: 0.42, lastOpenedAt: now }],
       ['Sherlock Holmes', { progress: 0.63, lastOpenedAt: now - day }],
       ['Gatsby', { progress: 0.18, lastOpenedAt: now - 2 * day }],
-      ['Alice', { progress: 0.8, lastOpenedAt: now - 3 * day }],
+      // (three in progress, so that Continue reading ends in a whole cover)
+      ['Alice', { progress: 1, finished: true, finishedAt: now - 3 * day, lastOpenedAt: now - 3 * day }],
       ['Moby Dick', { title: 'Moby Dick', wantToRead: true }],
       ['Jane Eyre', { title: 'Jane Eyre', wantToRead: true }],
       ['Meditations', { wantToRead: true }]
@@ -364,7 +395,7 @@ async function english(app: ElectronApplication, library: Page): Promise<void> {
     await window.folio.createCollection('To reread', books.filter((b) => /Meditations|Gatsby/.test(b.title)).map((b) => b.id))
   })
   await library.click('nav >> text="Home"')
-  const home = await capture(app, library, 'library', { width: 1240, height: 800 }, async () => {
+  const home = await capture(app, library, 'library', LIBRARY_WINDOW, async () => {
     await library.mouse.move(1000, 22)
     await library.waitForTimeout(1000)
   })
@@ -375,10 +406,25 @@ async function english(app: ElectronApplication, library: Page): Promise<void> {
   const file = await capture(app, reader, 'reader', ENGLISH_WINDOW, async () => {
     await readerReady(reader)
     await reader.click('button[aria-label="Table of contents"]')
-    await reader.click('.toc-row:has-text("CHAPTER XIV") >> nth=0')
+    await reader.click('.toc-row:has-text("Chapter I.") >> nth=0')
     await reader.waitForTimeout(1500)
-    // Mr. Collins, a book in his hand, "protested that he never read novels"
-    await turnTo(reader, 'turning away Richard', 'ArrowRight')
+    // the peacock Hugh Thomson drew for the first chapter, and its first lines
+    await turnTo(reader, 'universally acknowledged', 'ArrowRight')
+    // a page on and back, so no "Back to page N" is left in the footer
+    await reader.keyboard.press('ArrowRight')
+    await reader.waitForTimeout(900)
+    await reader.keyboard.press('ArrowLeft')
+    await reader.waitForTimeout(900)
+    const drawn = await reader.evaluate(() => {
+      const view = document.querySelector('.reader-viewport')!.getBoundingClientRect()
+      return [...document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')].some((frame) =>
+        [...frame.contentDocument!.images].some((image) => {
+          const left = frame.getBoundingClientRect().left + image.getBoundingClientRect().left
+          return left >= view.left && left < view.right
+        })
+      )
+    })
+    if (!drawn) throw new Error('the drawing is not on the spread: choose another size of window')
     await wake(reader)
   })
   await draw(
@@ -388,8 +434,8 @@ async function english(app: ElectronApplication, library: Page): Promise<void> {
       `h1 { font: 700 108px/1.2 'Folio Source Serif', Georgia; letter-spacing: -.01em; }
        .sub { font: 40px/1.4 'Segoe UI', sans-serif; top: 208px; }`,
       'E-books that read like real books',
-      ['EPUB, MOBI, AZW3, PDF and TXT', 'Free: no limits, no ads, no account'],
-      appWindow(file, ENGLISH_WINDOW, 1752, 'left:84px;top:318px')
+      ['EPUB, MOBI, AZW3, PDF, TXT and comics', 'Free: no limits, no ads, no account'],
+      appWindow(file, 1752, 'left:84px;top:306px')
     ),
     'en-US'
   )
@@ -403,71 +449,68 @@ interface Frame {
   title: string
   sub: [string, string]
   /** a window (a shot in SOURCES), or three cards (shots in CARDS) */
-  window?: { file: string; box: { width: number; height: number } }
+  window?: string
   cards?: [string, string, string]
 }
-
-const READER_BOX = ENGLISH_WINDOW
-const source = (name: string): string => join(SOURCES, `${name}.png`)
 
 /** Each listing's pictures 2 to 6, in the order the listing shows them (docs/store-listing.md). */
 const FRAMES: Record<Listing, Frame[]> = {
   'zh-TW': [
     {
-      name: '02-read-aloud',
-      title: '眼睛累了，就用聽的',
-      sub: ['唸到哪句、標到哪句，頁面自己翻', '睡眠計時，時間到就停'],
-      window: { file: source('read-aloud'), box: READER_BOX }
+      name: '02-dictionary',
+      title: '查字典，不用離開書',
+      sub: ['教育部國語辭典與英漢字典', '下載一次，離線也能查'],
+      window: 'dictionary'
     },
     {
-      name: '03-cards',
+      name: '03-read-aloud',
+      title: '眼睛累了，就用聽的',
+      sub: ['唸到哪句、標到哪句，頁面自己翻', '睡眠計時，時間到就停'],
+      window: 'read-aloud'
+    },
+    {
+      name: '04-comics',
+      title: '漫畫，兩頁攤開看',
+      sub: ['CBZ 和裝著圖片的 ZIP 直接打開', '日本漫畫可以從右往左翻'],
+      window: 'comic'
+    },
+    {
+      name: '05-cards',
       title: '喜歡的句子，做成一張卡',
       sub: ['書摘卡片與閱讀回顧，排成一頁古書', '蓋上藏書印，分享到 IG'],
       cards: ['quote-card', 'review-summary', 'review-calendar']
     },
     {
-      name: '04-reading-settings',
-      title: '書的樣子，由你決定',
-      sub: ['六種紙、三種字體風格', '直排、簡繁轉換一鍵切換'],
-      window: { file: source('reading-settings'), box: READER_BOX }
-    },
-    {
-      name: '05-library',
-      title: '讀到哪裡，一眼就知道',
-      sub: ['繼續閱讀、想讀與收藏', '書和畫線都沒有數量上限'],
-      window: { file: source('library'), box: LIBRARY_WINDOW }
-    },
-    {
       name: '06-free-books',
       title: '經典名著，免費讀',
       sub: ['西遊記、紅樓夢、水滸傳、論語等公版經典', '還有免費有聲書'],
-      window: { file: source('free-books'), box: LIBRARY_WINDOW }
+      window: 'free-books'
     }
   ],
   'en-US': [
     {
-      name: '02-read-aloud',
+      name: '02-dictionary',
+      title: 'Look it up without leaving the page',
+      sub: ['Dictionaries for Chinese and English', 'Download once, look words up offline'],
+      window: 'dictionary-en'
+    },
+    {
+      name: '03-read-aloud',
       title: 'Rest your eyes, keep reading',
       sub: ['Read aloud marks each sentence and turns the pages', 'A sleep timer for bedtime'],
-      window: { file: source('read-aloud-en'), box: READER_BOX }
+      window: 'read-aloud-en'
     },
     {
-      name: '03-library',
+      name: '04-comics',
+      title: 'Comics, two pages side by side',
+      sub: ['Opens CBZ files and ZIPs of pictures', 'Right to left for manga'],
+      window: 'comic-en'
+    },
+    {
+      name: '05-library',
       title: 'Pick up where you left off',
       sub: ['Continue reading, books to read, your own collections', 'No limits on books or highlights'],
-      window: { file: source('library-store-en'), box: LIBRARY_WINDOW }
-    },
-    {
-      name: '04-footnotes',
-      title: 'Footnotes right where you read',
-      sub: ['A note opens on the page you’re on', 'No trip to the back of the book'],
-      window: { file: source('book-note-en'), box: READER_BOX }
-    },
-    {
-      name: '05-comics',
-      title: 'Comics and picture books too',
-      sub: ['Each page as it was drawn', 'Two side by side'],
-      window: { file: source('comic-en'), box: READER_BOX }
+      window: 'library-store-en'
     },
     {
       name: '06-cards',
@@ -478,34 +521,34 @@ const FRAMES: Record<Listing, Frame[]> = {
   ],
   'zh-CN': [
     {
-      name: '02-read-aloud',
-      title: '眼睛累了，就用听的',
-      sub: ['念到哪句、标到哪句，页面自己翻', '定时关闭，时间到就停'],
-      window: { file: source('read-aloud-zh-CN'), box: READER_BOX }
+      name: '02-dictionary',
+      title: '查单词，不用离开书',
+      sub: ['英汉词典，中英文释义都有', '下载一次，离线也能查'],
+      window: 'dictionary-zh-CN'
     },
     {
-      name: '03-cards',
+      name: '03-read-aloud',
+      title: '眼睛累了，就用听的',
+      sub: ['念到哪句、标到哪句，页面自己翻', '定时关闭，时间到就停'],
+      window: 'read-aloud-zh-CN'
+    },
+    {
+      name: '04-comics',
+      title: '漫画，两页摊开看',
+      sub: ['CBZ 和装着图片的 ZIP 直接打开', '日本漫画可以从右往左翻'],
+      window: 'comic-zh-CN'
+    },
+    {
+      name: '05-cards',
       title: '喜欢的句子，做成一张卡',
       sub: ['书摘卡片和阅读回顾，排成一页古书', '盖上藏书印，分享出去'],
       cards: ['quote-card-zh-CN', 'review-summary-zh-CN', 'review-calendar-zh-CN']
     },
     {
-      name: '04-library',
-      title: '读到哪里，一眼就知道',
-      sub: ['继续阅读、想读和收藏夹', '书和划线都没有数量上限'],
-      window: { file: source('library-zh-CN'), box: LIBRARY_WINDOW }
-    },
-    {
-      name: '05-vertical',
-      title: '中文书，一键竖排',
-      sub: ['竖排从右往左翻页', '繁简转换也是一键'],
-      window: { file: source('vertical-zh-CN'), box: READER_BOX }
-    },
-    {
       name: '06-reading-settings',
       title: '书的样子，你说了算',
       sub: ['六种纸、三种字体风格', '竖排、繁简转换一键切换'],
-      window: { file: source('reading-settings-zh-CN'), box: READER_BOX }
+      window: 'reading-settings-store-zh-CN'
     }
   ]
 }
@@ -532,16 +575,18 @@ const FRAME_TYPE: Record<Listing, { lang: string; css: string }> = {
   }
 }
 
-/** How wide a window is drawn: whole, its foot clear of the picture's (reading aloud's bar is there). */
-const FRAME_WIDTH = 1190
-const FRAME_TOP = 262
+/** A window is drawn whole, as large as the room under the headline lets it be. */
+const FRAME_TOP = 254
+const FRAME_ROOM = { width: 1480, height: 790 }
 
 const framePage = (listing: Listing, frame: Frame): string => {
   let body: string
   if (frame.window) {
-    const { file, box } = frame.window
-    if (!existsSync(file)) throw new Error(`${file} is missing: take the README's shots at 2.5× first (see the top of this file)`)
-    body = appWindow(file, box, FRAME_WIDTH, `left:${(1920 - FRAME_WIDTH) / 2}px;top:${FRAME_TOP}px`)
+    const file = join(SOURCES, `${frame.window}.png`)
+    if (!existsSync(file)) throw new Error(`${file} is missing: take the windows first (see the top of this file)`)
+    const { width, height } = windowSize(file)
+    const drawn = Math.round(width * Math.min(FRAME_ROOM.width / width, FRAME_ROOM.height / height))
+    body = appWindow(file, drawn, `left:${(1920 - drawn) / 2}px;top:${FRAME_TOP}px`)
   } else {
     // three cards side by side, as they'd sit in a feed
     body = `<div class="cards">${frame
@@ -554,7 +599,7 @@ const framePage = (listing: Listing, frame: Frame): string => {
      h1, .sub { left: 0; right: 0; text-align: center; }
      h1 { top: 40px; }
      .sub { top: 170px; }
-     .cards { position: absolute; left: 0; right: 0; top: ${FRAME_TOP + 20}px; display: flex; justify-content: center; gap: 56px; }
+     .cards { position: absolute; left: 0; right: 0; top: ${FRAME_TOP + 28}px; display: flex; justify-content: center; gap: 56px; }
      .cards img { height: 672px; box-shadow: 0 4px 10px rgba(0, 0, 0, .25), 0 30px 70px rgba(0, 0, 0, .45); }`,
     listing === 'zh-CN' ? frame.title.replace('，', '<span>，</span>') : frame.title,
     frame.sub,
