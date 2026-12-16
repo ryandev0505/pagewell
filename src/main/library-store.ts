@@ -882,10 +882,10 @@ export class LibraryStore {
   private closing = false
   /** nothing is written to the library's folder any more (a restore is replacing it) */
   private closed = false
-  /** no comic is opened any more: an open file keeps the library's folder from moving */
-  private comicsClosed = false
-  /** comics being read from right now: closing the library waits for them */
-  private readonly comicReads = new Set<Promise<unknown>>()
+  /** no part of a book is read any more: an open file keeps the library's folder from moving */
+  private readsClosed = false
+  /** books a part is being read of right now: closing the library waits for them */
+  private readonly partReads = new Set<Promise<unknown>>()
 
   /**
    * Closes the library for good before a restore replaces its folder: imports and the
@@ -899,8 +899,8 @@ export class LibraryStore {
     this.stopWatching()
     this.flushAll()
     this.closed = true
-    this.comicsClosed = true
-    await Promise.allSettled(this.comicReads)
+    this.readsClosed = true
+    await Promise.allSettled(this.partReads)
     await closeAllComics()
     if (this.saveTimer) clearTimeout(this.saveTimer)
     this.saveTimer = null
@@ -1291,28 +1291,35 @@ export class LibraryStore {
   async readBookHead(id: string, bytes: number): Promise<Uint8Array> {
     const path = this.bookPath(id)
     if (!path) throw new Error(`Unknown book ${id}`)
-    const handle = await open(path, 'r')
-    try {
-      const wanted = Math.min(MAX_BOOK_HEAD, Math.max(0, Math.floor(bytes) || 0), (await handle.stat()).size)
-      const head = new Uint8Array(wanted)
-      const { bytesRead } = await handle.read(head, 0, wanted, 0)
-      return head.subarray(0, bytesRead)
-    } finally {
-      await handle.close()
-    }
+    return this.untilClosed(async () => {
+      const handle = await open(path, 'r')
+      try {
+        const wanted = Math.min(MAX_BOOK_HEAD, Math.max(0, Math.floor(bytes) || 0), (await handle.stat()).size)
+        const head = new Uint8Array(wanted)
+        const { bytesRead } = await handle.read(head, 0, wanted, 0)
+        return head.subarray(0, bytesRead)
+      } finally {
+        await handle.close()
+      }
+    })
   }
 
   /** Reads from a comic's file, which stays open a while for the next page (comic.ts). */
   private async fromComic<T>(id: string, read: (path: string) => Promise<T>): Promise<T> {
     const path = this.bookPath(id)
     if (!path || this.getBook(id)?.format !== 'comic') throw new Error(`Not a comic: ${id}`)
-    if (this.comicsClosed) throw new Error('The library is closed')
-    const reading = read(path)
-    this.comicReads.add(reading)
+    return this.untilClosed(() => read(path))
+  }
+
+  /** Reads part of a book, unless the library is closed; closing it waits for what is being read. */
+  private async untilClosed<T>(read: () => Promise<T>): Promise<T> {
+    if (this.readsClosed) throw new Error('The library is closed')
+    const reading = read()
+    this.partReads.add(reading)
     try {
       return await reading
     } finally {
-      this.comicReads.delete(reading)
+      this.partReads.delete(reading)
     }
   }
 

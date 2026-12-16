@@ -179,6 +179,27 @@ describe('backups', () => {
     await restored.close()
   })
 
+  it('can be restored while the tags of an audiobook are read, which end with the library', async () => {
+    const root = join(dir, 'library')
+    const store = new LibraryStore(root, 'en')
+    const { added } = await store.importFiles([join(__dirname, '..', 'e2e', 'fixtures', 'tagged-audiobook.mp3')])
+    const backup = join(dir, 'full.zip')
+    await writeBackup(backup, { app: 'Pagewell', version: '1.10.0', createdAt: 6, books: 1, includesBooks: true }, store.backupSources(true))
+    let read = false
+    const late = store.readBookHead(added[0].id, 1000).then((head) => {
+      read = true
+      return head
+    })
+    await store.close()
+    expect(read).toBe(true) // waited for
+    expect(Buffer.from(await late).toString('latin1', 0, 3)).toBe('ID3')
+    await expect(store.readBookHead(added[0].id, 1000)).rejects.toThrow('The library is closed')
+    await restoreLibrary(backup, root, { journal: join(dir, 'journal.json') })
+    const restored = new LibraryStore(root, 'en')
+    expect(await restored.readBookHead(added[0].id, 1000)).toHaveLength(1000)
+    await restored.close()
+  })
+
   it("leave out a book's notes that can't be read, rather than the copy this session shows", async () => {
     const root = join(dir, 'library')
     writeFileSync(join(dir, 'a.epub'), 'a')
