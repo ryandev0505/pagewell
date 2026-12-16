@@ -21,6 +21,7 @@ import {
   TEXT_SCALE
 } from '../src/renderer/src/reader/themes'
 import { DEFAULT_READER_SETTINGS } from '../src/shared/types'
+import { LATIN } from '../scripts/latin-faces.mjs'
 import { notoSerifScFaces } from '../scripts/noto-serif-sc-faces.mjs'
 
 /** The code points of a CSS unicode-range ("U+00B7, U+2014-2015"). */
@@ -421,14 +422,14 @@ describe("a chapter's bundled fonts", () => {
   it('are each in a file of their own, for every family copy-fonts.mjs writes', () => {
     const script = readFileSync(join(__dirname, '..', 'scripts', 'copy-fonts.mjs'), 'utf8')
     expect(script).toContain("const slug = family.replace(/^Folio /, '').toLowerCase().replace(/ /g, '-')")
-    expect(script).toContain('`folio-fonts-${slug}.css`')
+    expect(script).toContain('`folio-fonts-${slug}${suffix}.css`')
     // a name it can't safely make a file name of stops the build, as does a file outside the folder
     expect(script).toContain("if (!/^[a-z0-9-]+$/.test(slug)) throw new Error(")
     expect(script).toContain('if (!file.startsWith(resolve(dest) + sep)) throw new Error(')
     // the families it writes: the Latin ones and 粉圓 by name, 思源 by their package's name, and
     // the faces cut from 思源宋体 for Pagewell
     const made = JSON.parse(readFileSync(join(__dirname, '..', 'build', 'fonts', 'noto-serif-sc.json'), 'utf8'))
-    const cut = notoSerifScFaces(made, made.package).map((face) => face.family)
+    const cut = [...notoSerifScFaces(made, made.package).map((face) => face.family), ...Object.values(LATIN)]
     for (const family of BUNDLED_FAMILIES) {
       expect(script.includes(`'${family}'`) || script.includes(`'${family.replace(/^Folio /, '')}'`) || cut.includes(family), family).toBe(true)
     }

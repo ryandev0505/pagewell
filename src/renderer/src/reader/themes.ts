@@ -460,12 +460,13 @@ export function bundledFamilySlug(family: string): string | null {
 
 /**
  * URL of a bundled family's @font-face rules, absolute, so EPUB content documents can @import
- * it; null for a family that doesn't come with Pagewell.
+ * it; null for a family that doesn't come with Pagewell. `part`: its other letters
+ * (withMoreLetters).
  */
-export function bundledFamilyCssUrl(family: string): string | null {
+export function bundledFamilyCssUrl(family: string, part: '' | '-more' = ''): string | null {
   const slug = BUNDLED_FAMILIES.includes(family) ? bundledFamilySlug(family) : null
   if (!slug) return null
-  const file = `fonts/folio-fonts-${slug}.css`
+  const file = `fonts/folio-fonts-${slug}${part}.css`
   return typeof document === 'undefined' ? file : new URL(file, document.baseURI).href
 }
 
@@ -480,6 +481,34 @@ export function bundledFontImports(css: string): string[] {
     const url = bundledFamilyCssUrl(family)
     return url ? [`@import url("${url}");`] : []
   })
+}
+
+/**
+ * The bundled Latin families whose faces for other letters are in a stylesheet of their own
+ * (folio-fonts-<family>-more.css, scripts/latin-faces.mjs).
+ */
+export const MORE_LETTERS_FAMILIES: readonly string[] = ['Folio Charis', 'Folio Crimson', 'Folio Source Serif', 'Folio Inter', 'Folio Fira Sans']
+
+/**
+ * A letter or a mark that those faces hold: the accented letters of central Europe (ł, š), the
+ * phonetic alphabet, Greek, Cyrillic, Vietnamese, † and №. Not the few that a page in English
+ * or French has in the main faces (œ, ı, ʻ).
+ */
+const MORE_LETTERS =
+  /[\u0100-\u0130\u0132-\u0151\u0154-\u02ba\u02bd-\u02c5\u02c8\u02cc\u02ce-\u02d7\u02dd-\u052f\u1c80-\u1c8a\u1d00-\u1fff\u2020\u20a0-\u20ab\u20ad-\u20c4\u2113\u2116\u2c60-\u2c7f\u2de0-\u2dff\ua640-\ua69f\ua720-\ua7ff\ufe2e\ufe2f]/
+
+/**
+ * The reader's style for a chapter with this text: the other letters of its Latin font are
+ * imported only for a chapter that has some. (20 to 24 faces a family, which a chapter in
+ * English or Chinese would keep in memory for nothing.) They go first: a browser looks for a
+ * letter in the face declared last, so the main faces still draw all that they have.
+ */
+export function withMoreLetters(css: string, text: string): string {
+  if (!MORE_LETTERS.test(text)) return css
+  const imports = MORE_LETTERS_FAMILIES.filter((family) => css.includes(`'${family}'`)).map(
+    (family) => `@import url("${bundledFamilyCssUrl(family, '-more')}");`
+  )
+  return [...imports, css].join('\n')
 }
 
 export const FONT_SIZES = [70, 80, 90, 100, 110, 120, 135, 150, 170, 190, 215, 240]

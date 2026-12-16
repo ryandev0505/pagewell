@@ -53,7 +53,8 @@ import {
   MIN_SPREAD_WIDTH,
   NOTICE_PAD_CLASS,
   singleLine,
-  ThemeColors
+  ThemeColors,
+  withMoreLetters
 } from '../themes'
 import { CREDIT_ATTR, HEADING_ATTR, markUnindented, prepareChineseChapter } from '../chinese-paragraphs'
 import { markPage } from '../page-marks'
@@ -716,6 +717,15 @@ export class EpubEngine implements ReaderEngine {
     return buildEpubCss(this.settings, this.theme, scrolled, this.chineseParagraphs(), this.chinese)
   }
 
+  /**
+   * The reader's style as one chapter needs it: with its font's faces for other letters where
+   * its text has some (themes.ts). Not in a Chinese, Japanese or Korean book, whose Greek
+   * letters, † and № are its own face's, a character wide.
+   */
+  private chapterCss(doc: Document, css: string): string {
+    return this.cjk || this.opts.fixedLayout ? css : withMoreLetters(css, doc.body?.textContent ?? '')
+  }
+
   private prepareContents(contents: Contents): void {
     const doc = contents.document
     this.prepareChapter(doc, this.readerCss())
@@ -743,7 +753,7 @@ export class EpubEngine implements ReaderEngine {
       style.id = STYLE_ID
       doc.head.appendChild(style)
     }
-    style.textContent = css
+    style.textContent = this.chapterCss(doc, css)
     if (this.opts.fixedLayout) return
     doc.documentElement.classList.toggle(IMAGE_PAGE_CLASS, isImagePage(doc))
     this.markPage(doc)
@@ -945,7 +955,8 @@ export class EpubEngine implements ReaderEngine {
     const list = (this.rendition?.getContents() as unknown as Contents[]) ?? []
     for (const contents of list) {
       const style = contents.document?.getElementById(STYLE_ID)
-      if (style && style.textContent !== css) style.textContent = css
+      const own = style && this.chapterCss(contents.document, css)
+      if (own && style.textContent !== own) style.textContent = own
       // a light paper shows one-ink pictures as ink: make them for a page that was dark
       if (contents.document && !this.theme.dark && !this.opts.fixedLayout) this.inkPictures.apply(contents.document)
     }
