@@ -37,6 +37,19 @@ describe('LibraryStore', () => {
     expect(existsSync(join(dir, 'books', res.added[0].fileName))).toBe(true)
   })
 
+  it('keeps no more of what a file says of itself than a title or an author could be', async () => {
+    const store = new LibraryStore(dir)
+    const { added } = await store.importFiles([file('a.mp3', 'sound')])
+    store.updateBook(added[0].id, { title: 'x'.repeat(5_000_000), author: `${'y'.repeat(299)}\u{1f4d6}`, description: 'z'.repeat(5000) })
+    const book = store.getBook(added[0].id)!
+    expect(book.title).toBe('x'.repeat(300))
+    expect(book.author).toBe('y'.repeat(299)) // not half of the last character
+    expect(book.description).toHaveLength(2000)
+    // what isn't text, or is taken away, is kept as it was
+    store.updateBook(added[0].id, { description: undefined, duration: 12 })
+    expect(store.getBook(added[0].id)).toMatchObject({ title: 'x'.repeat(300), description: undefined, duration: 12 })
+  })
+
   it('persists books, settings, collections and book data across instances', async () => {
     const store = new LibraryStore(dir)
     const { added } = await store.importFiles([file('a.pdf', 'pdf'), file('b.txt', 'txt')])

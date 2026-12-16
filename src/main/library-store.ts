@@ -101,6 +101,12 @@ const EDITABLE_BOOK_FIELDS: (keyof BookRecord)[] = [
   'duration'
 ]
 
+/**
+ * What a book's file says of it, or the reader typed, and the most of it that is kept: it is
+ * saved with the library and sent to every window, and a file can say megabytes.
+ */
+const LONGEST_TEXT: Partial<Record<keyof BookRecord, number>> = { title: 300, author: 300, publisher: 300, language: 300, description: 2000 }
+
 /** The most of a book's file that is read for its tags: they come first, a large cover with them. */
 export const MAX_BOOK_HEAD = 16 * 1024 * 1024
 
@@ -1189,9 +1195,12 @@ export class LibraryStore {
     const book = this.getBook(id)
     if (!book) return undefined
     for (const key of EDITABLE_BOOK_FIELDS) {
-      if (key in patch) {
-        ;(book as unknown as Record<string, unknown>)[key] = patch[key]
-      }
+      if (!(key in patch)) continue
+      const value = patch[key]
+      const longest = LONGEST_TEXT[key]
+      // (a character of two halves is not cut in two)
+      const kept = typeof value === 'string' && longest ? value.slice(0, longest).replace(/[\ud800-\udbff]$/, '') : value
+      ;(book as unknown as Record<string, unknown>)[key] = kept
     }
     if (typeof book.progress !== 'number' || !Number.isFinite(book.progress)) book.progress = 0
     book.progress = Math.min(1, Math.max(0, book.progress))

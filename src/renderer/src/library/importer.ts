@@ -182,8 +182,10 @@ async function extractAudio(book: BookRecord): Promise<ExtractedMetadata> {
     // (a large cover makes a longer tag)
     if (id3Length(head) > head.length) head = await window.folio.readBookHead(book.id, id3Length(head))
     const tags = readId3(head)
-    if (tags?.title) patch.title = tags.title
-    if (tags?.artist) patch.author = tags.artist
+    const title = cleanText(tags?.title)
+    if (title) patch.title = title
+    const artist = cleanText(tags?.artist)
+    if (artist) patch.author = artist
     if (tags?.picture?.data.length) cover = await coverFrom(tags.picture.data as BlobPart, true)
   } catch (err) {
     console.warn('Audio tag extraction failed', err)
