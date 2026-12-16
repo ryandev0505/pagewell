@@ -11,7 +11,7 @@
 import JSZip from 'jszip'
 import { sniff } from './mobi'
 import { escapeXml } from './txt'
-import { browserParse, child, childElements, nameOf, parseUntrustedXml, textOf, type ParseXml } from './xml'
+import { browserParse, child, childElements, nameOf, nestsDeeper, parseUntrustedXml, textOf, type ParseXml } from './xml'
 
 export interface Fb2Metadata {
   title?: string
@@ -63,11 +63,20 @@ function attribute(el: Element, name: string): string | undefined {
   return undefined
 }
 
+/**
+ * The deepest a book may nest its elements: a few thousand would leave the functions below,
+ * which call themselves for what an element holds, no room. Real books go some ten deep;
+ * one whose paragraphs are never closed, each inside the last, up to the 512 the parser of
+ * HTML stops at, and that one can be read.
+ */
+const DEEPEST = 600
+
 function fictionBook(bytes: Uint8Array, parse: ParseXml): Element {
   const root = parseUntrustedXml(decodeFb2(bytes), parse).documentElement
   // (read by an HTML parser, when it has faults, the book is in its body)
   const book = nameOf(root) === 'fictionbook' ? root : child(child(root, 'body'), 'fictionbook')
   if (!book) throw new Error('Not an FB2 book')
+  if (nestsDeeper(book, DEEPEST)) throw new Error('An FB2 book nested too deep')
   return book
 }
 

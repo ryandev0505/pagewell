@@ -148,5 +148,27 @@ export function child(el: Element | undefined, name: string): Element | undefine
   return el ? childElements(el).find((c) => nameOf(c) === name) : undefined
 }
 
+/**
+ * Whether what an element holds is nested deeper than a limit. Told step by step, not by a
+ * function that calls itself: such a one is what runs out of room in a file nested so.
+ */
+export function nestsDeeper(root: Element, limit: number): boolean {
+  let depth = 0
+  let node: Node = root
+  for (;;) {
+    if (node.firstChild) {
+      if (++depth > limit) return true
+      node = node.firstChild
+      continue
+    }
+    while (node !== root && !node.nextSibling) {
+      node = node.parentNode!
+      depth--
+    }
+    if (node === root) return false
+    node = node.nextSibling!
+  }
+}
+
 /** An element's text with its white space run together. */
 export const textOf = (el: Element | undefined): string => (el?.textContent ?? '').replace(/\s+/g, ' ').trim()

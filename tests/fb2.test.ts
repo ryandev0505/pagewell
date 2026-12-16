@@ -210,6 +210,19 @@ describe('an FB2 book', () => {
     expect(parts.join('').match(/<p>word /g)).toHaveLength(1000)
   })
 
+  it('refuses a book nested thousands deep, and reads one whose paragraphs were never closed', async () => {
+    const nested = (tag: string, depth: number): Uint8Array => fb2(`<body><section>${`<${tag}>`.repeat(depth)}<p>deep</p>${`</${tag}>`.repeat(depth)}</section></body>`)
+    for (const tag of ['section', 'cite', 'stanza', 'emphasis', 'table', 'unheard-of']) {
+      await expect(fb2ToEpub(nested(tag, 5000), 'x', parse), tag).rejects.toThrow('nested too deep')
+      expect(() => readFb2(nested(tag, 5000), parse), tag).toThrow('nested too deep')
+    }
+    // (an HTML parser nests these no deeper than 512)
+    expect((await made(nested('p', 505)))['part0001.xhtml']).toContain('deep')
+    expect((await made(nested('section', 505)))['part0001.xhtml']).toContain('<p>deep</p>')
+    // many elements beside one another are not deep
+    expect(readFb2(fb2(`<body><section>${'<p>a <emphasis>b</emphasis></p>'.repeat(5000)}</section></body>`), parse).metadata.title).toBe('Book')
+  })
+
   it('takes apart a quotation too long for a file, and sets quotations in no further than a page has room for', async () => {
     const long = Array.from({ length: 300 }, (_, i) => `<p>${i}: ${'x'.repeat(1000)}</p>`).join('')
     const files = await made(fb2(`<body><section><cite><cite>${long}</cite></cite></section></body>`))
