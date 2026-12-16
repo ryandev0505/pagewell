@@ -15,7 +15,7 @@ Your books, highlights, notes, bookmarks, reading positions, reading time and se
 
 Settings, under Your data, shows where your library is. To keep your books and notes, use **Back up library** there (one ZIP file, in a folder you choose) or **Export all highlights and notes** (Markdown or plain text). Backups and exports are written only where you choose.
 
-Pagewell also keeps a copy of the library's records and of your notes for each of the last seven days, in the `backups` folder next to the library (`…\Pagewell\backups\`), to recover them if a file is ever damaged. These copies stay on your PC.
+Pagewell also keeps a copy of the library's records and of your notes for each of the last seven days, in the `backups` folder of Pagewell's own data folder (`…\Pagewell\backups\`), wherever your library is, to recover them if a file is ever damaged. These copies stay on your PC.
 
 Dictionaries you download are kept in the `dictionaries` folder of Pagewell's own data folder (`…\Pagewell\dictionaries\`), wherever your library is. You can remove them in Settings.
 
@@ -59,7 +59,7 @@ _最後更新：2026 年 12 月 16 日_
 
 「設定」的「你的資料」會顯示書櫃的位置。要保留書與筆記，可以在那裡**備份書櫃**（在你選的資料夾存成一個 ZIP 檔），或**匯出所有畫線與筆記**（Markdown 或純文字）。備份與匯出的檔案只會寫在你選的地方。
 
-頁頁也會在書櫃旁的 `backups` 資料夾（`…\Pagewell\backups\`）保留最近七天、每天一份書櫃記錄與筆記的副本，萬一檔案損毀時用來復原。這些副本只留在你的電腦。
+不論書櫃放在哪裡，頁頁也會在自己的資料夾裡的 `backups`（`…\Pagewell\backups\`）保留最近七天、每天一份書櫃記錄與筆記的副本，萬一檔案損毀時用來復原。這些副本只留在你的電腦。
 
 你下載的字典存在頁頁自己的資料夾裡的 `dictionaries`（`…\Pagewell\dictionaries\`），不論書櫃放在哪裡；可以在「設定」中移除。
 
@@ -103,7 +103,7 @@ _最后更新：2026 年 12 月 16 日_
 
 “设置”中的“你的数据”会显示书库的位置。要保留图书和笔记，可以在那里**备份书库**（在你选择的文件夹中保存为一个 ZIP 文件），或**导出所有划线和笔记**（Markdown 或纯文本）。备份和导出的文件只会写到你选择的地方。
 
-页页还会在书库旁边的 `backups` 文件夹（`…\Pagewell\backups\`）保留最近七天、每天一份书库记录和笔记的副本，万一文件损坏时用来恢复。这些副本只留在你的电脑里。
+不论书库放在哪里，页页还会在自己的数据文件夹里的 `backups`（`…\Pagewell\backups\`）保留最近七天、每天一份书库记录和笔记的副本，万一文件损坏时用来恢复。这些副本只留在你的电脑里。
 
 你下载的英汉词典保存在页页自己的数据文件夹里的 `dictionaries`（`…\Pagewell\dictionaries\`），不论书库放在哪里；可以在“设置”中移除。
 

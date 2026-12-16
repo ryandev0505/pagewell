@@ -309,8 +309,8 @@ because what people look up says what they read.
 
 Add at the end of "What stays on your PC":
 
-> Dictionaries you download are kept in the `dictionaries` folder next to the library
-> (`…\Pagewell\dictionaries\`). You can remove them in Settings.
+> Dictionaries you download are kept in the `dictionaries` folder of Pagewell's own data folder
+> (`…\Pagewell\dictionaries\`), wherever your library is. You can remove them in Settings.
 
 Add to "When Pagewell goes online", after Free Books and Free Audiobooks:
 
@@ -322,7 +322,7 @@ Add to "When Pagewell goes online", after Free Books and Free Audiobooks:
 
 「留在你電腦裡的資料」的最後加上：
 
-> 你下載的字典存在書櫃旁的 `dictionaries` 資料夾（`…\Pagewell\dictionaries\`），可以在「設定」中移除。
+> 你下載的字典存在頁頁自己的資料夾裡的 `dictionaries`（`…\Pagewell\dictionaries\`），不論書櫃放在哪裡；可以在「設定」中移除。
 
 「頁頁什麼時候會連網」中，加在免費書庫與有聲書庫之後：
 
