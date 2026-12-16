@@ -491,8 +491,8 @@ export interface FolioApi {
   retrySave(): Promise<boolean>
   /** what went wrong reading a book's highlights and notes (null when nothing did) */
   getBookDataIssue(id: string): Promise<BookDataIssue | null>
-  /** pick the missing file of a book; true when the book has its file again, 'otherFormat' when the file is no book of its format */
-  locateBookFile(id: string): Promise<boolean | 'otherFormat'>
+  /** pick the missing file of a book; true when the book has its file again, else why the file picked was not used, if one was */
+  locateBookFile(id: string): Promise<boolean | 'otherFormat' | 'unreadable'>
   /** every book's highlights, by book id, for exporting them all */
   getAllAnnotations(): Promise<Record<string, Annotation[]>>
   /** save text where the reader chooses: the file's path or why it failed, null when cancelled */

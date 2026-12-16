@@ -1340,14 +1340,19 @@ export class LibraryStore {
 
   /**
    * A book whose file went missing takes the file the reader found in its place, if it is of
-   * the same format: another would not open as this book, nor hold its place and notes.
+   * the same format: another would not open as this book, nor hold its place and notes. A
+   * file that can't be read (no permission, a cloud copy that isn't here) is said to be so.
    */
-  async relinkBookFile(id: string, path: string): Promise<BookRecord | 'otherFormat' | undefined> {
+  async relinkBookFile(id: string, path: string): Promise<BookRecord | 'otherFormat' | 'unreadable' | undefined> {
     const book = this.getBook(id)
     if (!book?.fileName || this.closed) return undefined
-    const info = await stat(path)
+    const looked = await Promise.all([stat(path), bookKind(path)]).catch((err: unknown) => {
+      console.error('Could not read', path, err)
+      return undefined
+    })
+    if (!looked) return 'unreadable'
+    const [info, kind] = looked
     if (!info.isFile()) return undefined
-    const kind = await bookKind(path)
     if ('refused' in kind || kind.format !== book.format) return 'otherFormat'
     const old = join(this.booksDir, book.fileName)
     await closeComic(old)

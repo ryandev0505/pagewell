@@ -412,6 +412,25 @@ describe('a book whose file is missing', () => {
     expect((await store.readBookFile(fb2.id)).toString()).toBe('<FictionBook>2</FictionBook>')
   })
 
+  it.runIf(process.platform === 'win32')('says that a zip picked for a missing book could not be read, and leaves the book as it was', async () => {
+    const store = open()
+    const { added } = await store.importFiles([join(__dirname, '..', 'e2e', 'fixtures', 'manga.cbz')])
+    rmSync(join(dir, 'books', added[0].fileName))
+    const locked = file('found.zip', 'locked')
+    const user = execFileSync('whoami').toString().trim()
+    execFileSync('icacls', [locked, '/deny', `${user}:(RD)`])
+    try {
+      expect(await store.relinkBookFile(added[0].id, locked)).toBe('unreadable')
+    } finally {
+      execFileSync('icacls', [locked, '/remove:d', user])
+    }
+    // (gone again since it was picked)
+    expect(await store.relinkBookFile(added[0].id, join(dir, 'gone.zip'))).toBe('unreadable')
+    expect(store.getBook(added[0].id)).toMatchObject({ fileName: added[0].fileName, hash: added[0].hash })
+    // with permission again it is another kind of file
+    expect(await store.relinkBookFile(added[0].id, locked)).toBe('otherFormat')
+  })
+
   it('takes the locations and page counts of the file found afresh, and keeps the place and notes', async () => {
     const store = open()
     const { added } = await store.importFiles([file('e.epub', 'first edition')])
