@@ -3,10 +3,10 @@
 import { app, ipcMain, net, session, Session } from 'electron'
 import { readFileSync } from 'fs'
 import { join } from 'path'
-import { DICTIONARY_FILES, DICTIONARY_HOSTS, DICTIONARY_RELEASE, type DictionaryFile, type DictionaryId, type DictionaryState, type LookupRequest } from '../shared/dictionary'
+import { DICTIONARY_FILES, DICTIONARY_RELEASE, type DictionaryFile, type DictionaryId, type DictionaryState, type LookupRequest } from '../shared/dictionary'
 import { IPC } from '../shared/types'
 import { DictionaryStore } from './dictionary-store'
-import { isStoreUrl } from './store-url'
+import { mayDownloadFrom } from './dictionary-url'
 
 /** More than a reader looks up at once: longer requests are cut. */
 const MAX_WORDS = 8
@@ -28,9 +28,7 @@ function downloads(testAddress: string | undefined): Session {
   if (!dictionarySession) {
     // (nothing is cached: a file is downloaded once, and kept)
     dictionarySession = session.fromPartition('dictionary-net', { cache: false })
-    dictionarySession.webRequest.onBeforeRequest(({ url }, callback) =>
-      callback({ cancel: !(isStoreUrl(url, DICTIONARY_HOSTS) || (testAddress && url.startsWith(testAddress))) })
-    )
+    dictionarySession.webRequest.onBeforeRequest(({ url }, callback) => callback({ cancel: !mayDownloadFrom(url, testAddress) }))
   }
   return dictionarySession
 }

@@ -108,6 +108,7 @@ const focused = (page: Page): Promise<string> =>
 test.describe.serial('Looking a word up (1.10)', () => {
   let ctx: Launched
   let release: Release
+  let packed: Map<string, Buffer>
   let reader: Page
   const kept = (): string[] => {
     const dir = join(ctx.userData, 'dictionaries')
@@ -117,9 +118,10 @@ test.describe.serial('Looking a word up (1.10)', () => {
 
   test.beforeAll(async () => {
     const dir = mkdtempSync(join(tmpdir(), 'pagewell-dictionaries-'))
-    const { files, packed } = buildFixture(dir)
+    const fixture = buildFixture(dir)
+    packed = fixture.packed
     release = await serveRelease(packed)
-    ctx = await launchApp(undefined, { PAGEWELL_DICTIONARIES: writeReleaseFile(join(dir, 'release.json'), release.address, files) })
+    ctx = await launchApp(undefined, { PAGEWELL_DICTIONARIES: writeReleaseFile(join(dir, 'release.json'), release.address, fixture.files) })
     await importFixtures(ctx.library, ['xiyouji.epub', 'xiyouji-simplified.epub', 'alice.epub', 'sample.pdf'])
     reader = await open(ctx, '西遊記')
   })
@@ -138,6 +140,27 @@ test.describe.serial('Looking a word up (1.10)', () => {
     expect(release.asked).toEqual([])
     expect(kept()).toEqual([])
     expect(await coversWord(reader)).toBe(false)
+  })
+
+  test('follows the release where its hosts send it, and nowhere else', async () => {
+    const offer = reader.locator('.dict-offer')
+    const elsewhere = await serveRelease(packed)
+    // (the very file, from a host that isn't one of the release's)
+    release.redirect = elsewhere.address
+    await offer.getByRole('button', { name: '下載', exact: true }).click()
+    await expect(offer.getByRole('alert')).toContainText('連不上 GitHub')
+    expect(release.asked).toEqual(['test-zh.db.br'])
+    expect(elsewhere.asked).toEqual([])
+    expect(kept()).toEqual([])
+    await elsewhere.close()
+
+    release.redirect = `${release.address}moved/`
+    await offer.getByRole('button', { name: '重試' }).click()
+    await expect(reader.locator('.dict-body h2')).toHaveText('發明')
+    expect(release.asked).toHaveLength(3)
+    release.redirect = null
+    await ctx.library.evaluate(() => window.folio.removeDictionary('zh'))
+    await expect(offer.getByRole('button', { name: '下載', exact: true })).toBeVisible()
   })
 
   test('says so without a network, when GitHub has no answer, and when the file is damaged; and tries again', async () => {

@@ -106,6 +106,8 @@ export interface Release {
   address: string
   /** how the next downloads go: 'slow' sends half, then waits for go(); 'gone' hangs up */
   answer: 'file' | 'slow' | 'damaged' | 'missing' | 'gone'
+  /** sends every download on to another address, as GitHub does (one that has been sent on gets its answer) */
+  redirect: string | null
   /** lets a slow download go on */
   go(): void
   /** every file asked for, in order */
@@ -129,6 +131,10 @@ export async function serveRelease(packed: Map<string, Buffer>): Promise<Release
   const server = createServer((req, res) => {
     const name = (req.url ?? '').split('/').pop()!
     release.asked.push(name)
+    if (release.redirect && !req.url!.startsWith('/moved/')) {
+      res.writeHead(302, { Location: release.redirect + name }).end()
+      return
+    }
     const data = packed.get(name)
     if (release.answer === 'gone') req.socket.destroy()
     else if (!data || release.answer === 'missing') res.writeHead(404).end()
@@ -141,6 +147,7 @@ export async function serveRelease(packed: Map<string, Buffer>): Promise<Release
   const release: Release = {
     address: '',
     answer: 'file',
+    redirect: null,
     go() {
       for (const finish of waiting) finish()
       waiting = []
