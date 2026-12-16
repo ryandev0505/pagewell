@@ -40,17 +40,19 @@ The tile images in `build/appx/` come from `build/icon.svg`. To make them again,
 
 ### Screenshots
 
-Each listing takes six pictures, 3840×2160, in this order, from `release/store-screenshots/<language>/`, all drawn by `e2e/store-shots.ts` (its first lines give the two commands). They share one look, the ink ground and cream type of the app's icon: a headline that says what the reader gets, a line under it, and the app. The first shows what Pagewell does, over windows of the app. Each of the others frames one whole window, or three cards: the windows are the README's screenshots taken again at 2.5× (`docs-shots.ts` with `PAGEWELL_SHOT_SCALE`), the English library one of English books; the cards are card-shots' own. Every screenshot is taken with the settings a new reader has, except where it shows a setting (vertical text, Traditional characters).
+> **These are 1.10's pictures and captions: a draft, not yet in Partner Center.** The listing live now has 1.9's, kept in `release/store-screenshots-1.9/`.
 
-The first picture of each listing shows a book being read; the second, reading aloud (聽書), new in 1.9. Its window is drawn whole, so the bar at its foot shows, and the sentence being read runs to two lines and more, to be found at a glance in a thumbnail. No two pictures show the same thing. The Chinese listings show Chinese books, and the English one an English interface throughout.
+Each listing takes six pictures, 3840×2160, in this order, from `release/store-screenshots-1.10/<language>/`, all drawn by `e2e/store-shots.ts` (its first lines give the two commands; the dictionaries come from `npm run dictionaries`). They share one look, the ink ground and cream type of the app's icon: a headline that says what the reader gets, a line under it, and the app. The first shows what Pagewell does, over windows of the app. Each of the others frames one whole window, or three cards: `docs-shots.ts --store` takes the windows at 2.5×, smaller than the README's, so that their text can be read in the picture; the cards are card-shots' own. Every screenshot is taken with the settings a new reader has, except where it shows a setting (vertical text, Traditional characters, kraft paper).
+
+The first picture of each listing shows a book being read; the second, a word looked up, new in 1.10: 發明 on the first page of 西遊記 and 說 in the first line of 論語, whose entries quote those very lines, and a word of the first line of Pride and Prejudice. (An entry quotes the line being read only now and then, in the classics: the texts don't promise it.) The windows are sized so that their lines, covers and entries end whole. No two pictures show the same thing. The English listing has an English interface throughout.
 
 | | 繁體中文 (zh-TW) | English (en-US) | 简体中文 (zh-CN) |
 | --- | --- | --- | --- |
 | 1 | `01-first.png` 繁體直排，簡體書也可以 | `01-first.png` E-books that read like real books | `01-first.png` 打开 TXT，像翻开一本书 |
-| 2 | `02-read-aloud.png` 眼睛累了，就用聽的 | `02-read-aloud.png` Rest your eyes, keep reading | `02-read-aloud.png` 眼睛累了，就用听的 |
-| 3 | `03-cards.png` 喜歡的句子，做成一張卡 | `03-library.png` Pick up where you left off | `03-cards.png` 喜欢的句子，做成一张卡 |
-| 4 | `04-reading-settings.png` 書的樣子，由你決定 | `04-footnotes.png` Footnotes right where you read | `04-library.png` 读到哪里，一眼就知道 |
-| 5 | `05-library.png` 讀到哪裡，一眼就知道 | `05-comics.png` Comics and picture books too | `05-vertical.png` 中文书，一键竖排 |
+| 2 | `02-dictionary.png` 查字典，不用離開書 | `02-dictionary.png` Look it up without leaving the page | `02-dictionary.png` 查单词，不用离开书 |
+| 3 | `03-read-aloud.png` 眼睛累了，就用聽的 | `03-read-aloud.png` Rest your eyes, keep reading | `03-read-aloud.png` 眼睛累了，就用听的 |
+| 4 | `04-comics.png` 漫畫，兩頁攤開看 | `04-comics.png` Comics, two pages side by side | `04-comics.png` 漫画，两页摊开看 |
+| 5 | `05-cards.png` 喜歡的句子，做成一張卡 | `05-library.png` Pick up where you left off | `05-cards.png` 喜欢的句子，做成一张卡 |
 | 6 | `06-free-books.png` 經典名著，免費讀 | `06-cards.png` Share the lines you love | `06-reading-settings.png` 书的样子，你说了算 |
 
 #### Captions
@@ -62,21 +64,21 @@ Partner Center takes a caption for each screenshot (up to 200 characters). Each 
 | | Caption |
 | --- | --- |
 | 1 | 繁體直排，簡體書也可以：簡體的 TXT 小說，用繁體直排看，由右往左翻頁 |
-| 2 | 眼睛累了，就用聽的：Windows 的語音一路唸到書末，正在唸的句子會標出來，頁面自己翻；睡眠計時，時間到就停 |
-| 3 | 喜歡的句子，做成一張卡：書摘卡片與閱讀回顧排成一頁古書，蓋上藏書印，分享到 IG |
-| 4 | 書的樣子，由你決定：六種紙、三種字體風格，直排與簡繁轉換一鍵切換 |
-| 5 | 讀到哪裡，一眼就知道：繼續閱讀、想讀與收藏；書和畫線都沒有數量上限 |
+| 2 | 查字典，不用離開書：在《西遊記》第一回查「發明」，教育部《重編國語辭典修訂本》的解釋就開在那一行旁邊，引的正是書上這一句；字典下載一次，離線也能查 |
+| 3 | 眼睛累了，就用聽的：Windows 的語音一路唸到書末，正在唸的句子會標出來，頁面自己翻；睡眠計時，時間到就停 |
+| 4 | 漫畫，兩頁攤開看：CBZ 和裝著圖片的 ZIP 直接打開，兩頁並排，日本漫畫可以從右往左翻（圖中是 Winsor McCay 的 Little Nemo，1905 與 1906 年） |
+| 5 | 喜歡的句子，做成一張卡：書摘卡片與閱讀回顧排成一頁古書，蓋上藏書印，分享到 IG |
 | 6 | 經典名著，免費讀：西遊記、紅樓夢、水滸傳、論語等公版經典，還有免費有聲書 |
 
 English:
 
 | | Caption |
 | --- | --- |
-| 1 | E-books that read like real books: a spread of Pride and Prejudice, set like a printed book |
-| 2 | Rest your eyes, keep reading: a Windows voice reads on to the end of the book, marking each sentence and turning the pages, with a sleep timer for bedtime |
-| 3 | Pick up where you left off: continue reading, books to read and your own collections, with no limits on books or highlights |
-| 4 | Footnotes right where you read: a note opens on the page you're on, without a trip to the back of the book |
-| 5 | Comics and picture books too: each page as it was drawn, two side by side |
+| 1 | E-books that read like real books: the first page of Pride and Prejudice, set like a printed book |
+| 2 | Look it up without leaving the page: 說 in the first line of the Analects, its entry beside the line at the reading used here, yuè. English words too; download once, then look words up offline |
+| 3 | Rest your eyes, keep reading: a Windows voice reads on to the end of the book, marking each sentence and turning the pages, with a sleep timer for bedtime |
+| 4 | Comics, two pages side by side: CBZ files and ZIPs of pictures open as they are, and manga can turn right to left (here, Winsor McCay's Little Nemo, 1905 and 1906) |
+| 5 | Pick up where you left off: continue reading, books to read and your own collections, with no limits on books or highlights |
 | 6 | Share the lines you love: quote cards and a review of your year, set as pages of a book |
 
 简体中文:
@@ -84,15 +86,15 @@ English:
 | | Caption |
 | --- | --- |
 | 1 | 打开 TXT，像翻开一本书：打开 TXT 小说，自动分章，排得像一本书 |
-| 2 | 眼睛累了，就用听的：Windows 的语音一路念到书末，正在念的句子会标出来，页面自己翻；定时关闭，时间到就停 |
-| 3 | 喜欢的句子，做成一张卡：书摘卡片和阅读回顾排成一页古书，盖上藏书印，分享出去 |
-| 4 | 读到哪里，一眼就知道：继续阅读、想读和收藏夹；书和划线都没有数量上限 |
-| 5 | 中文书，一键竖排：竖排从右往左翻页，繁简转换也是一键 |
-| 6 | 书的样子，你说了算：六种纸、三种字体风格，竖排和繁简转换一键切换 |
+| 2 | 查单词，不用离开书：读《傲慢与偏见》的第一句，查 acknowledged，中文、英文释义就打开在那一行旁边，变化形也能查到原形；词典下载一次，离线也能查 |
+| 3 | 眼睛累了，就用听的：Windows 的语音一路念到书末，正在念的句子会标出来，页面自己翻；定时关闭，时间到就停 |
+| 4 | 漫画，两页摊开看：CBZ 和装着图片的 ZIP 直接打开，两页并排，日本漫画可以从右往左翻（图中是 Winsor McCay 的 Little Nemo，1905 与 1906 年） |
+| 5 | 喜欢的句子，做成一张卡：书摘卡片和阅读回顾排成一页古书，盖上藏书印，分享出去 |
+| 6 | 书的样子，你说了算：用牛皮纸、竖排读《三国演义》；六种纸、三种字体风格，竖排和繁简转换一键切换 |
 
 ### What's new
 
-The text for **What's new in this version** in each listing. It opens with one sentence of what readers get, and keeps to three points.
+The text for **What's new in this version** in each listing. It opens with one sentence of what readers get, and keeps to three points. 1.10's is under [Listings for 1.10](#listings-for-110-draft-not-yet-in-partner-center).
 
 1.9 (繁體中文):
 
@@ -527,3 +529,279 @@ Copyright © 2026 ryandev0505。采用 GPL-3.0-or-later 许可证。
 ```
 
 **Developed by**: ryandev0505
+
+## Listings for 1.10 (draft, not yet in Partner Center)
+
+> **Draft, not yet in Partner Center.** These take the place of the listings above when 1.10 is submitted. The product names, the copyright line and the developer stay as they are. Each listing changes one keyword, for what 1.10 opens: 漫畫閱讀器 in place of mobi 閱讀器, 漫画阅读器 in place of MOBI阅读器, and cbz reader in place of mobi reader. (That is a guess at what someone with such a file types: check it with `tasks/probes/store-rank.py` after the release.) None repeats 頁頁 or 页页, which Partner Center drops without a word. After saving, open each listing again and count its seven keywords.
+
+### 1.10: 繁體中文
+
+**What's new**
+
+```text
+讀到不懂的字詞，不用離開書：選起來按「查字典」，解釋就開在那一行旁邊。
+• 查字典：中文查教育部《重編國語辭典修訂本》，英文查英漢字典。第一次查的時候下載，之後離線也能查，查了什麼不會傳到任何地方。
+• 漫畫與 FB2：CBZ 和裝著圖片的 ZIP 直接打開，兩頁並排，日本漫畫可以從右往左翻；FB2 電子書也能讀；加入 MP3 有聲書時，會讀出書名、作者和封面。
+• 讀起來更順：註釋開在那一行旁邊，不擋住正在讀的字；頁碼數好了才顯示；雙擊就選對中文詞；英文書的字距更勻稱。
+一樣免費：書和畫線都沒有數量上限，沒有廣告，不用帳號。
+```
+
+**Description**
+
+```text
+頁頁是 Windows 的電子書閱讀器：免費、沒有廣告、不用帳號，書和畫線都沒有數量上限。可以讀 EPUB、MOBI、AZW3、FB2、PDF、TXT、漫畫（CBZ）和有聲書，會唸書給你聽，也能在書裡查字典。
+
+查字典，不用離開書
+• 選一個字詞按「查字典」，解釋就開在那一行旁邊，直排也一樣。
+• 中文查教育部《重編國語辭典修訂本》，英文查 ECDICT 英漢字典，變化形也查得到原形。
+• 字典各下載一次，之後離線也能查，查了什麼不會傳到任何地方。
+
+聽書
+• 按「朗讀」，Windows 的語音從這一頁一路唸到書末：正在唸的句子會標出來，頁面自己翻、自己換章，直排也一樣。
+• 語速、語音都能換；睡眠計時 15、30、60 分鐘或讀完本章就停。EPUB、TXT、MOBI、AZW3 都能聽。
+
+中文書，排得像一本書
+• TXT 小說：自動判斷編碼（Big5、GBK、UTF-8）、自動分章，每行硬換行的舊檔還原成完整的段落。
+• 不用調設定：標點用中文字型、一律全形，行距加大、左右對齊，每一回從新的一頁開始。
+• 簡體書用繁體看，還可以換成台灣用語（軟件→軟體）；繁體書也能用簡體看。只改顯示，不改檔案。
+• 直排：中文的 EPUB、TXT 都能改成直書，由右往左翻頁。出版社做的直排書，開啟就是直排。
+
+漫畫
+• CBZ 和裝著圖片的 ZIP 直接打開：兩頁並排，跨頁的大圖攤開來看。
+• 日本漫畫可以從右往左翻，每本書各自記住。固定版面的 EPUB 漫畫、繪本也能讀。
+
+讀起來像書
+• 六種紙：白紙、宣紙、霧灰、牛皮紙、青瓷、高對比，各有淺色與深色，預設跟著 Windows 的深色模式。
+• 字體風格、字級、行距、邊界都能調，內附思源宋體。
+• 左右翻頁，或往下捲動；視窗夠寬就兩頁並排。
+• 註釋開在那一行旁邊，不用翻到書末。
+
+讀過的，留下來
+• 五色畫線、筆記、書籤，書中搜尋；畫線與筆記可以匯出成 Markdown 或純文字。
+• 書摘卡片：選一段文字，排成一頁古書，蓋上藏書印，存成圖片分享。
+• 閱讀目標、連續天數，和一年的閱讀回顧。
+• 備份與還原：整個書櫃存成一個 ZIP，換電腦、重灌都帶得走；頁頁也每天自動留最近七天的副本。
+• 書櫃放在 OneDrive、Dropbox 或 Google 雲端硬碟，多台電腦接著讀。
+
+手邊沒有書？免費書庫有西遊記、三國演義、紅樓夢、傲慢與偏見等公版電子書（Project Gutenberg），和 LibriVox 的有聲書。
+
+書和筆記都留在你的電腦，不蒐集任何使用資料。有版權保護（DRM）的書打不開。頁頁是自由軟體（GPL-3.0），原始碼在 GitHub。
+```
+
+**Product features**
+
+```text
+EPUB、MOBI、AZW3、FB2、PDF、TXT 電子書閱讀器，也能看漫畫、聽有聲書
+查字典：選一個字詞，解釋就開在那一行旁邊；教育部國語辭典與英漢字典，下載一次，離線也能查
+聽書：Windows 的語音一路唸到書末，標出正在唸的句子
+TXT 小說自動判斷編碼、自動分章
+簡體書以繁體顯示，繁體書也能以簡體顯示
+中文書改成直排，由右往左翻頁
+漫畫（CBZ、裝著圖片的 ZIP）與繪本：兩頁並排，可以由右往左翻
+書和畫線都沒有數量上限，沒有帳號、沒有廣告
+六種紙、六種字體風格，各有淺色與深色
+五色畫線、筆記、書籤、書中搜尋，可匯出成 Markdown
+書摘卡片：把一段文字排成一頁書分享
+閱讀目標與一年的閱讀回顧
+備份與還原整個書櫃，也能用 OneDrive、Dropbox 或 Google 雲端硬碟同步
+免費公版電子書與有聲書（Project Gutenberg、LibriVox）
+不蒐集資料，開源（GPL-3.0）
+```
+
+**Short description**
+
+```text
+Windows 電子書閱讀器：EPUB、MOBI、AZW3、FB2、PDF、TXT、漫畫和有聲書，會唸書給你聽，也能離線查字典。中文直排、簡繁轉換；TXT 小說自動分章。免費、沒有廣告、不用帳號，書和畫線都沒有數量上限。
+```
+
+**Keywords**
+
+```text
+電子書閱讀器
+電子書
+小說閱讀器
+epub 閱讀器
+txt 閱讀器
+小說
+漫畫閱讀器
+```
+
+### 1.10: English
+
+**What's new**
+
+```text
+Look a word up without leaving your page: select it, choose Look up, and its entry opens beside the line.
+• Dictionaries: English words with definitions in English and glosses in Chinese, and Chinese words from the Revised Mandarin Chinese Dictionary of Taiwan's Ministry of Education. Each is downloaded the first time you need it; after that, every lookup stays on your PC.
+• Comics and FB2: CBZ files and ZIPs of pictures open with two pages side by side, and manga can turn right to left. FB2 books open too, and MP3 audiobooks you add bring their title, author and cover.
+• Easier reading: a note opens beside its line, clear of the words you're reading; page numbers appear once they're counted; and justified English is spaced more evenly.
+Still free: no limits on books or highlights, no ads, no account.
+```
+
+**Description**
+
+```text
+Pagewell is an e-book reader for Windows. It's free, with no ads, no account and no limits on books or highlights. Open your EPUB, MOBI, AZW3, FB2, PDF and TXT files and your comics (CBZ), listen to audiobooks, have your books read aloud, and look words up as you read.
+
+Look words up
+• Select a word and choose Look up: its entry opens beside the line, so you never leave the page.
+• English words come with definitions in English and glosses in Chinese (ECDICT), and a form finds its word: "countenances" finds countenance. Chinese words use the Revised Mandarin Chinese Dictionary of Taiwan's Ministry of Education.
+• You download each dictionary once. After that, lookups work offline and stay on your PC.
+
+Read aloud
+• Press Read aloud and a Windows voice reads from your page to the end of the book, marking each sentence and turning the pages for you.
+• Pick the speed and the voice, and set a sleep timer for 15, 30 or 60 minutes or the end of the chapter. It reads EPUB, TXT, MOBI and AZW3.
+
+Pages that look like a book
+• Two pages side by side on a wide window, or one long scroll.
+• Six papers, each light or dark: white, rice paper, mist, kraft, celadon and high contrast. The page follows Windows' dark mode.
+• Type styles that suit each book. Change the size, the spacing and the margins; long words are hyphenated.
+• Footnotes open beside their line, without a trip to the back of the book.
+
+Comics
+• CBZ files, and ZIPs of pictures, open with two pages side by side and double-page art across both.
+• Manga can turn right to left, remembered for each book. Comics and picture books in fixed-layout EPUB open too.
+
+Keep what you read
+• Highlights in five colors, notes, bookmarks and search. Export your highlights and notes as Markdown or plain text.
+• Quote cards: turn a passage into an image of a printed page, ready to share.
+• Reading goals, streaks and a review of your year.
+• Back up your whole library to one ZIP file and restore it, on this PC or a new one. Pagewell also keeps a daily copy for the last seven days.
+• Put your library in a OneDrive, Dropbox or Google Drive folder and read on from any of your PCs.
+
+Nothing to read? Browse free classics from Project Gutenberg and free audiobooks from LibriVox.
+
+Reading in Chinese? Chinese books are set like a printed book. Set a Chinese EPUB or TXT in vertical lines, right to left, and show Simplified characters as Traditional, or the other way round.
+
+Your books and notes stay on your PC, and no data is collected. Books locked with DRM can't be opened. Pagewell is free software (GPL-3.0), with its source on GitHub.
+```
+
+**Product features**
+
+```text
+Reads EPUB, MOBI, AZW3, FB2, PDF and TXT e-books, opens comics and plays audiobooks
+Look a word up beside its line, in English and Chinese dictionaries that work offline once downloaded
+Read aloud: a Windows voice reads to the end of the book, marking each sentence
+No limits on books or highlights, no account, no ads
+Two pages side by side, or continuous scrolling
+Comics (CBZ, ZIPs of pictures) and picture books, right to left for manga
+Six papers and six type styles, each light or dark
+Highlights in five colors, notes, bookmarks and search; export to Markdown
+Footnotes open beside their line
+Quote cards: a passage set as a page of a book, to share
+Reading goals and a review of your year
+Back up and restore your whole library, or sync it through OneDrive, Dropbox or Google Drive
+Free public-domain e-books and audiobooks (Project Gutenberg, LibriVox)
+Vertical Chinese text, and Simplified and Traditional characters
+No data collected; open source (GPL-3.0)
+```
+
+**Short description**
+
+```text
+An e-book reader for Windows: EPUB, MOBI, AZW3, FB2, PDF, TXT, comics and audiobooks, set like a real book, read aloud, with dictionaries that work offline. Free, with no ads, no account and no limits on books or highlights.
+```
+
+**Keywords**
+
+```text
+ebook reader
+epub reader
+book reader
+txt reader
+ebook
+cbz reader
+pagewell
+```
+
+### 1.10: 简体中文
+
+**What's new**
+
+```text
+读英文书遇到生词，不用离开书：选中单词点“查词典”，释义就打开在那一行旁边。
+• 查词典：英汉词典，中文、英文释义都有，变化形也能查到原形。第一次查的时候下载，之后离线也能查，查了什么不会传到任何地方。
+• 漫画和 FB2：CBZ 和装着图片的 ZIP 直接打开，两页并排，日本漫画可以从右往左翻；FB2 电子书也能读；添加 MP3 有声书时，会读出书名、作者和封面。
+• 读起来更顺：注释打开在那一行旁边，不挡住正在读的字；页码数好了才显示；问号、冒号挨着引号时不再空一大格；双击就选对中文词。
+依然免费：书和划线都没有数量上限，没有广告，不用登录。
+```
+
+**Description**
+
+```text
+页页是 Windows 的电子书阅读器：免费、没有广告、不用登录，书和划线都没有数量上限。可以读 EPUB、MOBI、AZW3、FB2、PDF、TXT、漫画（CBZ）和有声书，会念书给你听，读英文书还能随手查词典。
+
+打开 TXT，像翻开一本书
+• 自动判断编码（GBK、Big5、UTF-8），自动分章，每行硬换行的旧文件还原成完整的段落。
+• 不用改设置：段首缩两格，标点用中文字体、一律全角，行距加大、两端对齐，每一回从新的一页开始；内置思源宋体，标点位置按大陆的规范。
+• 繁体书用简体看，还可以换成大陆用语（軟體→软件）。只改显示，不改文件。
+• 竖排：中文的 EPUB、TXT 都能改成竖排，从右往左翻页。
+
+查英文单词，不用离开书
+• 选中单词点“查词典”，释义就打开在那一行旁边，中文、英文释义都有（ECDICT 英汉词典）。
+• 变化形也能查到原形：查 countenances，找到 countenance。
+• 词典下载一次，之后离线也能查，查了什么不会传到任何地方。
+
+听书
+• 点“朗读”，Windows 的语音从这一页一路念到书末：正在念的句子会标出来，页面自己翻、自己换章，竖排也一样。
+• 语速、语音都能换；定时关闭可选 15、30、60 分钟或读完本章。EPUB、TXT、MOBI、AZW3 都能听。
+
+漫画
+• CBZ 和装着图片的 ZIP 直接打开：两页并排，跨页大图摊开来看。
+• 日本漫画可以从右往左翻，每本书各自记住。固定版式的 EPUB 漫画、绘本也能读。
+
+读起来舒服
+• 六种纸：白纸、宣纸、雾灰、牛皮纸、青瓷、高对比度，各有浅色和深色，默认跟随 Windows 的深色模式。
+• 字体风格、字号、行距、边距都能调。
+• 左右翻页，或往下滚动；窗口够宽就两页并排。
+• 注释打开在那一行旁边，不用翻到书末。
+
+读过的，留下来
+• 五色划线、笔记、书签，书内搜索；划线和笔记可以导出为 Markdown 或纯文本。
+• 书摘卡片：选一段文字，排成一页古书，盖上藏书印，存成图片分享。
+• 阅读目标、连续天数，和一年的阅读回顾。
+• 备份与恢复：整个书库保存为一个 ZIP，换电脑、重装系统都能带走；页页也每天自动保留最近七天的副本。
+• 书库放在 OneDrive 等云盘的文件夹里，多台电脑接着读。
+
+手边没有书？免费书城有西游记、三国演义、红楼梦、傲慢与偏见等公版电子书（Project Gutenberg），和 LibriVox 的有声书。
+
+书和笔记都留在你的电脑里，不收集任何使用数据。有版权保护（DRM）的书打不开。页页是自由软件（GPL-3.0），源代码在 GitHub 上。
+```
+
+**Product features**
+
+```text
+EPUB、MOBI、AZW3、FB2、PDF、TXT 电子书阅读器，也能看漫画、听有声书
+TXT 小说自动判断编码、自动分章
+查英文单词：释义打开在那一行旁边，中文、英文释义都有；词典下载一次，离线也能查
+听书：Windows 的语音一路念到书末，标出正在念的句子
+书和划线都没有数量上限，没有账号、没有广告
+繁体书用简体显示，简体书也能用繁体显示
+中文书改成竖排，从右往左翻页
+漫画（CBZ、装着图片的 ZIP）与绘本：两页并排，可以从右往左翻
+六种纸、六种字体风格，各有浅色和深色
+五色划线、笔记、书签、书内搜索，可导出为 Markdown
+书摘卡片：把一段文字排成一页书分享
+阅读目标与一年的阅读回顾
+备份与恢复整个书库，也能用云盘文件夹在多台电脑之间同步
+免费公版电子书和有声书（Project Gutenberg、LibriVox）
+不收集数据，开源（GPL-3.0）
+```
+
+**Short description**
+
+```text
+Windows 电子书阅读器：EPUB、MOBI、AZW3、FB2、PDF、TXT、漫画和有声书，会念书给你听，读英文书能离线查词典。TXT 小说自动分章，排得像一本书；支持竖排和繁简转换。免费、没有广告、不用登录，书和划线都没有数量上限。
+```
+
+**Keywords**
+
+```text
+小说阅读器
+电子书阅读器
+电子书
+EPUB阅读器
+TXT阅读器
+小说
+漫画阅读器
+```
