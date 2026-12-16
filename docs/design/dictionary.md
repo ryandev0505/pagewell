@@ -155,7 +155,7 @@ of. A form with no rank goes straight to its base.
   command is not shown.
 
 **Double-click should keep selecting, and not open the dictionary.** Chromium's own choice of
-word is unreliable in Chinese. On the right half of a word's last character it selects the
+word was unreliable in Chinese. On the right half of a word's last character it selected the
 *next* word:
 
 | Double-click on | Left half | Right half |
@@ -165,8 +165,8 @@ word is unreliable in Chinese. On the right half of a word's last character it s
 | 說 in 不亦說乎 | 說 | 乎 |
 | 子 in 君子務本 | 君子 | 務 |
 
-This already affects highlighting today. It is worth a fix of its own: take the character
-under the pointer, then the word it is in. Opening on a double-click could follow that.
+That has been fixed on its own since: the reader takes the character under the pointer, then the
+word it is in (`selectCjkWordAt`). Opening on a double-click could follow.
 
 ### 4.2 What is looked up
 
