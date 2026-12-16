@@ -143,6 +143,13 @@ describe('downloading a dictionary', () => {
     release = await serveRelease(fixture.packed)
   })
 
+  it('that is a web page instead, as a Wi-Fi network that wants a sign-in gives, is the connection’s fault', async () => {
+    release.answer = 'page'
+    await open().download('zh')
+    expect(zh()).toMatchObject({ installed: false, error: 'unreachable' })
+    expect(inFolder()).toEqual([])
+  })
+
   it('says when there is no network', async () => {
     await open({ online: () => false, fetcher: () => Promise.reject(new Error('net::ERR_FAILED')) }).download('zh')
     expect(zh().error).toBe('offline')

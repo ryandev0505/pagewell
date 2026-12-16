@@ -104,8 +104,8 @@ export function buildFixture(dir: string): Fixture {
 
 export interface Release {
   address: string
-  /** how the next downloads go: 'slow' sends half, then waits for go(); 'gone' hangs up */
-  answer: 'file' | 'slow' | 'damaged' | 'missing' | 'gone'
+  /** how the next downloads go: 'slow' sends half, then waits for go(); 'gone' hangs up; 'page' is a Wi-Fi network's, to sign in */
+  answer: 'file' | 'slow' | 'damaged' | 'missing' | 'gone' | 'page'
   /** sends every download on to another address, as GitHub does (one that has been sent on gets its answer) */
   redirect: string | null
   /** lets a slow download go on */
@@ -138,6 +138,7 @@ export async function serveRelease(packed: Map<string, Buffer>): Promise<Release
     const data = packed.get(name)
     if (release.answer === 'gone') req.socket.destroy()
     else if (!data || release.answer === 'missing') res.writeHead(404).end()
+    else if (release.answer === 'page') res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end('<title>Sign in</title>')
     else if (release.answer === 'damaged') {
       const bad = Buffer.from(data)
       bad[bad.length - 1] ^= 1

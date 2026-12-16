@@ -38,7 +38,7 @@ export const DICTIONARY_RELEASE = 'https://github.com/ryandev0505/pagewell/relea
 export const DICTIONARY_HOSTS = ['github.com', 'release-assets.githubusercontent.com', 'objects.githubusercontent.com']
 
 /**
- * Why a dictionary couldn't be had: no network; GitHub doesn't answer, or not with the file;
+ * Why a dictionary couldn't be had: no network; GitHub doesn't answer, or something else does;
  * what came isn't the file (or the one on this PC is damaged); or it can't be written.
  */
 export type DictionaryError = 'offline' | 'unreachable' | 'damaged' | 'diskFull' | 'noPermission' | 'other'

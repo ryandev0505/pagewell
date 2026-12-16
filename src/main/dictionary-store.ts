@@ -197,6 +197,8 @@ export class DictionaryStore {
       alive()
       const res = await this.options.fetcher(address + file.file, { signal })
       if (!res.ok || !res.body) throw new DictionaryFailure('unreachable', `answered ${res.status}`)
+      // (the page of a Wi-Fi network that wants a sign-in first, or of a proxy)
+      if (/^text\/html\b/i.test(res.headers.get('content-type') ?? '')) throw new DictionaryFailure('unreachable', 'answered with a web page')
       const hash = createHash('sha256')
       let received = 0
       const progress = async function* (this: DictionaryStore, chunks: AsyncIterable<Buffer>): AsyncGenerator<Buffer> {

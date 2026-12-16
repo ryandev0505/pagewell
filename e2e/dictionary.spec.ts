@@ -172,7 +172,7 @@ test.describe.serial('Looking a word up (1.10)', () => {
     await online(true)
     release.answer = 'missing'
     await offer.getByRole('button', { name: '重試' }).click()
-    await expect(offer.getByRole('alert')).toHaveText('現在連不上 GitHub。過一會兒再試一次。')
+    await expect(offer.getByRole('alert')).toHaveText('現在連不上 GitHub。請檢查網路連線，或過一會兒再試一次。')
     release.answer = 'damaged'
     await offer.getByRole('button', { name: '重試' }).click()
     await expect(offer.getByRole('alert')).toContainText('字典檔不完整')

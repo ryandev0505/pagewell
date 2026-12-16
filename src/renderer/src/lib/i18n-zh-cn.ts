@@ -241,7 +241,7 @@ export const zhCN: Record<Exclude<I18nKey, ChineseDictionaryKey>, string> = {
   dictChecking: '正在检查{name}…',
   dictProgress: '{done} / {size}',
   dictErrorOffline: '没有网络连接。连上网络后，再试一次。',
-  dictErrorUnreachable: '现在连不上 GitHub。过一会儿再试一次。',
+  dictErrorUnreachable: '现在连不上 GitHub。请检查网络连接，或过一会儿再试一次。',
   dictErrorDamaged: '词典文件不完整，所以没有保留。请重新下载。',
   dictErrorDiskFull: '磁盘空间不足。腾出 {size} 后，再试一次。',
   dictErrorNoPermission: '页页没有写入词典文件夹的权限。',
