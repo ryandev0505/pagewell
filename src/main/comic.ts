@@ -11,8 +11,8 @@
 //   path, only to sort the pages, and an entry so named is no page;
 // - many entries pointing at one picture's bytes: zip.ts refuses entries that overlap.
 import { stat } from 'fs/promises'
+import { imageSize, imageType, isOversized, type ImageSize } from '../shared/image-size'
 import type { ComicContents, ComicPage } from '../shared/types'
-import { imageSize, imageType, isOversized, type ImageSize } from './image-size'
 import { ENCRYPTED, ZipError, ZipReader, type ZipEntry } from './zip'
 
 export const COMIC_LIMITS = {

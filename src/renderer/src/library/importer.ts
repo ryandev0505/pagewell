@@ -1,3 +1,4 @@
+import { imageSize, isOversized } from '@shared/image-size'
 import type { BookRecord } from '@shared/types'
 import { chineseAuthorName, classicByGutenberg, gutenbergNumber } from '../lib/classics'
 import { isGeneratedGutenbergCover } from '../lib/covers'
@@ -11,8 +12,13 @@ const OPEN_WAIT_MS = 5000
 const COVER_MAX_W = 480
 const COVER_MAX_H = 720
 
-/** A cover from a picture's bytes, or none when they are no picture. */
-async function coverFrom(data: BlobPart, square = false): Promise<Uint8Array | undefined> {
+/**
+ * A cover from the bytes of a picture in a book, or none when they are no picture, or one so
+ * large that its pixels would fill the memory: a few KB of file can hold it.
+ */
+async function coverFrom(data: Uint8Array<ArrayBuffer>, square = false): Promise<Uint8Array | undefined> {
+  const size = imageSize(data)
+  if (!size || isOversized(size)) return undefined
   const url = URL.createObjectURL(new Blob([data]))
   try {
     return await imageUrlToJpeg(url, square)
@@ -186,7 +192,7 @@ async function extractAudio(book: BookRecord): Promise<ExtractedMetadata> {
     if (title) patch.title = title
     const artist = cleanText(tags?.artist)
     if (artist) patch.author = artist
-    if (tags?.picture?.data.length) cover = await coverFrom(tags.picture.data as BlobPart, true)
+    if (tags?.picture?.data.length) cover = await coverFrom(tags.picture.data.slice(), true)
   } catch (err) {
     console.warn('Audio tag extraction failed', err)
   }

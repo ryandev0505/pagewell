@@ -1,8 +1,9 @@
 // Comics (CBZ, and a ZIP of pictures) and FB2 books: added, opened, read, and opened again.
 import { expect, Page, test } from '@playwright/test'
-import { mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
+import { crc32, deflateSync } from 'zlib'
 import JSZip from 'jszip'
 import { FIXTURES, importFixtures, launchApp, Launched } from './launch'
 
@@ -288,6 +289,24 @@ test.describe.serial('Pagewell FB2 books', () => {
   })
 })
 
+/** A PNG of black, one bit a pixel: a few KB, however large it is. */
+function blackPng(side: number): Buffer {
+  const chunk = (type: string, data: Buffer): Buffer => {
+    const out = Buffer.alloc(12 + data.length)
+    out.writeUInt32BE(data.length, 0)
+    out.write(type, 4, 'ascii')
+    data.copy(out, 8)
+    out.writeUInt32BE(crc32(out.subarray(4, 8 + data.length)) >>> 0, 8 + data.length)
+    return out
+  }
+  const header = Buffer.alloc(13)
+  header.writeUInt32BE(side, 0)
+  header.writeUInt32BE(side, 4)
+  header[8] = 1
+  const rows = deflateSync(Buffer.alloc(side * (1 + Math.ceil(side / 8))))
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', header), chunk('IDAT', rows), chunk('IEND', Buffer.alloc(0))])
+}
+
 test.describe.serial('Pagewell audiobook tags', () => {
   test('an MP3’s title, author and cover come from its tags', async () => {
     const opened = await launchApp()
@@ -309,6 +328,41 @@ test.describe.serial('Pagewell audiobook tags', () => {
         book.id
       )
       expect(read).toBe('refused')
+    } finally {
+      await opened.app.close()
+    }
+  })
+
+  test('a cover unsynchronised is read, and a crafted tag gives no long title and no vast cover', async () => {
+    const sevenBits = (n: number): number[] => [(n >> 21) & 127, (n >> 14) & 127, (n >> 7) & 127, n & 127]
+    const frame = (id: string, body: Buffer, flags = 0): Buffer => Buffer.concat([Buffer.from(id), Buffer.from([...sevenBits(body.length), 0, flags]), body])
+    const picture = (image: Buffer): Buffer => Buffer.concat([Buffer.from('\0image/png\0\x03\0', 'latin1'), image])
+    const text = (words: string): Buffer => Buffer.concat([Buffer.from([3]), Buffer.from(words)])
+    const fixture = readFileSync(join(FIXTURES, 'tagged-audiobook.mp3'))
+    const sound = fixture.subarray(10 + ((fixture[6] << 21) | (fixture[7] << 14) | (fixture[8] << 7) | fixture[9]))
+    const book = (name: string, ...frames: Buffer[]): string => {
+      const body = Buffer.concat(frames)
+      writeFileSync(join(dir, name), Buffer.concat([Buffer.from('ID3\x04\0\0', 'latin1'), Buffer.from(sevenBits(body.length)), body, sound]))
+      return join(dir, name)
+    }
+    // the fixture's own cover, with a 00 after each FF
+    const cover = picture(fixture.subarray(fixture.indexOf('\x89PNG', 0, 'latin1'), fixture.indexOf('IEND', 0, 'latin1') + 8))
+    const unsynchronised = Buffer.from([...cover].flatMap((b) => (b === 0xff ? [b, 0] : [b])))
+    expect(unsynchronised.length).toBeGreaterThan(cover.length)
+    const opened = await launchApp()
+    try {
+      await opened.library.evaluate(
+        (paths) => window.folio.importFiles(paths),
+        [
+          book('unsynchronised.mp3', frame('TIT2', text('Moon')), frame('APIC', unsynchronised, 0x02)),
+          book('crafted.mp3', frame('TIT2', text(`A\n\n  tale ${'x'.repeat(2_000_000)}`)), frame('APIC', picture(blackPng(12_000))))
+        ]
+      )
+      await expect.poll(async () => opened.library.evaluate(async () => (await window.folio.getLibrary()).books.filter((b) => b.metadataReady).length), { timeout: 30_000 }).toBe(2)
+      expect(await bookFrom(opened, 'unsynchronised.mp3')).toMatchObject({ title: 'Moon', hasCover: true })
+      const crafted = await bookFrom(opened, 'crafted.mp3')
+      expect(crafted).toMatchObject({ hasCover: false })
+      expect(crafted.title).toMatch(/^A tale x{293}$/)
     } finally {
       await opened.app.close()
     }

@@ -1,5 +1,6 @@
 // The size of a picture from the first bytes of its file, without decoding it: a comic's
-// pages are laid out before any of them is loaded. The bytes come from a file anyone could
+// pages are laid out before any of them is loaded, and a cover is decoded only when it is
+// no larger than a page may be. The bytes come from a file anyone could
 // have made, so every read is checked against their length.
 
 export interface ImageSize {
