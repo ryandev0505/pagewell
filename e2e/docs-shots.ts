@@ -1,9 +1,9 @@
 // Screenshots for the README and the Microsoft Store listing: `npx tsx e2e/docs-shots.ts`
 // (`--zh-CN` takes only the Simplified Chinese ones, `--chinese` those and the Traditional
 // ones of the same book, `--books` only the comic and the note, `--dictionary` only the three
-// of a word looked up, `--read-aloud` only the three of reading aloud; `--no-search` leaves the
-// search shot as it is). The words are looked up in the dictionaries themselves: build them
-// first, with `npm run dictionaries`.
+// of a word looked up, `--read-aloud` only the three of reading aloud, `--free-books` only
+// Free books; `--no-search` leaves the search shot as it is). The words are looked up in the
+// dictionaries themselves: build them first, with `npm run dictionaries`.
 //
 // Each is taken with the settings a new reader has (the white page, As published), except
 // those that show a setting: rice paper, vertical text, the dark library.
@@ -27,6 +27,8 @@ const LIBRARY = { width: 1240, height: 800 }
 const READER = { width: 1240, height: 820 }
 /** A comic's two pages fill this one. */
 const COMIC = { width: 1240, height: 900 }
+/** Two shelves of Free books, each ending in a whole cover. */
+const FREE_BOOKS = { width: 1156, height: 772 }
 const AUDIO = { width: 420, height: 700 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -183,7 +185,8 @@ async function coversIn(page: Page, scope: string): Promise<void> {
 
 /**
  * On to a spread without a question mark in ASCII: Project Gutenberg's 西遊記 has one for
- * each character its transcriber's computer lacked, which reads as a fault of Pagewell's.
+ * each character its transcriber's computer lacked, which reads as a fault of Pagewell's. Nor
+ * with a character past the first 65,536 (𫘧, 𫘝), which the built-in faces lack.
  * (In vertical lines the next page is to the left.)
  */
 async function wholeText(page: Page, next = 'ArrowRight'): Promise<void> {
@@ -197,9 +200,9 @@ async function wholeText(page: Page, next = 'ArrowRight'): Promise<void> {
         const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT)
         const range = doc.createRange()
         for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
-          for (let pos = node.data.indexOf('?'); pos >= 0; pos = node.data.indexOf('?', pos + 1)) {
-            range.setStart(node, pos)
-            range.setEnd(node, pos + 1)
+          for (const { index, 0: character } of node.data.matchAll(/[?\u{20000}-\u{3ffff}]/gu)) {
+            range.setStart(node, index)
+            range.setEnd(node, index + character.length)
             const box = range.getBoundingClientRect()
             const shown =
               at.left + box.left >= view.left && at.left + box.right <= view.right && at.top + box.top >= view.top && at.top + box.bottom <= view.bottom
@@ -369,8 +372,6 @@ async function simplifiedShots(app: ElectronApplication, library: Page): Promise
   await zh.click('button[aria-label="目录"]')
   await zh.click('.toc-row >> nth=3')
   await zh.waitForTimeout(1500)
-  // a spread further on than the Traditional shot's: that one has 騄駬 and 駃騠, which the
-  // Simplified face lacks
   for (let i = 0; i < 2; i++) {
     await zh.keyboard.press('ArrowRight')
     await zh.waitForTimeout(800)
@@ -392,7 +393,6 @@ async function simplifiedShots(app: ElectronApplication, library: Page): Promise
   await zh.keyboard.press('ArrowLeft')
   await zh.waitForTimeout(1200)
   await wholeText(zh, 'ArrowLeft')
-  // a page on from the Traditional shot's, whose 諕 the Simplified face lacks
   await zh.keyboard.press('ArrowLeft')
   await zh.waitForTimeout(1200)
   await wholeText(zh, 'ArrowLeft')
@@ -509,6 +509,20 @@ async function readAloudEnglish(app: ElectronApplication, library: Page): Promis
   await en.close()
 }
 
+/** Free books (免費書庫): the most read, and the Chinese classics. */
+async function freeBooksShot(app: ElectronApplication, library: Page): Promise<void> {
+  await size(app, library, 'library', FREE_BOOKS)
+  await library.click('nav >> text="免費書庫"')
+  await library.locator('[data-shelf="gutenberg-popular"] .store-tile').first().waitFor({ timeout: 180_000 })
+  await library.locator('[data-shelf="gutenberg-zh"] .store-tile').first().waitFor({ timeout: 180_000 })
+  await coversIn(library, '[data-shelf="gutenberg-popular"]')
+  // down to the popular shelf's heading, so the row of Chinese classics is seen whole
+  await library.evaluate(() => document.querySelector('[data-shelf="gutenberg-popular"]')!.scrollIntoView({ block: 'start' }))
+  await library.waitForTimeout(1500)
+  await shot(library, 'free-books')
+  await size(app, library, 'library', LIBRARY)
+}
+
 /** A search that finds the library's own copy, and Free books' covers of the author's other books. */
 async function searchShot(library: Page): Promise<void> {
   await library.keyboard.press('Control+f')
@@ -567,7 +581,8 @@ async function bookShots(app: ElectronApplication, library: Page): Promise<void>
     await notes.waitForTimeout(1500)
     await settleJump(notes)
     const shown = await (await notes.$('.reader-viewport iframe'))!.contentFrame()
-    await shown!.locator('a[id^="noteref-"]').nth(1).click()
+    // (the fourth: its note lies over lines read before it, the other marks in view)
+    await shown!.locator('a[id^="noteref-"]').nth(3).click()
     await notes.waitForSelector('.book-note')
     await notes.waitForTimeout(600)
     await wake(notes)
@@ -745,6 +760,10 @@ async function main(): Promise<void> {
       await readAloudShots(app, library)
       return
     }
+    if (process.argv.includes('--free-books')) {
+      await freeBooksShot(app, library)
+      return
+    }
 
     // ---------------------------------------------------------------- library
     // a Taiwanese reader's shelf: Chinese classics first in Continue reading, and 三國演義 by
@@ -775,19 +794,13 @@ async function main(): Promise<void> {
     await shot(library, 'finished')
     await library.keyboard.press('Control+,')
     await shot(library, 'settings')
-    await library.click('nav >> text="免費書庫"')
-    await library.locator('[data-shelf="gutenberg-popular"] .store-tile').first().waitFor({ timeout: 180_000 })
-    await library.locator('[data-shelf="gutenberg-zh"] .store-tile').first().waitFor({ timeout: 180_000 })
-    await coversIn(library, '[data-shelf="gutenberg-popular"]')
-    // down to the popular shelf's heading, so the row of Chinese classics is seen whole
-    await library.evaluate(() => document.querySelector('[data-shelf="gutenberg-popular"]')!.scrollIntoView({ block: 'start' }))
-    await library.waitForTimeout(1500)
-    await shot(library, 'free-books')
+    await freeBooksShot(app, library)
     // --no-search keeps the search shot there is: its Free books results come from
     // gutendex.com, which at times doesn't answer a search for hours
     if (!process.argv.includes('--no-search')) await searchShot(library)
     await library.evaluate(() => window.folio.updateSettings({ appearance: 'dark' }))
     await library.click('nav >> text="首頁"')
+    await library.evaluate(() => document.querySelectorAll('*').forEach((el) => el.scrollTop && (el.scrollTop = 0)))
     await shot(library, 'library-dark')
     await library.evaluate(() => window.folio.updateSettings({ appearance: 'light' }))
 
