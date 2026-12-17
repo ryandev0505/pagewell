@@ -82,20 +82,20 @@ interface FittedContents {
 }
 
 /**
- * epub.js scales a fixed page to its room (Contents.fit), and takes its ground away each time
- * it does, after the page is in its place too: black text then stood on whatever paper the
- * reader has, a dark one among them. The page keeps the ground its book gives it, or takes
- * the white of the reader's style (themes.ts buildFixedCss).
+ * epub.js scales a fixed page to its room (Contents.fit), and each time it does, after the page
+ * is in its place too, takes the ground its book gives it away and stretches a picture there
+ * over the whole page (which is scaled with it already). The page keeps both as they are.
  */
 const contentsProto = (Contents as unknown as { prototype: FittedContents }).prototype
 const fitPage = contentsProto.fit
 contentsProto.fit = function (this: FittedContents, width, height, section) {
   const { style } = this.document.body
-  const ground = style.getPropertyValue('background-color')
-  const priority = style.getPropertyPriority('background-color')
+  const ground = ['background-color', 'background-size'].map((name) => [name, style.getPropertyValue(name), style.getPropertyPriority(name)])
   fitPage.call(this, width, height, section)
-  if (ground) style.setProperty('background-color', ground, priority)
-  else style.removeProperty('background-color')
+  for (const [name, value, priority] of ground) {
+    style.removeProperty(name)
+    if (value) style.setProperty(name, value, priority)
+  }
 }
 
 const Base = DefaultViewManager as unknown as new (options: unknown) => any
@@ -181,8 +181,27 @@ export class FixedPageManager extends Base {
     const roomHeight = this.layout.height as number
     const scale = Math.min(roomWidth / width, roomHeight / height)
     const free = roomWidth - width * scale
-    body.style.marginLeft = `${side === 'left' ? free : side === 'right' ? 0 : free / 2}px`
-    body.style.marginTop = `${Math.max(0, (roomHeight - height * scale) / 2)}px`
+    const left = side === 'left' ? free : side === 'right' ? 0 : free / 2
+    const top = Math.max(0, (roomHeight - height * scale) / 2)
+    body.style.marginLeft = `${left}px`
+    body.style.marginTop = `${top}px`
+    this.layGround(view, { left, top, right: left + width * scale, bottom: top + height * scale })
+  }
+
+  /**
+   * The white of the paper a page was drawn for, under its frame and no larger than the page:
+   * whatever the book gives its page lies over it, and a page given nothing, or a clear
+   * ground, or a picture that doesn't cover it, has its black text on white on a dark paper
+   * too. A colour given to <html> is the page's as well: it filled the whole of the room.
+   */
+  private layGround(view: any, page: { left: number; top: number; right: number; bottom: number }): void {
+    const root = view.contents.document.documentElement as HTMLElement
+    const own = root.ownerDocument.defaultView!.getComputedStyle(root).backgroundColor
+    root.style.setProperty('background-color', 'transparent', 'important')
+    // (whole pixels inside the page: a hair more would show beside it)
+    const [left, top] = [Math.ceil(page.left), Math.ceil(page.top)]
+    const box = `${left}px ${top}px / ${Math.floor(page.right) - left}px ${Math.floor(page.bottom) - top}px no-repeat`
+    view.iframe.style.background = [own, '#fff'].map((colour) => `linear-gradient(${colour}, ${colour}) ${box}`).join(', ')
   }
 
   private turn(by: 1 | -1): Promise<void> | undefined {

@@ -947,16 +947,14 @@ export function buildEpubCss(
 }
 
 /**
- * CSS for a page of a fixed-layout book. The page is the publisher's, drawn as made: only
- * its ground is given, the white of the paper it was drawn for, which a page that sets no
- * background would otherwise lack on a dark or a tinted paper. The ground is the page's
- * alone: <html> gets a background of its own (a clear one), or <body>'s would be drawn
- * over the whole of the page's room, as CSS has it for a root without one.
+ * CSS for a page of a fixed-layout book. The page is the publisher's, drawn as made, on the
+ * white of the paper it was drawn for, which lies under its frame (fixed-pages.ts). <html>
+ * gets a background of its own (a clear one), or <body>'s would be drawn over the whole of
+ * the page's room, as CSS has it for a root without one.
  */
 export function buildFixedCss(theme: ThemeColors): string {
   return [
     `:where(html) { background-image: linear-gradient(transparent, transparent); color-scheme: light; }`,
-    `:where(body) { background-color: #fff; }`,
     `::selection { background: ${theme.dark ? 'rgba(120,160,255,0.45)' : 'rgba(0,110,255,0.22)'}; }`
   ].join('\n')
 }
