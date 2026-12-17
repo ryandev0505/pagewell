@@ -12,6 +12,10 @@ declare module 'epubjs/src/mapping' {
   const Mapping: { prototype: Record<string, unknown> }
   export default Mapping
 }
+declare module 'epubjs/src/managers/continuous' {
+  const ContinuousViewManager: { prototype: Record<string, unknown> }
+  export default ContinuousViewManager
+}
 declare module 'epubjs/src/managers/default' {
   const DefaultViewManager: { prototype: Record<string, unknown> }
   export default DefaultViewManager

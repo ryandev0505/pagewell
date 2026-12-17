@@ -175,6 +175,9 @@
 }
 .reader-viewport .epub-container {
   scrollbar-gutter: auto;
+  /* patchChaptersAbove (epub-patches.ts) keeps the place in a scrolled book when a chapter above the
+     page changes height; the browser's anchoring would move the page for it a second time */
+  overflow-anchor: none;
 }
 .reader-viewport iframe {
   border: none;
