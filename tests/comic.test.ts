@@ -110,9 +110,19 @@ describe('a comic’s file', () => {
   })
 
   it('has no page whose name climbs out of the folder', () => {
-    for (const name of ['../1.jpg', 'a/../../1.jpg', '..\\1.jpg', '/etc/1.jpg', '\\\\host\\share\\1.jpg', 'C:\\1.jpg', 'c:/1.jpg', 'a/./1.jpg']) {
+    for (const name of ['../1.jpg', 'a/../../1.jpg', '..\\1.jpg', '/../1.jpg', './../1.jpg', 'C:\\1.jpg', 'c:/1.jpg', '/C:/1.jpg']) {
       expect(isPageName(name), name).toBe(false)
     }
+  })
+
+  it('takes a "/" or "./" in front of its names as its own folder (Pepper&Carrot: /001.jpg)', async () => {
+    for (const name of ['/001.jpg', './001.jpg', '.\\a\\001.jpg', '//a/./001.jpg']) expect(isPageName(name), name).toBe(true)
+    for (const name of ['/__MACOSX/1.jpg', './.thumbs/1.jpg']) expect(isPageName(name), name).toBe(false)
+    const path = await zipOf('rooted.cbz', { '/010.png': png(30, 40), './002.png': png(20, 40), '001.png': png(10, 40), '/ComicInfo.xml': '<ComicInfo><Title>Rooted</Title></ComicInfo>' })
+    expect(await isComic(path)).toBe(true)
+    const { pages, comicInfo } = await comicContents(path)
+    expect(pages).toEqual([10, 20, 30].map((width) => ({ width, height: 40, folder: '' })))
+    expect(comicInfo).toContain('Rooted')
   })
 
   it('is read in the order people number pages', () => {
