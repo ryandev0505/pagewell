@@ -1710,7 +1710,15 @@ export class EpubEngine implements ReaderEngine {
       this.lastSize = size
       try {
         this.forgetStaleStage(el.clientWidth)
+        const manager = this.rendition.manager
+        const noted = manager?._stageSize
         ;(this.rendition as any).resize()
+        // epub.js had noted the size already: it may have laid the page out for it, as the margins
+        // followed a new size of type, after placing the page by the width it had before. The
+        // columns then lie across the page's edge: the place is shown again where it now is.
+        if (noted && manager._stageSize === noted && !this.settings.scrolled && !this.pageLinedUp()) {
+          void this.rendition.display(this.placeToShow()).catch(() => undefined)
+        }
       } catch (err) {
         console.warn('resize failed', err)
       }
@@ -1739,6 +1747,17 @@ export class EpubEngine implements ReaderEngine {
     const view = manager?.views?.first?.()
     const width = (view?.iframe ?? view?.element)?.offsetWidth
     if (manager && width && Math.abs(width - room) > 1) manager._stageSize = undefined
+  }
+
+  /** Whether the page in view is a whole page of its chapter as it is laid out, and holds the reader's place. */
+  private pageLinedUp(): boolean {
+    const manager = this.rendition?.manager
+    const host = manager?.container as HTMLElement | undefined
+    if (!host || this.opts.fixedLayout || !manager.views?.length) return true
+    const [at, size] = this.settings.vertical ? [host.scrollTop, manager.layout?.height] : [host.scrollLeft, manager.layout?.delta]
+    if (size > 0 && Math.min(at % size, size - (at % size)) > 1) return false
+    // (a page turned a moment ago hasn't told its place yet)
+    return this.moved || !this.place || this.inView(this.place)
   }
 
   private ensureDisplayed(): void {
