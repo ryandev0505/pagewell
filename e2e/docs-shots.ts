@@ -21,7 +21,21 @@ import type { CDPSession, ElectronApplication, Page } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { FIXTURES, launchApp, openReader, ROOT } from './launch'
-import { analectsEpub, importAll, journeyEpub, littleNemoCbz, meditationsEpub, serveDictionaries, showcaseFiles, stageShelves, stageShowcase, STORE_SHOTS } from './showcase'
+import {
+  analectsEpub,
+  importAll,
+  journeyEpub,
+  keepDictionaries,
+  littleNemoCbz,
+  lookUp,
+  meditationsEpub,
+  serveDictionaries,
+  showcaseFiles,
+  stageShelves,
+  stageShowcase,
+  STORE_SHOTS,
+  wholeEntryLines
+} from './showcase'
 
 const STORE = process.argv.includes('--store')
 // (PAGEWELL_SHOT_DIR names another folder, to look at new shots before they replace the old)
@@ -617,91 +631,9 @@ const LOOKUPS = [
   }
 ] as const
 
-/** Goes to a line of the book, double-clicks a word of it, and looks the word up. */
-async function lookUp(page: Page, line: string, word: string): Promise<void> {
-  await page.evaluate(async (line) => {
-    const engine = (window as any).__folioReader.getEngine()
-    const found: any[] = []
-    await engine.search(line, (results: any[]) => void found.splice(0, found.length, ...results), new AbortController().signal)
-    if (!found.length) throw new Error(`not in the book: ${line}`)
-    await engine.goTo(found[0].location)
-  }, line)
-  await page.waitForTimeout(1500)
-  const at = await page.evaluate(
-    ({ line, word }) => {
-      // the page holds soft hyphens and joiners the reader put in
-      const [whole, part] = [line, word].map((text) => new RegExp([...text].join('[\\u00ad\\u200b\\u2060]*')))
-      for (const frame of document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')) {
-        const doc = frame.contentDocument!
-        const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT)
-        for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
-          const match = whole.exec(node.data)
-          if (!match) continue
-          const inner = part.exec(match[0])!
-          const range = doc.createRange()
-          range.setStart(node, match.index + inner.index)
-          range.setEnd(node, match.index + inner.index + inner[0].length)
-          const box = range.getBoundingClientRect()
-          const { left, top } = frame.getBoundingClientRect()
-          return { x: left + box.left + box.width / 2, y: top + box.top + box.height / 2 }
-        }
-      }
-      return null
-    },
-    { line, word }
-  )
-  if (!at) throw new Error(`not on the page: ${line}`)
-  await page.mouse.dblclick(at.x, at.y)
-  await page.waitForSelector('.selection-menu')
-  const selected = await page.evaluate(() => (window as any).__folioReader.useReader.getState().selection?.text)
-  if (selected !== word) throw new Error(`selected ${selected}, not ${word}`)
-  await page.locator('.sel-actions button', { hasText: /^(查字典|查词典|Look up)$/ }).click()
-  await page.waitForSelector('.dict-body')
-  await page.waitForTimeout(900)
-}
-
-/**
- * Scrolls an entry back by the part of a line its head covers, as a reader would to read the
- * line, and checks that every line shown is shown whole, and the sense marked as the line being
- * read too.
- */
-async function wholeEntryLines(page: Page): Promise<void> {
-  const cut = await page.evaluate(async () => {
-    const body = document.querySelector('.dict-body')!
-    const measure = document.createRange()
-    let cut: string[] = []
-    for (let tries = 0; tries < 2; tries++) {
-      const head = document.querySelector('.dict-head')!.getBoundingClientRect().bottom
-      const foot = body.getBoundingClientRect().bottom
-      cut = []
-      let back = 0
-      const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT)
-      for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
-        if (node.parentElement!.closest('.dict-head')) continue
-        measure.selectNodeContents(node)
-        for (const line of measure.getClientRects()) {
-          // (a line's box has some 5 px of room above its letters, and 2 below)
-          const hidden = body.scrollTop > 0 && line.top < head - 1 && line.bottom > head + 2
-          if (hidden) back = Math.max(back, head - line.top)
-          if (hidden || (line.top < foot - 5 && line.bottom > foot + 2)) cut.push(node.data)
-        }
-      }
-      if (!back) break
-      body.scrollTop -= Math.ceil(back) + 1
-      await new Promise((done) => setTimeout(done, 300))
-    }
-    const here = body.querySelector('.dict-sense.here')
-    if (here && here.getBoundingClientRect().bottom > body.getBoundingClientRect().bottom - 4) cut.push(here.textContent!)
-    return cut
-  })
-  if (cut.length) throw new Error(`the entry's lines are cut: ${cut.join(' / ')}`)
-}
-
 /** A word looked up (查字典) in each language of the interface, its entry beside its line. */
 async function dictionaryShots(app: ElectronApplication, library: Page): Promise<void> {
-  for (const id of ['zh', 'en'] as const) await library.evaluate((id) => window.folio.downloadDictionary(id), id)
-  const missing = await library.evaluate(async () => (await window.folio.getDictionaries()).filter((d) => !d.installed).map((d) => d.id))
-  if (missing.length) throw new Error(`no dictionary ${missing.join(', ')}: build them first, with npm run dictionaries`)
+  await keepDictionaries(library)
   for (const { language, name, book, line, word, vertical, box } of LOOKUPS) {
     await library.evaluate(
       async ({ language, book, vertical }) => {
