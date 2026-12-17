@@ -39,8 +39,9 @@ import { holdDocumentDashes } from './dashes'
 import { Hyphenator, hyphenateDocument, loadHyphenator, stripSoftHyphens } from './hyphenation'
 import { FixedPageManager } from './fixed-pages'
 import { InkPictures } from './ink-pictures'
-import { chapterStartAt, sectionPage } from './chapter-starts'
+import { chapterStartAt, DrawnThing, firstDrawn, PICTURES, sectionPage, targetIn } from './chapter-starts'
 import { linkKind, markedLine, markNoteLinks, noteContent, noteElement, NoteNode } from './notes'
+import { cfiOfLetter, rangeOf } from './reader-place'
 import {
   bookFontCss,
   buildEpubCss,
@@ -224,8 +225,15 @@ export class EpubEngine implements ReaderEngine {
   private resizeObserver: ResizeObserver | null = null
   private resizeTimer: ReturnType<typeof setTimeout> | null = null
   private lastSize = ''
-  /** last known position, used to recover from a blank view */
-  private lastCfi: string | null = null
+  /**
+   * Where the reader is: the place they last turned or went to, as a CFI (a link's target until
+   * it is shown). Every layout of the book after that (another size of type or of window, one
+   * page or two, vertical lines) shows the page it is then on, and leaves it as it is: taking
+   * the top of the new page instead moved the reader back a little at each change.
+   */
+  private place: string | null = null
+  /** the reader has moved since the place was taken, or last shown again: the pages in view tell it anew */
+  private moved = false
   private cfiHelper = new EpubCFI()
   /**
    * Where the story ends, in a book that goes on past it (Project Gutenberg's licence): just
@@ -348,6 +356,7 @@ export class EpubEngine implements ReaderEngine {
     }
 
     this.opts.container.addEventListener('wheel', () => this.extendScroll(), { passive: true })
+    this.heedMoves(this.opts.container)
     this.resizeObserver = new ResizeObserver(() => this.scheduleResize())
     this.resizeObserver.observe(this.opts.container)
   }
@@ -631,7 +640,8 @@ export class EpubEngine implements ReaderEngine {
   }
 
   private async createRendition(target?: string): Promise<void> {
-    if (target) this.lastCfi = target
+    this.place = target ?? null
+    this.moved = false
     const scrolled = this.settings.scrolled
     const spread = this.settings.multipleColumns && !this.opts.onePage ? 'auto' : 'none'
     const minSpreadWidth = MIN_SPREAD_WIDTH
@@ -651,10 +661,16 @@ export class EpubEngine implements ReaderEngine {
     } as any) as AnyRendition
     this.rendition = rendition
 
+    // epub.js lays the book out again by itself when the window changes size, and shows the
+    // top of the page it had, unless it is given a place to show
+    const laidOut = rendition as unknown as { onResized(size: unknown, cfi?: string): void }
+    const onResized = laidOut.onResized.bind(rendition)
+    laidOut.onResized = (size) => onResized(size, this.placeToShow())
+
     rendition.hooks.content.register((contents: Contents) => this.prepareContents(contents))
     rendition.on('relocated', (loc: EpubLocation) => {
       this.location = loc
-      this.lastCfi = loc.start.cfi
+      this.place = this.placeOn(loc)
       this.movedAt = Date.now()
       this.emitRelocation()
     })
@@ -667,6 +683,7 @@ export class EpubEngine implements ReaderEngine {
       await display(rendition, target || undefined)
     } catch (err) {
       console.warn('display(target) failed, falling back to start', err)
+      this.place = null
       await display(rendition)
     }
     this.drawAllAnnotations()
@@ -706,6 +723,7 @@ export class EpubEngine implements ReaderEngine {
 
   /** Scroll the continuous view by a pixel amount (keyboard arrows). */
   scrollBy(dy: number): void {
+    this.moved = true
     const el = this.opts.container.querySelector('.epub-container') as HTMLElement | null
     el?.scrollBy({ top: dy })
     this.extendScroll()
@@ -815,6 +833,7 @@ export class EpubEngine implements ReaderEngine {
   /** What the reader hears of a chapter: the wheel, the context menu, selections and links. */
   private listenTo(contents: Contents): void {
     const doc = contents.document
+    this.heedMoves(doc)
     doc.addEventListener(
       'wheel',
       (e) => {
@@ -857,6 +876,15 @@ export class EpubEngine implements ReaderEngine {
     )
   }
 
+  /** Notes that the reader may scroll the page by hand: with the wheel, the scroll bar, a selection, a key. */
+  private heedMoves(target: HTMLElement | Document): void {
+    // (with Ctrl they change the size of the type)
+    const heed = (e: Event): void => {
+      if (!(e as MouseEvent).ctrlKey) this.moved = true
+    }
+    for (const type of ['wheel', 'pointerdown', 'keydown']) target.addEventListener(type, heed, { capture: true, passive: true })
+  }
+
   /** A link's target as epub.js takes it: the file's path from the package document, and the anchor. */
   private resolveLink(doc: Document, href: string): string | null {
     try {
@@ -889,7 +917,7 @@ export class EpubEngine implements ReaderEngine {
       }
     }
     this.opts.events.onLinkJump?.()
-    await this.rendition?.display(target)
+    await this.goToPlace(target)
   }
 
   /** The note a link points at, ready to show, or null when it points at something else. */
@@ -965,13 +993,115 @@ export class EpubEngine implements ReaderEngine {
   // --------------------------------------------------------------- location
 
   /**
-   * Where the page in view is; before the first page has been placed, where it is being
-   * placed. (epub.js tells where a page is a frame after it has shown it: settings that
-   * change meanwhile, as when the text is found to be in Simplified characters, set the page
-   * again, and without that place set it at the start of the book, not where it was opened.)
+   * The reader's place, to show the book at when it is laid out anew. (epub.js tells where a
+   * page is a frame after it has shown it: settings that change before the first one is
+   * placed, as when the text is found to be in Simplified characters, set the page again
+   * where the book was opened.)
    */
-  private currentCfi(): string | undefined {
-    return this.location?.start.cfi ?? (this.rendition as any)?.location?.start?.cfi ?? this.lastCfi ?? undefined
+  private placeToShow(): string | undefined {
+    this.moved = false
+    return this.place ?? this.location?.start.cfi ?? (this.rendition as any)?.location?.start?.cfi ?? undefined
+  }
+
+  /** Goes to a place in the book: the reader's from now on, though the page begins before it. */
+  private async goToPlace(target: string): Promise<void> {
+    const from = this.place
+    this.place = target
+    this.moved = false
+    try {
+      await this.rendition?.display(target)
+    } catch (err) {
+      this.place = from
+      throw err
+    }
+  }
+
+  /** The reader's place once pages have come into view: the one they had, or where these begin. */
+  private placeOn(loc: EpubLocation): string {
+    const place = this.place
+    if (place && !this.moved) {
+      const shown = this.placeShown(place)
+      // (its chapter isn't in view yet: these are the pages before it)
+      if (shown === undefined) return place
+      if (shown) return shown
+    } else if (place && !this.settings.scrolled && this.inView(place)) {
+      return place
+    }
+    this.moved = true
+    return this.topOf(loc)
+  }
+
+  /**
+   * A place as a CFI of what the page draws there, a letter or a picture: an element's or a
+   * link's is its first. Null when that isn't in view, undefined when its chapter isn't.
+   */
+  private placeShown(target: string): string | null | undefined {
+    const index = ((this.book.spine as any).get(target) as Section | null)?.index
+    const contents = this.shownContents(index)
+    if (index === undefined || !contents) return undefined
+    const isCfi = this.cfiHelper.isCfiString(target)
+    const letter = isCfi ? cfiOfLetter(target) : null
+    if (letter) return letter
+    const doc = contents.document
+    if (this.opts.fixedLayout) return isCfi ? target : contents.cfiFromNode(doc.body)
+    const node = isCfi ? rangeOf(contents, target)?.startContainer : targetIn(doc, target)
+    const first = node && firstDrawn(node)
+    // (a scrolled page is placed before its chapter has its height, and again after)
+    if (!first || !(this.settings.scrolled || this.drawnInView(first, index))) return null
+    return this.cfiOfDrawn(contents, first)
+  }
+
+  /**
+   * Where the pages in view begin: at their first letter, or at the picture of a page that has
+   * no text (epub.js gives the text of the page after it).
+   */
+  private topOf(loc: EpubLocation): string {
+    const { cfi, index } = loc.start
+    const contents = this.shownContents(index)
+    if (!contents || this.inView(cfi)) return cfi
+    const picture = Array.from(contents.document.querySelectorAll([...PICTURES].join())).find((node) =>
+      this.drawnInView({ node }, index)
+    )
+    return picture ? this.cfiOfDrawn(contents, { node: picture }) : cfi
+  }
+
+  /** Whether what a CFI points at is on the pages in view. */
+  private inView(cfi: string): boolean {
+    const index = this.sectionOf(cfi)
+    const contents = this.shownContents(index)
+    if (!contents || this.opts.fixedLayout) return !!contents
+    const range = rangeOf(contents, cfi)
+    const first = range && firstDrawn(range.startContainer, range.startOffset)
+    return !!first && this.drawnInView(first, index)
+  }
+
+  private drawnInView({ node, letter }: Pick<DrawnThing, 'node' | 'letter'>, section: number): boolean {
+    const range = node.ownerDocument!.createRange()
+    if (letter === undefined) range.selectNode(node)
+    else {
+      range.setStart(node, letter)
+      range.setEnd(node, letter + 1)
+    }
+    return this.placeOfRange(range, section) === 0
+  }
+
+  private cfiOfDrawn(contents: Contents, { node, letter }: Pick<DrawnThing, 'node' | 'letter'>): string {
+    if (letter === undefined) return contents.cfiFromNode(node)
+    const range = node.ownerDocument!.createRange()
+    range.setStart(node, letter)
+    range.collapse(true)
+    return contents.cfiFromRange(range)
+  }
+
+  /** The chapter of a section as it is shown, when it is. */
+  private shownContents(section: number | undefined): Contents | undefined {
+    const list = (this.rendition?.getContents() as unknown as Contents[]) ?? []
+    return list.find((contents) => (contents as unknown as { sectionIndex: number }).sectionIndex === section)
+  }
+
+  /** The reader's place as a CFI; on the way to a link's target, where the pages in view begin. */
+  private placeOr(loc: EpubLocation): string {
+    return this.place && this.cfiHelper.isCfiString(this.place) ? this.place : loc.start.cfi
   }
 
   /** Whether a contents entry starts at or before a position (a section, and a CFI in it). */
@@ -1130,6 +1260,7 @@ export class EpubEngine implements ReaderEngine {
       this.chapterFor(loc.end.index, loc.end.cfi)
     const relocation: Relocation = {
       location: loc.start.cfi,
+      place: this.placeOr(loc),
       progress: Math.max(0, Math.min(1, progress)),
       progressGuessed: !this.locationsReady && !this.opts.fixedLayout && !loc.atEnd && !storyEnded,
       chapterId: chapter?.item.id,
@@ -1276,22 +1407,25 @@ export class EpubEngine implements ReaderEngine {
 
   next(): void {
     this.movedAt = Date.now()
+    this.moved = true
     void this.rendition?.next()
   }
 
   prev(): void {
     this.movedAt = Date.now()
+    this.moved = true
     void this.rendition?.prev()
   }
 
   async goTo(location: string): Promise<void> {
-    await this.rendition?.display(location)
+    await this.goToPlace(location)
   }
 
   async goToToc(item: TocItem): Promise<void> {
     try {
-      await this.rendition?.display(item.target)
+      await this.goToPlace(item.target)
     } catch {
+      this.moved = true
       const index = this.spineIndexOf(item.target)
       if (index >= 0) await this.rendition?.display(index as unknown as string)
     }
@@ -1336,7 +1470,7 @@ export class EpubEngine implements ReaderEngine {
     if (this.opts.fixedLayout) {
       const pages = (this.book.spine as any).spineItems as Section[]
       const item = pages[Math.max(0, Math.min(pages.length - 1, Math.round(page) - 1))]
-      if (item) await this.rendition?.display(item.href)
+      if (item) await this.goToPlace(item.href)
       return
     }
     const est = this.estimator
@@ -1345,6 +1479,7 @@ export class EpubEngine implements ReaderEngine {
     let section = 0
     while (section < est.sectionCount - 1 && est.pagesBefore(section + 1) < page) section++
     const items = (this.book.spine as any).spineItems as Section[]
+    this.moved = true
     let relocated = this.nextRelocation()
     await rendition.display(items[section].href)
     let loc = await relocated
@@ -1354,6 +1489,7 @@ export class EpubEngine implements ReaderEngine {
       if (loc.start.index !== section) break
       const right = est.pagesBefore(section) + loc.end.displayed.page
       if (page <= right || loc.atEnd || loc.end.displayed.page >= loc.end.displayed.total) break
+      this.moved = true
       relocated = this.nextRelocation()
       await rendition.next()
       loc = await relocated
@@ -1370,10 +1506,12 @@ export class EpubEngine implements ReaderEngine {
     if (!rendition || !items.length) return
     // the 'relocated' payload has no atEnd; rendition.location (set in the same frame) does
     const atEnd = (): boolean => !!(rendition as unknown as { location?: { atEnd?: boolean } }).location?.atEnd
+    this.moved = true
     let relocated = this.nextRelocation()
     await rendition.display(items[items.length - 1].href)
     let loc = await relocated
     for (let i = 0; i < 400 && loc && !atEnd() && this.rendition === rendition && !this.destroyed; i++) {
+      this.moved = true
       relocated = this.nextRelocation()
       await rendition.next()
       const next = await relocated
@@ -1486,6 +1624,7 @@ export class EpubEngine implements ReaderEngine {
 
   async goToProgress(progress: number): Promise<void> {
     if (progress >= 1) return this.goToEnd()
+    this.moved = true
     if (this.locationsReady) {
       const cfi = this.book.locations.cfiFromPercentage(Math.max(0, Math.min(1, progress)))
       if (cfi) {
@@ -1509,15 +1648,15 @@ export class EpubEngine implements ReaderEngine {
     this.theme = theme
     this.blendMarks()
     if (!this.rendition) return
-    const cfi = this.currentCfi()
 
     if (prev.scrolled !== settings.scrolled || prev.multipleColumns !== settings.multipleColumns || prev.vertical !== settings.vertical) {
+      const place = this.placeToShow()
       this.rendition.destroy()
       this.rendition = null
       this.drawn.clear()
       this.searchMark = null
       this.opts.container.replaceChildren()
-      await this.createRendition(cfi)
+      await this.createRendition(place)
       return
     }
 
@@ -1551,7 +1690,7 @@ export class EpubEngine implements ReaderEngine {
       // epub.js keeps its annotation store across clear() and re-injects the
       // marks into the new view, so `drawn` stays valid (no double drawing).
       this.rendition.clear()
-      await this.rendition.display(cfi)
+      await this.rendition.display(this.placeToShow())
       this.drawAllAnnotations()
     } else if (prevTheme.dark !== theme.dark) {
       this.redrawAnnotations()
@@ -1607,7 +1746,7 @@ export class EpubEngine implements ReaderEngine {
     if (!rendition || this.destroyed) return
     const views = rendition.manager?.views
     if (views && views.length === 0) {
-      void rendition.display(this.lastCfi ?? undefined).catch(() => rendition.display())
+      void rendition.display(this.placeToShow()).catch(() => rendition.display())
     }
   }
 
@@ -1823,7 +1962,7 @@ export class EpubEngine implements ReaderEngine {
 
   async showSearchResult(result: SearchResult): Promise<void> {
     this.clearSearchHighlight()
-    await this.rendition?.display(result.location)
+    await this.goToPlace(result.location)
     if (this.annotations.some((a) => a.cfi === result.location)) return
     try {
       this.rendition?.annotations.highlight(result.location, {}, undefined, 'folio-search', {
@@ -1853,9 +1992,11 @@ export class EpubEngine implements ReaderEngine {
   async currentBookmark(): Promise<BookmarkSnapshot | null> {
     const loc = this.location
     if (!loc) return null
+    // (the reader's place, not the top of the page: in another size of type, that is on the page before)
+    const cfi = this.placeOr(loc)
     let excerpt = ''
     try {
-      const range = await this.book.getRange(loc.start.cfi)
+      const range = await this.book.getRange(cfi)
       const node = range?.startContainer
       if (node) {
         const text = (node.textContent ?? '').slice(range.startOffset)
@@ -1865,14 +2006,15 @@ export class EpubEngine implements ReaderEngine {
     } catch {
       excerpt = ''
     }
-    const chapter = this.chapterFor(loc.start.index, loc.start.cfi)?.item.label
-    const progress = this.locationsReady ? (this.book.locations.percentageFromCfi(loc.start.cfi) ?? 0) : 0
-    return { cfi: loc.start.cfi, excerpt, chapter, progress }
+    const chapter = this.chapterFor(this.sectionOf(cfi), cfi)?.item.label
+    const progress = this.locationsReady ? (this.book.locations.percentageFromCfi(cfi) ?? 0) : 0
+    return { cfi, excerpt, chapter, progress }
   }
 
   isBookmarkVisible(bookmark: Bookmark): boolean {
     const loc = this.location
     if (!loc || !bookmark.cfi) return false
+    if (bookmark.cfi === this.place) return true
     try {
       return (
         this.cfiHelper.compare(bookmark.cfi, loc.start.cfi) >= 0 &&
@@ -1958,6 +2100,7 @@ export class EpubEngine implements ReaderEngine {
   async showReadingPlace(range: Range, cfi: string): Promise<void> {
     const rendition = this.rendition
     if (!rendition) return
+    this.moved = true
     if (this.settings.scrolled) {
       const el = this.opts.container.querySelector('.epub-container') as HTMLElement | null
       const frame = (range.startContainer.ownerDocument?.defaultView?.frameElement as HTMLElement | null)?.getBoundingClientRect()
@@ -1978,6 +2121,7 @@ export class EpubEngine implements ReaderEngine {
     const section = (this.book.spine as any).get(index) as Section | null
     const rendition = this.rendition
     if (!section || !rendition) return false
+    this.moved = true
     const relocated = this.nextRelocation()
     try {
       await display(rendition, section.href)

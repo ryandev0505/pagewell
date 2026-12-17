@@ -84,8 +84,8 @@ async function loadEngine<T>(load: () => Promise<T>): Promise<T> {
 // every relocation is sent right away (nothing is lost if the window closes).
 let saveTimer: ReturnType<typeof setTimeout> | null = null
 let lastSent = 0
-function scheduleSave(bookId: string, r: Relocation): void {
-  saveLocation(r.location, r.progress)
+function scheduleSave(bookId: string, place: string, progress: number): void {
+  saveLocation(place, progress)
   const send = (): void => {
     saveTimer = null
     lastSent = Date.now()
@@ -394,7 +394,7 @@ function makeEvents(bookId: string): EngineEvents {
       const was = useReader.getState()
       useReader.setState((was.bookNote || was.lookup) && was.relocation?.location !== r.location ? { relocation: r, bookNote: null, lookup: null } : { relocation: r })
       // reading aloud, the place is where the sentence being read begins (perhaps a page back)
-      scheduleSave(bookId, { ...r, location: readAloud.place() ?? r.location })
+      scheduleSave(bookId, readAloud.place() ?? r.place, r.progress)
       readAloud.relocated()
       // Books adds a book to Finished automatically at its end — only when the
       // reader actually reaches it (not when a book opens on its last page). A book's end

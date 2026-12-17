@@ -17,8 +17,14 @@ export interface TocItem {
 }
 
 export interface Relocation {
-  /** EPUB CFI or PDF page number */
+  /** where the pages in view begin: an EPUB CFI or PDF page number */
   location: string
+  /**
+   * where the reader is, on those pages: the place they last turned or went to. It stays the
+   * same when the book is laid out anew (another size of type or window), so it is the place
+   * to save and to come back to; `location` tells one page from another.
+   */
+  place: string
   /** 0..1 */
   progress: number
   /** the progress is a guess from the number of the book's files: its text isn't measured yet */
