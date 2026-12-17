@@ -305,7 +305,7 @@ export interface Bookmark {
   id: string
   /** EPUB: CFI of the page start */
   cfi?: string
-  /** PDF: 1-based page number */
+  /** PDF, and a book of fixed pages (a comic): 1-based page number */
   page?: number
   chapter?: string
   excerpt?: string

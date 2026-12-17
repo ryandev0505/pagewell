@@ -252,6 +252,33 @@ await library.locator('.chip-group .chip', { hasText: '漫畫' }).click()
     }
   })
 
+  test('a bookmark in a comic is named by its page, under its chapter when it has one, with how far in it is', async () => {
+    const manga = await openFile(opened, 'manga.cbz')
+    await manga.evaluate(() => (window as any).__folioReader.getEngine().goToPage(8))
+    await placeAt(manga, 8)
+    await manga.keyboard.press('Control+d')
+    await manga.keyboard.press('Control+Shift+D')
+    await expect(manga.locator('.bm-chapter')).toHaveText('第 8 頁')
+    await expect(manga.locator('.bm-excerpt')).toHaveCount(0)
+    // (seven of its twelve pages are before it)
+    await expect(manga.locator('.bm-page')).toHaveText('58%')
+    // from elsewhere it leads back there
+    await manga.evaluate(() => (window as any).__folioReader.getEngine().goToPage(1))
+    await placeAt(manga, 1)
+    await manga.locator('.bm-main').click()
+    await placeAt(manga, 8)
+    await close(manga)
+
+    const chapters = await openFile(opened, 'paper-moon.zip')
+    await chapters.evaluate(() => (window as any).__folioReader.getEngine().goToPage(4))
+    await placeAt(chapters, 4)
+    await chapters.keyboard.press('Control+d')
+    await chapters.keyboard.press('Control+Shift+D')
+    await expect(chapters.locator('.bm-chapter')).toHaveText('Chapter 10')
+    await expect(chapters.locator('.bm-excerpt')).toHaveText('第 4 頁')
+    await close(chapters)
+  })
+
   test('a comic has page numbers to search for, and no markup', async () => {
     const reader = await openFile(opened, 'paper-moon.zip')
     await reader.keyboard.press('Control+f')

@@ -1457,8 +1457,12 @@ export class EpubEngine implements ReaderEngine {
         }
       }
     }
+    this.progress = relocation.progress
     this.opts.events.onRelocate(relocation)
   }
+
+  /** how far the book is read at the place shown, 0 to 1 */
+  private progress = 0
 
   /**
    * The pages of the layout shown are counted, so the contents and search name them: not
@@ -2127,8 +2131,10 @@ export class EpubEngine implements ReaderEngine {
       excerpt = ''
     }
     const chapter = this.chapterFor(this.sectionOf(cfi), cfi)?.item.label
-    const progress = this.locationsReady ? (this.book.locations.percentageFromCfi(cfi) ?? 0) : 0
-    return { cfi, excerpt, chapter, progress }
+    // (until the text is measured, which a book of fixed pages never is, as the footer has it)
+    const progress = this.locationsReady ? (this.book.locations.percentageFromCfi(cfi) ?? 0) : this.progress
+    const page = this.opts.fixedLayout ? Math.min(loc.start.index, loc.end.index) + 1 : undefined
+    return { cfi, page, excerpt, chapter, progress }
   }
 
   isBookmarkVisible(bookmark: Bookmark): boolean {
