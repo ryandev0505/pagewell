@@ -42,6 +42,10 @@ describe('what an import says', () => {
     }
     expect(importSummary(result, zh)).toBe('3 個檔案無法加入：scan.cbr（不支援 CBR，請先轉成 CBZ）、old.CB7（不支援 CB7，請先轉成 CBZ）、empty.cbz（裡面沒有能顯示的圖片）')
     expect(importSummary(result, en)).toContain('scan.cbr (CBR isn’t supported; convert it to CBZ)')
+    // one that is called a CBZ already
+    const called: ImportResult = { added: [], duplicates: [], rejected: ['C:\\c\\scan.CBZ'], reasons: { 'C:\\c\\scan.CBZ': 'comicArchive' } }
+    expect(importSummary(called, zh)).toBe('1 個檔案無法加入：scan.CBZ（其實是 RAR 或 7-Zip 檔，請先轉成真正的 CBZ）')
+    expect(importSummary(called, en)).toContain('scan.CBZ (really a RAR or 7-Zip file; convert it to a true CBZ)')
   })
 
   it('tells several imports as one, each file once', () => {

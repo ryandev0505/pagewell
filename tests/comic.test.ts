@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { crc32, deflateRawSync } from 'zlib'
@@ -312,7 +312,7 @@ describe('adding zips to the library', () => {
     const store = new LibraryStore(join(dir, 'library'))
     mkdirSync(join(dir, 'novels'))
     const docs = await zipOf('docs.zip', { 'readme.txt': 'hello' })
-    const broken = write('broken.cbz', Buffer.from('Rar! this is no zip'))
+    const broken = write('broken.cbz', Buffer.from('this is no zip'))
     const fb2 = await zipOf('tale.fb2.zip', { 'tale.fb2': '<FictionBook/>' })
     const wrong = await zipOf('empty.fb2.zip', { 'tale.txt': 'hello' })
     // in a folder, a zip that is no comic is passed over like any other file
@@ -320,7 +320,7 @@ describe('adding zips to the library', () => {
     await zipOf(join('novels', 'backup.zip'), { 'a.txt': 'hello' })
     const result = await store.importFiles([docs, broken, fb2, wrong, join(dir, 'novels')])
     expect(result.rejected).toEqual([docs, broken, wrong])
-    expect(result.reasons).toEqual({ [docs]: 'unsupported', [broken]: 'noPictures', [wrong]: 'unsupported' })
+    expect(result.reasons).toEqual({ [docs]: 'unsupported', [broken]: 'unreadable', [wrong]: 'unsupported' })
     expect(result.added.map((b) => [b.title, b.format])).toEqual([['tale', 'fb2'], ['photos', 'comic']])
     const [tale, photos] = result.added
     expect(tale.fileName).toBe(`${tale.id}.fb2.zip`)
@@ -340,12 +340,25 @@ describe('adding zips to the library', () => {
     const empty = await zipOf(join('mixed', 'empty.cbz'), { 'readme.txt': 'hello' })
     const broken = write(join('mixed', 'broken.cbz'), Buffer.from('not a zip'))
     const rar = write(join('mixed', 'more', 'scan.CBR'), Buffer.from('Rar!'))
+    // archives of other kinds called .cbz, and a download that stopped halfway
+    const rar5 = write(join('mixed', 'rar5.cbz'), Buffer.from('Rar!\x1a\x07\x01\x00 and the rest', 'latin1'))
+    const seven = write(join('mixed', 'seven.cbz'), Buffer.from('7z\xbc\xaf\x27\x1c and the rest', 'latin1'))
+    const half = write(join('mixed', 'half.cbz'), readFileSync(join(FIXTURES, 'manga.cbz')).subarray(0, 20_000))
+    const nothing = write(join('mixed', 'nothing.cbz'), Buffer.alloc(0))
     write(join('mixed', 'notes.docx'), Buffer.from('notes'))
     await zipOf(join('mixed', 'fonts.zip'), { 'a.ttf': 'font' })
     const result = await store.importFiles([folder])
     expect(result.added.map((b) => b.title)).toEqual(['good'])
-    expect(result.reasons).toEqual({ [broken]: 'noPictures', [empty]: 'noPictures', [rar]: 'comicArchive' })
-    expect(result.rejected).toHaveLength(3)
+    expect(result.reasons).toEqual({
+      [empty]: 'noPictures',
+      [broken]: 'unreadable',
+      [half]: 'unreadable',
+      [nothing]: 'unreadable',
+      [rar]: 'comicArchive',
+      [rar5]: 'comicArchive',
+      [seven]: 'comicArchive'
+    })
+    expect(result.rejected).toHaveLength(7)
     // picked by itself too
     expect((await store.importFiles([rar])).reasons).toEqual({ [rar]: 'comicArchive' })
     // a folder that gave nothing at all says so

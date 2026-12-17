@@ -3,8 +3,8 @@
 
 /**
  * Why a file wasn't added to the library. ('backup': it is a Pagewell backup, to be restored,
- * not added; 'comicArchive': a comic in an archive that isn't a zip, as a CBR is;
- * 'noPictures': a CBZ with none that can be shown.)
+ * not added; 'comicArchive': a comic in an archive that isn't a zip, as a CBR is, whatever it
+ * is called; 'noPictures': a CBZ with none that can be shown.)
  */
 export type ImportRejectReason = 'unsupported' | 'unreadable' | 'diskFull' | 'noPermission' | 'noBooks' | 'backup' | 'comicArchive' | 'noPictures'
 
