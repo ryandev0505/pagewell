@@ -63,14 +63,14 @@ interface Shown {
   loaded: boolean
 }
 
-/** The pages of a comic in view, from left to right. */
+/** The pages of a comic in view, from left to right (a page is hidden until it is in its place). */
 async function pictures(page: Page): Promise<Shown[]> {
   return page.evaluate(() =>
     [...document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')]
       .map((frame) => {
         const img = frame.contentDocument?.querySelector('img')
         const body = frame.contentDocument?.body
-        if (!img || !body) return null
+        if (!img || !body || getComputedStyle(frame).visibility !== 'visible') return null
         const at = frame.getBoundingClientRect()
         const box = body.getBoundingClientRect()
         // a half is of a picture twice as wide as its page: the left half starts where the picture does
@@ -153,6 +153,16 @@ await library.locator('.chip-group .chip', { hasText: '漫畫' }).click()
     await expect.poll(() => inView(again)).toBe('10 9')
     await turn(again, 'ArrowRight', '8 7')
     await close(again)
+  })
+
+  test('its footer counts its pages, and what is left of a chapter only when it has chapters', async () => {
+    const manga = await openFile(opened, 'manga.cbz')
+    await expect(manga.getByTestId('page-number')).toHaveText(/^\d+ \/ 12$/)
+    await expect(manga.locator('.footer-left')).toHaveCount(0)
+    await close(manga)
+    const reader = await openFile(opened, 'paper-moon.zip')
+    await expect(reader.locator('.footer-left')).toHaveText(/^本章/)
+    await close(reader)
   })
 
   test('the reader chooses which way a comic’s pages turn, and it stays with that comic', async () => {
