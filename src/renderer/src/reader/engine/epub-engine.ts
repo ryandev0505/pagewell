@@ -42,7 +42,7 @@ import { InkPictures } from './ink-pictures'
 import { chapterStartAt, DrawnThing, firstDrawn, PICTURES, sectionPage, targetIn } from './chapter-starts'
 import { linkKind, markedLine, markNoteLinks, noteContent, noteElement, NoteNode } from './notes'
 import { cfiOfLetter, rangeOf } from './reader-place'
-import { findShown, HiddenText } from './search-text'
+import { ShownText } from './search-text'
 import {
   bookFontCss,
   buildEpubCss,
@@ -1962,9 +1962,6 @@ export class EpubEngine implements ReaderEngine {
 
   // ----------------------------------------------------------------- search
 
-  /** what the book's styles hide, which a search passes over */
-  private readonly hiddenText = new HiddenText(async (url) => (await (this.book as any).archive?.getText(url)) ?? '')
-
   async search(query: string, onResults: (results: SearchResult[]) => void, signal: AbortSignal): Promise<number> {
     const q = query.trim()
     let unread = 0
@@ -1979,45 +1976,49 @@ export class EpubEngine implements ReaderEngine {
       const asInBook = back(q)
       if (asInBook !== q) queries.push(asInBook)
     }
+    const shownText = new ShownText(async (url) => (await (this.book as any).archive.getText(url)) ?? '', this.opts.container.clientWidth)
     const stopped = (): boolean => signal.aborted || this.destroyed
-    for (const item of items) {
-      if (stopped()) return unread
-      try {
-        const document = await this.ownDocument(item)
-        const chapter = { document, url: item.url, cfiFromRange: (range: Range): string => item.cfiFromRange(range) }
-        const hidden = await this.hiddenText.in(chapter)
-        const seen = new Set<string>()
-        for (const query of queries) {
-          const lower = query.toLowerCase()
-          for (const f of findShown(chapter, query, hidden)) {
-            if (seen.has(f.cfi)) continue
-            seen.add(f.cfi)
-            const excerpt = f.excerpt.replace(/\s+/g, ' ').trim()
-            const matchIndex = excerpt.toLowerCase().indexOf(lower)
-            results.push({
-              id: `${item.index}:${f.cfi}`,
-              location: f.cfi,
-              // converting keeps the length, so the match stays where it was found
-              excerpt: this.shownText(excerpt),
-              matchIndex: Math.max(0, matchIndex),
-              matchLength: matchIndex >= 0 ? query.length : 0,
-              chapter: this.chapterFor(item.index, f.cfi)?.item.label,
-              // (pages not counted are not named: they would be estimates)
-              page: this.pagesNamed ? this.pageAt(item.index, f.cfi) : undefined
-            })
-          }
-        }
-      } catch (err) {
+    try {
+      for (const item of items) {
         if (stopped()) return unread
-        // (the reader is told: "not found" would not be true of this one)
-        console.warn('search: could not read', item.href, err)
-        unread++
+        try {
+          const document = await this.ownDocument(item)
+          const chapter = { document, url: item.url, cfiFromRange: (range: Range): string => item.cfiFromRange(range) }
+          const seen = new Set<string>()
+          for (const query of queries) {
+            const lower = query.toLowerCase()
+            for (const f of await shownText.find(chapter, query)) {
+              if (seen.has(f.cfi)) continue
+              seen.add(f.cfi)
+              const excerpt = f.excerpt.replace(/\s+/g, ' ').trim()
+              const matchIndex = excerpt.toLowerCase().indexOf(lower)
+              results.push({
+                id: `${item.index}:${f.cfi}`,
+                location: f.cfi,
+                // converting keeps the length, so the match stays where it was found
+                excerpt: this.shownText(excerpt),
+                matchIndex: Math.max(0, matchIndex),
+                matchLength: matchIndex >= 0 ? query.length : 0,
+                chapter: this.chapterFor(item.index, f.cfi)?.item.label,
+                // (pages not counted are not named: they would be estimates)
+                page: this.pagesNamed ? this.pageAt(item.index, f.cfi) : undefined
+              })
+            }
+          }
+        } catch (err) {
+          if (stopped()) return unread
+          // (the reader is told: "not found" would not be true of this one)
+          console.warn('search: could not read', item.href, err)
+          unread++
+        }
+        if (stopped()) return unread
+        if (results.length) onResults([...results])
+        if (results.length >= 1000) break
+        // let the UI breathe between sections
+        await new Promise((r) => setTimeout(r, 0))
       }
-      if (stopped()) return unread
-      if (results.length) onResults([...results])
-      if (results.length >= 1000) break
-      // let the UI breathe between sections
-      await new Promise((r) => setTimeout(r, 0))
+    } finally {
+      shownText.close()
     }
     onResults([...results])
     return unread
