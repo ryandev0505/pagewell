@@ -302,6 +302,69 @@ test('a comic removed from the library while it is read: its window goes first, 
   }
 })
 
+// War and Peace from tolstoy.ru has such a page, and EPUBs do: a tall picture took the whole
+// page, and the line under it was cut in half at the foot
+test('a picture on a page of its own leaves room for the short caption under it', async () => {
+  const opened = await launchApp()
+  try {
+    const picture = blackPng(600, 900, 0x99)
+    const tale = (body: string): string =>
+      `<?xml version="1.0"?><FictionBook xmlns:l="http://www.w3.org/1999/xlink"><description><title-info><book-title>Plates</book-title></title-info></description><body>${body}</body><binary id="p.png" content-type="image/png">${picture.toString('base64')}</binary></FictionBook>`
+    const long = `<p>${'Words and more words. '.repeat(400)}</p>`
+    writeFileSync(join(dir, 'captioned.fb2'), tale(`<section><image l:href="#p.png"/><p><emphasis>Life size</emphasis></p></section><section>${long}</section>`))
+    const zip = new JSZip()
+    zip.file('mimetype', 'application/epub+zip')
+    zip.file('META-INF/container.xml', '<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="b.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
+    const pages: [string, string][] = [
+      ['cover', '<h1 style="display:none">Cover</h1><img src="p.png" alt=""/>'],
+      ['plate', '<div><img src="p.png" alt=""/></div><p>第一圖　書房一角</p>'],
+      ['text', long]
+    ]
+    for (const [name, body] of pages) zip.file(`${name}.xhtml`, `<html xmlns="http://www.w3.org/1999/xhtml"><head><title>${name}</title></head><body>${body}</body></html>`)
+    zip.file('p.png', picture)
+    zip.file(
+      'b.opf',
+      `<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">captions</dc:identifier><dc:title>Captions</dc:title><dc:language>zh-TW</dc:language></metadata><manifest><item id="png" href="p.png" media-type="image/png"/>${pages.map(([n]) => `<item id="${n}" href="${n}.xhtml" media-type="application/xhtml+xml"/>`).join('')}</manifest><spine>${pages.map(([n]) => `<itemref idref="${n}"/>`).join('')}</spine></package>`
+    )
+    writeFileSync(join(dir, 'captioned.epub'), await zip.generateAsync({ type: 'nodebuffer' }))
+    await addFiles(opened, [join(dir, 'captioned.fb2'), join(dir, 'captioned.epub')])
+
+    /** Where the picture and its caption are on the page shown, and how tall the page is. */
+    const placed = (page: Page): Promise<{ top: number; bottom: number; caption: number[] | null; page: number } | null> =>
+      page.evaluate(() => {
+        const doc = document.querySelector<HTMLIFrameElement>('.reader-viewport iframe')?.contentDocument
+        const img = doc?.querySelector('img')
+        if (!doc || !img?.naturalWidth) return null
+        const box = img.getBoundingClientRect()
+        const words = doc.querySelector('p')?.getBoundingClientRect()
+        return { top: Math.round(box.top), bottom: Math.round(box.bottom), caption: words ? [Math.round(words.top), Math.round(words.bottom)] : null, page: doc.defaultView!.innerHeight }
+      })
+    const whole = async (page: Page): Promise<void> => {
+      await expect.poll(async () => (await placed(page))?.caption?.length).toBe(2)
+      const { top, bottom, caption, page: height } = (await placed(page))!
+      expect(top).toBeGreaterThanOrEqual(0)
+      expect(caption![0]).toBeGreaterThanOrEqual(bottom)
+      expect(caption![1]).toBeLessThanOrEqual(height)
+      // still a plate: most of the page is the picture
+      expect(bottom - top).toBeGreaterThan(height * 0.7)
+    }
+    const fb2 = await openFile(opened, 'captioned.fb2')
+    await whole(fb2)
+    await close(fb2)
+
+    const epub = await openFile(opened, 'captioned.epub')
+    // a cover with a heading that isn't shown has the page to itself
+    await expect.poll(async () => (await placed(epub))?.caption).toBeNull()
+    const cover = (await placed(epub))!
+    expect(cover.bottom - cover.top).toBeGreaterThanOrEqual(cover.page - 42)
+    await epub.keyboard.press('ArrowRight')
+    await whole(epub)
+    await close(epub)
+  } finally {
+    await opened.app.close()
+  }
+})
+
 test.describe.serial('Pagewell FB2 books', () => {
   let opened: Launched
 
@@ -474,8 +537,8 @@ test.describe.serial('Pagewell FB2 books', () => {
   })
 })
 
-/** A PNG of black, one bit a pixel: a few KB, however large it is. */
-function blackPng(side: number): Buffer {
+/** A PNG of black, one bit a pixel: a few KB, however large it is. (Or eight bits a pixel, all of one grey.) */
+function blackPng(width: number, height = width, grey?: number): Buffer {
   const chunk = (type: string, data: Buffer): Buffer => {
     const out = Buffer.alloc(12 + data.length)
     out.writeUInt32BE(data.length, 0)
@@ -485,10 +548,11 @@ function blackPng(side: number): Buffer {
     return out
   }
   const header = Buffer.alloc(13)
-  header.writeUInt32BE(side, 0)
-  header.writeUInt32BE(side, 4)
-  header[8] = 1
-  const rows = deflateSync(Buffer.alloc(side * (1 + Math.ceil(side / 8))))
+  header.writeUInt32BE(width, 0)
+  header.writeUInt32BE(height, 4)
+  header[8] = grey === undefined ? 1 : 8
+  const row = 1 + (grey === undefined ? Math.ceil(width / 8) : width)
+  const rows = deflateSync(Buffer.alloc(height * row).map((_, i) => (i % row ? (grey ?? 0) : 0)))
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', header), chunk('IDAT', rows), chunk('IEND', Buffer.alloc(0))])
 }
 

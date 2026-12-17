@@ -659,6 +659,19 @@ export const NOTICE_PAD_CLASS = 'folio-notice-pad'
 /** Marks an EPUB document that is a single picture with little or no text. */
 export const IMAGE_PAGE_CLASS = 'folio-image-page'
 
+/** Marks such a document when its text shows: a caption, which the picture leaves room for. */
+export const PICTURE_CAPTION_CLASS = 'folio-picture-caption'
+
+/** Whether a page that is one picture has text to show beside it (a cover's hidden heading, or the name inside an <svg>, is none). */
+export function hasCaption(doc: Document): boolean {
+  const texts = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT)
+  for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+    const el = node.parentElement
+    if (node.nodeValue?.trim() && el && !el.closest('svg, script, style') && el.checkVisibility({ visibilityProperty: true })) return true
+  }
+  return false
+}
+
 /** Whether a content document is one picture: a cover or a full-page plate. */
 export function isImagePage(doc: Document): boolean {
   const body = doc.body
@@ -885,6 +898,10 @@ export function buildEpubCss(
       // (the whole height, less 20px at each end: Project Gutenberg caps a cover at 95% of its
       // box and sets it at the top, which left it above the middle)
       `html.${IMAGE_PAGE_CLASS} svg { width: 100% !important; height: 100vh !important; max-height: none !important; padding: 20px 0 !important; box-sizing: border-box !important; }`,
+      // A short caption under the picture was cut off at the foot of the page: as tall as the
+      // page, the picture left it no room. It leaves a few lines, as CAPTIONED does.
+      `html.${PICTURE_CAPTION_CLASS} img { max-height: calc(${h} - 7em) !important; }`,
+      `html.${PICTURE_CAPTION_CLASS} svg { height: calc(100vh - 7em) !important; }`,
       // "*** START OF ... ***" stands in the upper middle of its page, as a half-title does
       `#pg-start-separator { margin-top: 30vh !important; text-align: center !important; }`,
       // ...and is followed by a blank page when the text would otherwise start on a right
@@ -915,7 +932,9 @@ export function buildEpubCss(
       `html.${IMAGE_PAGE_CLASS} body { display: flex !important; align-items: center !important; justify-content: center !important; }`,
       `html.${IMAGE_PAGE_CLASS} body > * { flex: none !important; margin: 0 !important; }`,
       `html.${IMAGE_PAGE_CLASS} svg { width: ${w} !important; height: ${h} !important; max-width: none !important; max-height: none !important; }`,
-      `html.${IMAGE_PAGE_CLASS} img { width: auto !important; height: auto !important; max-width: ${w} !important; max-height: ${h} !important; object-fit: contain; }`
+      `html.${IMAGE_PAGE_CLASS} img { width: auto !important; height: auto !important; max-width: ${w} !important; max-height: ${h} !important; object-fit: contain; }`,
+      // (its caption stands below it, or at its left)
+      `html.${PICTURE_CAPTION_CLASS} :is(img, svg) { max-width: calc(${w} - 7em) !important; max-height: calc(${h} - 7em) !important; }`
     )
   }
   if (scrolled) {
