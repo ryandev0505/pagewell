@@ -166,7 +166,7 @@ await library.locator('.chip-group .chip', { hasText: '漫畫' }).click()
     await close(reader)
   })
 
-  test('the paper shows beside its pages, light or dark, and a page of text stays black on white', async () => {
+  test('the paper shows beside its pages, light or dark, and the text of a page stays black', async () => {
     const original = await opened.library.evaluate(async () => (await window.folio.getLibrary()).settings.reader)
     const set = (reader: object): Promise<unknown> => opened.library.evaluate((r) => window.folio.updateSettings({ reader: r } as never), reader)
     try {
@@ -189,15 +189,7 @@ await library.locator('.chip-group .chip', { hasText: '漫畫' }).click()
                     return { x: box.left + (room[0] > room[1] ? body.left / 2 : body.right + room[1] / 2), y: box.top + box.height / 2, room: Math.max(...room) }
                   })
                   if (at.room < 20) return `no room beside the page: ${at.room}`
-                  const png = (await page.screenshot({ clip: { x: at.x, y: at.y, width: 1, height: 1 } })).toString('base64')
-                  const pixel = await page.evaluate(async (data) => {
-                    const img = new Image()
-                    img.src = `data:image/png;base64,${data}`
-                    await img.decode()
-                    const ctx = document.createElement('canvas').getContext('2d')!
-                    ctx.drawImage(img, 0, 0)
-                    return [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3)
-                  }, png)
+                  const pixel = await pixelAt(page, at.x, at.y)
                   // (the rice paper's fibres are a few shades off it)
                   return pixel.every((c, i) => Math.abs(c - wanted[i]) <= 12) ? 'paper' : `${file}, ${paper}, ${background}: ${pixel} for ${wanted}`
                 },
@@ -206,11 +198,8 @@ await library.locator('.chip-group .chip', { hasText: '漫畫' }).click()
               .toBe('paper')
           }
         }
-        const body = await page.evaluate(() => {
-          const style = getComputedStyle(document.querySelector<HTMLIFrameElement>('.reader-viewport iframe')!.contentDocument!.body)
-          return [style.color, style.backgroundColor]
-        })
-        expect(body).toEqual(['rgb(0, 0, 0)', 'rgb(255, 255, 255)'])
+        const text = await page.evaluate(() => getComputedStyle(document.querySelector<HTMLIFrameElement>('.reader-viewport iframe')!.contentDocument!.body).color)
+        expect(text).toBe('rgb(0, 0, 0)')
         await close(page)
       }
     } finally {
@@ -350,7 +339,7 @@ test('a comic removed from the library while it is read: its window goes first, 
   }
 })
 
-/** Writes an EPUB of these pages, each a file's name and what is in its <body>, and gives its path. */
+/** Writes an EPUB of these pages (fixed ones are shown one at a time), each a file's name and what is in its <body>, and gives its path. */
 async function epub(
   name: string,
   pages: [string, string][],
@@ -359,7 +348,12 @@ async function epub(
   const zip = new JSZip()
   zip.file('mimetype', 'application/epub+zip')
   zip.file('META-INF/container.xml', '<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/b.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
-  for (const [id, body] of pages) zip.file(`OEBPS/${id}.xhtml`, `<html xmlns="http://www.w3.org/1999/xhtml"><head><title>${id}</title>${head}</head><body>${body}</body></html>`)
+  for (const [id, page] of pages) {
+    // (a <style> in front is the page's own, and what a comment says is the <body>'s)
+    const own = /^<style[\s\S]*?<\/style>/.exec(page)?.[0] ?? ''
+    const attributes = /<!--(style="[^"]*")-->/.exec(page)?.[1] ?? ''
+    zip.file(`OEBPS/${id}.xhtml`, `<html xmlns="http://www.w3.org/1999/xhtml"><head><title>${id}</title>${head}${own}</head><body ${attributes}>${page.slice(own.length)}</body></html>`)
+  }
   const types: Record<string, string> = { png: 'image/png', css: 'text/css' }
   for (const [path, data] of Object.entries(files)) zip.file(`OEBPS/${path}`, data)
   const items = [
@@ -368,12 +362,74 @@ async function epub(
   ]
   zip.file(
     'OEBPS/b.opf',
-    `<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">${name}</dc:identifier><dc:title>${name}</dc:title><dc:language>en</dc:language>${fixed ? '<meta property="rendition:layout">pre-paginated</meta>' : ''}</metadata><manifest>${items.join('')}</manifest><spine>${pages.map(([id]) => `<itemref idref="${id}"/>`).join('')}</spine></package>`
+    `<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">${name}</dc:identifier><dc:title>${name}</dc:title><dc:language>en</dc:language>${fixed ? '<meta property="rendition:layout">pre-paginated</meta><meta property="rendition:spread">none</meta>' : ''}</metadata><manifest>${items.join('')}</manifest><spine>${pages.map(([id]) => `<itemref idref="${id}"/>`).join('')}</spine></package>`
   )
   const path = join(dir, name)
   writeFileSync(path, await zip.generateAsync({ type: 'nodebuffer' }))
   return path
 }
+
+/** The colour painted at a point of a window. */
+async function pixelAt(page: Page, x: number, y: number): Promise<number[]> {
+  const png = (await page.screenshot({ clip: { x, y, width: 1, height: 1 } })).toString('base64')
+  return page.evaluate(async (data) => {
+    const img = new Image()
+    img.src = `data:image/png;base64,${data}`
+    await img.decode()
+    const ctx = document.createElement('canvas').getContext('2d')!
+    ctx.drawImage(img, 0, 0)
+    return [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3)
+  }, png)
+}
+
+// a page whose own styles clear its ground (a reset does) was black text on the dark paper
+test('a fixed page stands on white whatever ground its book gives it, and the dark paper beside it', async () => {
+  const WHITE = [255, 255, 255]
+  const CREAM = [255, 233, 168]
+  const BLUE = [136, 170, 204]
+  // each page's styles, what is painted in its corner, where a picture is, and in its middle
+  const grounds: [string, string, number[], number[]][] = [
+    ['given none', '', WHITE, WHITE],
+    ['a reset', 'html, body, p { margin: 0; padding: 0; background: transparent }', WHITE, WHITE],
+    ['none', 'body { margin: 0; background: none !important }', WHITE, WHITE],
+    ['a picture that does not cover it', 'body { margin: 0; background: url(dot.png) no-repeat }', BLUE, WHITE],
+    ['white on html', 'html { background: #fff } body { margin: 0; background: transparent }', WHITE, WHITE],
+    ['a colour on html', 'html { background: #ffe9a8 }', CREAM, CREAM],
+    ['a colour on body', 'body { background: #ffe9a8 }', CREAM, CREAM],
+    ['a colour in its markup', '/*inline #ffe9a8*/', CREAM, CREAM],
+    ['a clear one in its markup', '/*inline transparent*/', WHITE, WHITE]
+  ]
+  const opened = await launchApp()
+  try {
+    const pages = grounds.map(([, css], i): [string, string] => {
+      const inline = /inline (\S+?)\*/.exec(css)?.[1]
+      return [`p${i + 1}`, `<style>${css}</style>${inline ? `<!--style="background:${inline}"-->` : ''}<p style="position: absolute; left: 60px; top: 60px">Page</p>`]
+    })
+    const dot = blackPng(60, 60, undefined, [136, 170, 204])
+    await addFiles(opened, [await epub('grounds.epub', pages, { head: '<meta name="viewport" content="width=600, height=800"/>', files: { 'dot.png': dot }, fixed: true })])
+    await opened.library.evaluate(() => window.folio.updateSettings({ reader: { background: 'dark', paper: 'white' } } as never))
+    const reader = await openFile(opened, 'grounds.epub')
+    for (const [i, [name, , corner, middle]] of grounds.entries()) {
+      await reader.evaluate((n) => (window as any).__folioReader.getEngine().goToPage(n), i + 1)
+      await placeAt(reader, i + 1)
+      const box = await reader.evaluate(() => {
+        const frame = document.querySelector<HTMLIFrameElement>('.reader-viewport iframe')!
+        const at = frame.getBoundingClientRect()
+        const body = frame.contentDocument!.body.getBoundingClientRect()
+        return { left: at.left + body.left, right: at.left + body.right, top: at.top + body.top, bottom: at.top + body.bottom }
+      })
+      const painted = async (x: number, y: number): Promise<number[]> => pixelAt(reader, Math.round(x), Math.round(y))
+      await expect.poll(() => painted(box.left + 12, box.top + 12), { message: `${name}, its corner` }).toEqual(corner)
+      expect(await painted((box.left + box.right) / 2, (box.top + box.bottom) * 0.7), `${name}, its middle`).toEqual(middle)
+      for (const beside of [box.left - 4, box.right + 4]) expect(await painted(beside, (box.top + box.bottom) / 2), `${name}, beside it`).toEqual([29, 29, 29])
+    }
+    // the text is as the book has it: black
+    expect(await reader.evaluate(() => getComputedStyle(document.querySelector<HTMLIFrameElement>('.reader-viewport iframe')!.contentDocument!.querySelector('p')!).color)).toBe('rgb(0, 0, 0)')
+    await close(reader)
+  } finally {
+    await opened.app.close()
+  }
+})
 
 // a search looked through the whole of a chapter's file: its title, its styles, its scripts
 test('a search finds the text a book shows, and none of what it does not', async () => {
@@ -631,8 +687,8 @@ test.describe.serial('Pagewell FB2 books', () => {
   })
 })
 
-/** A PNG of black, one bit a pixel: a few KB, however large it is. (Or eight bits a pixel, all of one grey.) */
-function blackPng(width: number, height = width, grey?: number): Buffer {
+/** A PNG of black, one bit a pixel: a few KB, however large it is. (Or eight bits a pixel, all of one grey, or one colour.) */
+function blackPng(width: number, height = width, grey?: number, colour?: number[]): Buffer {
   const chunk = (type: string, data: Buffer): Buffer => {
     const out = Buffer.alloc(12 + data.length)
     out.writeUInt32BE(data.length, 0)
@@ -644,9 +700,10 @@ function blackPng(width: number, height = width, grey?: number): Buffer {
   const header = Buffer.alloc(13)
   header.writeUInt32BE(width, 0)
   header.writeUInt32BE(height, 4)
-  header[8] = grey === undefined ? 1 : 8
-  const row = 1 + (grey === undefined ? Math.ceil(width / 8) : width)
-  const rows = deflateSync(Buffer.alloc(height * row).map((_, i) => (i % row ? (grey ?? 0) : 0)))
+  header[8] = grey === undefined && !colour ? 1 : 8
+  header[9] = colour ? 2 : 0
+  const row = 1 + (colour ? width * 3 : grey === undefined ? Math.ceil(width / 8) : width)
+  const rows = deflateSync(Buffer.alloc(height * row).map((_, i) => (i % row ? (colour?.[((i % row) - 1) % 3] ?? grey ?? 0) : 0)))
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', header), chunk('IDAT', rows), chunk('IEND', Buffer.alloc(0))])
 }
 
