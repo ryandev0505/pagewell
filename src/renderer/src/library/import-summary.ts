@@ -15,6 +15,12 @@ const REASON_LABELS: Record<ImportRejectReason, I18nKey> = {
   noPictures: 'reasonNoPictures'
 }
 
+/** Why a file wasn't added, in words. (A RAR called .cbz isn't told to become a CBZ, which it seems to be.) */
+function reasonOf(path: string, reason: ImportRejectReason, t: Translate): string {
+  const kind = path.slice(path.lastIndexOf('.') + 1).toUpperCase()
+  return reason === 'comicArchive' && kind === 'CBZ' ? t('reasonArchiveAsCbz') : t(REASON_LABELS[reason], { kind })
+}
+
 /** How many failed files are named; the rest are counted. */
 const NAMED = 3
 
@@ -55,8 +61,7 @@ export function importSummary(result: ImportResult, t: Translate): string | null
     const items = result.rejected.slice(0, NAMED).map((path) =>
       t('importFailedItem', {
         name: path.split(/[\\/]/).filter(Boolean).pop() ?? path,
-        // (CBR, for a comic in an archive that isn't read)
-        reason: t(REASON_LABELS[result.reasons?.[path] ?? 'unsupported'], { kind: path.slice(path.lastIndexOf('.') + 1).toUpperCase() })
+        reason: reasonOf(path, result.reasons?.[path] ?? 'unsupported', t)
       })
     )
     if (rejected > NAMED) items.push(t('importAndMore', { n: count(rejected - NAMED) }))

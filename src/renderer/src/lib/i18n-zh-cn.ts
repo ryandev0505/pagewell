@@ -480,6 +480,7 @@ export const zhCN: Record<Exclude<I18nKey, ChineseDictionaryKey>, string> = {
   reasonNoBooks: '文件夹里没有书',
   reasonBackup: '这是页页的备份，请到“设置 › 你的数据 › 从备份恢复”',
   reasonComicArchive: '不支持 {kind}，请先转成 CBZ',
+  reasonArchiveAsCbz: '其实是 RAR 或 7-Zip 文件，请先转成真正的 CBZ',
   reasonNoPictures: '里面没有能显示的图片',
   healthReadOnlyTitle: '无法打开书库文件',
   healthReadOnlyBody: '它可能正被其他程序使用，例如网盘同步或杀毒软件。为了不覆盖它，这次不会保存任何更改；请关闭页页，稍后再打开。',

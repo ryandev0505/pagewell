@@ -185,6 +185,11 @@ async function zipHolds(opening: Promise<ZipReader>, holds: (reader: ZipReader) 
   }
 }
 
+/** Whether a file is a zip that can be read, whatever is in it. A file that can't be reached is an error. */
+export function opensAsZip(path: string): Promise<boolean> {
+  return zipHolds(openZip(path), () => true)
+}
+
 /** A backup's manifest in a folder of the zip. */
 const isFolderedManifest = (entry: ZipEntry): boolean => entry.name.split(/[\\/]/).slice(1).pop() === BACKUP_MANIFEST
 
