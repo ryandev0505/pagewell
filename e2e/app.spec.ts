@@ -541,14 +541,23 @@ test.describe.serial('Pagewell', () => {
 
     // the search field accepts a page number
     await reader.keyboard.press('Control+f')
+    const showsPage = (page: number): Promise<void> =>
+      expect
+        .poll(async () => {
+          const r = (await readerState(reader)).relocation
+          return r.pageLeft <= page && page <= (r.pageRight ?? r.pageLeft)
+        })
+        .toBe(true)
     await reader.fill('.search-panel input', '20')
     await reader.click('.goto-row')
-    await expect
-      .poll(async () => {
-        const r = (await readerState(reader)).relocation
-        return r.pageLeft <= 20 && 20 <= (r.pageRight ?? r.pageLeft)
-      })
-      .toBe(true)
+    await showsPage(20)
+    // ...and Enter goes to it, as the row does
+    await reader.keyboard.press('Control+f')
+    await reader.fill('.search-panel input', '30')
+    await expect(reader.locator('.goto-row')).toHaveText('前往第 30 頁')
+    await reader.keyboard.press('Enter')
+    await showsPage(30)
+    await expect(reader.locator('.search-panel')).toHaveCount(0)
 
     // Shift+Ctrl+D shows the bookmarks: the notes pane on its Bookmarks tab, and again to close it
     await reader.keyboard.press('Control+Shift+D')
