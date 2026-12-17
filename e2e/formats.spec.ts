@@ -429,7 +429,49 @@ function blackPng(side: number): Buffer {
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', header), chunk('IDAT', rows), chunk('IEND', Buffer.alloc(0))])
 }
 
+/** The fixture's sound, as an MP3 of its own in the test's folder, under a tag of these frames (ID3v2.4). */
+const fixture = readFileSync(join(FIXTURES, 'tagged-audiobook.mp3'))
+const sevenBits = (n: number): number[] => [(n >> 21) & 127, (n >> 14) & 127, (n >> 7) & 127, n & 127]
+const frame = (id: string, body: Buffer, flags = 0): Buffer => Buffer.concat([Buffer.from(id), Buffer.from([...sevenBits(body.length), 0, flags]), body])
+const text = (words: string): Buffer => Buffer.concat([Buffer.from([3]), Buffer.from(words)])
+function book(name: string, ...frames: Buffer[]): string {
+  const sound = fixture.subarray(10 + ((fixture[6] << 21) | (fixture[7] << 14) | (fixture[8] << 7) | fixture[9]))
+  const body = Buffer.concat(frames)
+  writeFileSync(join(dir, name), Buffer.concat([Buffer.from('ID3\x04\0\0', 'latin1'), Buffer.from(sevenBits(body.length)), body, sound]))
+  return join(dir, name)
+}
+
 test.describe.serial('Pagewell audiobook tags', () => {
+  test('the files of one audiobook have its title, each with its part, in order, in the library and the player', async () => {
+    const album = 'Lun Yu (The Analects of Confucius and his disciples) - read in Chinese'
+    const files = ['Book 01', 'Book 02', 'Book 10'].map((part) => book(`${part}.mp3`, frame('TIT2', text(part)), frame('TPE1', text('Confucius')), frame('TALB', text(album))))
+    const opened = await launchApp()
+    try {
+      const { library } = opened
+      await addFiles(opened, files)
+      await library.click('nav >> text="全部"')
+      const tiles = library.locator('.book-tile')
+      await expect(tiles.locator('.tile-author')).toHaveText(['Book 01 · Confucius', 'Book 02 · Confucius', 'Book 10 · Confucius'])
+      await expect(tiles.locator('.tile-title')).toHaveText([album, album, album])
+      // in the list too, where a long title leaves room for the part
+      await library.evaluate(() => window.folio.updateSettings({ libraryView: 'list' }))
+      await library.evaluate(() => document.documentElement.style.setProperty('width', '900px'))
+      const parts = library.locator('.book-list .bl-part')
+      await expect(parts).toHaveText(['Book 01', 'Book 02', 'Book 10'])
+      expect(await parts.evaluateAll((all) => all.map((el) => el.scrollWidth <= el.clientWidth))).toEqual([true, true, true])
+      const { id } = await bookFrom(opened, 'Book 10.mp3')
+      const [player] = await Promise.all([
+        opened.app.waitForEvent('window', (p) => p.url().includes(id)),
+        library.evaluate((bookId) => window.folio.openBook(bookId), id)
+      ])
+      await expect(player.locator('.audio-title')).toHaveText(album)
+      await expect(player.locator('.audio-part')).toHaveText('Book 10')
+      await expect(player.locator('.audio-author')).toHaveText('Confucius')
+    } finally {
+      await opened.app.close()
+    }
+  })
+
   test('an MP3’s title, author and cover come from its tags', async () => {
     const opened = await launchApp()
     try {
@@ -456,17 +498,7 @@ test.describe.serial('Pagewell audiobook tags', () => {
   })
 
   test('a cover unsynchronised is read, and a crafted tag gives no long title and no vast cover', async () => {
-    const sevenBits = (n: number): number[] => [(n >> 21) & 127, (n >> 14) & 127, (n >> 7) & 127, n & 127]
-    const frame = (id: string, body: Buffer, flags = 0): Buffer => Buffer.concat([Buffer.from(id), Buffer.from([...sevenBits(body.length), 0, flags]), body])
     const picture = (image: Buffer): Buffer => Buffer.concat([Buffer.from('\0image/png\0\x03\0', 'latin1'), image])
-    const text = (words: string): Buffer => Buffer.concat([Buffer.from([3]), Buffer.from(words)])
-    const fixture = readFileSync(join(FIXTURES, 'tagged-audiobook.mp3'))
-    const sound = fixture.subarray(10 + ((fixture[6] << 21) | (fixture[7] << 14) | (fixture[8] << 7) | fixture[9]))
-    const book = (name: string, ...frames: Buffer[]): string => {
-      const body = Buffer.concat(frames)
-      writeFileSync(join(dir, name), Buffer.concat([Buffer.from('ID3\x04\0\0', 'latin1'), Buffer.from(sevenBits(body.length)), body, sound]))
-      return join(dir, name)
-    }
     // the fixture's own cover, with a 00 after each FF
     const cover = picture(fixture.subarray(fixture.indexOf('\x89PNG', 0, 'latin1'), fixture.indexOf('IEND', 0, 'latin1') + 8))
     const unsynchronised = Buffer.from([...cover].flatMap((b) => (b === 0xff ? [b, 0] : [b])))

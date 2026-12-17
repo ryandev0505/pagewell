@@ -4,6 +4,7 @@ import type { BookRecord, Language, LibrarySort } from '@shared/types'
 import { BookCover, useCoverShifts } from '../components/BookCover'
 import { IconEllipsis } from '../components/Icons'
 import { openMenu, openMenuBelow } from '../components/Menu'
+import { byline, partOf } from '../lib/albums'
 import { useT } from '../lib/app-store'
 import { bookMenuItems, targetBooks } from './actions'
 import { bookKeyDown, clickBook, useBookTabStop } from './book-keys'
@@ -86,11 +87,11 @@ const BookTile = memo(function BookTile({ book, selected, dropBefore, tabStop, s
       data-book-id={book.id}
       role="option"
       aria-selected={selected}
-      aria-label={book.author ? `${book.title}${t('listSeparator')}${book.author}` : book.title}
+      aria-label={[book.title, byline(book, '')].filter(Boolean).join(t('listSeparator'))}
       tabIndex={tabStop ? 0 : -1}
       onFocus={(e) => e.target === e.currentTarget && actions.focused(book.id)}
       onKeyDown={(e) => bookKeyDown(e, book, 'grid', t)}
-      title={book.author ? `${book.title}\n${book.author}` : book.title}
+      title={[book.title, byline(book, '')].filter(Boolean).join('\n')}
       draggable
       onDragStart={(e) => {
         e.dataTransfer.setData(BOOK_DRAG_TYPE, JSON.stringify(dragIds(book)))
@@ -110,7 +111,7 @@ const BookTile = memo(function BookTile({ book, selected, dropBefore, tabStop, s
         <BookCover book={book} fresh={neverOpened(book)} shift={shift} />
       </div>
       <div className="tile-title">{book.title}</div>
-      <div className="tile-author">{book.author || t('unknownAuthor')}</div>
+      <div className="tile-author">{byline(book, t('unknownAuthor'))}</div>
       <div className="tile-meta">
         <BookStatus book={book} onFinishedShelf={finishedShelf} />
         <button
@@ -251,6 +252,7 @@ export function BookList({ books, lang }: { books: BookRecord[]; lang: Language 
           <div className="bl-title" role="gridcell">
             <BookCover book={book} className="bl-thumb" shift={shifts[i]} />
             <span className="bl-title-text">{book.title}</span>
+            {partOf(book) && <span className="bl-part">{partOf(book)}</span>}
           </div>
           <div className="bl-author" role="gridcell">
             {book.author || t('unknownAuthor')}

@@ -37,6 +37,14 @@ describe('LibraryStore', () => {
     expect(existsSync(join(dir, 'books', res.added[0].fileName))).toBe(true)
   })
 
+  it('puts books added together in the order they came, before those added earlier', async () => {
+    const store = new LibraryStore(dir)
+    await store.importFiles([file('old.epub', 'old')])
+    await store.importFiles(['1', '2', '3'].map((n) => file(`part ${n}.mp3`, `sound ${n}`)))
+    const manual = [...store.getState().books].sort((a, b) => a.order - b.order)
+    expect(manual.map((b) => b.title)).toEqual(['part 1', 'part 2', 'part 3', 'old'])
+  })
+
   it('keeps no more of what a file says of itself than a title or an author could be', async () => {
     const store = new LibraryStore(dir)
     const { added } = await store.importFiles([file('a.mp3', 'sound')])

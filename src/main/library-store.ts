@@ -99,14 +99,16 @@ const EDITABLE_BOOK_FIELDS: (keyof BookRecord)[] = [
   'description',
   'metadataReady',
   'pageCount',
-  'duration'
+  'duration',
+  'album',
+  'part'
 ]
 
 /**
  * What a book's file says of it, or the reader typed, and the most of it that is kept: it is
  * saved with the library and sent to every window, and a file can say megabytes.
  */
-const LONGEST_TEXT: Partial<Record<keyof BookRecord, number>> = { title: 300, author: 300, publisher: 300, language: 300, description: 2000 }
+const LONGEST_TEXT: Partial<Record<keyof BookRecord, number>> = { title: 300, author: 300, publisher: 300, language: 300, album: 300, part: 300, description: 2000 }
 
 /** The most of a book's file that is read for its tags: they come first, a large cover with them. */
 export const MAX_BOOK_HEAD = 16 * 1024 * 1024
@@ -1093,6 +1095,9 @@ export class LibraryStore {
     if (!result.added.length && !result.duplicates.length && !result.rejected.length) {
       for (const path of paths) if (passedOver.some((zip) => zip.startsWith(path))) reject(path, 'noBooks')
     }
+    // books added together stand in the order they came in (a folder's, by name), not the last first
+    const orders = result.added.map((b) => b.order).sort((a, b) => a - b)
+    result.added.forEach((b, i) => (b.order = orders[i]))
     if (result.added.length) this.flushLibrary()
     return result
   }
