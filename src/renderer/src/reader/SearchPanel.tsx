@@ -56,6 +56,8 @@ export function SearchPanel({ anchorRef }: { anchorRef: RefObject<HTMLElement | 
   const done = useReader((s) => s.searchDone)
   const activeId = useReader((s) => s.activeResultId)
   const kind = useReader((s) => s.engineKind)
+  // a comic's pages are pictures: there are only page numbers to go to
+  const comic = useReader((s) => s.book?.format === 'comic')
   const inputRef = useRef<HTMLInputElement>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -70,6 +72,7 @@ export function SearchPanel({ anchorRef }: { anchorRef: RefObject<HTMLElement | 
   const onChange = (value: string): void => {
     useReader.setState({ searchQuery: value })
     if (timer.current) clearTimeout(timer.current)
+    if (comic) return
     const q = value.trim()
     // CJK queries are meaningful from one character, Latin from two.
     const minLen = /[぀-ヿ㐀-鿿가-힣]/.test(q) ? 1 : 2
@@ -96,7 +99,8 @@ export function SearchPanel({ anchorRef }: { anchorRef: RefObject<HTMLElement | 
   }
 
   let status = ''
-  if (searching && !results.length) status = t('searching')
+  if (comic) status = query.trim() && pageQuery === null ? t('comicNoText', { n: totalPages }) : ''
+  else if (searching && !results.length) status = t('searching')
   else if (done && !results.length && query.trim()) status = t('noMatches', { q: query.trim() })
   else if (results.length) status = results.length >= 1000 ? t('resultsCountMore', { n: 1000 }) : results.length === 1 ? t('resultsCountOne') : t('resultsCount', { n: results.length })
 
@@ -123,7 +127,7 @@ export function SearchPanel({ anchorRef }: { anchorRef: RefObject<HTMLElement | 
           <input
             ref={inputRef}
             type="search"
-            placeholder={t('searchBookPlaceholder')}
+            placeholder={t(comic ? 'goToPagePlaceholder' : 'searchBookPlaceholder')}
             value={query}
             onChange={(e) => onChange(e.target.value)}
             onKeyDown={(e) => {
@@ -131,7 +135,7 @@ export function SearchPanel({ anchorRef }: { anchorRef: RefObject<HTMLElement | 
               if (timer.current) clearTimeout(timer.current)
               // (what it finds as text is listed by itself, a moment after the number is typed)
               if (pageQuery !== null) goToPage(pageQuery)
-              else runSearch(query)
+              else if (!comic) runSearch(query)
             }}
           />
           {query && (

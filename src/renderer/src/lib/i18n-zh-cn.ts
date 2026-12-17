@@ -108,6 +108,8 @@ export const zhCN: Record<Exclude<I18nKey, ChineseDictionaryKey>, string> = {
   noNotesHint: '选中文字即可划线或写笔记。',
   noToc: '这本书没有目录',
   searchBookPlaceholder: '在书中搜索',
+  goToPagePlaceholder: '输入页码',
+  comicNoText: '漫画的页面是图片，没有文字可以搜索。输入 1 到 {n} 的页码，就能前往那一页。',
   searching: '正在搜索…',
   noMatches: '没有找到“{q}”',
   resultsCount: '{n} 个结果',

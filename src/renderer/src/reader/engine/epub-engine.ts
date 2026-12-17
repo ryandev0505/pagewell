@@ -42,6 +42,7 @@ import { InkPictures } from './ink-pictures'
 import { chapterStartAt, DrawnThing, firstDrawn, PICTURES, sectionPage, targetIn } from './chapter-starts'
 import { linkKind, markedLine, markNoteLinks, noteContent, noteElement, NoteNode } from './notes'
 import { cfiOfLetter, rangeOf } from './reader-place'
+import { findShown, HiddenText } from './search-text'
 import {
   bookFontCss,
   buildEpubCss,
@@ -2024,13 +2025,14 @@ export class EpubEngine implements ReaderEngine {
 
   // ----------------------------------------------------------------- search
 
+  /** what the book's styles hide, which a search passes over */
+  private readonly hiddenText = new HiddenText(async (url) => (await (this.book as any).archive?.getText(url)) ?? '')
+
   async search(query: string, onResults: (results: SearchResult[]) => void, signal: AbortSignal): Promise<void> {
     const q = query.trim()
     if (!q) return
     const results: SearchResult[] = []
-    const items = ((this.book.spine as any).spineItems ?? []) as (Section & {
-      find(q: string): { cfi: string; excerpt: string }[]
-    })[]
+    const items = ((this.book.spine as any).spineItems ?? []) as Section[]
     // A book shown in the other characters: the reader types what they see, the book
     // holds its own characters, so look for both.
     const queries = [q]
@@ -2043,10 +2045,11 @@ export class EpubEngine implements ReaderEngine {
       if (signal.aborted || this.destroyed) return
       try {
         await item.load(this.book.load.bind(this.book))
+        const hidden = await this.hiddenText.in(item)
         const seen = new Set<string>()
         for (const query of queries) {
           const lower = query.toLowerCase()
-          for (const f of item.find(query) as unknown as { cfi: string; excerpt: string }[]) {
+          for (const f of findShown(item, query, hidden)) {
             if (seen.has(f.cfi)) continue
             seen.add(f.cfi)
             const excerpt = f.excerpt.replace(/\s+/g, ' ').trim()
