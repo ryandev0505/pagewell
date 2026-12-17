@@ -1,0 +1,304 @@
+import { expect, Page, test } from '@playwright/test'
+import { mkdtempSync, writeFileSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
+import JSZip from 'jszip'
+import { FIXTURES, launchApp, Launched, openReader } from './launch'
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
+// Scrolling view, where a chapter comes into memory above the page as the reader nears its end
+// from below. Its height was added to the page's place twice: a jump to the start of a chapter
+// landed in the middle of it or in a later one, and reading back leapt on at every chapter's start.
+
+let ctx: Launched
+
+/** A book of nine files, three chapters in every third of them, and a page of links at its start. */
+async function sharedFiles(): Promise<string> {
+  const page = (body: string): string =>
+    `<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>x</title></head><body>${body}</body></html>`
+  const sentence = 'It was the best of times, it was the worst of times, it was the age of wisdom, it was the age of foolishness. '
+  let chapter = 0
+  const toc: string[] = []
+  const files = Array.from({ length: 9 }, (_, file) => {
+    const chapters = Array.from({ length: file % 3 === 1 ? 3 : 1 }, () => {
+      const n = ++chapter
+      toc.push(`<li><a href="f${file}.xhtml#ch${n}">Chapter ${n}</a></li>`)
+      return `<h2 id="ch${n}">Chapter ${n}</h2>${Array.from({ length: 14 }, (_, i) => `<p>Paragraph ${n}.${i}. ${sentence.repeat(2 + (i % 3))}</p>`).join('')}`
+    })
+    const links = file ? '' : '<p id="links"><a href="f4.xhtml#ch7">Chapter 7</a> <a href="f7.xhtml#ch12">Chapter 12</a></p>'
+    return page(links + chapters.join(''))
+  })
+  const zip = new JSZip()
+  zip.file('mimetype', 'application/epub+zip', { compression: 'STORE' })
+  zip.file('META-INF/container.xml', `<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>`)
+  zip.file(
+    'OEBPS/content.opf',
+    `<?xml version="1.0" encoding="utf-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">shared-files</dc:identifier><dc:title>Shared Files</dc:title><dc:language>en</dc:language><meta property="dcterms:modified">2026-12-17T00:00:00Z</meta></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>${files.map((_, i) => `<item id="f${i}" href="f${i}.xhtml" media-type="application/xhtml+xml"/>`).join('')}</manifest><spine>${files.map((_, i) => `<itemref idref="f${i}"/>`).join('')}</spine></package>`
+  )
+  zip.file('OEBPS/nav.xhtml', `<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>Contents</title></head><body><nav epub:type="toc"><ol>${toc.join('')}</ol></nav></body></html>`)
+  files.forEach((html, i) => zip.file(`OEBPS/f${i}.xhtml`, html))
+  const path = join(mkdtempSync(join(tmpdir(), 'pagewell-scroll-')), 'shared-files.epub')
+  writeFileSync(path, await zip.generateAsync({ type: 'nodebuffer', mimeType: 'application/epub+zip' }))
+  return path
+}
+
+async function open(title: string): Promise<Page> {
+  const page = await openReader(ctx.app, ctx.library, title)
+  await page.waitForFunction(() => (window as any).__folioReader?.useReader.getState().status === 'ready', null, { timeout: 60_000 })
+  await page.waitForFunction(() => !!(window as any).__folioReader.useReader.getState().relocation, null, { timeout: 30_000 })
+  await still(page)
+  return page
+}
+
+/** Waits until the chapters in memory, and the page, have been still for a while. */
+async function still(page: Page): Promise<void> {
+  let last = ''
+  let same = 0
+  for (let i = 0; i < 100 && same < 4; i++) {
+    await page.waitForTimeout(150)
+    const now = await page.evaluate(() => {
+      const { manager } = (window as any).__folioReader.getEngine().rendition
+      return JSON.stringify([manager.container.scrollTop, manager.views.all().map((v: any) => [v.section.index, v.displayed, v.element.offsetHeight])])
+    })
+    same = now === last ? same + 1 : 0
+    last = now
+  }
+  expect(same, 'the page comes to rest').toBe(4)
+}
+
+/** How far below the top of the page a chapter's first line is (its file's top, if it starts the file), in px. */
+const chapterTop = (page: Page, n: number): Promise<number | null> =>
+  page.evaluate((n) => {
+    const engine = (window as any).__folioReader.getEngine()
+    const { manager } = engine.rendition
+    const { item, spineIndex } = engine.flatToc[n]
+    const view = manager.views.all().find((v: any) => v.section.index === spineIndex && v.contents)
+    if (!view) return null
+    const id = item.target.split('#')[1]
+    const heading = id ? view.contents.document.getElementById(id) : view.contents.document.documentElement
+    return Math.round(view.iframe.getBoundingClientRect().top + heading.getBoundingClientRect().top - manager.container.getBoundingClientRect().top)
+  }, n)
+
+/** ...and how far words of the book are: what a CFI points at. */
+const wordsTop = (page: Page, cfi: string): Promise<number | null> =>
+  page.evaluate((cfi) => {
+    const { manager } = (window as any).__folioReader.getEngine().rendition
+    const view = manager.views.all().find((v: any) => v.contents && cfi.startsWith(`epubcfi(${v.section.cfiBase}!`))
+    const at = view?.contents.range(cfi)?.getBoundingClientRect()
+    return at ? Math.round(view.iframe.getBoundingClientRect().top + at.top - manager.container.getBoundingClientRect().top) : null
+  }, cfi)
+
+/** Chooses a chapter in the contents. */
+async function jump(page: Page, n: number): Promise<void> {
+  await page.evaluate((n) => {
+    const engine = (window as any).__folioReader.getEngine()
+    return engine.goToToc(engine.flatToc[n].item)
+  }, n)
+  await still(page)
+}
+
+/** Scrolls by hand until a chapter's start is this far below the top of the page, wherever the page is now. */
+async function scrollTo(page: Page, n: number, top: number): Promise<void> {
+  for (let i = 0; i < 60; i++) {
+    const at = await chapterTop(page, n)
+    if (at !== null && Math.abs(at - top) <= 1) return
+    await page.evaluate((by) => {
+      const engine = (window as any).__folioReader.getEngine()
+      engine.scrollBy(by)
+    }, at === null ? 500 : at - top)
+    await still(page)
+  }
+  throw new Error(`chapter ${n} does not come to ${top}`)
+}
+
+/** Within a line of the top of the page. */
+const landed = (top: number | null): boolean => top !== null && Math.abs(top) <= 40
+
+/**
+ * Turns the wheel until `done`, and returns every move of the text between two frames that went
+ * against it, in px: reading back, nothing on the page ever goes up.
+ */
+async function wheel(page: Page, by: number, done: () => Promise<boolean>): Promise<number[]> {
+  await page.evaluate((back) => {
+    const w = window as any
+    const { manager } = w.__folioReader.getEngine().rendition
+    const against: number[] = (w.__against = [])
+    let was = new Map<any, number>()
+    w.__watching = true
+    const look = (): void => {
+      const page = manager.container.getBoundingClientRect()
+      const now = new Map<any, number>()
+      for (const view of manager.views.all()) {
+        const { top, bottom } = view.element.getBoundingClientRect()
+        now.set(view, top)
+        const before = was.get(view)
+        const moved = before === undefined ? 0 : top - before
+        if (bottom > page.top && top < page.bottom && (back ? moved < -5 : moved > 5)) against.push(Math.round(moved))
+      }
+      was = now
+      if (w.__watching) requestAnimationFrame(look)
+    }
+    requestAnimationFrame(look)
+  }, by < 0)
+  const viewport = (await page.locator('.reader-viewport').boundingBox())!
+  await page.mouse.move(viewport.x + viewport.width / 2, viewport.y + viewport.height / 2)
+  for (let i = 0; i < 400 && !(await done()); i++) {
+    await page.mouse.wheel(0, by)
+    await page.waitForTimeout(60)
+  }
+  expect(await done(), 'the wheel got there').toBe(true)
+  await still(page)
+  return page.evaluate(() => {
+    const w = window as any
+    w.__watching = false
+    return w.__against
+  })
+}
+
+test.describe.serial('The place in a scrolled book', () => {
+  test.beforeAll(async () => {
+    ctx = await launchApp()
+    await ctx.library.evaluate(() => window.folio.updateSettings({ reader: { scrollMode: 'vertical' } } as never))
+    await ctx.library.evaluate((paths) => window.folio.importFiles(paths), [join(FIXTURES, 'hongloumeng.txt'), await sharedFiles()])
+    await expect
+      .poll(() => ctx.library.evaluate(async () => (await window.folio.getLibrary()).books.filter((b) => b.metadataReady).length), { timeout: 60_000 })
+      .toBe(2)
+    await ctx.library.evaluate(async () => {
+      for (const book of (await window.folio.getLibrary()).books) await window.folio.saveBookData(book.id, { chinese: { asked: true } } as never)
+    })
+  })
+
+  test.afterAll(async () => {
+    await ctx?.app.close()
+  })
+
+  test('a chapter chosen in the contents opens at its start, in a file of its own and in a shared one', async () => {
+    for (const [title, chapters] of [
+      ['紅樓夢', [5, 40, 41, 80, 12]],
+      // (the first of a file, the second, the last; a file further on, and back)
+      ['Shared Files', [6, 7, 1, 3, 11, 5, 0]]
+    ] as [string, number[]][]) {
+      const reader = await open(title)
+      const tops: Record<number, number | null> = {}
+      for (const n of chapters) {
+        await jump(reader, n)
+        tops[n] = await chapterTop(reader, n)
+      }
+      const off = Object.fromEntries(Object.entries(tops).filter(([, top]) => !landed(top)))
+      expect(off, `chapters of ${title} off the top of the page`).toEqual({})
+      await reader.close()
+    }
+  })
+
+  test('a book left near the start of a chapter opens there again', async () => {
+    for (const [title, n] of [['紅樓夢', 40], ['Shared Files', 6]] as const) {
+      const reader = await open(title)
+      await jump(reader, n)
+      await scrollTo(reader, n, -150)
+      const place: string = await reader.evaluate(() => (window as any).__folioReader.useReader.getState().relocation.place)
+      await reader.close()
+
+      const again = await open(title)
+      expect(landed(await wordsTop(again, place)), `${title}: the words at ${await wordsTop(again, place)} px`).toBe(true)
+      await again.close()
+    }
+  })
+
+  test('reading back past the start of a chapter goes on to the end of the one before', async () => {
+    const reader = await open('Shared Files')
+    await jump(reader, 9)
+    await scrollTo(reader, 9, 0)
+    const at = (file: number): Promise<boolean> =>
+      reader.evaluate((file) => {
+        const { manager } = (window as any).__folioReader.getEngine().rendition
+        const top = manager.container.getBoundingClientRect().top
+        return manager.views.all().some((v: any) => v.section.index === file && v.element.getBoundingClientRect().top <= top && v.element.getBoundingClientRect().bottom > top)
+      }, file)
+    // on through two files, which are read past and let go of, then back over them and two more
+    expect(await wheel(reader, 250, () => at(8)), 'reading on').toEqual([])
+    expect(await wheel(reader, -250, () => at(2)), 'reading back').toEqual([])
+    await reader.close()
+  })
+
+  test('a chapter above the page can change height, put in there or read past', async () => {
+    const reader = await open('Shared Files')
+    /** A picture without a size of its own, which comes late, at the end of the chapter before. */
+    const picture = (n: number): Promise<void> =>
+      reader.evaluate((n) => {
+        const engine = (window as any).__folioReader.getEngine()
+        const view = engine.rendition.manager.views.all().find((v: any) => v.section.index === engine.flatToc[n].spineIndex - 1)
+        const img = view.contents.document.createElement('img')
+        img.style.display = 'block'
+        view.contents.document.body.append(img)
+        const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="400"><rect width="100" height="400"/></svg>'
+        return new Promise<void>((done) => {
+          img.onload = () => done()
+          setTimeout(() => (img.src = `data:image/svg+xml,${encodeURIComponent(svg)}`), 300)
+        })
+      }, n)
+    const tops: Record<string, (number | null)[]> = {}
+    for (const [how, from] of [['put in above', 6], ['read past', 5]] as const) {
+      await jump(reader, 11)
+      await jump(reader, from)
+      await scrollTo(reader, 6, -50)
+      const before = await chapterTop(reader, 6)
+      await picture(6)
+      await still(reader)
+      tops[how] = [before, await chapterTop(reader, 6)]
+    }
+    expect(tops).toEqual({ 'put in above': [-50, -50], 'read past': [-50, -50] })
+    await reader.close()
+  })
+
+  test('a search result, a bookmark, a link, the way back and a new size of type land on their words', async () => {
+    const reader = await open('Shared Files')
+    const off: Record<string, number | null> = {}
+    const note = (what: string, top: number | null): void => {
+      if (!landed(top)) off[what] = top
+    }
+    // the first words after a file's start
+    const result = await reader.evaluate(async () => {
+      const engine = (window as any).__folioReader.getEngine()
+      const found: any[] = []
+      await engine.search('Paragraph 12.1.', (r: any[]) => void found.splice(0, found.length, ...r), new AbortController().signal)
+      await engine.showSearchResult(found[0])
+      return found[0].location as string
+    })
+    await still(reader)
+    note('the search result', await wordsTop(reader, result))
+
+    await jump(reader, 1)
+    await reader.evaluate((cfi) => (window as any).__folioReader.getEngine().goTo(cfi), result)
+    await still(reader)
+    note('the bookmark', await wordsTop(reader, result))
+
+    await reader.keyboard.press('Control+Equal')
+    await expect.poll(() => ctx.library.evaluate(async () => (await window.folio.getLibrary()).settings.reader.fontSize)).toBeGreaterThan(100)
+    await still(reader)
+    note('a larger type', await wordsTop(reader, result))
+    await ctx.library.evaluate(() => window.folio.updateSettings({ reader: { fontSize: 100 } } as never))
+    await reader.waitForTimeout(500)
+    await still(reader)
+    note('the type as it was', await wordsTop(reader, result))
+
+    await jump(reader, 0)
+    const start: string = await reader.evaluate(() => (window as any).__folioReader.useReader.getState().relocation.place)
+    for (const [id, n] of [['ch7', 6], ['ch12', 11]] as const) {
+      await reader.evaluate((id) => {
+        for (const frame of document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')) {
+          frame.contentDocument!.querySelector<HTMLElement>(`#links a[href$="#${id}"]`)?.click()
+        }
+      }, id)
+      await expect(reader.locator('.jump-btn.left')).toBeVisible()
+      await still(reader)
+      note(`the link to ${id}`, await chapterTop(reader, n))
+      await reader.locator('.jump-btn.left').click()
+      await expect(reader.locator('.jump-btn.left')).toHaveCount(0)
+      await still(reader)
+      note(`back from ${id}`, await wordsTop(reader, start))
+    }
+    expect(off).toEqual({})
+    await reader.close()
+  })
+})
