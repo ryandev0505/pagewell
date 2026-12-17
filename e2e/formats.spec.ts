@@ -303,6 +303,46 @@ test.describe.serial('Pagewell FB2 books', () => {
     await close(again)
   })
 
+  test('a Russian book is set in the page’s own font, a stressed letter with its mark', async () => {
+    // the Russian came in 思源宋體, lighter and wider than the figures and the Latin letters beside
+    // it, and its stress marks stood after their letters (a letter and its mark are drawn from
+    // one font, or the mark is out of place)
+    const reader = await openFile(opened, 'chekhov.fb2')
+    await goTo(reader, 'На вокзале')
+    const cdp = await reader.context().newCDPSession(reader)
+    await cdp.send('DOM.enable')
+    await cdp.send('CSS.enable')
+    const faces = async (): Promise<string[]> => {
+      const marked = await reader.evaluate(() => {
+        for (const frame of document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')) {
+          const p = [...(frame.contentDocument?.querySelectorAll('p') ?? [])].find((el) => el.textContent?.includes('ученик III класса'))
+          if (!p) continue
+          if (!p.id) p.append(' что\u0301')
+          p.id = 'russian-probe'
+          return true
+        }
+        return false
+      })
+      if (!marked) return []
+      const { root } = await cdp.send('DOM.getDocument', { depth: -1, pierce: true })
+      const find = (node: any): number | null => {
+        if (node.attributes?.includes('russian-probe')) return node.nodeId
+        for (const child of [...(node.children ?? []), ...(node.contentDocument ? [node.contentDocument] : [])]) {
+          const found = find(child)
+          if (found) return found
+        }
+        return null
+      }
+      const nodeId = find(root)
+      if (!nodeId) return []
+      const { fonts } = await cdp.send('CSS.getPlatformFontsForNode', { nodeId })
+      return fonts.map((f: { familyName: string }) => f.familyName)
+    }
+    await expect.poll(faces, { timeout: 20_000 }).toEqual(['Charis SIL'])
+    await cdp.detach()
+    await close(reader)
+  })
+
   test('a book with faults in its markup is read to its end, and nothing in it runs or expands', async () => {
     const reader = await openFile(opened, 'faulty.fb2')
     const shown = await text(reader)

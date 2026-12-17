@@ -358,6 +358,25 @@ test.describe.serial('Looking a word up (1.10)', () => {
     await expect(page.locator('.dict-form')).toHaveText('rabbits：rabbit 的複數')
     await lookUp(page, 'White Rabbit')
     await expect(page.locator('.dict-choices button')).toHaveText(['White', 'Rabbit'])
+
+    // how a word is said is set in the slip's own font: θ and ŋ came from Times New Roman
+    await lookUp(page, 'few things', 'things')
+    await expect(page.locator('.dict-phonetic')).toHaveText('/ˈθiŋ/')
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('DOM.enable')
+    await cdp.send('CSS.enable')
+    const glyphs = async (): Promise<{ own: number; other: number }> => {
+      const { root } = await cdp.send('DOM.getDocument')
+      const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: '.dict-phonetic' })
+      const { fonts } = await cdp.send('CSS.getPlatformFontsForNode', { nodeId })
+      const own = fonts.find((f) => f.familyName === 'Charis SIL')?.glyphCount ?? 0
+      // (Charis SIL's files have no Greek: θ is Palatino Linotype's, or Source Serif 4's)
+      const greek = fonts.find((f) => /^(Palatino Linotype|Source Serif 4)/.test(f.familyName))?.glyphCount ?? 0
+      return { own: own + greek, other: fonts.reduce((sum, f) => sum + f.glyphCount, 0) - own - greek }
+    }
+    // all but the stress mark, which none of the files has
+    await expect.poll(glyphs).toEqual({ own: 5, other: 1 })
+    await cdp.detach()
     await page.close()
 
     // an English interface reads the English first

@@ -64,6 +64,7 @@ export const ENGLISH = [
   row('leaf', 'n. 叶子', 'n. a part of a plant', 900, 's:leaves'),
   row('leave', 'v. 离开', 'v. go away', 200, '3:leaves/p:left'),
   row('rabbit', 'n. 兔子', 'n. a small animal with long ears', 2000, 's:rabbits'),
+  row('thing', 'n. 东西, 事情', 'n. an object', 100, 's:things', "'θiŋ"),
   row('white', 'a. 白色的', 'a. of the colour of milk', 300),
   row('take off', 'v. 起飞', 'v. leave the ground', 0)
 ]
