@@ -7,15 +7,15 @@
 //                 (3840×2160); chinese-zh-CN.png, README.zh-CN's page with caption buttons
 //   --goals       goals.png, Home's reading goals in a library of Chinese classics, and
 //                 goals-4x5.png, its two cards for a feed (1080×1350)
-//   --read-aloud  read-aloud.webm, 18 s of 聽書 in which the page turns by itself (1080×1350,
-//                 VP9), and sleep-timer.png, the sleep timer's menu open (1080×1350)
+//   --read-aloud  read-aloud.webm and .mp4, 18 s of 聽書 in which the page turns by itself
+//                 (1080×1350), and sleep-timer.png, the sleep timer's menu open (1080×1350)
 // Every book shown is in the public domain.
 import type { CDPSession, ElectronApplication, Page } from '@playwright/test'
 import { execFileSync } from 'child_process'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'fs'
 import JSZip from 'jszip'
 import { tmpdir } from 'os'
-import { join } from 'path'
+import { basename, join } from 'path'
 import { pathToFileURL } from 'url'
 import { FIXTURES, launchApp, openReader, ROOT } from './launch'
 import { importAll, showcaseFiles } from './showcase'
@@ -338,14 +338,62 @@ function playwrightFfmpeg(): string {
   return join(root, dir, 'ffmpeg-win64.exe')
 }
 
+/**
+ * The same clip as an MP4 (H.264), which Threads takes (it takes no WebM), made by the transcoder
+ * built into Windows.
+ */
+function toMp4(webm: string): void {
+  const script = join(WORK, 'to-mp4.ps1')
+  writeFileSync(script, TO_MP4)
+  execFileSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, '-Source', webm, '-Folder', OUT, '-Name', basename(webm).replace(/webm$/, 'mp4')], {
+    stdio: 'inherit'
+  })
+}
+
+const TO_MP4 = `param([string]$Source, [string]$Folder, [string]$Name)
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+[void][Windows.Storage.StorageFile, Windows.Storage, ContentType = WindowsRuntime]
+[void][Windows.Media.Transcoding.MediaTranscoder, Windows.Media, ContentType = WindowsRuntime]
+[void][Windows.Media.MediaProperties.MediaEncodingProfile, Windows.Media, ContentType = WindowsRuntime]
+$asTask = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 }
+$ofResult = $asTask | Where-Object { $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation\`1' } | Select-Object -First 1
+$ofProgress = $asTask | Where-Object { $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncActionWithProgress\`1' } | Select-Object -First 1
+function Wait-Result($operation, $type) {
+  $task = $ofResult.MakeGenericMethod($type).Invoke($null, @($operation))
+  $task.Wait()
+  $task.Result
+}
+$from = Wait-Result ([Windows.Storage.StorageFile]::GetFileFromPathAsync($Source)) ([Windows.Storage.StorageFile])
+$dir = Wait-Result ([Windows.Storage.StorageFolder]::GetFolderFromPathAsync($Folder)) ([Windows.Storage.StorageFolder])
+$to = Wait-Result ($dir.CreateFileAsync($Name, [Windows.Storage.CreationCollisionOption]::ReplaceExisting)) ([Windows.Storage.StorageFile])
+$profile = [Windows.Media.MediaProperties.MediaEncodingProfile]::CreateMp4([Windows.Media.MediaProperties.VideoEncodingQuality]::HD1080p)
+$profile.Video.Width = 1080
+$profile.Video.Height = 1350
+$profile.Video.Bitrate = 8000000
+$profile.Video.FrameRate.Numerator = 30
+$profile.Video.FrameRate.Denominator = 1
+$profile.Audio = $null
+$transcoder = New-Object Windows.Media.Transcoding.MediaTranscoder
+$transcoder.HardwareAccelerationEnabled = $false
+$ready = Wait-Result ($transcoder.PrepareFileTranscodeAsync($from, $to, $profile)) ([Windows.Media.Transcoding.PrepareTranscodeResult])
+if (-not $ready.CanTranscode) { throw "cannot make the MP4: $($ready.FailureReason)" }
+$ofProgress.MakeGenericMethod([double]).Invoke($null, @($ready.TranscodeAsync())).Wait()
+"clip $($to.Path)"
+`
+
+/** Playwright's recording ends in a row of grey pixels: the last two are drawn again as paper. */
+const WHITE_FOOT = 'crop=1080:1348:0:0,pad=1080:1350:0:0:white'
+
 /** Cuts a WebM to `seconds` from `start`, encoded again as VP9 at a quality that keeps text sharp. */
 function cut(source: string, target: string, start: number, seconds: number): void {
   execFileSync(
     playwrightFfmpeg(),
-    ['-y', '-loglevel', 'error', '-ss', start.toFixed(2), '-i', source, '-t', String(seconds), '-an', '-c:v', 'libvpx-vp9', '-crf', '18', '-b:v', '0', '-deadline', 'good', '-cpu-used', '2', '-row-mt', '1', target],
+    ['-y', '-loglevel', 'error', '-ss', start.toFixed(2), '-i', source, '-t', String(seconds), '-vf', WHITE_FOOT, '-an', '-c:v', 'libvpx-vp9', '-crf', '18', '-b:v', '0', '-deadline', 'good', '-cpu-used', '2', '-row-mt', '1', target],
     { stdio: 'inherit' }
   )
   console.log('clip', target, `${seconds} s`)
+  toMp4(target)
 }
 
 // ------------------------------------------------------------------- compositions
