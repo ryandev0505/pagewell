@@ -1,4 +1,5 @@
-// The order people number things in: page 2 before page 10, and 第二頁 before 第十頁.
+// The order people number things in: page 2 before page 10, 第二頁 before 第十頁, and 中冊
+// before 下冊.
 
 const collator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' })
 
@@ -7,11 +8,13 @@ DIGITS.set('兩', 2)
 DIGITS.set('两', 2)
 const UNITS = new Map([
   ['十', 10],
+  ['廿', 20],
+  ['卅', 30],
   ['百', 100],
   ['千', 1000]
 ])
 
-/** A number in Chinese numerals as digits: 二十三 as 23, 一百零五 as 105, 二〇二六 as 2026. */
+/** A number in Chinese numerals as digits: 二十三 and 廿三 as 23, 一百零五 as 105, 二〇二六 as 2026. */
 function digits(numerals: string): string {
   const characters = [...numerals]
   if (!characters.some((c) => UNITS.has(c))) return characters.map((c) => DIGITS.get(c)).join('')
@@ -28,7 +31,21 @@ function digits(numerals: string): string {
   return String(sum + (digit ?? 0))
 }
 
-const inDigits = (name: string): string => name.replace(/[〇零一二兩两三四五六七八九十百千]+/g, digits)
+const NUMERALS = /[〇零一二兩两三四五六七八九十廿卅百千]+/g
+
+// The parts of a thing in two or three: 上中下, 前中後. Only where the character stands for a
+// part (上, 卷上, 上冊, 中編), not in any word (上海, 前言, 後記).
+const PARTS = /[上前中下後后](?=[冊册卷巻集部編编篇回話话]|\P{Script=Han}|$)/gu
+const PART_NUMBERS: Record<string, string> = { 上: '1', 前: '1', 中: '2', 下: '3', 後: '3', 后: '3' }
+
+/** Writes digits for what `pattern` finds, kept apart from digits beside it: 卷一10 is not 卷110. */
+const numbered = (name: string, pattern: RegExp, number: (found: string) => string): string =>
+  name.replace(pattern, (found: string, at: number) => {
+    const apart = (beside: string | undefined): string => (beside && /\p{Nd}/u.test(beside) ? ' ' : '')
+    return apart(name[at - 1]) + number(found) + apart(name[at + found.length])
+  })
+
+const inDigits = (name: string): string => numbered(numbered(name, NUMERALS, digits), PARTS, (part) => PART_NUMBERS[part])
 
 /** Compares two names as people number them; names that differ are never equal. */
 export function naturalOrder(a: string, b: string): number {
