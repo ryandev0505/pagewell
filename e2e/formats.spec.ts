@@ -346,13 +346,14 @@ type MadePage = [name: string, body: string, head?: string, attributes?: string]
 async function epub(
   name: string,
   pages: MadePage[],
-  { head = '', files = {}, fixed = false }: { head?: string; files?: Record<string, Buffer | string>; fixed?: boolean } = {}
+  { head = '', files = {}, fixed = false, vertical = false }: { head?: string; files?: Record<string, Buffer | string>; fixed?: boolean; vertical?: boolean } = {}
 ): Promise<string> {
+  const lines = vertical ? '<style>html { writing-mode: vertical-rl; -epub-writing-mode: vertical-rl }</style>' : ''
   const zip = new JSZip()
   zip.file('mimetype', 'application/epub+zip')
   zip.file('META-INF/container.xml', '<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/b.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
   for (const [id, body, own = '', attributes = ''] of pages) {
-    zip.file(`OEBPS/${id}.xhtml`, `<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>${id}</title>${head}${own}</head><body ${attributes}>${body}</body></html>`)
+    zip.file(`OEBPS/${id}.xhtml`, `<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>${id}</title>${lines}${head}${own}</head><body ${attributes}>${body}</body></html>`)
   }
   const types: Record<string, string> = { png: 'image/png', css: 'text/css' }
   for (const [path, data] of Object.entries(files)) zip.file(`OEBPS/${path}`, data)
@@ -362,7 +363,7 @@ async function epub(
   ]
   zip.file(
     'OEBPS/b.opf',
-    `<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">${name}</dc:identifier><dc:title>${name}</dc:title><dc:language>en</dc:language>${fixed ? '<meta property="rendition:layout">pre-paginated</meta><meta property="rendition:spread">none</meta>' : ''}</metadata><manifest>${items.join('')}</manifest><spine>${pages.map(([id]) => `<itemref idref="${id}"/>`).join('')}</spine></package>`
+    `<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">${name}</dc:identifier><dc:title>${name}</dc:title><dc:language>${vertical ? 'ja' : 'en'}</dc:language>${fixed ? '<meta property="rendition:layout">pre-paginated</meta><meta property="rendition:spread">none</meta>' : ''}</metadata><manifest>${items.join('')}</manifest><spine${vertical ? ' page-progression-direction="rtl"' : ''}>${pages.map(([id]) => `<itemref idref="${id}"/>`).join('')}</spine></package>`
   )
   const path = join(dir, name)
   writeFileSync(path, await zip.generateAsync({ type: 'nodebuffer' }))
@@ -677,6 +678,57 @@ test('a cover fills its page whatever its heading for screen readers is hidden b
       expect(Math.max(picture.bottom, text!.bottom), name).toBeLessThanOrEqual(room.bottom)
       expect(picture.height, name).toBeGreaterThan(room.height * 0.7)
     }
+    await close(reader)
+  } finally {
+    await opened.app.close()
+  }
+})
+
+test('in vertical lines too a cover fills its page and is whole, and a caption that is seen has room', async () => {
+  const opened = await launchApp()
+  try {
+    const files = { 'p.png': blackPng(900, 1200, 0x99), 'wide.png': blackPng(2400, 700, 0x99) }
+    const wide: MadePage = ['wide', '<img src="wide.png" alt=""/>']
+    const longest: MadePage = ['longest', `<figure><img src="p.png" alt=""/><figcaption><p>${'四十字的圖說要折成兩行'.repeat(4).slice(0, 40)}</p></figcaption></figure>`]
+    const long: MadePage = ['text', `<p>${'縦書きの長い文章。'.repeat(600)}</p>`]
+    await addFiles(opened, [await epub('tategaki.epub', [...HIDDEN_HEADINGS, wide, ...CAPTIONS, longest, long], { files, vertical: true })])
+    const reader = await openFile(opened, 'tategaki.epub')
+    expect(await reader.evaluate(() => (window as any).__folioReader.getEngine().vertical)).toBe(true)
+    const inside = (box: DOMRect, room: DOMRect, name: string): void => {
+      expect(box.top, name).toBeGreaterThanOrEqual(room.top)
+      expect(box.bottom, name).toBeLessThanOrEqual(room.bottom)
+      expect(box.left, name).toBeGreaterThanOrEqual(room.left)
+      expect(box.right, name).toBeLessThanOrEqual(room.right)
+    }
+    const covered = async (name: string): Promise<void> => {
+      const { picture, room } = await pictureAndText(reader, name)
+      inside(picture, room, name)
+      // (the page keeps some room clear: 20px at its sides, a 24th of its width at the top and the bottom)
+      const full = name === 'wide' ? picture.width / (room.width - 40) : picture.height / (room.height - room.width / 12)
+      expect(full, name).toBeCloseTo(1, 2)
+      // in its own proportions, in the middle
+      expect(picture.width / picture.height, name).toBeCloseTo(name === 'wide' ? 2400 / 700 : 900 / 1200, 2)
+      expect((picture.left + picture.right) / 2, name).toBeCloseTo((room.left + room.right) / 2, -1)
+    }
+    // (the caption is a vertical line beside the picture, which keeps its height)
+    const captioned = async (name: string): Promise<void> => {
+      const { picture, text, room } = await pictureAndText(reader, name)
+      inside(picture, room, name)
+      inside(text!, room, name)
+      expect(text!.right <= picture.left + 1 || text!.left >= picture.right - 1, name).toBe(true)
+      expect(picture.height / (room.height - room.width / 12), name).toBeCloseTo(1, 2)
+    }
+    for (const [name] of [...HIDDEN_HEADINGS, wide]) await covered(name)
+    for (const [name] of [...CAPTIONS, longest]) await captioned(name)
+    // ...and in another window
+    const before = (await pictureAndText(reader, 'under')).room.height
+    await opened.app.evaluate(({ BrowserWindow }) => {
+      const win = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('window=reader'))!
+      win.setBounds({ ...win.getBounds(), width: 1000, height: 560 })
+    })
+    await expect.poll(async () => (await pictureAndText(reader, 'under')).room.height).toBeLessThan(before - 50)
+    await captioned('under')
+    await covered(HIDDEN_HEADINGS[0][0])
     await close(reader)
   } finally {
     await opened.app.close()
