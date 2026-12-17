@@ -386,6 +386,60 @@ test.describe.serial('Pagewell read aloud', () => {
     await reader.close()
   })
 
+  test('type made larger, which moves the sentence being read to a later page: it is read on from, not the top of the page', async () => {
+    const reader = await openBook('Wonderland', { msPerChar: 60 })
+    await goToChapter(reader, 'CHAPTER I.')
+    await reader.keyboard.press('ArrowRight')
+    await reader.waitForTimeout(500)
+    await reader.keyboard.press('Control+Shift+U')
+    await expect.poll(async () => (await aloud(reader)).phase).toBe('playing')
+    await bar(reader).locator('button[aria-label="暫停"]').click()
+    await expect.poll(async () => (await aloud(reader)).phase).toBe('paused')
+    // a sentence near the foot of the page: on until the page turns, and back to it
+    const page = (await aloud(reader)).location
+    const first = (await aloud(reader)).sentence.index
+    for (let i = 0; i < 60 && (await aloud(reader)).location === page; i++) {
+      await bar(reader).locator('button[aria-label="下一句"]').click()
+      await reader.waitForTimeout(250)
+    }
+    // (the one just before the turn can run over onto the next page, which then stays)
+    for (let i = 0; i < 3 && (await aloud(reader)).location !== page; i++) {
+      await bar(reader).locator('button[aria-label="上一句"]').click()
+      await reader.waitForTimeout(400)
+    }
+    expect((await aloud(reader)).location).toBe(page)
+    const last = (await aloud(reader)).sentence.index
+    expect(last).toBeGreaterThan(first)
+
+    const size = async (key: string, times: number): Promise<void> => {
+      for (let i = 0; i < times; i++) {
+        await reader.keyboard.press(key)
+        await reader.waitForTimeout(700)
+      }
+    }
+    // paused: played on from that sentence
+    await size('Control+=', 4)
+    expect(await markInView(reader), 'the sentence has left the page').toBe(false)
+    await bar(reader).locator('button[aria-label="播放"]').click()
+    await expect.poll(async () => (await aloud(reader)).phase).toBe('playing')
+    expect((await aloud(reader)).sentence.index).toBe(last)
+    await expect.poll(() => markInView(reader)).toBe(true)
+
+    // playing: it never goes back, whatever is done to the page under it
+    await size('Control+-', 4)
+    const heard: number[] = []
+    for (let i = 0; i < 4; i++) {
+      await reader.keyboard.press('Control+=')
+      for (let k = 0; k < 6; k++) {
+        await reader.waitForTimeout(150)
+        heard.push((await aloud(reader)).sentence?.index ?? -1)
+      }
+    }
+    expect(Math.min(...heard)).toBeGreaterThanOrEqual(last)
+    await size('Control+-', 4)
+    await reader.close()
+  })
+
   test('the sleep timer pauses at the end of the chapter', async () => {
     const reader = await openBook('Wonderland', { msPerChar: 3 })
     // enough words to pause before they are read (3 ms a letter)
