@@ -1,6 +1,6 @@
 // Pictures and a clip for the launch posts (tasks/launch.md, section 5), drawn off screen
 // (PAGEWELL_HIDDEN=1), so nothing shows on the desktop. After `npm run build`:
-//   npx tsx e2e/launch-shots.ts [--txt] [--goals] [--read-aloud]
+//   npx tsx e2e/launch-shots.ts [--txt] [--goals] [--read-aloud] [--dictionary]
 // writes into release/launch-assets/shots (PAGEWELL_LAUNCH_DIR names another folder):
 //   --txt         txt-novel.png, a spread of 《西遊記》 opened from a TXT file (1860×1230), and
 //                 txt-novel-frame.png, the same under a headline as the Store's pictures are
@@ -9,6 +9,11 @@
 //                 goals-4x5.png, its two cards for a feed (1080×1350)
 //   --read-aloud  read-aloud.webm and .mp4, 18 s of 聽書 in which the page turns by itself
 //                 (1080×1350), and sleep-timer.png, the sleep timer's menu open (1080×1350)
+//   --dictionary  發明 looked up on the first page of 《西遊記》: dictionary-4x5.png, a card for
+//                 a feed (1080×1350); look-up.webm and .mp4, the word selected and looked up
+//                 (1080×1350); and txt-dictionary.png, in a spread across the page (2240×1440).
+//                 And dictionary-en.png, an English word looked up, under a headline (3840×2160).
+//                 The dictionaries come first: `npm run dictionaries`
 // Every book shown is in the public domain.
 import type { CDPSession, ElectronApplication, Page } from '@playwright/test'
 import { execFileSync } from 'child_process'
@@ -18,7 +23,7 @@ import { tmpdir } from 'os'
 import { basename, join } from 'path'
 import { pathToFileURL } from 'url'
 import { FIXTURES, launchApp, openReader, ROOT } from './launch'
-import { importAll, showcaseFiles } from './showcase'
+import { importAll, keepDictionaries, lookUp, lookUpCommand, selectedWord, serveDictionaries, showcaseFiles, wholeEntryLines, wordAt } from './showcase'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const OUT = process.env.PAGEWELL_LAUNCH_DIR ?? join(ROOT, 'release', 'launch-assets', 'shots')
@@ -42,7 +47,8 @@ function chapterNumber(digits: string): string {
  * 《西遊記》 as a plain text file is passed round: its name and author on the first lines,
  * then the hundred chapters, each line broken where Project Gutenberg's file breaks it (the
  * reader joins them back into paragraphs). Made from the e2e fixture, the Project Gutenberg
- * edition, without its notice and licence.
+ * edition, without its notice and licence, and with two slips of its first page put right: a
+ * colon typed twice, and a passage typed twice.
  */
 async function journeyToTheWest(): Promise<string> {
   const zip = await JSZip.loadAsync(readFileSync(join(FIXTURES, 'xiyouji.epub')))
@@ -61,6 +67,8 @@ async function journeyToTheWest(): Promise<string> {
     .slice(first, end < 0 ? undefined : end)
     .join('\n\n')
     .replace(/^第([〇一二三四五六七八九]+)回\s+/gm, (_m, digits: string) => `第${chapterNumber(digits)}回　`)
+    .replace('邵康節曰：：', '邵康節曰：')
+    .replace(/(再五千\s*四百歲，子會將終，近丑之會[\s\S]*?)(?=再五千\s*四百\s*歲，正當寅會)/, '')
   const file = join(WORK, '西遊記.txt')
   writeFileSync(file, `西遊記\n作者：吳承恩\n\n${text}\n`, 'utf8')
   return file
@@ -187,7 +195,7 @@ async function txtShots(app: ElectronApplication, library: Page): Promise<void> 
   const large = await shot(reader, 'txt-novel-2.5x')
   await draw(
     app,
-    framePicture('TXT 小說，打開就分好章', ['自動判斷編碼、自動分章', '硬換行接回段落、段首縮兩格'], large, box),
+    framePicture('zh-TW', 'TXT 小說，打開就分好章', ['自動判斷編碼、自動分章', '硬換行接回段落、段首縮兩格'], large, box),
     { width: 1920, height: 1080 },
     'txt-novel-frame',
     2
@@ -443,25 +451,34 @@ async function draw(app: ElectronApplication, html: string, box: { width: number
   return file
 }
 
+/** The headline's and the line's type in a frame, as the Store's pictures have them. */
+const FRAME_TYPE = {
+  'zh-TW': { h1: "700 92px/1.2 'Folio Noto Serif TC'; letter-spacing: .02em", p: "34px/1.4 'Folio Noto Sans TC', 'Microsoft JhengHei UI'; letter-spacing: .03em" },
+  en: { h1: "700 88px/1.2 'Folio Source Serif', Georgia; letter-spacing: -.01em", p: "36px/1.4 'Segoe UI', sans-serif" }
+}
+
 /**
  * A window under a headline, as the Microsoft Store's pictures are (e2e/store-shots.ts):
- * 3840×2160, ink, the window drawn 1190 wide from a shot taken at 2.5×.
+ * 3840×2160, ink, the window from a shot taken at 2.5×, as large as the room lets it be.
  */
-const framePicture = (title: string, sub: [string, string], window: string, box: { width: number; height: number }): string => `<!doctype html>
-<html lang="zh-TW"><meta charset="utf-8">
+const framePicture = (lang: keyof typeof FRAME_TYPE, title: string, sub: [string, string], window: string, box: { width: number; height: number }): string => {
+  const k = Math.min(1480 / box.width, 790 / box.height)
+  return `<!doctype html>
+<html lang="${lang}"><meta charset="utf-8">
 <link rel="stylesheet" href="${pathToFileURL(FONTS).href}">
 <style>
   * { box-sizing: border-box; margin: 0; }
   body { width: 1920px; height: 1080px; overflow: hidden; position: relative; background: ${INK}; }
   h1 { position: absolute; left: 0; right: 0; top: 40px; text-align: center; color: #f4eddf; white-space: nowrap;
-    font: 700 92px/1.2 'Folio Noto Serif TC'; letter-spacing: .02em; }
+    font: ${FRAME_TYPE[lang].h1}; }
   p { position: absolute; left: 0; right: 0; top: 170px; text-align: center; color: #c3b8a6; white-space: nowrap;
-    font: 34px/1.4 'Folio Noto Sans TC', 'Microsoft JhengHei UI'; letter-spacing: .03em; }
+    font: ${FRAME_TYPE[lang].p}; }
   p b { font-weight: inherit; padding: 0 .6em; opacity: .5; }
-  img { position: absolute; left: ${(1920 - 1190) / 2}px; top: 262px; width: 1190px; height: ${Math.round((1190 * box.height) / box.width)}px; border-radius: 10px;
+  img { position: absolute; left: ${(1920 - box.width * k) / 2}px; top: 254px; width: ${box.width * k}px; height: ${box.height * k}px; border-radius: 10px;
     box-shadow: 0 4px 10px rgba(0, 0, 0, .25), 0 30px 70px rgba(0, 0, 0, .45); }
 </style>
 <body><h1>${title}</h1><p>${sub[0]}<b>|</b>${sub[1]}</p><img src="${pathToFileURL(window).href}"></body></html>`
+}
 
 /** A shot of a window taken without them, with the caption buttons Windows draws (see captionButtons). */
 const withCaptionButtons = (png: string, box: { width: number; height: number }, color: string): string => `<!doctype html>
@@ -474,6 +491,27 @@ const withCaptionButtons = (png: string, box: { width: number; height: number },
   span { width: 46px; text-align: center; }
 </style>
 <body><img src="${pathToFileURL(png).href}"><div><span>&#xE921;</span><span>&#xE922;</span><span>&#xE8BB;</span></div></body>`
+
+/** A word looked up, for a feed: the window, large, under a line of its own. */
+const dictionaryPicture = (window: string): string => `<!doctype html>
+<html lang="zh-TW"><meta charset="utf-8">
+<link rel="stylesheet" href="${pathToFileURL(FONTS).href}">
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { width: 1080px; height: 1350px; overflow: hidden; position: relative; padding-top: 84px; background: #ece6da; color: ${INK}; text-align: center; }
+  h1 { font: 700 92px/1.15 'Folio Noto Serif TC'; letter-spacing: .02em; white-space: nowrap; }
+  p { margin-top: 20px; font: 38px/1.4 'Folio Noto Sans TC', 'Microsoft JhengHei UI'; letter-spacing: .04em; color: #6b645a; }
+  .window { display: block; margin: 44px auto 0; width: 996px; border-radius: 14px; box-shadow: 0 2px 6px rgba(60, 45, 30, .14), 0 22px 56px rgba(60, 45, 30, .20); }
+  footer { position: absolute; left: 0; right: 0; bottom: 58px; display: flex; justify-content: center; align-items: center; gap: 14px;
+    font: 30px/1 'Folio Noto Sans TC', 'Microsoft JhengHei UI'; letter-spacing: .06em; color: #7b7367; }
+  footer img { width: 40px; height: 40px; }
+</style>
+<body>
+  <h1>字典引的，就是這一句</h1>
+  <p>在《西遊記》第一回查「發明」</p>
+  <img class="window" src="${pathToFileURL(window).href}">
+  <footer><img src="${pathToFileURL(ICON).href}">頁頁　Windows 電子書閱讀器</footer>
+</body></html>`
 
 /** The reading goals for a feed: the app's two cards, large, under a line of its own. */
 const goalsPicture = (cards: string): string => `<!doctype html>
@@ -496,6 +534,151 @@ const goalsPicture = (cards: string): string => `<!doctype html>
   <img class="cards" src="${pathToFileURL(cards).href}">
   <footer><img src="${pathToFileURL(ICON).href}">頁頁　Windows 電子書閱讀器</footer>
 </body></html>`
+
+// ------------------------------------------------------------------- a word looked up
+
+const LINE = '發明萬物'
+const WORD = '發明'
+/** The window of the card: the chapter's heading and the poem beside the entry, which ends in a whole line. */
+const CARD = { width: 740, height: 660 }
+/** The window of the clip: small enough that its text reads in a feed. */
+const LOOK_UP = { width: 768, height: 960 }
+/** The clip is drawn at 1080×1350, like the one of reading aloud. */
+const LOOK_UP_ZOOM = 1080 / LOOK_UP.width
+
+/** Opens 西遊記 in vertical lines, or across the page. */
+async function openJourney(app: ElectronApplication, library: Page, vertical: boolean): Promise<Page> {
+  await library.evaluate(async (vertical) => {
+    const { id } = (await window.folio.getLibrary()).books.find((b) => b.title === '西遊記')!
+    await window.folio.saveBookData(id, { chinese: { asked: true, vertical } as any })
+  }, vertical)
+  return openReader(app, library, '西遊記')
+}
+
+/** 發明 looked up in 西遊記, whose entry quotes the line being read: a spread, and a card for a feed. */
+async function dictionaryShots(app: ElectronApplication, library: Page): Promise<void> {
+  const spread = await openJourney(app, library, false)
+  await size(app, spread, 'reader', { width: 1120, height: 720 }, 2)
+  await waitReady(spread)
+  await captionButtons(spread, READER_SYMBOL)
+  await spread.waitForFunction(counted, null, { polling: 500, timeout: 180_000 })
+  await lookUp(spread, LINE, WORD)
+  await wholeEntryLines(spread)
+  await wake(spread)
+  await shot(spread, 'txt-dictionary')
+  await Promise.all([spread.waitForEvent('close'), spread.close()])
+
+  const page = await openJourney(app, library, true)
+  await size(app, page, 'reader', CARD, 2.5)
+  await waitReady(page)
+  await captionButtons(page, READER_SYMBOL)
+  await page.waitForFunction(counted, null, { polling: 500, timeout: 180_000 })
+  await lookUp(page, LINE, WORD)
+  await wholeEntryLines(page)
+  await wake(page)
+  await draw(app, dictionaryPicture(await shot(page, 'dictionary-window')), { width: 1080, height: 1350 }, 'dictionary-4x5')
+  await Promise.all([page.waitForEvent('close'), page.close()])
+
+  await library.evaluate(() => window.folio.updateSettings({ language: 'en' }))
+  const box = { width: 1120, height: 720 }
+  const english = await openReader(app, library, 'Pride and Prejudice')
+  await size(app, english, 'reader', box, 2.5)
+  await waitReady(english)
+  await captionButtons(english, READER_SYMBOL)
+  await english.waitForFunction(counted, null, { polling: 500, timeout: 180_000 })
+  await lookUp(english, 'universally acknowledged', 'acknowledged')
+  await wholeEntryLines(english)
+  await wake(english)
+  await draw(
+    app,
+    framePicture('en', 'Look it up without leaving the page', ['Definitions in English, glosses in Chinese', 'Download once, look words up offline'], await shot(english, 'dictionary-en-2.5x'), box),
+    { width: 1920, height: 1080 },
+    'dictionary-en',
+    2
+  )
+  await Promise.all([english.waitForEvent('close'), english.close()])
+  await library.evaluate(() => window.folio.updateSettings({ language: 'zh-TW' }))
+}
+
+/** A pointer drawn into the page: a window off screen has none to record. */
+async function drawPointer(page: Page, x: number, y: number): Promise<void> {
+  await page.evaluate(
+    ({ x, y }) => {
+      const pointer = document.createElement('div')
+      pointer.id = 'shot-pointer'
+      pointer.style.cssText = `position:fixed;left:0;top:0;width:22px;height:30px;z-index:2147483647;pointer-events:none;transform:translate(${x}px,${y}px)`
+      pointer.innerHTML =
+        '<svg width="22" height="30" viewBox="0 0 22 30"><path d="M1.5 1.5v22.4l5.3-5.1 3.5 8.2 3.9-1.7-3.5-8h7.4z" fill="#fff" stroke="#1b1b1b" stroke-width="1.5" stroke-linejoin="round"/></svg>'
+      document.body.append(pointer)
+    },
+    { x, y }
+  )
+}
+
+/** Moves the pointer drawn as a hand does, and the real one after it (both in the zoomed page's pixels). */
+async function pointTo(page: Page, x: number, y: number, ms: number): Promise<void> {
+  await page.evaluate(
+    async ({ x, y, ms }) => {
+      const pointer = document.getElementById('shot-pointer')!
+      await pointer.animate([{}, { transform: `translate(${x}px,${y}px)` }], { duration: ms, easing: 'cubic-bezier(.45,.05,.25,1)', fill: 'forwards' }).finished
+    },
+    { x, y, ms }
+  )
+  await page.mouse.move(x, y)
+}
+
+/**
+ * 查字典, recorded: 發明 double-clicked on the first page of 西遊記, 查字典 clicked in its menu, and
+ * its entry opening beside the line it quotes. 768×960, drawn at 1080×1350 as the clip of
+ * reading aloud is.
+ */
+async function lookUpClip(app: ElectronApplication, library: Page): Promise<void> {
+  const page = await openJourney(app, library, true)
+  const drawn = { width: 1080, height: 1350 }
+  await app.evaluate(({ BrowserWindow }, { drawn, zoom }) => {
+    const win = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('window=reader'))!
+    win.setBounds({ x: 0, y: 0, ...drawn })
+    win.webContents.setZoomFactor(zoom)
+  }, { drawn, zoom: LOOK_UP_ZOOM })
+  await waitReady(page)
+  await captionButtons(page, READER_SYMBOL)
+  await page.waitForFunction(counted, null, { polling: 500, timeout: 180_000 })
+  const word = await wordAt(page, LINE, WORD)
+  // the pointer rests on the toolbar first, so it and the book's name are shown
+  await drawPointer(page, 250, 24)
+  await page.mouse.move(250, 60)
+  await page.mouse.move(250, 24)
+  await page.waitForTimeout(800)
+  const recording = join(WORK, 'look-up-whole.webm')
+  await page.screencast.start({ path: recording, size: drawn, quality: 100 })
+  const started = Date.now()
+  const at = (name: string): void => console.log(name, ((Date.now() - started) / 1000).toFixed(1), 's')
+  await page.waitForTimeout(1300)
+  await pointTo(page, word.x, word.y, 900)
+  await page.waitForTimeout(250)
+  await page.mouse.dblclick(word.x, word.y)
+  await selectedWord(page, WORD)
+  at('selected')
+  await page.waitForTimeout(900)
+  const button = await lookUpCommand(page).evaluate((el) => {
+    const r = el.getBoundingClientRect()
+    return { x: r.left + r.width * 0.6, y: r.top + r.height / 2 }
+  })
+  await pointTo(page, button.x, button.y, 700)
+  await page.waitForTimeout(350)
+  await page.mouse.click(button.x, button.y)
+  await page.waitForSelector('.dict-body')
+  at('looked up')
+  await wholeEntryLines(page)
+  await page.waitForTimeout(500)
+  // out of the way of the entry, to the empty space below the poem
+  await pointTo(page, 590, 640, 800)
+  await page.waitForTimeout(5200)
+  const seconds = (Date.now() - started) / 1000
+  await page.screencast.stop()
+  await Promise.all([page.waitForEvent('close'), page.close()])
+  cut(recording, join(OUT, 'look-up.webm'), 0, Math.round(seconds * 10) / 10)
+}
 
 // ------------------------------------------------------------------ reading goals
 
@@ -617,11 +800,12 @@ async function goalsShots(): Promise<void> {
 
 async function main(): Promise<void> {
   mkdirSync(OUT, { recursive: true })
-  const flags = ['--txt', '--goals', '--read-aloud']
+  const flags = ['--txt', '--goals', '--read-aloud', '--dictionary']
   const asked = (flag: string): boolean => process.argv.includes(flag) || !flags.some((f) => process.argv.includes(f))
   if (asked('--goals')) await goalsShots()
-  if (!asked('--txt') && !asked('--read-aloud')) return
-  const { app, library } = await launchApp(undefined, { PAGEWELL_HIDDEN: '1' })
+  if (!asked('--txt') && !asked('--read-aloud') && !asked('--dictionary')) return
+  const dictionaries = await serveDictionaries()
+  const { app, library } = await launchApp(undefined, { PAGEWELL_HIDDEN: '1', ...dictionaries.env })
   try {
     await library.locator('.empty-state h2').waitFor()
     // the book named as the file's first lines name it, 《西遊記》 by 吳承恩
@@ -635,8 +819,15 @@ async function main(): Promise<void> {
       await draw(app, withCaptionButtons(join(ROOT, 'docs', 'screenshots', 'chinese-zh-CN.png'), box, READER_SYMBOL), box, 'chinese-zh-CN', 1.5)
     }
     if (asked('--read-aloud')) await readAloudClip(app, library)
+    if (asked('--dictionary')) {
+      await keepDictionaries(library)
+      await importAll(library, [(await showcaseFiles()).pride])
+      await dictionaryShots(app, library)
+      await lookUpClip(app, library)
+    }
   } finally {
     await app.close()
+    await dictionaries.close()
   }
 }
 
