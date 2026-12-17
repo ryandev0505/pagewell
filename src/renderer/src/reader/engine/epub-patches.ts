@@ -12,6 +12,7 @@
  */
 import Contents from 'epubjs/src/contents'
 import EpubCFI from 'epubjs/src/epubcfi'
+import ContinuousViewManager from 'epubjs/src/managers/continuous'
 import DefaultViewManager from 'epubjs/src/managers/default'
 import IframeView from 'epubjs/src/managers/views/iframe'
 import Locations from 'epubjs/src/locations'
@@ -307,6 +308,74 @@ function patchPlaceAfterFonts(): void {
   }
 }
 
+interface ScrolledView {
+  displayed: boolean
+  element: HTMLElement
+  display(request: unknown): Promise<unknown>
+  bounds(measure: boolean): unknown
+  on(event: 'resized', listener: () => void): void
+}
+
+interface ScrollingManager {
+  views: { last(): ScrolledView | undefined; indexOf(view: ScrolledView): number }
+  settings: { axis?: string }
+  container: HTMLElement
+  createView(section: unknown, forceRight?: boolean): ScrolledView
+  counter(size: unknown): void
+  scrollBy(x: number, y: number, silent: boolean): void
+}
+
+/**
+ * In a scrolled book the page keeps its place when a chapter above it changes height.
+ * ContinuousViewManager scrolls on by the change only for a chapter it has put in above, and
+ * leaves the rest to the browser's scroll anchoring. But that moves the page for both kinds,
+ * so a chapter put in above moved it twice: a jump to the start of a chapter landed as far
+ * into it as the chapter before is long. The anchoring is now off (reader.css), and every
+ * chapter is treated alike: one that lies above the page, with another after it, moves the
+ * page by its change of height. So does one that comes in there, until it is set in its type,
+ * even if the reader has scrolled into its end meanwhile: they came from below.
+ *
+ * A chapter read past lets go of its text and leaves its space; laid out again on the way
+ * back, it keeps that space until it is set in its type.
+ *
+ * (A book in vertical lines turns pages. A chapter that only its publisher's style sets in them
+ * scrolls sideways, where the browser never anchored: that is as epub.js has it.)
+ */
+function patchChaptersAbove(): void {
+  const proto = (ContinuousViewManager as unknown as { prototype: ScrollingManager }).prototype
+  const { createView, counter } = proto
+  proto.counter = function (this: ScrollingManager, size) {
+    if (this.settings.axis !== 'vertical') counter.call(this, size)
+  }
+  proto.createView = function (this: ScrollingManager, section, forceRight) {
+    const view = createView.call(this, section, forceRight)
+    const { element, display } = view
+    const above = (bottom: number): boolean => bottom <= this.container.getBoundingClientRect().top + 1
+    let height = 0
+    let arriving = false
+    const keepPlace = (): void => {
+      const box = element.getBoundingClientRect()
+      const change = box.height - height
+      height = box.height
+      if (!change || this.settings.axis !== 'vertical' || this.views.indexOf(view) < 0 || this.views.last() === view) return
+      if (arriving || above(box.bottom - change)) this.scrollBy(0, change, true)
+    }
+    view.on('resized', keepPlace)
+    view.display = (request) => {
+      if (view.displayed) return display.call(view, request)
+      arriving = above(element.getBoundingClientRect().bottom)
+      element.style.minHeight = `${height}px`
+      return display.call(view, request).finally(() => {
+        element.style.minHeight = ''
+        view.bounds(true)
+        keepPlace()
+        arriving = false
+      })
+    }
+    return view
+  }
+}
+
 /**
  * Contents.textWidth measures a chapter by the box round everything in it. A heading a
  * publisher keeps for screen readers and moves off the page (Standard Ebooks: position:
@@ -438,6 +507,7 @@ export function applyEpubPatches(): void {
   patchVerticalMoveTo()
   patchSoftHyphenOffsets()
   patchPlaceAfterFonts()
+  patchChaptersAbove()
   ;(Mapping as unknown as { prototype: { splitTextNodeIntoRanges: typeof splitTextNodeIntoRanges } }).prototype.splitTextNodeIntoRanges =
     splitTextNodeIntoRanges
 }
