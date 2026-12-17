@@ -55,6 +55,7 @@ import {
   markStyle,
   MIN_SPREAD_WIDTH,
   NOTICE_PAD_CLASS,
+  PAGE_HEIGHT_VAR,
   PICTURE_CAPTION_CLASS,
   singleLine,
   ThemeColors,
@@ -808,6 +809,7 @@ export class EpubEngine implements ReaderEngine {
     }
     style.textContent = this.chapterCss(doc, css)
     if (this.opts.fixedLayout) return
+    doc.documentElement.style.setProperty(PAGE_HEIGHT_VAR, `${this.opts.container.clientHeight}px`)
     const onePicture = isImagePage(doc)
     doc.documentElement.classList.toggle(IMAGE_PAGE_CLASS, onePicture)
     doc.documentElement.classList.toggle(PICTURE_CAPTION_CLASS, onePicture && hasCaption(doc))

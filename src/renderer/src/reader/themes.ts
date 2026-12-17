@@ -656,6 +656,9 @@ export const FIXED_PAGE_MARGIN = 16
 /** Marks a chapter whose Project Gutenberg notice is followed by a blank page (see buildEpubCss). */
 export const NOTICE_PAD_CLASS = 'folio-notice-pad'
 
+/** The height of a page, given to each chapter (its frame is taller than that in vertical lines). */
+export const PAGE_HEIGHT_VAR = '--folio-page-height'
+
 /** Marks an EPUB document that is a single picture with little or no text. */
 export const IMAGE_PAGE_CLASS = 'folio-image-page'
 
@@ -952,16 +955,20 @@ export function buildEpubCss(
     // and Taiwan share are an <svg> as large as its page (width="100%" height="100%"):
     // among vertical lines it took the picture's own width at the right of the page when
     // the book opened there. epub.js pads a vertical page 20px at its sides, and half its
-    // column gap (at most a 24th of the width) at the top and the bottom.
+    // column gap (at most a 24th of the width) at the top and the bottom. (The frame is as
+    // tall as all the chapter's pages: a tall picture measured against it, 100vh, made it two
+    // pages tall, and was twice as tall itself. The engine gives the height of a page.)
     const w = 'calc(100vw - 40px)'
-    const h = 'calc(100vh - 100vw / 12)'
+    const h = `calc(var(${PAGE_HEIGHT_VAR}, 100vh) - 100vw / 12)`
     rules.push(
       `html.${IMAGE_PAGE_CLASS} body { display: flex !important; align-items: center !important; justify-content: center !important; }`,
       `html.${IMAGE_PAGE_CLASS} body > * { flex: none !important; margin: 0 !important; }`,
       `html.${IMAGE_PAGE_CLASS} svg { width: ${w} !important; height: ${h} !important; max-width: none !important; max-height: none !important; }`,
       `html.${IMAGE_PAGE_CLASS} img { width: auto !important; height: auto !important; max-width: ${w} !important; max-height: ${h} !important; object-fit: contain; }`,
-      // (its caption stands below it, or at its left)
-      `html.${PICTURE_CAPTION_CLASS} :is(img, svg) { max-width: calc(${w} - 7em) !important; max-height: calc(${h} - 7em) !important; }`
+      // Its caption is a vertical line beside it, which has the page's whole height (below the
+      // picture it had a few letters' room, less the column gap, and both ran off the page).
+      `html.${PICTURE_CAPTION_CLASS} body { flex-direction: column !important; }`,
+      `html.${PICTURE_CAPTION_CLASS} :is(img, svg) { max-width: calc(${w} - 7em) !important; }`
     )
   }
   if (scrolled) {
