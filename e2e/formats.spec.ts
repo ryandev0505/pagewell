@@ -460,6 +460,52 @@ test('a search finds the text a book shows, and none of what it does not', async
   }
 })
 
+test('a search leaves out no text that a book shows, however its styles say so', async () => {
+  // each chapter holds its own word; whether its page shows it, as the browser has it
+  const chapters: [word: string, head: string, body: string, shown: boolean][] = [
+    ['plainly', '', '<p>plainly</p>', true],
+    ['printlink', '<link rel="stylesheet" media="print" type="text/css" href="hide.css"/>', '<p class="screen">printlink</p>', true],
+    ['kindlelink', '<link rel="stylesheet" media="amzn-mobi" type="text/css" href="hide.css"/>', '<p class="screen">kindlelink</p>', true],
+    ['screenlink', '<link rel="stylesheet" media="screen" type="text/css" href="hide.css"/>', '<p class="screen">screenlink</p>', false],
+    ['alternate', '<link rel="alternate stylesheet" title="Night" type="text/css" href="hide.css"/>', '<p class="screen">alternate</p>', true],
+    ['printstyle', '<style media="print">.screen { display: none }</style>', '<p class="screen">printstyle</p>', true],
+    ['revealed', '<style>.v { visibility: hidden } .v b { visibility: visible }</style>', '<p class="v">Under <b>revealed</b></p>', true],
+    ['attribute', '<style>[hidden].on { display: block }</style>', '<p class="on" hidden="hidden">attribute</p>', true],
+    ['notweight', '<style>.a:not(.b) { display: none } .c.d { display: block }</style>', '<p class="a c d">notweight</p>', true],
+    ['whereweight', '<style>:where(.a.b.c) { display: none } p.a { display: block }</style>', '<p class="a b c">whereweight</p>', true],
+    ['isweight', '<style>:is(.a, #none) { display: none } p.a.b { display: block }</style>', '<p class="a b">isweight</p>', false],
+    ['supported', '<style>.x { display: none } @supports (display: block) { .x { display: block } }</style>', '<p class="x">supported</p>', true],
+    ['contents', '<style>.x { display: contents }</style>', '<p><span class="x">contents</span></p>', true],
+    ['rubytext', '', '<p><ruby>漢字<rp>(</rp><rt>rubytext</rt><rp>)</rp></ruby></p>', true],
+    ['drawing', '', '<p>Words.</p><svg xmlns="http://www.w3.org/2000/svg" width="300" height="60"><title>svgname</title><text x="10" y="40">drawing</text></svg><p>More than forty letters of text stand here, so it is no picture page.</p>', true],
+    ['svgname', '', '<p>Nothing.</p>', false],
+    ['missing', '<link rel="stylesheet" type="text/css" href="not-in-the-book.css"/>', '<p>missing</p>', true]
+  ]
+  const opened = await launchApp()
+  try {
+    await addFiles(opened, [
+      await epub('cascade.epub', chapters.map(([word, head, body], i): MadePage => [`c${i + 1}`, body, head]), { files: { 'hide.css': '.screen { display: none }' } })
+    ])
+    const reader = await openFile(opened, 'cascade.epub')
+    const refused: string[] = []
+    reader.on('console', (m) => /Refused|could not/.test(m.text()) && refused.push(m.text()))
+    for (const [word, , , shown] of chapters) {
+      const found = await reader.evaluate(async (query) => {
+        let results: any[] = []
+        const unread = await (window as any).__folioReader.getEngine().search(query, (r: any[]) => (results = r), new AbortController().signal)
+        return [results.length, unread ?? 0]
+      }, word)
+      expect(found, word).toEqual([shown ? 1 : 0, 0])
+    }
+    expect(refused).toEqual([])
+    // the frame it asks in is gone
+    expect(await reader.evaluate(() => document.querySelectorAll('body > iframe').length)).toBe(0)
+    await close(reader)
+  } finally {
+    await opened.app.close()
+  }
+})
+
 // a word typed and Enter pressed at once: the first search, given up, took the chapter away
 // that the second was reading, and "Thames" was not to be found
 test('a search finds the same whatever is read at the same time', async () => {
