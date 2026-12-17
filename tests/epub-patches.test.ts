@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 /** Frames drawn by hand: each call of `frame()` runs the callbacks queued for the next one. */
 function frames(): { nextFrame: (done: () => void) => void; frame: () => Promise<void> } {
@@ -66,6 +66,14 @@ describe('fontsSettled', () => {
     await frame()
     await frame()
     expect(done).toBe(true)
+  })
+
+  it('ends with a chapter whose frame was taken away, which has no fonts to wait for', async () => {
+    const { fontsSettled } = await import('../src/renderer/src/reader/engine/epub-patches')
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    await fontsSettled({ status: 'loading', ready: undefined }, (done) => setTimeout(done, 0), Promise.resolve(), 200)
+    expect(warned).not.toHaveBeenCalled()
+    warned.mockRestore()
   })
 
   it('gives up on fonts that never arrive', async () => {

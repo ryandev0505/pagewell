@@ -162,7 +162,8 @@ function patchSoftHyphenOffsets(): void {
  */
 export interface FontsLike {
   readonly status: string
-  readonly ready: Promise<unknown>
+  /** (undefined once the chapter's frame is gone) */
+  readonly ready?: Promise<unknown>
 }
 
 /**
@@ -184,7 +185,7 @@ export function fontsSettled(
       new Promise<void>((resolve) => {
         let rounds = 0
         const check = (): void => {
-          if (fonts.status === 'loaded' || ++rounds > 3) resolve()
+          if (fonts.status === 'loaded' || !fonts.ready || ++rounds > 3) resolve()
           else void fonts.ready.then(() => nextFrame(check))
         }
         nextFrame(() => nextFrame(check))
@@ -282,12 +283,20 @@ interface ViewProto {
   /** the chapter's contents; the reader may ask to be told when its type is set (epub-engine.ts) */
   contents?: { onTypeSet?: () => void }
   display(request: unknown): Promise<unknown>
+  destroy(): void
   expand(): void
+  /** ends the wait for the fonts of a chapter that is taken away meanwhile */
+  stopWaiting?: () => void
 }
 
 function patchPlaceAfterFonts(): void {
   const proto = (IframeView as unknown as { prototype: ViewProto }).prototype
   const display = proto.display
+  const destroy = proto.destroy
+  proto.destroy = function (this: ViewProto) {
+    destroy.call(this)
+    this.stopWaiting?.()
+  }
   proto.display = function (this: ViewProto, request) {
     const first = !this.displayed
     return display.call(this, request).then(async (view) => {
@@ -295,8 +304,9 @@ function patchPlaceAfterFonts(): void {
         const doc = this.document
         // the faces are known only once the stylesheet that declares them is in
         const style = (): CSSStyleSheet | null | undefined => (doc?.getElementById(READER_STYLE_ID) as HTMLStyleElement | null)?.sheet
+        const gone = new Promise<void>((resolve) => (this.stopWaiting = resolve))
         const loading = doc ? whenImportsArrive(style, nextFrameOrSoon).then(() => loadTextFonts(doc)) : undefined
-        await fontsSettled(doc?.fonts, nextFrameOrSoon, loading)
+        await fontsSettled(doc?.fonts, nextFrameOrSoon, loading && Promise.race([loading, gone]))
         // the chapter is set in its type: what depends on where its text falls is done now
         this.contents?.onTypeSet?.()
         // the chapter is wider now; size its frame before the page is placed in it
@@ -304,6 +314,32 @@ function patchPlaceAfterFonts(): void {
       }
       return view
     })
+  }
+}
+
+interface DisplayingManager {
+  add(...args: unknown[]): Promise<ViewProto>
+  display(section: unknown, target?: string): Promise<unknown>
+}
+
+/**
+ * A chapter taken away while it waited for its fonts (a new text size in a vertical book lays
+ * the book out twice, one right after the other) has no page to place any more: epub.js went
+ * on to look for the place asked for in it, and threw, unheard. Showing it just ends there
+ * now; the display that took its place goes on by itself.
+ */
+function patchDisplayOfGoneView(): void {
+  const proto = (DefaultViewManager as unknown as { prototype: DisplayingManager }).prototype
+  const display = proto.display
+  proto.display = function (this: DisplayingManager, section, target) {
+    const add = this.add
+    this.add = (...args) => add.apply(this, args).then((view) => (view.displayed ? view : new Promise<never>(() => undefined)))
+    try {
+      return display.call(this, section, target)
+    } finally {
+      // (display adds the chapter before it returns; the manager's own add is on its prototype)
+      delete (this as Partial<DisplayingManager>).add
+    }
   }
 }
 
@@ -417,6 +453,7 @@ export function applyEpubPatches(): void {
   patchVerticalMoveTo()
   patchSoftHyphenOffsets()
   patchPlaceAfterFonts()
+  patchDisplayOfGoneView()
   ;(Mapping as unknown as { prototype: { splitTextNodeIntoRanges: typeof splitTextNodeIntoRanges } }).prototype.splitTextNodeIntoRanges =
     splitTextNodeIntoRanges
 }
