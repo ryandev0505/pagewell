@@ -171,7 +171,7 @@ function currentTarget(): JumpTarget | undefined {
   const r = useReader.getState().relocation
   // (a page not counted has no number to name: Back, not Back to page 3,512 of a book too long
   // to count, or to an estimate that the count then moves)
-  return r ? { location: r.location, page: namedPages(r).page === undefined ? undefined : r.pageLeft } : undefined
+  return r ? { location: r.place, page: namedPages(r).page === undefined ? undefined : r.pageLeft } : undefined
 }
 
 /** Call before any multi-page jump (TOC, search, notes, bookmarks, go to page). */

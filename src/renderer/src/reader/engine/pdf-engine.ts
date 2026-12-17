@@ -465,6 +465,7 @@ export class PdfEngine implements ReaderEngine {
     const chapter = this.chapterFor(page)
     const r: Relocation = {
       location: String(current),
+      place: String(current),
       progress: lastVisible >= total ? 1 : this.progressFor(page),
       chapterId: chapter?.id,
       chapterLabel: chapter?.label,
