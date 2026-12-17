@@ -13,6 +13,7 @@
 import Contents from 'epubjs/src/contents'
 import EpubCFI from 'epubjs/src/epubcfi'
 import DefaultViewManager from 'epubjs/src/managers/default'
+import Views from 'epubjs/src/managers/helpers/views'
 import IframeView from 'epubjs/src/managers/views/iframe'
 import Locations from 'epubjs/src/locations'
 import Mapping from 'epubjs/src/mapping'
@@ -279,67 +280,95 @@ function nextFrameOrSoon(done: () => void): void {
 
 interface ViewProto {
   displayed: boolean
+  element: HTMLElement
   document?: Document
   /** the chapter's contents; the reader may ask to be told when its type is set (epub-engine.ts) */
   contents?: { onTypeSet?: () => void }
-  display(request: unknown): Promise<unknown>
-  destroy(): void
+  display(request: unknown): Promise<ViewProto>
   expand(): void
-  /** ends the wait for the fonts of a chapter that is taken away meanwhile */
-  stopWaiting?: () => void
+  /** taken out of the page before it was shown, or after */
+  takenAway?: boolean
+  takeAway?: () => void
 }
 
+/**
+ * A chapter is shown once its text is set in its fonts. One that is taken away before that
+ * (the window changed size, the reader went elsewhere) is no longer waited for: epub.js waited
+ * for the frame it had removed to load, or for its fonts, and what asked for it never heard.
+ */
 function patchPlaceAfterFonts(): void {
   const proto = (IframeView as unknown as { prototype: ViewProto }).prototype
   const display = proto.display
-  const destroy = proto.destroy
-  proto.destroy = function (this: ViewProto) {
-    destroy.call(this)
-    this.stopWaiting?.()
-  }
   proto.display = function (this: ViewProto, request) {
-    const first = !this.displayed
-    return display.call(this, request).then(async (view) => {
-      if (first) {
-        const doc = this.document
-        // the faces are known only once the stylesheet that declares them is in
-        const style = (): CSSStyleSheet | null | undefined => (doc?.getElementById(READER_STYLE_ID) as HTMLStyleElement | null)?.sheet
-        const gone = new Promise<void>((resolve) => (this.stopWaiting = resolve))
-        const loading = doc ? whenImportsArrive(style, nextFrameOrSoon).then(() => loadTextFonts(doc)) : undefined
-        await fontsSettled(doc?.fonts, nextFrameOrSoon, loading && Promise.race([loading, gone]))
-        // the chapter is set in its type: what depends on where its text falls is done now
-        this.contents?.onTypeSet?.()
-        // the chapter is wider now; size its frame before the page is placed in it
-        this.expand()
+    if (this.displayed) return display.call(this, request)
+    const gone = new Promise<void>((resolve) => {
+      this.takeAway = () => {
+        this.takenAway = true
+        resolve()
       }
-      return view
     })
+    const set = display.call(this, request).then(async () => {
+      const doc = this.document
+      // the faces are known only once the stylesheet that declares them is in
+      const style = (): CSSStyleSheet | null | undefined => (doc?.getElementById(READER_STYLE_ID) as HTMLStyleElement | null)?.sheet
+      const loading = doc ? whenImportsArrive(style, nextFrameOrSoon).then(() => loadTextFonts(doc)) : undefined
+      await fontsSettled(doc?.fonts, nextFrameOrSoon, loading && Promise.race([loading, gone]))
+      if (this.takenAway) return this
+      // the chapter is set in its type: what depends on where its text falls is done now
+      this.contents?.onTypeSet?.()
+      // the chapter is wider now; size its frame before the page is placed in it
+      this.expand()
+      return this
+    })
+    return Promise.race([set, gone.then(() => this)])
+  }
+  const views = (Views as unknown as { prototype: { destroy(view: ViewProto): void } }).prototype
+  const destroy = views.destroy
+  views.destroy = function (view) {
+    destroy.call(this, view)
+    view.takeAway?.()
   }
 }
 
 interface DisplayingManager {
+  isPaginated: boolean
   add(...args: unknown[]): Promise<ViewProto>
   display(section: unknown, target?: string): Promise<unknown>
+  visible(): ViewProto[]
+  currentLocation(): unknown
 }
 
 /**
- * A chapter taken away while it waited for its fonts (a new text size in a vertical book lays
- * the book out twice, one right after the other) has no page to place any more: epub.js went
- * on to look for the place asked for in it, and threw, unheard. Showing it just ends there
- * now; the display that took its place goes on by itself.
+ * Showing a chapter that is taken away meanwhile ends there: epub.js went on to look for the
+ * place asked for in it, and threw, or uncovered the chapter that had taken its place before
+ * that one was set. Whoever asked sees that nothing is shown, and shows the place again
+ * (createRendition, ensureDisplayed in epub-engine.ts). And a page not uncovered yet tells
+ * no place: it isn't at the one asked for so far.
  */
-function patchDisplayOfGoneView(): void {
+function patchTakenAwayChapter(): void {
   const proto = (DefaultViewManager as unknown as { prototype: DisplayingManager }).prototype
   const display = proto.display
   proto.display = function (this: DisplayingManager, section, target) {
     const add = this.add
-    this.add = (...args) => add.apply(this, args).then((view) => (view.displayed ? view : new Promise<never>(() => undefined)))
+    let end!: () => void
+    const takenAway = new Promise<void>((resolve) => (end = resolve))
+    this.add = (...args) =>
+      add.apply(this, args).then((view) => {
+        if (!view.takenAway) return view
+        end()
+        return new Promise<never>(() => undefined)
+      })
     try {
-      return display.call(this, section, target)
+      return Promise.race([display.call(this, section, target), takenAway])
     } finally {
       // (display adds the chapter before it returns; the manager's own add is on its prototype)
       delete (this as Partial<DisplayingManager>).add
     }
+  }
+  const currentLocation = proto.currentLocation
+  proto.currentLocation = function (this: DisplayingManager) {
+    if (this.isPaginated && this.visible().some((view) => view.element.style.visibility === 'hidden')) return []
+    return currentLocation.call(this)
   }
 }
 
@@ -474,7 +503,7 @@ export function applyEpubPatches(): void {
   patchVerticalMoveTo()
   patchSoftHyphenOffsets()
   patchPlaceAfterFonts()
-  patchDisplayOfGoneView()
+  patchTakenAwayChapter()
   ;(Mapping as unknown as { prototype: { splitTextNodeIntoRanges: typeof splitTextNodeIntoRanges } }).prototype.splitTextNodeIntoRanges =
     splitTextNodeIntoRanges
 }

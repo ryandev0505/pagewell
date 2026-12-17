@@ -707,6 +707,12 @@ export class EpubEngine implements ReaderEngine {
 
     try {
       await display(rendition, target || undefined)
+      // The window changed size meanwhile: epub.js took the chapter away, and shows a place
+      // again only once it has shown one. (While it goes on changing, it is left to
+      // ensureDisplayed, once the size has settled.)
+      for (let again = 0; again < 10 && this.rendition === rendition && !this.destroyed && !rendition.manager?.views?.length; again++) {
+        await display(rendition, this.placeToShow())
+      }
     } catch (err) {
       console.warn('display(target) failed, falling back to start', err)
       this.place = null
