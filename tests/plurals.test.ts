@@ -6,6 +6,7 @@ import { translate, type I18nKey } from '../src/renderer/src/lib/i18n'
 // English says "1 result", not "1 results"; Chinese says it the same either way.
 const COUNTS: [one: I18nKey, many: I18nKey][] = [
   ['resultsCountOne', 'resultsCount'],
+  ['searchUnreadOne', 'searchUnread'],
   ['pagesLeftInChapterOne', 'pagesLeftInChapter'],
   ['currentStreakOne', 'currentStreak'],
   ['longestStreakOne', 'longestStreak'],

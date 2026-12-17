@@ -114,6 +114,7 @@ export const zhCN: Record<Exclude<I18nKey, ChineseDictionaryKey>, string> = {
   noMatches: '没有找到“{q}”',
   resultsCount: '{n} 个结果',
   resultsCountMore: '超过 {n} 个结果',
+  searchUnread: '这本书有 {n} 个部分读不到，没有搜索',
   smallerText: '缩小字号',
   largerText: '放大字号',
   readingSettings: '阅读设置',
@@ -617,6 +618,7 @@ export const zhCN: Record<Exclude<I18nKey, ChineseDictionaryKey>, string> = {
   exportFailed: '无法导出：{reason}',
   // the copy and accessibility pass (1.9)
   resultsCountOne: '1 个结果',
+  searchUnreadOne: '这本书有 1 个部分读不到，没有搜索',
   pagesLeftInChapterOne: '本章还剩 1 页',
   currentStreakOne: '已连续 1 天',
   longestStreakOne: '最长连续 1 天',

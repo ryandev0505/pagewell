@@ -1965,9 +1965,10 @@ export class EpubEngine implements ReaderEngine {
   /** what the book's styles hide, which a search passes over */
   private readonly hiddenText = new HiddenText(async (url) => (await (this.book as any).archive?.getText(url)) ?? '')
 
-  async search(query: string, onResults: (results: SearchResult[]) => void, signal: AbortSignal): Promise<void> {
+  async search(query: string, onResults: (results: SearchResult[]) => void, signal: AbortSignal): Promise<number> {
     const q = query.trim()
-    if (!q) return
+    let unread = 0
+    if (!q) return unread
     const results: SearchResult[] = []
     const items = ((this.book.spine as any).spineItems ?? []) as Section[]
     // A book shown in the other characters: the reader types what they see, the book
@@ -1978,15 +1979,17 @@ export class EpubEngine implements ReaderEngine {
       const asInBook = back(q)
       if (asInBook !== q) queries.push(asInBook)
     }
+    const stopped = (): boolean => signal.aborted || this.destroyed
     for (const item of items) {
-      if (signal.aborted || this.destroyed) return
+      if (stopped()) return unread
       try {
-        await item.load(this.book.load.bind(this.book))
-        const hidden = await this.hiddenText.in(item)
+        const document = await this.ownDocument(item)
+        const chapter = { document, url: item.url, cfiFromRange: (range: Range): string => item.cfiFromRange(range) }
+        const hidden = await this.hiddenText.in(chapter)
         const seen = new Set<string>()
         for (const query of queries) {
           const lower = query.toLowerCase()
-          for (const f of findShown(item, query, hidden)) {
+          for (const f of findShown(chapter, query, hidden)) {
             if (seen.has(f.cfi)) continue
             seen.add(f.cfi)
             const excerpt = f.excerpt.replace(/\s+/g, ' ').trim()
@@ -2005,16 +2008,30 @@ export class EpubEngine implements ReaderEngine {
           }
         }
       } catch (err) {
-        console.warn('search failed in section', item.href, err)
-      } finally {
-        item.unload()
+        if (stopped()) return unread
+        // (the reader is told: "not found" would not be true of this one)
+        console.warn('search: could not read', item.href, err)
+        unread++
       }
+      if (stopped()) return unread
       if (results.length) onResults([...results])
       if (results.length >= 1000) break
       // let the UI breathe between sections
       await new Promise((r) => setTimeout(r, 0))
     }
     onResults([...results])
+    return unread
+  }
+
+  /**
+   * A chapter in a document of its own. The one epub.js keeps for it is shared by all that
+   * read the book (the page shown, the count of its pages, another search), and goes when any
+   * of them is done with it.
+   */
+  private async ownDocument(item: Section): Promise<Document> {
+    const doc = (await this.book.load(item.url)) as unknown as Document
+    await (item as unknown as { hooks: { content: { trigger(doc: Document, item: Section): Promise<unknown> } } }).hooks.content.trigger(doc, item)
+    return doc
   }
 
   async showSearchResult(result: SearchResult): Promise<void> {

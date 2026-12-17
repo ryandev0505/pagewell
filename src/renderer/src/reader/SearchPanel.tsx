@@ -12,7 +12,7 @@ let clearTimer: ReturnType<typeof setTimeout> | null = null
 export function runSearch(query: string): void {
   controller?.abort()
   const q = query.trim()
-  useReader.setState({ searchQuery: query, searchResults: [], activeResultId: null, searchDone: false })
+  useReader.setState({ searchQuery: query, searchResults: [], activeResultId: null, searchDone: false, searchUnread: 0 })
   const engine = getEngine()
   if (!engine || !q) {
     useReader.setState({ searching: false })
@@ -25,6 +25,13 @@ export function runSearch(query: string): void {
     .search(q, (results) => {
       if (!ctrl.signal.aborted) useReader.setState({ searchResults: results })
     }, ctrl.signal)
+    .catch((err) => {
+      console.error('The search failed', err)
+      return 1
+    })
+    .then((searchUnread) => {
+      if (!ctrl.signal.aborted) useReader.setState({ searchUnread })
+    })
     .finally(() => {
       if (!ctrl.signal.aborted) useReader.setState({ searching: false, searchDone: true })
     })
@@ -54,6 +61,7 @@ export function SearchPanel({ anchorRef }: { anchorRef: RefObject<HTMLElement | 
   const results = useReader((s) => s.searchResults)
   const searching = useReader((s) => s.searching)
   const done = useReader((s) => s.searchDone)
+  const unread = useReader((s) => s.searchUnread)
   const activeId = useReader((s) => s.activeResultId)
   const kind = useReader((s) => s.engineKind)
   // a comic's pages are pictures: there are only page numbers to go to
@@ -152,6 +160,7 @@ export function SearchPanel({ anchorRef }: { anchorRef: RefObject<HTMLElement | 
             </button>
           )}
         </div>
+        {done && unread > 0 && !comic && <div className="search-status search-unread">{unread === 1 ? t('searchUnreadOne') : t('searchUnread', { n: unread })}</div>}
         {status && (
           <div className="search-status">
             {searching && results.length > 0 && <div className="spinner tiny" />}

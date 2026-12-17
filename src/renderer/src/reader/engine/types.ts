@@ -172,7 +172,8 @@ export interface ReaderEngine {
   sampleText?(limit?: number): Promise<string>
   applySettings(settings: EngineSettings, theme: ThemeColors): Promise<void>
   setAnnotations(list: Annotation[]): void
-  search(query: string, onResults: (results: SearchResult[]) => void, signal: AbortSignal): Promise<void>
+  /** gives how many of the book's chapters (or pages) could not be read, and so were not searched */
+  search(query: string, onResults: (results: SearchResult[]) => void, signal: AbortSignal): Promise<number>
   showSearchResult(result: SearchResult, query: string): Promise<void>
   clearSearchHighlight(): void
   currentBookmark(): Promise<BookmarkSnapshot | null>
