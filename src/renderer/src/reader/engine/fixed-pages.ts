@@ -142,12 +142,13 @@ export class FixedPageManager extends Base {
     const end = rightToLeft ? spread.left : spread.right
     const views: any[] = []
     const add = async (page: number | undefined, how: 'add' | 'append'): Promise<void> => {
-      if (page === undefined) return
-      await this[how](pages[page], false)
-      views.push(this.views.last())
+      if (page !== undefined) views.push(await this[how](pages[page], false))
     }
     await add(spread.center ?? start, 'add')
+    // (taken away meanwhile, by a new size of the window or a page turned: there is no spread to go on with)
+    if (views.some((view) => view.takenAway)) return
     await add(spread.center === undefined ? end : undefined, start === undefined ? 'add' : 'append')
+    if (views.some((view) => view.takenAway)) return
     const double = this.layout.divisor > 1
     const room = this.layout.columnWidth as number
     for (const view of views) {

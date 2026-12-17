@@ -1,0 +1,134 @@
+// A window resized or maximised while its book is opening. epub.js takes the chapter it is
+// loading away for the new size and shows none in its place until it has shown a first page:
+// the book stayed on its loading ring for good, at its saved place above all.
+import { expect, Page, test } from '@playwright/test'
+import { importFixtures, launchApp, Launched } from './launch'
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
+let ctx: Launched
+test.beforeAll(async () => {
+  ctx = await launchApp()
+  await importFixtures(ctx.library, ['hongloumeng.txt', 'alice.epub', 'xiyouji.epub', 'manga.cbz'])
+})
+test.afterAll(async () => ctx?.app.close())
+
+const idOf = (file: string): Promise<string> =>
+  ctx.library.evaluate(async (name) => (await window.folio.getLibrary()).books.find((b) => b.originalPath?.endsWith(name))!.id, file)
+
+async function open(id: string): Promise<Page> {
+  const [page] = await Promise.all([
+    ctx.app.waitForEvent('window', (p) => p.url().includes(id)),
+    ctx.library.evaluate((bookId) => window.folio.openBook(bookId), id)
+  ])
+  return page
+}
+
+async function close(page: Page): Promise<void> {
+  const closed = page.waitForEvent('close')
+  await page.evaluate(() => window.folio.closeWindow()).catch(() => undefined)
+  await closed
+}
+
+const savedPlace = (id: string): Promise<string | undefined> =>
+  ctx.library.evaluate(async (bookId) => (await window.folio.getBookData(bookId)).location, id)
+
+/** The book is open: its page is uncovered, and tells its place, which is in view. */
+async function shown(page: Page): Promise<{ location: string }> {
+  const state = (): Promise<any> =>
+    page.evaluate(() => {
+      const { useReader, getEngine } = (window as any).__folioReader ?? {}
+      if (!getEngine?.()) return { open: false, status: 'loading its engine' }
+      const { status, relocation } = useReader.getState()
+      const frame = document.querySelector<HTMLIFrameElement>('.reader-viewport iframe')
+      const uncovered = !!frame && getComputedStyle(frame).visibility === 'visible'
+      const engine = getEngine()
+      return {
+        open: status === 'ready' && !!relocation && uncovered && engine.inView(relocation.location),
+        status,
+        uncovered,
+        location: relocation?.location
+      }
+    })
+  await expect.poll(async () => ((await state()).open ? 'open' : JSON.stringify(await state())), { timeout: 15_000 }).toBe('open')
+  // (and stays so: the page is laid out again once the window has settled)
+  await page.waitForTimeout(1500)
+  const settled = await state()
+  expect(settled.open).toBe(true)
+  return settled
+}
+
+/** Opens a book and changes its window's size at a moment while it loads, then once more. */
+async function openResized(id: string, moment: 'frame' | 'styles'): Promise<Page> {
+  const page = await open(id)
+  await page.waitForFunction(
+    (when) => {
+      const frame = document.querySelector<HTMLIFrameElement>('.reader-viewport iframe')
+      return when === 'frame' ? !!frame : !!frame?.contentDocument?.getElementById('folio-reader-style')
+    },
+    moment,
+    { polling: 'raf', timeout: 60_000 }
+  )
+  const resize = (width: number, height: number): Promise<void> =>
+    ctx.app.evaluate(
+      ({ BrowserWindow }, [bookId, w, h]) => BrowserWindow.getAllWindows().find((win) => win.webContents.getURL().includes(String(bookId)))!.setContentSize(Number(w), Number(h)),
+      [id, width, height]
+    )
+  await resize(900, 640)
+  await page.waitForTimeout(60)
+  await resize(980, 700)
+  return page
+}
+
+for (const moment of ['frame', 'styles'] as const) {
+  test(`a book opened for the first time shows its beginning, its window resized at its ${moment}`, async () => {
+    // (a book's first page is its cover, or its text)
+    for (const file of ['hongloumeng.txt', 'alice.epub', 'manga.cbz']) {
+      const id = await idOf(file)
+      const begins = async (page: Page): Promise<string> => {
+        await shown(page)
+        const { index, displayed } = await page.evaluate(() => (window as any).__folioReader.getEngine().location.start)
+        await close(page)
+        await ctx.library.evaluate((bookId) => window.folio.saveBookData(bookId, { location: undefined }), id)
+        return `section ${index}, page ${displayed.page}`
+      }
+      const asItOpens = await begins(await open(id))
+      expect(await begins(await openResized(id, moment)), file).toBe(asItOpens)
+    }
+  })
+
+  test(`a book opens at the place it was left at, its window resized at its ${moment}`, async () => {
+    for (const [file, turns] of [
+      ['alice.epub', 4],
+      ['xiyouji.epub', 5],
+      ['manga.cbz', 3]
+    ] as const) {
+      const id = await idOf(file)
+      const left = await open(id)
+      await shown(left)
+      const forward = file === 'manga.cbz' ? 'ArrowLeft' : 'ArrowRight'
+      for (let i = 0; i < turns; i++) {
+        const before = await left.evaluate(() => (window as any).__folioReader.useReader.getState().relocation.location)
+        await left.keyboard.press(forward)
+        await expect.poll(() => left.evaluate(() => (window as any).__folioReader.useReader.getState().relocation.location)).not.toBe(before)
+      }
+      await shown(left)
+      await close(left)
+      const place = await savedPlace(id)
+      expect(place, file).toBeTruthy()
+
+      // (in the scrolling view too, which has another manager in epub.js)
+      for (const scrollMode of file === 'alice.epub' ? ['paged', 'vertical'] : ['paged']) {
+        await ctx.library.evaluate((mode) => window.folio.updateSettings({ reader: { scrollMode: mode } } as never), scrollMode)
+        const page = await openResized(id, moment)
+        const there = await shown(page)
+        expect(there.location, `${file}, ${scrollMode}`).toBe(place)
+        await close(page)
+        expect(await savedPlace(id), `${file}, ${scrollMode}`).toBe(place)
+      }
+      await ctx.library.evaluate(() => window.folio.updateSettings({ reader: { scrollMode: 'paged' } } as never))
+      // back at the beginning, for the next moment
+      await ctx.library.evaluate((bookId) => window.folio.saveBookData(bookId, { location: undefined }), id)
+    }
+  })
+}
