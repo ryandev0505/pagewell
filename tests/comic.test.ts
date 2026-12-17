@@ -141,6 +141,41 @@ describe('a comic’s file', () => {
     expect(sorted([...chapters].reverse())).toEqual(chapters)
     expect(sorted(['十.jpg', '兩.jpg', '一.jpg'])).toEqual(['一.jpg', '兩.jpg', '十.jpg'])
     expect(sorted(['二〇一〇.jpg', '二〇〇九.jpg'])).toEqual(['二〇〇九.jpg', '二〇一〇.jpg'])
+    for (const ordered of [
+      // two numbers side by side stay two
+      ['卷一1.jpg', '卷一2.jpg', '卷一10.jpg', '卷二1.jpg', '卷二2.jpg', '卷十1.jpg'],
+      ['1一.jpg', '1二.jpg', '1十.jpg', '2一.jpg'],
+      // twenty and thirty in one character
+      ['十九.jpg', '廿.jpg', '廿一.jpg', '廿九.jpg', '卅.jpg', '卅一.jpg', '四十.jpg'],
+      ['第一百廿一頁.jpg', '第一百廿二頁.jpg', '第一百三十頁.jpg'],
+      // a thing in two or three parts
+      ['上/1.jpg', '中/1.jpg', '下/1.jpg'],
+      ['水滸傳上冊.jpg', '水滸傳中冊.jpg', '水滸傳下冊.jpg'],
+      ['前編 1.jpg', '前編 2.jpg', '中編 1.jpg', '後編 1.jpg'],
+      ['前篇.jpg', '中篇.jpg', '后篇.jpg'],
+      ['上1.jpg', '上10.jpg', '中1.jpg', '下1.jpg'],
+      ['第一話上.jpg', '第一話中.jpg', '第一話下.jpg', '第二話上.jpg'],
+      // (the same characters in other words are only characters)
+      ['前言.jpg', '封面.jpg', '序.jpg', '後記.jpg']
+    ]) {
+      expect(sorted([...ordered].reverse())).toEqual(ordered)
+    }
+  })
+
+  it('has one order for its pages, whichever two are compared first', () => {
+    const bits = ['一', '二', '十', '廿', '〇', '1', '2', '10', '01', 'a', '.', ' ', '(2)', '第', '上', '中', '下', '前', '後', '冊', '海', '/', 'e']
+    const names = new Set<string>()
+    let seed = 7
+    const next = (n: number): number => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) % n
+    while (names.size < 120) {
+      const name = Array.from({ length: 1 + next(5) }, () => bits[next(bits.length)]).join('') + '.jpg'
+      // (/1.jpg and 1.jpg are one name)
+      names.add(name.split('/').filter(Boolean).join('/'))
+    }
+    const pages = [...names].sort(comparePages)
+    const wrong: string[] = []
+    pages.forEach((a, i) => pages.forEach((b, j) => Math.sign(comparePages(a, b)) !== Math.sign(i - j) && wrong.push(`${a} ${b}`)))
+    expect(wrong).toEqual([])
   })
 
   it('gives its pages with their sizes, and its ComicInfo.xml', async () => {
