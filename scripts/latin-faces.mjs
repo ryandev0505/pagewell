@@ -23,7 +23,18 @@ export const STYLES = [
 ]
 
 /** The tone marks of 注音 (ˇ ˉ ˊ ˋ), which stay in the Chinese face beside their syllable. */
-const BOPOMOFO_TONES = new Set([0x02c7, 0x02c9, 0x02ca, 0x02cb])
+const BOPOMOFO_TONES = [0x02c7, 0x02c9, 0x02ca, 0x02cb]
+
+/**
+ * Combining marks a file has but doesn't set on its letters: Inter places them on Latin
+ * letters alone, so a Russian stress mark stood after its letter (Что´). Without the mark in
+ * its range, the letter and the mark come together from the next font that has both (Arial).
+ * tests/latin-faces.test.ts looks for such marks in every file.
+ */
+const ADRIFT = {
+  'inter-cyrillic': [0x0301],
+  'inter-cyrillic-ext': [0x0483, 0x0484, 0x0485, 0x0486, 0x0487, 0x0488, 0x0489, 0x2dff, 0xa69f]
+}
 
 const GREEK = 'U+0370-03FF'
 const GREEK_EXTENDED = 'U+1F00-1FFF'
@@ -53,8 +64,9 @@ const BORROWED = {
 
 const RANGE = /^U\+[0-9A-F]{2,5}(-[0-9A-F]{2,5})?$/i
 
-/** A package's unicode-range for a subset ("U+0100-02BA,U+02BD-02C5"), without the tone marks of 注音. */
-export function subsetRange(range) {
+/** A package's unicode-range for a subset ("U+0100-02BA,U+02BD-02C5"), without the tone marks of 注音 and the `adrift` ones. */
+export function subsetRange(range, adrift = []) {
+  const dropped = new Set([...BOPOMOFO_TONES, ...adrift])
   const parts = range.split(',').map((part) => part.trim())
   return parts
     .flatMap((part) => {
@@ -62,9 +74,9 @@ export function subsetRange(range) {
       const [lo, hi = lo] = part.slice(2).split('-').map((hex) => parseInt(hex, 16))
       const runs = []
       for (let from = lo; from <= hi; from++) {
-        if (BOPOMOFO_TONES.has(from)) continue
+        if (dropped.has(from)) continue
         let to = from
-        while (to < hi && !BOPOMOFO_TONES.has(to + 1)) to++
+        while (to < hi && !dropped.has(to + 1)) to++
         runs.push([from, to])
         from = to
       }
@@ -94,14 +106,15 @@ export function latinFaces(pkg, ranges, rangeOf = () => ranges) {
       `src: ${sources.join(', ')};${size === 100 ? '' : ` size-adjust: ${size}%;`}${range && ` unicode-range: ${range};`} }`
     return { pkg: from, file: file ?? null, rule }
   }
+  const rangeIn = (from, subset) => subsetRange((from === pkg ? ranges : rangeOf(from))[subset], ADRIFT[`${from}-${subset}`])
   const subsets = Object.keys(ranges).filter((subset) => subset !== 'latin')
   return {
     latin: STYLES.map((style) => face(pkg, 'latin', style)),
     more: [
       ...(BORROWED[pkg] ?? []).flatMap(({ from, subset, range, local, size }) =>
-        STYLES.map((style) => face(from, subset, style, { local, size, range: range ?? subsetRange(rangeOf(from)[subset]) }))
+        STYLES.map((style) => face(from, subset, style, { local, size, range: range ?? rangeIn(from, subset) }))
       ),
-      ...subsets.flatMap((subset) => STYLES.map((style) => face(pkg, subset, style, { range: subsetRange(ranges[subset]) })))
+      ...subsets.flatMap((subset) => STYLES.map((style) => face(pkg, subset, style, { range: rangeIn(pkg, subset) })))
     ]
   }
 }

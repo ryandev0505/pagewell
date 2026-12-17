@@ -343,6 +343,27 @@ test.describe.serial('Pagewell FB2 books', () => {
     await close(reader)
   })
 
+  test('a stress mark stands on its letter in each of the fonts', async () => {
+    // (after its letter in Inter, whose Cyrillic has the mark but no place for it: Что´)
+    const past = await opened.library.evaluate(async () => {
+      const ctx = document.createElement('canvas').getContext('2d')!
+      const found: string[] = []
+      for (const family of ['Folio Charis', 'Folio Crimson', 'Folio Source Serif', 'Folio Inter', 'Folio Fira Sans']) {
+        for (const style of ['', 'italic ', 'bold ', 'italic bold ']) {
+          ctx.font = `${style}100px '${family}', sans-serif`
+          await document.fonts.load(ctx.font, 'аеиоуыэюя\u0301')
+          for (const letter of 'аеиоуыэюяАЕИОУЫЭЮЯ') {
+            // how far the ink goes to the right of the letter's: 11 at most in place, 21 and more after it
+            const ink = ctx.measureText(`${letter}\u0301`).actualBoundingBoxRight - ctx.measureText(letter).actualBoundingBoxRight
+            if (ink > 16) found.push(`${family} ${style}${letter}: ${Math.round(ink)}`)
+          }
+        }
+      }
+      return found
+    })
+    expect(past).toEqual([])
+  })
+
   test('a book with faults in its markup is read to its end, and nothing in it runs or expands', async () => {
     const reader = await openFile(opened, 'faulty.fb2')
     const shown = await text(reader)
