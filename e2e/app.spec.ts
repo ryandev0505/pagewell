@@ -2288,6 +2288,39 @@ test.describe.serial('Pagewell books as publishers make them', () => {
     }
   })
 
+  // each new size lays a vertical book out twice, and the first chapter shown was taken away
+  // while it waited for its fonts; epub.js then looked for a place in it
+  test('a new text size in a vertical book leaves no error behind', async () => {
+    const { app, library } = await launchApp()
+    try {
+      await importFixtures(library, ['vertical.epub'])
+      const reader = await openReader(app, library, '直排本')
+      const errors: string[] = []
+      reader.on('pageerror', (err) => errors.push(err.message))
+      reader.on('console', (m) => /fonts not loaded/.test(m.text()) && errors.push(m.text()))
+      await waitReady(reader)
+      const shown = (): Promise<{ text: number; font: number }> =>
+        reader.evaluate(() => {
+          const doc = document.querySelector<HTMLIFrameElement>('.reader-viewport iframe')!.contentDocument!
+          return { text: (doc.body.textContent ?? '').trim().length, font: parseFloat(doc.defaultView!.getComputedStyle(doc.documentElement).fontSize) }
+        })
+      const before = await shown()
+      for (const fontSize of [120, 140, 110]) {
+        await library.evaluate((size) => window.folio.updateSettings({ reader: { fontSize: size } } as never), fontSize)
+        await reader.waitForTimeout(400)
+      }
+      // (a wait for fonts ends after five seconds at most)
+      await reader.waitForTimeout(5500)
+      expect(errors).toEqual([])
+      // the page is there, in the last size
+      const after = await shown()
+      expect(after.text).toBe(before.text)
+      expect(after.font / before.font).toBeCloseTo(1.1, 2)
+    } finally {
+      await app.close()
+    }
+  })
+
   test("a vertical book from the publishers' template: its cover and its plate fill the page, in the middle", async () => {
     const { app, library } = await launchApp()
     try {
