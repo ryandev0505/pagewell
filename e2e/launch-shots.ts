@@ -328,6 +328,11 @@ async function readAloudClip(app: ElectronApplication, library: Page): Promise<v
   await reader.waitForTimeout(600)
   await shot(reader, 'sleep-timer')
   await reader.keyboard.press('Escape')
+  // Chromium keeps a page's zoom for the next time it's opened: the book's other pictures go without
+  await app.evaluate(({ BrowserWindow }) => {
+    const win = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('window=reader'))!
+    win.webContents.setZoomFactor(1)
+  })
   await reader.close()
   if (!turned) throw new Error('the page did not turn by itself')
   const start = Math.max(0, turned / 1000 - CLIP_S / 2)
