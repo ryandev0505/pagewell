@@ -339,20 +339,20 @@ test('a comic removed from the library while it is read: its window goes first, 
   }
 })
 
-/** Writes an EPUB of these pages (fixed ones are shown one at a time), each a file's name and what is in its <body>, and gives its path. */
+/** A page of a book made for a test: its file's name, what is in its <body>, and its own <head> and attributes of <body>. */
+type MadePage = [name: string, body: string, head?: string, attributes?: string]
+
+/** Writes an EPUB of these pages (fixed ones are shown one at a time), and gives its path. */
 async function epub(
   name: string,
-  pages: [string, string][],
+  pages: MadePage[],
   { head = '', files = {}, fixed = false }: { head?: string; files?: Record<string, Buffer | string>; fixed?: boolean } = {}
 ): Promise<string> {
   const zip = new JSZip()
   zip.file('mimetype', 'application/epub+zip')
   zip.file('META-INF/container.xml', '<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/b.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
-  for (const [id, page] of pages) {
-    // (a <style> in front is the page's own, and what a comment says is the <body>'s)
-    const own = /^<style[\s\S]*?<\/style>/.exec(page)?.[0] ?? ''
-    const attributes = /<!--(style="[^"]*")-->/.exec(page)?.[1] ?? ''
-    zip.file(`OEBPS/${id}.xhtml`, `<html xmlns="http://www.w3.org/1999/xhtml"><head><title>${id}</title>${head}${own}</head><body ${attributes}>${page.slice(own.length)}</body></html>`)
+  for (const [id, body, own = '', attributes = ''] of pages) {
+    zip.file(`OEBPS/${id}.xhtml`, `<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>${id}</title>${head}${own}</head><body ${attributes}>${body}</body></html>`)
   }
   const types: Record<string, string> = { png: 'image/png', css: 'text/css' }
   for (const [path, data] of Object.entries(files)) zip.file(`OEBPS/${path}`, data)
@@ -387,7 +387,7 @@ test('a fixed page stands on white whatever ground its book gives it, and the da
   const WHITE = [255, 255, 255]
   const CREAM = [255, 233, 168]
   const BLUE = [136, 170, 204]
-  // each page's styles, what is painted in its corner, where a picture is, and in its middle
+  // each page's styles, or its <body>'s; what is painted in its corner, where a picture is, and in its middle
   const grounds: [string, string, number[], number[]][] = [
     ['given none', '', WHITE, WHITE],
     ['a reset', 'html, body, p { margin: 0; padding: 0; background: transparent }', WHITE, WHITE],
@@ -396,15 +396,13 @@ test('a fixed page stands on white whatever ground its book gives it, and the da
     ['white on html', 'html { background: #fff } body { margin: 0; background: transparent }', WHITE, WHITE],
     ['a colour on html', 'html { background: #ffe9a8 }', CREAM, CREAM],
     ['a colour on body', 'body { background: #ffe9a8 }', CREAM, CREAM],
-    ['a colour in its markup', '/*inline #ffe9a8*/', CREAM, CREAM],
-    ['a clear one in its markup', '/*inline transparent*/', WHITE, WHITE]
+    ['a colour in its markup', 'style="background: #ffe9a8"', CREAM, CREAM],
+    ['a clear one in its markup', 'style="background: transparent"', WHITE, WHITE]
   ]
   const opened = await launchApp()
   try {
-    const pages = grounds.map(([, css], i): [string, string] => {
-      const inline = /inline (\S+?)\*/.exec(css)?.[1]
-      return [`p${i + 1}`, `<style>${css}</style>${inline ? `<!--style="background:${inline}"-->` : ''}<p style="position: absolute; left: 60px; top: 60px">Page</p>`]
-    })
+    const text = '<p style="position: absolute; left: 60px; top: 60px">Page</p>'
+    const pages = grounds.map(([, css], i): MadePage => (css.startsWith('style=') ? [`p${i + 1}`, text, '', css] : [`p${i + 1}`, text, `<style>${css}</style>`]))
     const dot = blackPng(60, 60, undefined, [136, 170, 204])
     await addFiles(opened, [await epub('grounds.epub', pages, { head: '<meta name="viewport" content="width=600, height=800"/>', files: { 'dot.png': dot }, fixed: true })])
     await opened.library.evaluate(() => window.folio.updateSettings({ reader: { background: 'dark', paper: 'white' } } as never))
@@ -457,6 +455,69 @@ test('a search finds the text a book shows, and none of what it does not', async
       await expect.poll(() => reader.evaluate(() => document.querySelector<HTMLIFrameElement>('.reader-viewport iframe')?.contentDocument?.title)).toBe('quibble2')
       await close(reader)
     }
+  } finally {
+    await opened.app.close()
+  }
+})
+
+// a word typed and Enter pressed at once: the first search, given up, took the chapter away
+// that the second was reading, and "Thames" was not to be found
+test('a search finds the same whatever is read at the same time', async () => {
+  const opened = await launchApp()
+  try {
+    const text = (n: number): string => `<h1>Chapter ${n}</h1>${`<p>The Thames, and ${'other words '.repeat(60)}.</p>`.repeat(20)}`
+    const css = Array.from({ length: 200 }, (_, i) => `.r${i} p { color: #${(i % 10).toString().repeat(3)} }`).join('\n')
+    const chapters = Array.from({ length: 6 }, (_, i): MadePage => [`c${i + 1}`, text(i + 1), '<link rel="stylesheet" type="text/css" href="long.css"/>'])
+    await addFiles(opened, [await epub('rivers.epub', chapters, { files: { 'long.css': css } })])
+    const reader = await openFile(opened, 'rivers.epub')
+    const counts = await reader.evaluate(async () => {
+      const engine = (window as any).__folioReader.getEngine()
+      const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
+      const search = (signal: AbortSignal): Promise<number> => {
+        let n = 0
+        return engine.search('Thames', (r: unknown[]) => (n = r.length), signal).then(() => n)
+      }
+      const found: number[] = []
+      for (const gap of [0, 1, 2, 3, 4, 6, 8, 12, 20]) {
+        const given = new AbortController()
+        const first = search(given.signal)
+        await wait(gap)
+        given.abort()
+        found.push(await search(new AbortController().signal))
+        await first
+        // ...or while the book is measured
+        const measured = engine.book.locations.generate(1600)
+        await wait(gap)
+        found.push(await search(new AbortController().signal))
+        await measured
+      }
+      return [...new Set(found)]
+    })
+    expect(counts).toEqual([120])
+
+    // as a reader does it, with Enter just after the search has begun by itself
+    await reader.keyboard.press('Control+f')
+    const status = reader.locator('.search-status')
+    for (const gap of [345, 350, 355, 360, 370]) {
+      await reader.fill('.search-panel input', '')
+      await reader.fill('.search-panel input', 'Thames')
+      await reader.evaluate((ms) => new Promise<void>((done) => setTimeout(() => {
+        document.querySelector('.search-panel input')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+        done()
+      }, ms)), gap)
+      await expect(status, `Enter after ${gap} ms`).toHaveText('120 個結果')
+    }
+
+    // a chapter that can't be read is said so, and not taken for one without the word
+    await reader.evaluate(() => {
+      const { book } = (window as any).__folioReader.getEngine()
+      const load = book.load.bind(book)
+      book.load = (path: string) => (path.includes('c2') ? Promise.reject(new Error('damaged')) : load(path))
+    })
+    await reader.fill('.search-panel input', 'the Thames')
+    await expect(reader.locator('.search-unread')).toHaveText('這本書有 1 個部分讀不到，沒有搜尋')
+    await expect(status.last()).toHaveText('100 個結果')
+    await close(reader)
   } finally {
     await opened.app.close()
   }

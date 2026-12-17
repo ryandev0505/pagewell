@@ -56,6 +56,8 @@ interface ReaderState {
   searchResults: SearchResult[]
   searching: boolean
   searchDone: boolean
+  /** the chapters (or pages) the last search could not read */
+  searchUnread: number
   activeResultId: string | null
   chromeVisible: boolean
   fullScreen: boolean
@@ -122,6 +124,7 @@ export const useReader = create<ReaderState>(() => ({
   searchResults: [],
   searching: false,
   searchDone: false,
+  searchUnread: 0,
   activeResultId: null,
   chromeVisible: true,
   fullScreen: false,

@@ -98,6 +98,7 @@ const zh = {
   noMatches: '找不到「{q}」',
   resultsCount: '{n} 個結果',
   resultsCountMore: '超過 {n} 個結果',
+  searchUnread: '這本書有 {n} 個部分讀不到，沒有搜尋',
   smallerText: '縮小文字',
   largerText: '放大文字',
   readingSettings: '閱讀設定',
@@ -611,6 +612,7 @@ const zh = {
   exportFailed: '無法匯出：{reason}',
   // the copy and accessibility pass (1.9): a count of one, worded apart (English needs it)
   resultsCountOne: '1 個結果',
+  searchUnreadOne: '這本書有 1 個部分讀不到，沒有搜尋',
   pagesLeftInChapterOne: '本章還剩 1 頁',
   currentStreakOne: '目前連續 1 天',
   longestStreakOne: '最長紀錄 1 天',
@@ -726,6 +728,7 @@ const en: Record<I18nKey, string> = {
   noMatches: 'No results for “{q}”',
   resultsCount: '{n} results',
   resultsCountMore: 'More than {n} results',
+  searchUnread: '{n} parts of this book couldn’t be read or searched',
   smallerText: 'Smaller text',
   largerText: 'Larger text',
   readingSettings: 'Reading settings',
@@ -1238,6 +1241,7 @@ const en: Record<I18nKey, string> = {
   exportFailed: 'The notes couldn’t be exported: {reason}',
   // the copy and accessibility pass (1.9)
   resultsCountOne: '1 result',
+  searchUnreadOne: '1 part of this book couldn’t be read or searched',
   pagesLeftInChapterOne: '1 page left in this chapter',
   currentStreakOne: 'Current streak: 1 day',
   longestStreakOne: 'Longest streak: 1 day',

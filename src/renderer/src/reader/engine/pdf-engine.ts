@@ -650,16 +650,19 @@ export class PdfEngine implements ReaderEngine {
     return text
   }
 
-  async search(query: string, onResults: (results: SearchResult[]) => void, signal: AbortSignal): Promise<void> {
+  async search(query: string, onResults: (results: SearchResult[]) => void, signal: AbortSignal): Promise<number> {
     const q = query.trim().toLowerCase()
-    if (!q || !this.pdf) return
+    let unread = 0
+    if (!q || !this.pdf) return unread
     const results: SearchResult[] = []
     for (let n = 1; n <= this.pdf.numPages; n++) {
-      if (signal.aborted || this.destroyed) return
+      if (signal.aborted || this.destroyed) return unread
       let text: string
       try {
         text = await this.pageText(n)
-      } catch {
+      } catch (err) {
+        console.warn('search: could not read page', n, err)
+        unread++
         continue
       }
       const lower = text.toLowerCase()
@@ -686,6 +689,7 @@ export class PdfEngine implements ReaderEngine {
       if (results.length >= 1000) break
     }
     onResults([...results])
+    return unread
   }
 
   async showSearchResult(result: SearchResult, query: string): Promise<void> {
