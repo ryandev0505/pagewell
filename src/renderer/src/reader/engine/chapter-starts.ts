@@ -17,7 +17,7 @@ export interface Drawn {
 export type DrawnAt = (node: Node, letter?: number) => Drawn | undefined
 
 /** Elements that are drawn, not written: a chapter can open with one (an illustrated heading). */
-const PICTURES: ReadonlySet<string> = new Set(['img', 'svg', 'image', 'video', 'canvas'])
+export const PICTURES: ReadonlySet<string> = new Set(['img', 'svg', 'image', 'video', 'canvas'])
 
 /**
  * How many pieces of markup a chapter's start is looked for past its anchor: the heading
@@ -46,7 +46,7 @@ function following(node: Node, root: Node): Node | null {
 }
 
 /** The element a contents entry's target names in a chapter: by its id, or its name. */
-function targetIn(doc: Document, target: string): Element | null {
+export function targetIn(doc: Document, target: string): Element | null {
   const hash = target.indexOf('#')
   if (hash < 0) return null
   let id: string
@@ -61,6 +61,37 @@ function targetIn(doc: Document, target: string): Element | null {
   return doc.getElementsByName(id)[0] ?? null
 }
 
+/** Something a page draws: a picture, or the letter of a text at `letter`. */
+export interface DrawnThing {
+  node: Node
+  letter?: number
+  box: Drawn
+}
+
+/**
+ * The first thing drawn at or after a node (in a text, from its letter `from`): a picture or a
+ * letter. Looked for within MOST_START_PIECES pieces of markup.
+ */
+export function firstDrawn(start: Node, from = 0, drawnAt: DrawnAt = drawnOnPage): DrawnThing | undefined {
+  const root = start.ownerDocument!.documentElement
+  let node: Node | null = start
+  for (let i = 0; node && i < MOST_START_PIECES; i++, node = following(node, root)) {
+    if (node.nodeType === 1) {
+      if (!PICTURES.has((node as Element).localName)) continue
+      const box = drawnAt(node)
+      if (isDrawn(box)) return { node, box }
+    } else if (node.nodeType === 3) {
+      const skipped = node === start ? from : 0
+      const letter = (node.nodeValue ?? '').slice(skipped).search(/[^\s­]/)
+      if (letter < 0) continue
+      // (a letter not drawn, as in a hidden heading: what follows it may be)
+      const box = drawnAt(node, skipped + letter)
+      if (isDrawn(box)) return { node, letter: skipped + letter, box }
+    }
+  }
+  return undefined
+}
+
 /**
  * Where a chapter starts in its laid-out section, across it (down it, in vertical lines): the
  * first thing drawn at or after the element its contents entry points at, a picture or a
@@ -71,21 +102,8 @@ export function chapterStartAt(doc: Document, target: string, vertical: boolean,
   const el = targetIn(doc, target)
   if (!el) return undefined
   const across = (box: Drawn): number => (vertical ? box.top : box.left)
-  const root = doc.documentElement
-  let node: Node | null = el
-  for (let i = 0; node && i < MOST_START_PIECES; i++, node = following(node, root)) {
-    if (node.nodeType === 1) {
-      if (!PICTURES.has((node as Element).localName)) continue
-      const box = drawnAt(node)
-      if (isDrawn(box)) return across(box)
-    } else if (node.nodeType === 3) {
-      const letter = (node.nodeValue ?? '').search(/[^\s­]/)
-      if (letter < 0) continue
-      // (a letter not drawn, as in a hidden heading: what follows it may be)
-      const box = drawnAt(node, letter)
-      if (isDrawn(box)) return across(box)
-    }
-  }
+  const first = firstDrawn(el, 0, drawnAt)
+  if (first) return across(first.box)
   const own = drawnAt(el)
   return isDrawn(own) ? across(own) : undefined
 }

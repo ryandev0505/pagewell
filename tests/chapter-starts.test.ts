@@ -1,6 +1,6 @@
 import { DOMParser } from '@xmldom/xmldom'
 import { describe, expect, it } from 'vitest'
-import { chapterStartAt, Drawn, MOST_START_PIECES, sectionPage } from '../src/renderer/src/reader/engine/chapter-starts'
+import { chapterStartAt, Drawn, firstDrawn, MOST_START_PIECES, sectionPage } from '../src/renderer/src/reader/engine/chapter-starts'
 
 /** A chapter's document as a page lays it out: each element's box is in its data-at (left,top,width,height). */
 function chapter(body: string): Document {
@@ -61,6 +61,30 @@ describe('chapterStartAt', () => {
     const empty = '<span></span>'.repeat(MOST_START_PIECES)
     const doc = chapter(`<a id="far"/>${empty}<h2 data-at="620,40,300,30">CHAPTER VII.</h2>`)
     expect(chapterStartAt(doc, 'text.xhtml#far', false, drawnAt)).toBeUndefined()
+  })
+})
+
+describe('firstDrawn', () => {
+  const at = (doc: Document, name: string): Element => doc.getElementsByTagName(name)[0]
+
+  it('gives the letter a text is drawn from, past its spaces', () => {
+    const p = at(chapter('<p data-at="10,40,500,20">  Alice was beginning</p>'), 'p')
+    expect(firstDrawn(p, 0, drawnAt)).toMatchObject({ node: p.firstChild, letter: 2 })
+  })
+
+  it('looks in a text from the letter asked for, and in what follows from its beginning', () => {
+    const doc = chapter('<p data-at="10,40,500,20">Down the rabbit-hole </p><h2 data-at="10,80,500,20">CHAPTER II.</h2>')
+    const text = at(doc, 'p').firstChild!
+    expect(firstDrawn(text, 4, drawnAt)).toMatchObject({ node: text, letter: 5 })
+    // (from the end of the text)
+    expect(firstDrawn(text, 20, drawnAt)).toMatchObject({ node: at(doc, 'h2').firstChild, letter: 0 })
+  })
+
+  it('gives a picture, which has no letter', () => {
+    const doc = chapter('<div><img src="plate.jpg" data-at="620,20,400,500"/></div><p data-at="1240,20,500,20">After it.</p>')
+    const first = firstDrawn(at(doc, 'div'), 0, drawnAt)
+    expect(first?.node).toBe(at(doc, 'img'))
+    expect(first?.letter).toBeUndefined()
   })
 })
 
