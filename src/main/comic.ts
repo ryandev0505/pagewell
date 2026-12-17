@@ -42,11 +42,13 @@ const HEADS = [1024, 4096, 16 * 1024, 64 * 1024, 256 * 1024, 1024 * 1024]
 /** The pictures pages are made of. Not AVIF: how large one is can't be told from its header (image-size.ts). */
 const PICTURE = /\.(jpe?g|png|gif|webp|bmp)$/i
 
+/** A name's folders and file. A "/" or "./" in front, which some tools write, is the zip's own folder. */
+const splitName = (name: string): string[] => name.split(/[\\/]+/).filter((part) => part && part !== '.')
+
 /** An entry's name in parts, or null for one that names a place outside the zip's folder. */
 function nameParts(name: string): string[] | null {
-  if (/^([a-z]:|[\\/])/i.test(name)) return null
-  const parts = name.split(/[\\/]+/).filter(Boolean)
-  return parts.some((part) => part === '..' || part === '.') ? null : parts
+  const parts = splitName(name)
+  return /^[a-z]:/i.test(parts[0] ?? '') || parts.includes('..') ? null : parts
 }
 
 /**
@@ -69,8 +71,8 @@ const isCover = (file: string): boolean => /^cover\.[^.]+$/i.test(file)
  * In a folder, a picture named cover comes first.
  */
 export function comparePages(a: string, b: string): number {
-  const pa = a.split(/[\\/]+/).filter(Boolean)
-  const pb = b.split(/[\\/]+/).filter(Boolean)
+  const pa = splitName(a)
+  const pb = splitName(b)
   for (let i = 0; i < Math.min(pa.length, pb.length); i++) {
     const aFolder = i < pa.length - 1
     const bFolder = i < pb.length - 1
@@ -202,8 +204,7 @@ export function isComic(path: string): Promise<boolean> {
 /** The folder an entry is in ('' at the top), or undefined when its name is not text. */
 function folderOf(entry: ZipEntry): string | undefined {
   if (!entry.utf8Name) return undefined
-  const parts = entry.name.split(/[\\/]+/).filter(Boolean)
-  return parts.slice(0, -1).join('/')
+  return splitName(entry.name).slice(0, -1).join('/')
 }
 
 /** A picture's size from its header. `spend` is told how much was inflated for it. */
@@ -240,8 +241,8 @@ async function pageSizes(reader: ZipReader, entries: ZipEntry[]): Promise<ComicP
 async function readContents(comic: OpenComic): Promise<ComicContents> {
   const pages = await pageSizes(comic.reader, comic.pages)
   // ComicInfo.xml at the top, or else in a folder (a comic zipped with its folder)
-  const infos = comic.reader.entries.filter((e) => /(^|[\\/])ComicInfo\.xml$/i.test(e.name) && nameParts(e.name) && !e.name.startsWith('__MACOSX'))
-  const info = infos.find((e) => !/[\\/]/.test(e.name)) ?? infos[0]
+  const infos = comic.reader.entries.filter((e) => /(^|[\\/])ComicInfo\.xml$/i.test(e.name) && nameParts(e.name) && splitName(e.name)[0] !== '__MACOSX')
+  const info = infos.find((e) => splitName(e.name).length === 1) ?? infos[0]
   let comicInfo: string | undefined
   if (info && info.size <= COMIC_LIMITS.comicInfo) {
     comicInfo = await comic.reader
