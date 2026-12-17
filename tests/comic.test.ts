@@ -131,6 +131,16 @@ describe('a comic’s file', () => {
     expect(sorted(['第10話/1.jpg', '第2話/10.jpg', '第2話/9.jpg'])).toEqual(['第2話/9.jpg', '第2話/10.jpg', '第10話/1.jpg'])
     expect(sorted(['v1/ch2/1.png', 'v1/1.png', 'v1/cover.png', 'v1/ch1/1.png'])).toEqual(['v1/cover.png', 'v1/1.png', 'v1/ch1/1.png', 'v1/ch2/1.png'])
     expect(sorted(['Ch 1 extra/1.png', 'Ch 1/1.png'])).toEqual(['Ch 1/1.png', 'Ch 1 extra/1.png'])
+    // a scanner's second and later pages have a number, the first has none
+    expect(sorted(['scan (10).jpg', 'scan (2).jpg', 'scan.jpg', 'scan (2).png'])).toEqual(['scan.jpg', 'scan (2).jpg', 'scan (2).png', 'scan (10).jpg'])
+    // numbered in Chinese
+    const numerals = ['一', '二', '三', '九', '十', '十一', '二十', '二十一', '九十九', '一百', '一百零五', '一百二十']
+    const pages = numerals.map((n) => `第${n}頁.jpg`)
+    expect(sorted([...pages].reverse())).toEqual(pages)
+    const chapters = numerals.map((n) => `第${n}话/1.jpg`)
+    expect(sorted([...chapters].reverse())).toEqual(chapters)
+    expect(sorted(['十.jpg', '兩.jpg', '一.jpg'])).toEqual(['一.jpg', '兩.jpg', '十.jpg'])
+    expect(sorted(['二〇一〇.jpg', '二〇〇九.jpg'])).toEqual(['二〇〇九.jpg', '二〇一〇.jpg'])
   })
 
   it('gives its pages with their sizes, and its ComicInfo.xml', async () => {

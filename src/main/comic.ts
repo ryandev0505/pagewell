@@ -12,6 +12,7 @@
 // - many entries pointing at one picture's bytes: zip.ts refuses entries that overlap.
 import { stat } from 'fs/promises'
 import { imageSize, imageType, isOversized, type ImageSize } from '../shared/image-size'
+import { naturalOrder } from '../shared/natural-order'
 import type { ComicContents, ComicPage } from '../shared/types'
 import { BACKUP_MANIFEST } from './backup'
 import { ENCRYPTED, ZipError, ZipReader, type ZipEntry } from './zip'
@@ -61,14 +62,14 @@ export function isPageName(name: string): boolean {
   return parts[0] !== '__MACOSX' && parts.every((part) => !part.startsWith('.'))
 }
 
-const collator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' })
-
 const isCover = (file: string): boolean => /^cover\.[^.]+$/i.test(file)
 
+const withoutExtension = (file: string): string => file.replace(/\.[^.]+$/, '')
+
 /**
- * The order of two pages by their names, as people number them: page2 before page10,
- * folder by folder (第2話/ before 第10話/), the pictures beside a folder before those in it.
- * In a folder, a picture named cover comes first.
+ * The order of two pages by their names, as people number them: page2 before page10, 第二頁
+ * before 第十頁, scan.jpg before "scan (2).jpg"; folder by folder (第2話/ before 第10話/), the
+ * pictures beside a folder before those in it. In a folder, a picture named cover comes first.
  */
 export function comparePages(a: string, b: string): number {
   const pa = splitName(a)
@@ -78,7 +79,7 @@ export function comparePages(a: string, b: string): number {
     const bFolder = i < pb.length - 1
     if (aFolder !== bFolder) return aFolder ? 1 : -1
     if (!aFolder && isCover(pa[i]) !== isCover(pb[i])) return isCover(pa[i]) ? -1 : 1
-    const order = collator.compare(pa[i], pb[i]) || (pa[i] < pb[i] ? -1 : pa[i] > pb[i] ? 1 : 0)
+    const order = (!aFolder && naturalOrder(withoutExtension(pa[i]), withoutExtension(pb[i]))) || naturalOrder(pa[i], pb[i])
     if (order) return order
   }
   return pa.length - pb.length
