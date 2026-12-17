@@ -521,25 +521,26 @@ class Writer {
   }
 }
 
-/** How deep the contents go: parts, chapters, and what is in a chapter. */
-const CONTENTS_DEPTH = 3
-
-/** The contents: the sections that have titles, one in another, and the notes. */
+/**
+ * The contents: the sections that have titles, one in another as deep as they go (the
+ * chapters of War and Peace are a fourth level, in a part of a volume of the book), and the
+ * notes.
+ */
 function contents(book: Element, parts: Part[], writer: Writer): NavEntry[] {
-  const entries = (parent: Element, depth: number): NavEntry[] =>
+  const entries = (parent: Element): NavEntry[] =>
     childElements(parent)
       .filter(isSection)
       .flatMap((section) => {
         const title = child(section, 'title')
         const label = title ? childElements(title).map(textOf).filter(Boolean).join(' ') : ''
         const href = writer.href(section)
-        const inner = depth < CONTENTS_DEPTH ? entries(section, depth + 1) : []
+        const inner = entries(section)
         return label && href ? [{ label, href, children: inner }] : inner
       })
   const bodies = childElements(book).filter((el) => nameOf(el) === 'body')
   const out: NavEntry[] = []
   for (const [i, body] of bodies.entries()) {
-    if (i === 0 || !isNotes(body)) out.push(...entries(body, 1))
+    if (i === 0 || !isNotes(body)) out.push(...entries(body))
     else {
       const label = textOf(child(body, 'title'))
       const part = parts.find((p) => p.notes && p.nodes.some((node) => node.parentNode === body))

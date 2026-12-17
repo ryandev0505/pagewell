@@ -7,6 +7,9 @@ import { getEngine, isPdf, recordJump, removeBookmark, setPanel, useReader } fro
 
 type Tab = 'toc' | 'thumbs'
 
+/** The deepest level of the contents that is set in further than the one above it: the rest keep their width. */
+const DEEPEST_INDENT = 5
+
 function TocRows({ items, currentId }: { items: TocItem[]; currentId?: string }): React.JSX.Element {
   return (
     <>
@@ -14,7 +17,7 @@ function TocRows({ items, currentId }: { items: TocItem[]; currentId?: string })
         <div key={item.id}>
           <button
             className={`toc-row${item.id === currentId ? ' current' : ''}`}
-            style={{ paddingLeft: 14 + item.level * 16 }}
+            style={{ paddingLeft: 14 + Math.min(item.level, DEEPEST_INDENT) * 16 }}
             data-current={item.id === currentId || undefined}
             onClick={() => {
               recordJump()

@@ -265,7 +265,16 @@ test.describe.serial('Pagewell FB2 books', () => {
       faulty,
       `<?xml version="1.0"?><!DOCTYPE FictionBook [<!ENTITY a "boom"><!ENTITY b "&a;&a;&a;">]><FictionBook xmlns:l="http://www.w3.org/1999/xlink"><description><title-info><book-title>Faulty Tale</book-title></title-info></description><body><section><title><p>One</p></title><p>First <emphasis>words</p><p>&b; R&D</p><image l:href="#none"/><p>Last words.<script>document.title='run'</script></p></section><section><title><p>Two</p></title><p>The end.</p></section></body></FictionBook>`
     )
-    await addFiles(opened, [join(FIXTURES, 'chekhov.fb2'), zipped, faulty])
+    // as War and Peace is laid out, with 60 chapters, and one that goes on nine levels further
+    const titled = (title: string, inside: string): string => `<section><title><p>${title}</p></title>${inside}</section>`
+    const chapters = Array.from({ length: 60 }, (_, i) => titled(`Chapter ${i + 1}`, `<p>The text of ${i + 1}.</p>`)).join('')
+    const deep = Array.from({ length: 9 }, (_, i) => i).reduceRight((inside, i) => titled(`A scene ${i + 5} levels deep`, inside), '<p>The end.</p>')
+    const volumes = join(dir, 'volumes.fb2')
+    writeFileSync(
+      volumes,
+      `<?xml version="1.0"?><FictionBook><description><title-info><book-title>Volumes</book-title></title-info></description><body>${titled('The Novel', titled('Volume One', titled('Part One', chapters + titled('Last Chapter', deep))))}</body></FictionBook>`
+    )
+    await addFiles(opened, [join(FIXTURES, 'chekhov.fb2'), zipped, faulty, volumes])
   })
   test.afterAll(async () => opened?.app.close())
 
@@ -362,6 +371,29 @@ test.describe.serial('Pagewell FB2 books', () => {
       return found
     })
     expect(past).toEqual([])
+  })
+
+  test('its contents hold every chapter, however deep, in a panel that has room for them', async () => {
+    const reader = await openFile(opened, 'volumes.fb2')
+    await reader.mouse.move(300, 20)
+    await reader.click('button[aria-label="目錄"]')
+    const rows = reader.locator('#toc-panel .toc-row')
+    await expect(rows).toHaveCount(3 + 61 + 9)
+    // each level is set in, down to one that still leaves its label room
+    const last = rows.last()
+    await last.scrollIntoViewIfNeeded()
+    await expect(last).toHaveText(/A scene 13 levels deep/)
+    const room = await reader.locator('#toc-panel .panel-scroll').evaluate((el) => {
+      const left = (row: Element): number => row.querySelector('.toc-label')!.getBoundingClientRect().left - el.getBoundingClientRect().left
+      const all = [...el.querySelectorAll('.toc-row')]
+      return { sideways: el.scrollWidth - el.clientWidth, first: left(all[0]), chapter: left(all[3]), last: left(all[all.length - 1]), width: el.clientWidth }
+    })
+    expect(room.sideways).toBe(0)
+    expect(room.chapter).toBeGreaterThan(room.first + 40)
+    expect(room.last).toBeLessThan(room.width / 3)
+    await rows.filter({ hasText: 'Chapter 57' }).click()
+    await expect.poll(() => text(reader)).toContain('The text of 57.')
+    await close(reader)
   })
 
   test('a book with faults in its markup is read to its end, and nothing in it runs or expands', async () => {

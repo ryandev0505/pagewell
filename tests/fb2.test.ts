@@ -174,6 +174,14 @@ describe('an FB2 book', () => {
     ])
   })
 
+  it('lists its sections however deep they are: a chapter in a part of a volume of a book', async () => {
+    const within = (titles: string[]): string => (titles.length ? `<section><title><p>${titles[0]}</p></title>${within(titles.slice(1))}</section>` : '<p>Text.</p>')
+    const titles = ['Book', 'Volume', 'Part', 'Chapter', 'Scene', 'Beat']
+    const files = await made(fb2(`<body>${within(titles)}</body>`))
+    expect(links(files['nav.xhtml']).map(([, label]) => label)).toEqual(titles)
+    expect(files['nav.xhtml'].match(/<ol>/g)).toHaveLength(titles.length)
+  })
+
   it('cuts a novel in one section into pieces, and keeps all of it', async () => {
     const text = Array.from({ length: 300 }, (_, i) => `<p>${i}: ${'x'.repeat(1000)}</p>`).join('')
     const files = await made(fb2(`<body><section>${text}</section></body>`))
