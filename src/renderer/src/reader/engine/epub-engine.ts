@@ -222,6 +222,9 @@ export class EpubEngine implements ReaderEngine {
   private foundChapters: FoundChapter[] = []
   /** where contents entries that point into the middle of a section start (href → CFI) */
   private anchorCfis = new Map<string, string>()
+  /** still to be done: the anchors those point at looked up, and the chapters in the text found */
+  private anchorsSought = true
+  private chaptersSought = false
   private resizeObserver: ResizeObserver | null = null
   private resizeTimer: ReturnType<typeof setTimeout> | null = null
   private lastSize = ''
@@ -333,11 +336,12 @@ export class EpubEngine implements ReaderEngine {
       }
     }
 
+    // a Chinese book converted from plain text lists no chapters: find them in the text
+    this.chaptersSought = this.chinese && this.flatToc.length <= 2
     await this.createRendition(this.opts.initialLocation ?? (await this.startOfText()))
     void this.locateAnchors()
     void this.locateStoryEnd()
-    // a Chinese book converted from plain text lists no chapters: find them in the text
-    if (this.chinese && this.flatToc.length <= 2) void this.findChapters()
+    if (this.chaptersSought) void this.findChapters()
 
     if (!this.locationsReady) {
       // Generating locations reads the whole book; do it after first paint.
@@ -568,7 +572,12 @@ export class EpubEngine implements ReaderEngine {
       // (a chapter held in memory costs megabytes in a long Chinese book; the page shown has its own copy)
       section.unload()
     }
-    if (this.destroyed || found.length < 2) return
+    if (this.destroyed) return
+    this.chaptersSought = false
+    if (found.length < 2) {
+      this.emitRelocation()
+      return
+    }
     this.foundChapters = found
     this.buildToc(this.navItems)
     this.updateTocPages()
@@ -592,6 +601,7 @@ export class EpubEngine implements ReaderEngine {
     }
     visit(this.navItems)
     const sections = ((this.book.spine as any).spineItems ?? []) as Section[]
+    const shared = [...bySection.values()].some((navs) => navs.length > 1)
     for (const [index, navs] of bySection) {
       if (this.destroyed) return
       const section = sections[index]
@@ -622,7 +632,12 @@ export class EpubEngine implements ReaderEngine {
       }
       section.unload()
     }
-    if (this.destroyed || !this.anchorCfis.size) return
+    if (this.destroyed) return
+    this.anchorsSought = false
+    if (!this.anchorCfis.size) {
+      if (shared) this.emitRelocation()
+      return
+    }
     this.buildToc(this.navItems)
     this.updateTocPages()
     this.opts.events.onTocChanged?.(this.toc)
@@ -1126,6 +1141,11 @@ export class EpubEngine implements ReaderEngine {
     return found
   }
 
+  /** Whether chapters may yet be found to start inside a section: how much of one is left isn't known till then. */
+  private mayHoldChapters(section: number): boolean {
+    return this.chaptersSought || (this.anchorsSought && this.flatToc.filter((entry) => entry.spineIndex === section).length > 1)
+  }
+
   /** The chapter after a position's, when it starts later in the same section. */
   private nextChapterInSection(spineIndex: number, cfi: string): FlatToc | undefined {
     return this.flatToc.find((entry) => entry.spineIndex === spineIndex && entry.cfi && !this.startsBy(entry, spineIndex, cfi))
@@ -1287,7 +1307,9 @@ export class EpubEngine implements ReaderEngine {
     } else {
       const sd = loc.start.displayed
       const ed = loc.end.displayed
-      if (loc.end.index === loc.start.index && ed?.total) {
+      // the section's last page is the chapter's, unless another chapter starts in it
+      const next = this.nextChapterInSection(loc.end.index, loc.end.cfi)
+      if (loc.end.index === loc.start.index && ed?.total && !next && !this.mayHoldChapters(loc.end.index)) {
         relocation.pagesLeftInChapter = Math.max(0, ed.total - ed.page)
       }
       if (this.estimator) {
@@ -1347,14 +1369,10 @@ export class EpubEngine implements ReaderEngine {
         this.updateTocPages()
         // a chapter that ends inside this section: count up to the page the next one starts on,
         // where it is laid out (not known there, the chapter's pages left are not named)
-        const next = this.nextChapterInSection(loc.end.index, loc.end.cfi)
-        if (next) {
-          const start = next.cfi ? this.chapterStarts.get(next.cfi) : undefined
-          if (start === undefined) delete relocation.pagesLeftInChapter
-          else {
-            const nextPage = this.estimator.pagesBefore(next.spineIndex) + start
-            relocation.pagesLeftInChapter = Math.max(0, nextPage - 1 - (relocation.pageRight ?? relocation.pageLeft))
-          }
+        const start = next?.cfi ? this.chapterStarts.get(next.cfi) : undefined
+        if (next && start !== undefined) {
+          const nextPage = this.estimator.pagesBefore(next.spineIndex) + start
+          relocation.pagesLeftInChapter = Math.max(0, nextPage - 1 - (relocation.pageRight ?? relocation.pageLeft))
         }
       }
     }
