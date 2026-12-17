@@ -89,6 +89,11 @@ export function SearchPanel({ anchorRef }: { anchorRef: RefObject<HTMLElement | 
   const totalPages = useReader((s) => (s.relocation ? namedPages(s.relocation).total : undefined)) ?? 0
   const pageNum = /^\d{1,5}$/.test(query.trim()) ? parseInt(query.trim(), 10) : NaN
   const pageQuery = totalPages > 0 && pageNum >= 1 && pageNum <= totalPages ? pageNum : null
+  const goToPage = (page: number): void => {
+    recordJump()
+    void getEngine()?.goToPage(page)
+    setPanel(null)
+  }
 
   let status = ''
   if (searching && !results.length) status = t('searching')
@@ -122,10 +127,11 @@ export function SearchPanel({ anchorRef }: { anchorRef: RefObject<HTMLElement | 
             value={query}
             onChange={(e) => onChange(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                if (timer.current) clearTimeout(timer.current)
-                runSearch(query)
-              }
+              if (e.key !== 'Enter') return
+              if (timer.current) clearTimeout(timer.current)
+              // (what it finds as text is listed by itself, a moment after the number is typed)
+              if (pageQuery !== null) goToPage(pageQuery)
+              else runSearch(query)
             }}
           />
           {query && (
@@ -153,11 +159,7 @@ export function SearchPanel({ anchorRef }: { anchorRef: RefObject<HTMLElement | 
         <div className="search-goto">
           <button
             className="result-row goto-row"
-            onClick={() => {
-              recordJump()
-              void getEngine()?.goToPage(pageQuery)
-              setPanel(null)
-            }}
+            onClick={() => goToPage(pageQuery)}
           >
             <div className="result-excerpt">{t('goToPage', { n: pageQuery })}</div>
           </button>
