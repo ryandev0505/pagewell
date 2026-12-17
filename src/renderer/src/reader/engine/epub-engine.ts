@@ -48,11 +48,13 @@ import {
   buildFixedCss,
   EngineSettings,
   fontCss,
+  hasCaption,
   IMAGE_PAGE_CLASS,
   isImagePage,
   markStyle,
   MIN_SPREAD_WIDTH,
   NOTICE_PAD_CLASS,
+  PICTURE_CAPTION_CLASS,
   singleLine,
   ThemeColors,
   withMoreLetters
@@ -788,7 +790,9 @@ export class EpubEngine implements ReaderEngine {
     }
     style.textContent = this.chapterCss(doc, css)
     if (this.opts.fixedLayout) return
-    doc.documentElement.classList.toggle(IMAGE_PAGE_CLASS, isImagePage(doc))
+    const onePicture = isImagePage(doc)
+    doc.documentElement.classList.toggle(IMAGE_PAGE_CLASS, onePicture)
+    doc.documentElement.classList.toggle(PICTURE_CAPTION_CLASS, onePicture && hasCaption(doc))
     this.markPage(doc)
     markNoteLinks(doc)
     if (this.chineseParagraphs()) markUnindented(doc)
