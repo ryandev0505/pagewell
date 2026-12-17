@@ -3,7 +3,7 @@ import { closeSync, openSync, readSync, type Dirent } from 'fs'
 import { copyFile, readdir, rename, rm } from 'fs/promises'
 import { extname, join } from 'path'
 import { errorCode } from '../shared/data-safety'
-import { EXTENSION_FORMATS } from '../shared/types'
+import { EXTENSION_FORMATS, isOtherComic } from '../shared/types'
 
 /** A long import saves the library after this many books, so a crash loses at most these. */
 export const SAVE_EVERY_FILES = 20
@@ -12,8 +12,9 @@ export const MAX_FOLDER_FILES = 10_000
 /** How deep an import looks into subfolders. */
 const MAX_FOLDER_DEPTH = 16
 
+/** A file named as a book: a CBR is one too, which can't be added, to be told of. */
 function isBookFile(name: string): boolean {
-  return !!EXTENSION_FORMATS[extname(name).slice(1).toLowerCase()]
+  return !!EXTENSION_FORMATS[extname(name).slice(1).toLowerCase()] || isOtherComic(name)
 }
 
 /**

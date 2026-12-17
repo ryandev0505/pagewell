@@ -64,6 +64,9 @@ export function formatOfFile(name: string): BookFormat | null {
   return EXTENSION_FORMATS[ext.slice(1)] ?? null
 }
 
+/** Whether a file is named as a comic in an archive Pagewell doesn't read (RAR, 7-Zip, TAR, ACE). */
+export const isOtherComic = (name: string): boolean => /\.(cbr|cb7|cbt|cba)$/i.test(name)
+
 export interface BookRecord {
   id: string
   title: string

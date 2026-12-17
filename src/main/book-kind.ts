@@ -1,7 +1,7 @@
 // What a file is to the library: by its name, and for a zip by what is in it.
 import { basename } from 'path'
 import type { ImportRejectReason } from '../shared/data-safety'
-import { bookExtension, formatOfFile, type BookFormat } from '../shared/types'
+import { bookExtension, formatOfFile, isOtherComic, type BookFormat } from '../shared/types'
 import { isBackup } from './backup'
 import { isComic, isZippedFb2 } from './comic'
 
@@ -18,10 +18,12 @@ export async function bookKind(path: string): Promise<BookKind> {
   const name = basename(path)
   const format = formatOfFile(name)
   const extension = bookExtension(name)
-  if (!format) return { refused: 'unsupported' }
+  if (!format) return { refused: isOtherComic(name) ? 'comicArchive' : 'unsupported' }
   const zipped = format === 'comic' || extension === '.fb2.zip'
   if (!zipped) return { format, extension }
   if (await isBackup(path)) return { refused: 'backup' }
   if (await isZippedFb2(path)) return { format: 'fb2', extension: '.fb2.zip' }
-  return format === 'comic' && (await isComic(path)) ? { format, extension } : { refused: 'unsupported' }
+  if (format === 'comic' && (await isComic(path))) return { format, extension }
+  // (a CBZ is a format Pagewell reads: what is in this one isn't)
+  return { refused: extension === '.cbz' ? 'noPictures' : 'unsupported' }
 }

@@ -53,6 +53,7 @@ import {
   DEFAULT_SETTINGS,
   formatOfFile,
   ImportResult,
+  isOtherComic,
   Language,
   LibraryState,
   PageBackground,
@@ -1001,7 +1002,7 @@ export class LibraryStore {
       }
       if (!folder) {
         if (formatFromPath(path)) files.push(path)
-        else reject(path, 'unsupported')
+        else reject(path, isOtherComic(path) ? 'comicArchive' : 'unsupported')
         continue
       }
       try {
@@ -1028,6 +1029,8 @@ export class LibraryStore {
     const capped = (): void => {
       result.limited = MAX_FOLDER_FILES
     }
+    // zips in a folder that are no books: passed over without a word, as its other files are
+    const passedOver: string[] = []
     for (const path of await this.bookFilesOf(paths, reject, capped)) {
       try {
         const info = await stat(path)
@@ -1037,8 +1040,8 @@ export class LibraryStore {
         }
         const kind = await bookKind(path)
         if ('refused' in kind) {
-          // a zip found in a folder that is no book is passed over, as other files are
-          if (paths.includes(path)) reject(path, kind.refused)
+          if (paths.includes(path) || bookExtension(path) !== '.zip') reject(path, kind.refused)
+          else passedOver.push(path)
           continue
         }
         const { format, extension } = kind
@@ -1085,6 +1088,10 @@ export class LibraryStore {
         console.error('Import failed for', path, err)
         reject(path, fileErrorReason(errorCode(err)))
       }
+    }
+    // (a folder with nothing else in it had no books)
+    if (!result.added.length && !result.duplicates.length && !result.rejected.length) {
+      for (const path of paths) if (passedOver.some((zip) => zip.startsWith(path))) reject(path, 'noBooks')
     }
     if (result.added.length) this.flushLibrary()
     return result

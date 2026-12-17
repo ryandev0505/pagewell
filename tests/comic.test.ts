@@ -285,7 +285,7 @@ describe('adding zips to the library', () => {
     await zipOf(join('novels', 'backup.zip'), { 'a.txt': 'hello' })
     const result = await store.importFiles([docs, broken, fb2, wrong, join(dir, 'novels')])
     expect(result.rejected).toEqual([docs, broken, wrong])
-    expect(result.reasons?.[docs]).toBe('unsupported')
+    expect(result.reasons).toEqual({ [docs]: 'unsupported', [broken]: 'noPictures', [wrong]: 'unsupported' })
     expect(result.added.map((b) => [b.title, b.format])).toEqual([['tale', 'fb2'], ['photos', 'comic']])
     const [tale, photos] = result.added
     expect(tale.fileName).toBe(`${tale.id}.fb2.zip`)
@@ -295,6 +295,29 @@ describe('adding zips to the library', () => {
     // (its file, held open while it is read, can still be removed)
     await store.removeBooks([photos.id])
     expect(store.getBook(photos.id)).toBeUndefined()
+  })
+
+  it('says of each comic in a folder that could not be added why, and passes over what is no book', async () => {
+    const store = new LibraryStore(join(dir, 'library-mixed'))
+    const folder = join(dir, 'mixed')
+    mkdirSync(join(folder, 'more'), { recursive: true })
+    await zipOf(join('mixed', 'good.cbz'), { '1.png': png(1, 2) })
+    const empty = await zipOf(join('mixed', 'empty.cbz'), { 'readme.txt': 'hello' })
+    const broken = write(join('mixed', 'broken.cbz'), Buffer.from('not a zip'))
+    const rar = write(join('mixed', 'more', 'scan.CBR'), Buffer.from('Rar!'))
+    write(join('mixed', 'notes.docx'), Buffer.from('notes'))
+    await zipOf(join('mixed', 'fonts.zip'), { 'a.ttf': 'font' })
+    const result = await store.importFiles([folder])
+    expect(result.added.map((b) => b.title)).toEqual(['good'])
+    expect(result.reasons).toEqual({ [broken]: 'noPictures', [empty]: 'noPictures', [rar]: 'comicArchive' })
+    expect(result.rejected).toHaveLength(3)
+    // picked by itself too
+    expect((await store.importFiles([rar])).reasons).toEqual({ [rar]: 'comicArchive' })
+    // a folder that gave nothing at all says so
+    const fonts = join(dir, 'fonts')
+    mkdirSync(fonts)
+    await zipOf(join('fonts', 'fonts.zip'), { 'a.ttf': 'font' })
+    expect((await store.importFiles([fonts])).reasons).toEqual({ [fonts]: 'noBooks' })
   })
 
   it('reads the FB2 in a zip, and only an FB2 whose name stays in it', async () => {
