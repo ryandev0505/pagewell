@@ -1,0 +1,383 @@
+import { expect, Page, test } from '@playwright/test'
+import { mkdtempSync, readFileSync, writeFileSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
+import JSZip from 'jszip'
+import { FIXTURES, importFixtures, launchApp, Launched, openReader } from './launch'
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
+// The place a reader is at, through every new layout of the book: another size of type or of
+// window, one page or two, vertical lines. Each used to show the page the last one began on,
+// and take where that page began for the place: four sizes up and four down, and the reader
+// was pages back from where they had been.
+
+let ctx: Launched
+
+interface At {
+  section: number
+  page: number
+  total: number
+  words: string
+  location: string
+  place: string
+  saved: string
+}
+
+/** Where the pages in view are, or null while they are being laid out. */
+async function at(page: Page): Promise<At | null> {
+  return page.evaluate(() => {
+    const { useReader, getEngine } = (window as any).__folioReader
+    const { relocation, data } = useReader.getState()
+    const engine = getEngine()
+    const start = engine?.location?.start
+    if (!relocation || !start) return null
+    return {
+      section: start.index,
+      page: start.displayed.page,
+      total: start.displayed.total,
+      words: engine.visibleText().replace(/\s+/g, '').slice(0, 20),
+      location: relocation.location,
+      place: relocation.place,
+      saved: data.location
+    }
+  })
+}
+
+/** ...once they have been still for a while. */
+async function settled(page: Page): Promise<At> {
+  let last = ''
+  let still = 0
+  for (let i = 0; i < 75; i++) {
+    await page.waitForTimeout(200)
+    const now = await at(page)
+    const key = JSON.stringify(now)
+    still = now && key === last ? still + 1 : 0
+    last = key
+    if (still >= 3) return now!
+  }
+  throw new Error(`the page does not come to rest: ${last}`)
+}
+
+async function waitReady(page: Page): Promise<void> {
+  await page.waitForFunction(() => (window as any).__folioReader?.useReader.getState().status === 'ready', null, { timeout: 60_000 })
+  await page.waitForFunction(() => !!(window as any).__folioReader.useReader.getState().relocation, null, { timeout: 30_000 })
+}
+
+/** (Sizes a 1024×768 screen can show, as CI's is.) */
+async function resize(width: number, height: number): Promise<void> {
+  await ctx.app.evaluate(
+    ({ BrowserWindow }, box) => {
+      const reader = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('window=reader'))!
+      reader.setContentSize(box.width, box.height)
+    },
+    { width, height }
+  )
+}
+
+/** Opens a book in a window of one size on every PC, and turns some pages into one of its chapters. */
+async function openAt(title: string, chapter: number, turns: number, forward = 'ArrowRight'): Promise<{ reader: Page; home: At }> {
+  const reader = await openReader(ctx.app, ctx.library, title)
+  await waitReady(reader)
+  await resize(1000, 700)
+  await settled(reader)
+  await reader.evaluate((n) => {
+    const engine = (window as any).__folioReader.getEngine()
+    return engine.goToToc(engine.flatToc[n].item)
+  }, chapter)
+  await settled(reader)
+  for (let i = 0; i < turns; i++) {
+    const { location } = (await at(reader))!
+    await reader.keyboard.press(forward)
+    await expect.poll(async () => (await at(reader))?.location).not.toBe(location)
+  }
+  return { reader, home: await settled(reader) }
+}
+
+/** Presses keys one after another, each once the page has been laid out for the one before. */
+async function press(reader: Page, ...keys: string[]): Promise<At> {
+  let now = await settled(reader)
+  for (const key of keys) {
+    await reader.keyboard.press(key)
+    now = await settled(reader)
+  }
+  return now
+}
+
+const LARGER = 'Control+='
+const SMALLER = 'Control+-'
+const times = (n: number, key: string): string[] => Array(n).fill(key)
+
+async function setVertical(reader: Page): Promise<At> {
+  await reader.click('button[aria-label="閱讀設定"]')
+  await reader.locator('.reading-pane .rp-toggle:has-text("直排") button').click()
+  await reader.keyboard.press('Escape')
+  await reader.waitForTimeout(500)
+  return settled(reader)
+}
+
+test.describe.serial('The place a reader is at', () => {
+  test.beforeAll(async () => {
+    ctx = await launchApp()
+    await importFixtures(ctx.library, [
+      'alice.epub',
+      'alice-one-file.epub',
+      'xiyouji.epub',
+      'vertical.epub',
+      'fixed.epub',
+      'sample.pdf'
+    ])
+  })
+
+  test.afterAll(async () => {
+    await ctx?.app.close()
+  })
+
+  for (const book of [
+    { name: 'English', title: 'Wonderland', chapter: 3, forward: 'ArrowRight' },
+    { name: 'Chinese', title: '西遊記', chapter: 3, forward: 'ArrowRight' },
+    { name: 'Chinese in vertical lines', title: '直排本', chapter: 0, forward: 'ArrowLeft' }
+  ]) {
+    test(`${book.name}: sizes of type and window tried, and back, come back to the page`, async () => {
+      const { reader, home } = await openAt(book.title, book.chapter, 4, book.forward)
+      expect(home.page, 'well into its chapter').toBeGreaterThan(3)
+
+      for (const [tried, sizes] of [
+        ['four sizes up and back', [...times(4, LARGER), ...times(4, SMALLER)]],
+        ['three sizes down and back', [...times(3, SMALLER), ...times(3, LARGER)]]
+      ] as const) {
+        // at every size the words the reader was at are on the page (the line they begin can
+        // go on over it), and the place saved is still theirs
+        for (const key of sizes) {
+          const now = await press(reader, key)
+          expect(now.saved, `the place saved, ${tried}`).toBe(home.saved)
+          expect(now.place).toBe(home.place)
+          const shown: string = await reader.evaluate(() => (window as any).__folioReader.getEngine().visibleText().replace(/\s+/g, ''))
+          expect(shown).toContain(home.words.slice(0, 3))
+        }
+        expect(await settled(reader), tried).toEqual(home)
+      }
+
+      for (const [width, height] of [[820, 640], [900, 560], [1000, 700]]) {
+        await resize(width, height)
+        await settled(reader)
+      }
+      expect(await settled(reader), 'the window resized and back').toEqual(home)
+
+      // moved on, the reader is at the new page
+      await reader.keyboard.press(book.forward)
+      await expect.poll(async () => (await at(reader))?.page).toBeGreaterThan(home.page)
+      const next = await settled(reader)
+      expect(next.place).toBe(next.location)
+      expect(next.saved).toBe(next.location)
+      await reader.close()
+    })
+  }
+
+  test('one page or two, vertical lines or horizontal ones: back as they were, the page is too', async () => {
+    const { reader, home } = await openAt('西遊記', 3, 3)
+    const onePage = (one: boolean): Promise<unknown> =>
+      ctx.library.evaluate(
+        (customizations) => window.folio.updateSettings({ reader: { customizations } } as never),
+        one ? Object.fromEntries(['book', 'classic', 'elegant', 'clear', 'ming', 'hei'].map((style) => [style, { multipleColumns: false }])) : {}
+      )
+    const across = (): Promise<number> => reader.evaluate(() => (window as any).__folioReader.getEngine().pagesAcross)
+    const two = await across()
+    for (let i = 0; i < 2; i++) {
+      await onePage(true)
+      await expect.poll(across).toBe(1)
+      await settled(reader)
+      await onePage(false)
+      await expect.poll(across).toBe(two)
+      expect(await settled(reader)).toEqual(home)
+    }
+    for (let i = 0; i < 2; i++) {
+      expect((await setVertical(reader)).place).toBe(home.place)
+      expect(await setVertical(reader)).toEqual(home)
+    }
+    await reader.close()
+  })
+
+  test('closed at a size being tried, a book opens on the words it was left at', async () => {
+    const { reader, home } = await openAt('西遊記', 5, 3)
+    const tried = await press(reader, ...times(3, LARGER))
+    expect(tried.saved).toBe(home.saved)
+    await reader.close()
+
+    const again = await openReader(ctx.app, ctx.library, '西遊記')
+    await waitReady(again)
+    const asOpened = await settled(again)
+    expect(asOpened.place).toBe(home.place)
+    // (a window opened again can be a little larger or smaller)
+    await resize(1000, 700)
+    expect(await settled(again)).toEqual(tried)
+    expect(await press(again, ...times(3, SMALLER))).toEqual(home)
+    await again.close()
+  })
+
+  test('a bookmark made at another size, and the way back from a jump, keep to the reader’s place', async () => {
+    const { reader, home } = await openAt('Wonderland', 4, 4)
+    const marked = reader.locator('.bookmark-btn.on')
+    await press(reader, ...times(3, LARGER))
+    await reader.keyboard.press('Control+d')
+    await expect(marked).toHaveCount(1)
+    expect(await press(reader, ...times(3, SMALLER))).toEqual(home)
+    // the bookmark is of the words the reader was at: this page still has it, and gives it up
+    await expect(marked).toHaveCount(1)
+    await reader.keyboard.press('Control+d')
+    await expect(marked).toHaveCount(0)
+
+    // gone to another chapter and back, from another size
+    await press(reader, ...times(2, LARGER))
+    await reader.keyboard.press('Control+t')
+    await reader.click('.toc-row:has-text("CHAPTER IX.")')
+    await expect.poll(async () => (await at(reader))?.section).not.toBe(home.section)
+    await settled(reader)
+    await reader.click('.jump-btn.left')
+    await expect.poll(async () => (await at(reader))?.place).toBe(home.place)
+    expect(await press(reader, ...times(2, SMALLER))).toEqual(home)
+    await reader.close()
+  })
+
+  test('a chapter gone to that begins partway down a page stays in view at every size', async () => {
+    const { reader, home } = await openAt('Alice in One File', 1, 0)
+    for (const key of [...times(3, LARGER), ...times(3, SMALLER)]) {
+      await press(reader, key)
+      const shown: string = await reader.evaluate(() => (window as any).__folioReader.getEngine().visibleText().replace(/\s+/g, ''))
+      expect(shown).toContain('CHAPTERII.')
+    }
+    expect(await settled(reader)).toEqual(home)
+    await reader.close()
+  })
+
+  test('in a narrow window, where the margins follow the size of type, each size shows whole columns', async () => {
+    const { reader } = await openAt('Alice in One File', 2, 3)
+    await resize(700, 640)
+    await settled(reader)
+    for (const key of [...times(3, SMALLER), ...times(4, LARGER), SMALLER]) {
+      await press(reader, key)
+      const page = await reader.evaluate(() => {
+        const { manager } = (window as any).__folioReader.getEngine().rendition
+        return { off: manager.container.scrollLeft % manager.layout.delta, width: manager.layout.delta }
+      })
+      expect(Math.min(page.off, page.width - page.off), `how far the column is from the page's edge after ${key}`).toBeLessThanOrEqual(1)
+    }
+    await reader.close()
+  })
+
+  test('a page that holds only a picture stays in view', async () => {
+    // a plate on a page of its own in the middle of a chapter, as Project Gutenberg's illustrated books have
+    const zip = await JSZip.loadAsync(readFileSync(join(FIXTURES, 'alice-one-file.epub')))
+    const chapters = (await zip.file('OEBPS/chapters.xhtml')!.async('string')).split('</p>')
+    chapters[8] += '</p><div id="plate" style="break-before: column; break-after: column"><svg xmlns="http://www.w3.org/2000/svg" width="200" height="260"><rect width="200" height="260" fill="#678"/></svg></div><p>After the plate.'
+    zip.file('OEBPS/chapters.xhtml', chapters.join('</p>'))
+    const opf = await zip.file('OEBPS/content.opf')!.async('string')
+    zip.file('OEBPS/content.opf', opf.replaceAll('Alice in One File', 'Alice with a Plate').replace(/(<dc:identifier[^>]*>)/, '$1plate-'))
+    const path = join(mkdtempSync(join(tmpdir(), 'pagewell-plate-')), 'plate.epub')
+    writeFileSync(path, await zip.generateAsync({ type: 'nodebuffer' }))
+    const books = await ctx.library.evaluate(async (p) => {
+      const count = (await window.folio.getLibrary()).books.length
+      await window.folio.importFiles([p])
+      return count
+    }, path)
+    await expect
+      .poll(() => ctx.library.evaluate(async () => (await window.folio.getLibrary()).books.filter((b) => b.metadataReady).length))
+      .toBe(books + 1)
+
+    const reader = await openReader(ctx.app, ctx.library, 'Alice with a Plate')
+    await waitReady(reader)
+    await resize(700, 640)
+    await settled(reader)
+    const plateIn = (page: Page): Promise<boolean> =>
+      page.evaluate(() => {
+        const view = document.querySelector('.reader-viewport')!.getBoundingClientRect()
+        return [...document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')].some((frame) => {
+          const picture = frame.contentDocument?.querySelector('#plate svg')?.getBoundingClientRect()
+          const left = picture && frame.getBoundingClientRect().left + picture.left
+          return left !== undefined && left >= view.left && left + picture!.width <= view.right
+        })
+      })
+    for (let i = 0; i < 20 && !(await plateIn(reader)); i++) await press(reader, 'ArrowRight')
+    const home = await settled(reader)
+    expect(await plateIn(reader)).toBe(true)
+    expect(home.words, 'the plate has its page to itself').toBe('')
+
+    for (const key of [LARGER, LARGER, SMALLER, SMALLER, SMALLER, LARGER]) {
+      await press(reader, key)
+      expect(await plateIn(reader), `the plate in view after ${key}`).toBe(true)
+    }
+    expect(await settled(reader)).toEqual(home)
+
+    // and the book opens on it again, not on the page after it
+    await reader.close()
+    const again = await openReader(ctx.app, ctx.library, 'Alice with a Plate')
+    await waitReady(again)
+    expect((await settled(again)).place).toBe(home.place)
+    expect(await plateIn(again)).toBe(true)
+    await again.close()
+  })
+
+  test('a book of fixed pages comes back from two pages to the one it was at', async () => {
+    const reader = await openReader(ctx.app, ctx.library, '固定版面')
+    await waitReady(reader)
+    const pages = async (): Promise<number[]> =>
+      reader.evaluate(() => {
+        const r = (window as any).__folioReader.useReader.getState().relocation
+        return [r.pageLeft, r.pageRight].filter(Boolean)
+      })
+    for (const page of [3, 5]) {
+      await resize(620, 700)
+      await reader.evaluate((n) => (window as any).__folioReader.getEngine().goToPage(n), page)
+      await expect.poll(pages).toEqual([page])
+      await resize(1000, 600)
+      await expect.poll(pages).toEqual([page - 1, page])
+      await resize(620, 700)
+      await expect.poll(pages).toEqual([page])
+    }
+    await reader.close()
+  })
+
+  test('a PDF comes back from two pages to the one it was at', async () => {
+    const reader = await openReader(ctx.app, ctx.library, 'Sample PDF')
+    await waitReady(reader)
+    const pages = async (): Promise<number[]> =>
+      reader.evaluate(() => {
+        const r = (window as any).__folioReader.useReader.getState().relocation
+        return [r.pageLeft, r.pageRight].filter(Boolean)
+      })
+    for (const page of [2, 5]) {
+      await resize(620, 700)
+      await reader.evaluate((n) => (window as any).__folioReader.getEngine().goToPage(n), page)
+      await expect.poll(pages).toEqual([page])
+      await resize(1000, 600)
+      await expect.poll(pages).toEqual(page === 2 ? [1, 2] : [5, 6])
+      await resize(620, 700)
+      await expect.poll(pages).toEqual([page])
+    }
+    await reader.close()
+  })
+
+  test('the pages left in a chapter are named once it is known where the chapter ends, not the file', async () => {
+    // three chapters in one file
+    const reader = await openReader(ctx.app, ctx.library, 'Alice in One File')
+    const seen: (number | undefined)[] = await reader.evaluate(
+      () =>
+        new Promise((done) => {
+          const left: (number | undefined)[] = []
+          const from = performance.now()
+          const look = (): void => {
+            const r = (window as any).__folioReader?.useReader.getState().relocation
+            if (r) left.push(r.pagesLeftInChapter)
+            if (performance.now() - from < 5000) setTimeout(look, 10)
+            else done(left)
+          }
+          look()
+        })
+    )
+    const named = seen.filter((n) => n !== undefined)
+    expect(named.length, 'named in the end').toBeGreaterThan(0)
+    const total = (await settled(reader)).total
+    expect(Math.max(...named)).toBeLessThan(total / 2)
+    await reader.close()
+  })
+})
