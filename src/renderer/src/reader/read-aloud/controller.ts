@@ -97,6 +97,9 @@ class ReadAloudController {
   private savedSection = -1
   /** the page in view when the place was last written on a page turn */
   private lastPage: string | undefined
+  /** the reader's place when the page last moved, and whether they have gone elsewhere since the sentence began */
+  private lastPlace: string | undefined
+  private strayed = false
   private restarts = 0
   private failures = 0
   /** the page is being turned (or scrolled) by reading aloud, not by the reader */
@@ -202,6 +205,15 @@ class ReadAloudController {
     this.waiting = from
     this.chapter = null
     useReadAloud.setState({ phase: 'novoice', sentence: null })
+  }
+
+  /**
+   * Where to go on from when the sentence being read is not in view: the page the reader went
+   * to, or the sentence itself when they stayed and the book was laid out anew under it.
+   */
+  private startAgain(): StartPoint {
+    const cfi = useReader.getState().data.readAloud
+    return this.strayed || !cfi ? { page: true } : { cfi }
   }
 
   /** The chapter and the sentence to start at, or null when the page has no text to read. */
@@ -314,7 +326,7 @@ class ReadAloudController {
     // a sleep timer that ran out while paused has done its work: it doesn't pause again
     if (sleep?.kind === 'minutes' && Date.now() >= sleep.until) this.setSleep(null)
     if (!this.refresh() || !this.inView(this.index)) {
-      void this.start({ page: true })
+      void this.start(this.startAgain())
       return
     }
     this.begin()
@@ -555,6 +567,7 @@ class ReadAloudController {
     if (!chapter || !chapter.sentences[i]) return false
     this.refresh()
     this.index = i
+    this.strayed = false
     const cfi = this.cfiOf(i)
     epub()?.showSpeechMark(cfi?.range ?? null)
     useReadAloud.setState({ sentence: { section: chapter.section, index: i, text: sentenceText(chapter, i) } })
@@ -673,21 +686,25 @@ class ReadAloudController {
 
   /**
    * The page moved. When the reader moved it (turned a page, went to a chapter) and the
-   * sentence being read is no longer in view, reading goes on from the page they went to.
+   * sentence being read is no longer in view, reading goes on from the page they went to; when
+   * the book was laid out anew (another size of type or window), from that sentence.
    */
   relocated(): void {
     // a page turned (by reading aloud or by the reader): the place read is written down
-    const page = useReader.getState().relocation?.location
+    const { location: page, place } = useReader.getState().relocation ?? {}
     if (page !== this.lastPage) {
       this.lastPage = page
       this.save()
     }
-    if (useReadAloud.getState().phase !== 'playing' || this.moving) return
+    const went = place !== this.lastPlace
+    this.lastPlace = place
+    if (this.moving) return
     // a page turned or scrolled by reading aloud tells where it is a moment later (scrolling, a
     // while later: as the book's pages actually are, vertical lines turning even in scroll view)
     if (Date.now() - this.movedAt < (epub()?.scrolled ? 1500 : 400)) return
-    if (!this.chapter || this.inView(this.index)) return
-    void this.start({ page: true })
+    if (went) this.strayed = true
+    if (useReadAloud.getState().phase !== 'playing' || !this.chapter || this.inView(this.index)) return
+    void this.start(this.startAgain())
   }
 
   /**
