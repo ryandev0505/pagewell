@@ -252,6 +252,27 @@ await library.locator('.chip-group .chip', { hasText: '漫畫' }).click()
     }
   })
 
+  test('a comic has page numbers to search for, and no markup', async () => {
+    const reader = await openFile(opened, 'paper-moon.zip')
+    await reader.keyboard.press('Control+f')
+    const field = reader.locator('.search-panel input')
+    await expect(field).toHaveAttribute('placeholder', '輸入頁碼')
+    for (const words of ['position', '100']) {
+      await field.fill(words)
+      await field.press('Enter')
+      await expect(reader.locator('.search-status')).toContainText('輸入 1 到 5 的頁碼')
+      // (longer than a search waits before it starts)
+      await reader.waitForTimeout(600)
+      await expect(reader.locator('.search-panel .result-row')).toHaveCount(0)
+    }
+    await field.fill('4')
+    await expect(reader.locator('.search-panel .result-row')).toHaveText(['前往第 4 頁'])
+    await expect(reader.locator('.search-status')).toHaveCount(0)
+    await field.press('Enter')
+    await expect.poll(() => inView(reader)).toContain('4')
+    await close(reader)
+  })
+
   test('one page at a time, a drawing across two pages is read half by half', async () => {
     const reader = await openFile(opened, 'manga.cbz')
     await reader.evaluate(() => (window as any).__folioReader.getEngine().goToPage(5))
@@ -302,6 +323,62 @@ test('a comic removed from the library while it is read: its window goes first, 
   }
 })
 
+/** Writes an EPUB of these pages, each a file's name and what is in its <body>, and gives its path. */
+async function epub(
+  name: string,
+  pages: [string, string][],
+  { head = '', files = {}, fixed = false }: { head?: string; files?: Record<string, Buffer | string>; fixed?: boolean } = {}
+): Promise<string> {
+  const zip = new JSZip()
+  zip.file('mimetype', 'application/epub+zip')
+  zip.file('META-INF/container.xml', '<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/b.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
+  for (const [id, body] of pages) zip.file(`OEBPS/${id}.xhtml`, `<html xmlns="http://www.w3.org/1999/xhtml"><head><title>${id}</title>${head}</head><body>${body}</body></html>`)
+  const types: Record<string, string> = { png: 'image/png', css: 'text/css' }
+  for (const [path, data] of Object.entries(files)) zip.file(`OEBPS/${path}`, data)
+  const items = [
+    ...Object.keys(files).map((path, i) => `<item id="f${i}" href="${path}" media-type="${types[path.split('.').pop()!]}"/>`),
+    ...pages.map(([id]) => `<item id="${id}" href="${id}.xhtml" media-type="application/xhtml+xml"/>`)
+  ]
+  zip.file(
+    'OEBPS/b.opf',
+    `<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">${name}</dc:identifier><dc:title>${name}</dc:title><dc:language>en</dc:language>${fixed ? '<meta property="rendition:layout">pre-paginated</meta>' : ''}</metadata><manifest>${items.join('')}</manifest><spine>${pages.map(([id]) => `<itemref idref="${id}"/>`).join('')}</spine></package>`
+  )
+  const path = join(dir, name)
+  writeFileSync(path, await zip.generateAsync({ type: 'nodebuffer' }))
+  return path
+}
+
+// a search looked through the whole of a chapter's file: its title, its styles, its scripts
+test('a search finds the text a book shows, and none of what it does not', async () => {
+  const opened = await launchApp()
+  try {
+    const head =
+      '<meta name="viewport" content="width=600, height=800"/><link rel="stylesheet" type="text/css" href="styles/book.css"/><style>.quibble-style { color: #222 } .inked { visibility: hidden }</style><script>var quibble = 1</script>'
+    const css = '.quibble { color: #111 } .gone { display: none } p.gone.back { display: block } @media print { .shown { display: none } } @media amzn-kf8 { p { display: none } }'
+    const body = (n: number): string =>
+      `<h1 id="quibble-${n}">Chapter ${n}</h1><p class="shown">A first quibble, in a line of its own ${n}.</p><p class="gone">quibble gone</p><p class="gone back">quibble back</p>` +
+      '<p class="inked">quibble unseen</p><div style="display: none"><p>quibble <b>inline</b></p></div><p hidden="hidden">quibble hidden</p><script>/* quibble */</script><style>.quibble-too { color: red }</style>' +
+      '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><title>quibble drawing</title><rect width="5" height="5"/></svg><p>The <em>last</em> Quibble.</p>'
+    const pages: [string, string][] = [1, 2].map((n) => [`quibble${n}`, body(n)])
+    const files = { 'styles/book.css': css }
+    await addFiles(opened, [await epub('flowing.epub', pages, { head, files }), await epub('fixed-text.epub', pages, { head, files, fixed: true })])
+    for (const file of ['flowing.epub', 'fixed-text.epub']) {
+      const reader = await openFile(opened, file)
+      await reader.keyboard.press('Control+f')
+      await reader.fill('.search-panel input', 'quibble')
+      await expect(reader.locator('.search-status')).toHaveText('6 個結果')
+      const found = ['A first quibble, in a line of its own 1.', 'quibble back', 'Quibble.', 'A first quibble, in a line of its own 2.', 'quibble back', 'Quibble.']
+      await expect(reader.locator('.result-excerpt')).toHaveText(found)
+      // ...and what is chosen is on the page shown
+      await reader.locator('.result-row').last().click()
+      await expect.poll(() => reader.evaluate(() => document.querySelector<HTMLIFrameElement>('.reader-viewport iframe')?.contentDocument?.title)).toBe('quibble2')
+      await close(reader)
+    }
+  } finally {
+    await opened.app.close()
+  }
+})
+
 // War and Peace from tolstoy.ru has such a page, and EPUBs do: a tall picture took the whole
 // page, and the line under it was cut in half at the foot
 test('a picture on a page of its own leaves room for the short caption under it', async () => {
@@ -312,22 +389,12 @@ test('a picture on a page of its own leaves room for the short caption under it'
       `<?xml version="1.0"?><FictionBook xmlns:l="http://www.w3.org/1999/xlink"><description><title-info><book-title>Plates</book-title></title-info></description><body>${body}</body><binary id="p.png" content-type="image/png">${picture.toString('base64')}</binary></FictionBook>`
     const long = `<p>${'Words and more words. '.repeat(400)}</p>`
     writeFileSync(join(dir, 'captioned.fb2'), tale(`<section><image l:href="#p.png"/><p><emphasis>Life size</emphasis></p></section><section>${long}</section>`))
-    const zip = new JSZip()
-    zip.file('mimetype', 'application/epub+zip')
-    zip.file('META-INF/container.xml', '<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="b.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
     const pages: [string, string][] = [
       ['cover', '<h1 style="display:none">Cover</h1><img src="p.png" alt=""/>'],
       ['plate', '<div><img src="p.png" alt=""/></div><p>第一圖　書房一角</p>'],
       ['text', long]
     ]
-    for (const [name, body] of pages) zip.file(`${name}.xhtml`, `<html xmlns="http://www.w3.org/1999/xhtml"><head><title>${name}</title></head><body>${body}</body></html>`)
-    zip.file('p.png', picture)
-    zip.file(
-      'b.opf',
-      `<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">captions</dc:identifier><dc:title>Captions</dc:title><dc:language>zh-TW</dc:language></metadata><manifest><item id="png" href="p.png" media-type="image/png"/>${pages.map(([n]) => `<item id="${n}" href="${n}.xhtml" media-type="application/xhtml+xml"/>`).join('')}</manifest><spine>${pages.map(([n]) => `<itemref idref="${n}"/>`).join('')}</spine></package>`
-    )
-    writeFileSync(join(dir, 'captioned.epub'), await zip.generateAsync({ type: 'nodebuffer' }))
-    await addFiles(opened, [join(dir, 'captioned.fb2'), join(dir, 'captioned.epub')])
+    await addFiles(opened, [join(dir, 'captioned.fb2'), await epub('captioned.epub', pages, { files: { 'p.png': picture } })])
 
     /** Where the picture and its caption are on the page shown, and how tall the page is. */
     const placed = (page: Page): Promise<{ top: number; bottom: number; caption: number[] | null; page: number } | null> =>
@@ -352,14 +419,14 @@ test('a picture on a page of its own leaves room for the short caption under it'
     await whole(fb2)
     await close(fb2)
 
-    const epub = await openFile(opened, 'captioned.epub')
+    const reader = await openFile(opened, 'captioned.epub')
     // a cover with a heading that isn't shown has the page to itself
-    await expect.poll(async () => (await placed(epub))?.caption).toBeNull()
-    const cover = (await placed(epub))!
+    await expect.poll(async () => (await placed(reader))?.caption).toBeNull()
+    const cover = (await placed(reader))!
     expect(cover.bottom - cover.top).toBeGreaterThanOrEqual(cover.page - 42)
-    await epub.keyboard.press('ArrowRight')
-    await whole(epub)
-    await close(epub)
+    await reader.keyboard.press('ArrowRight')
+    await whole(reader)
+    await close(reader)
   } finally {
     await opened.app.close()
   }
