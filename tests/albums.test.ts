@@ -28,14 +28,34 @@ describe('an audiobook whose tag names an album', () => {
     expect(albumTitles({ title: '', author: '', album: '' }, 't1', []).own).toEqual({})
   })
 
-  it('has it too when another of the album’s tracks is in the library, and gives it to that one', () => {
-    const raven = audio('raven', { title: 'The Raven', author: 'Poe', album: 'Poems', part: 'The Raven' })
-    const renamed = audio('renamed', { title: 'My favourite', author: 'Poe', album: 'Poems', part: 'Lenore' })
-    const other = audio('other', { title: 'Selected', author: 'Keats', album: 'Poems', part: 'Selected' })
-    const { own, others } = albumTitles({ title: 'The Bells', author: 'Poe', album: 'Poems' }, 'bells', [raven, renamed, other])
-    expect(own).toEqual({ title: 'Poems', album: 'Poems', part: 'The Bells' })
-    // (a title the reader gave stays, and another author's album of the same name is another)
-    expect(others).toEqual([{ id: 'raven', title: 'Poems' }])
+  it('has it too when another of the album’s tracks is a part, and gives it to the others', () => {
+    const tale = (id: string, part: string, p: Partial<BookRecord> = {}): BookRecord => audio(id, { title: part, author: 'Poe', album: 'Tales', part, ...p })
+    const others = [
+      tale('preface', 'Preface'),
+      // (a title the reader gave stays, and another author's album of the same name is another)
+      tale('renamed', 'Usher', { title: 'My favourite' }),
+      tale('keats', 'Selected', { author: 'Keats' })
+    ]
+    const tag = { author: 'Poe', album: 'Tales' }
+    expect(albumTitles({ ...tag, title: 'Chapter 1' }, 'one', others)).toEqual({
+      own: { title: 'Tales', album: 'Tales', part: 'Chapter 1' },
+      others: [{ id: 'preface', title: 'Tales' }]
+    })
+    const first = tale('one', 'Chapter 1', { title: 'Tales' })
+    expect(albumTitles({ ...tag, title: 'Epilogue' }, 'end', [first])).toEqual({ own: { title: 'Tales', album: 'Tales', part: 'Epilogue' }, others: [] })
+  })
+
+  it('keeps its title when the album is a series of books, which still stand together', () => {
+    const herbert = (id: string, title: string, p: Partial<BookRecord> = {}): BookRecord =>
+      audio(id, { title, author: 'Frank Herbert', album: 'Dune Chronicles', part: title, originalPath: `C:\\audio\\${id}.mp3`, ...p })
+    const dune = herbert('1-dune', 'Dune', { addedAt: 1 })
+    expect(albumTitles({ title: 'Dune Messiah', author: 'Frank Herbert', album: 'Dune Chronicles' }, '2-messiah', [dune])).toEqual({
+      own: { title: 'Dune Messiah', album: 'Dune Chronicles', part: 'Dune Messiah' },
+      others: []
+    })
+    const books = [herbert('2-messiah', 'Dune Messiah', { addedAt: 9 }), audio('emma', { title: 'Emma', author: 'Jane Austen', addedAt: 5 }), dune]
+    expect(albumsTogether(books).map((b) => b.title)).toEqual(['Dune', 'Dune Messiah', 'Emma'])
+    expect(byline(dune, '?')).toBe('Frank Herbert')
   })
 
   it('says which part it is beside its author', () => {
