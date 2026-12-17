@@ -72,6 +72,8 @@ export class PdfEngine implements ReaderEngine {
   private metadata: BookMetadata = {}
   private annotations: Annotation[] = []
   private page = 1
+  /** the page the reader last turned or went to: theirs still when pages are shown two at a time, and then one again */
+  private place = 1
   private destroyed = false
   private resizeObserver: ResizeObserver | null = null
   private scaleValue: string
@@ -156,6 +158,7 @@ export class PdfEngine implements ReaderEngine {
     this.viewer.currentScaleValue = this.scaleValue
     this.viewer.currentPageNumber = initPage
     this.page = initPage
+    this.place = initPage
     this.applyTheme()
 
     this.installInteractions()
@@ -462,10 +465,11 @@ export class PdfEngine implements ReaderEngine {
       if (page + 1 <= total) right = page + 1
     }
     const lastVisible = right ?? page
+    if (this.place < page || this.place > lastVisible) this.place = current
     const chapter = this.chapterFor(page)
     const r: Relocation = {
       location: String(current),
-      place: String(current),
+      place: String(this.place),
       progress: lastVisible >= total ? 1 : this.progressFor(page),
       chapterId: chapter?.id,
       chapterLabel: chapter?.label,
@@ -526,6 +530,7 @@ export class PdfEngine implements ReaderEngine {
   async goTo(location: string): Promise<void> {
     const page = parseInt(location, 10)
     if (page >= 1 && this.pdf && page <= this.pdf.numPages) {
+      this.place = page
       this.viewer.currentPageNumber = page
       if (this.settings.scrolled) this.viewer.scrollPageIntoView({ pageNumber: page })
     }
@@ -566,14 +571,15 @@ export class PdfEngine implements ReaderEngine {
     if (!this.viewer || !this.pdf) return
     this.applyTheme()
     if (prev.scrollMode !== settings.scrollMode || prev.multipleColumns !== settings.multipleColumns) {
-      const page = this.currentPage
+      const place = this.place
       this.applyModes()
       if (prev.scrollMode !== settings.scrollMode) {
         this.setScale(defaultScale(settings))
       } else if (!settings.scrolled) {
         this.setScale(this.scaleValue)
       }
-      this.viewer.currentPageNumber = page
+      this.place = place
+      this.viewer.currentPageNumber = place
       this.emitRelocation()
     }
   }
@@ -611,7 +617,16 @@ export class PdfEngine implements ReaderEngine {
 
   resize(): void {
     if (!this.viewer || !this.pdf) return
-    if (!this.settings.scrolled && this.settings.multipleColumns) this.applyModes()
+    if (!this.settings.scrolled && this.settings.multipleColumns) {
+      const { place } = this
+      const spread = this.viewer.spreadMode
+      this.applyModes()
+      if (this.viewer.spreadMode !== spread) {
+        this.place = place
+        this.viewer.currentPageNumber = place
+        this.emitRelocation()
+      }
+    }
     if (['auto', 'page-fit', 'page-width', 'page-actual'].includes(this.scaleValue)) {
       this.viewer.currentScaleValue = this.scaleValue
     }
@@ -724,7 +739,7 @@ export class PdfEngine implements ReaderEngine {
 
   async currentBookmark(): Promise<BookmarkSnapshot | null> {
     if (!this.pdf) return null
-    const page = this.currentPage
+    const page = this.place
     let excerpt = ''
     try {
       excerpt = (await this.pageText(page)).trim().slice(0, 140)
