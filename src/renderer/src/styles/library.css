@@ -765,6 +765,15 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* (the title gives way first: it is the same for all the parts of a book) */
+.bl-part {
+  flex: none;
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bl-part,
 .bl-author,
 .bl-kind,
 .bl-added {

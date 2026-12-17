@@ -3,6 +3,7 @@ import { BookCover, useCoverShifts } from '../components/BookCover'
 import { CardRow } from '../components/CardRow'
 import { IconChevronRight, IconEllipsis } from '../components/Icons'
 import { openMenu, openMenuBelow } from '../components/Menu'
+import { byline } from '../lib/albums'
 import { useAppStore, useT } from '../lib/app-store'
 import type { Translate } from '../lib/app-store'
 import { bookMenuItems, openBook } from './actions'
@@ -35,7 +36,7 @@ function cardHandlers(book: BookRecord, t: Translate, focus: ShelfFocus): React.
   return {
     draggable: true,
     role: 'option',
-    'aria-label': book.author ? `${book.title}${t('listSeparator')}${book.author}` : book.title,
+    'aria-label': [book.title, byline(book, '')].filter(Boolean).join(t('listSeparator')),
     tabIndex: focus.tabStop === book.id ? 0 : -1,
     onFocus: (e) => e.target === e.currentTarget && focus.focused(book.id),
     onKeyDown: (e) => bookKeyDown(e, book, 'shelf', t),
@@ -79,7 +80,7 @@ function ShelfItem({ book, shelf, focus, shift }: { book: BookRecord; shelf: She
       <div className="shelf-info">
         <div className="shelf-text">
           <div className="shelf-title">{book.title}</div>
-          <div className="shelf-author">{book.author || t('unknownAuthor')}</div>
+          <div className="shelf-author">{byline(book, t('unknownAuthor'))}</div>
           {shelf === 'reading' ? <Progress book={book} /> : <BookStatus book={book} onFinishedShelf={shelf === 'finished'} />}
         </div>
         <MoreButton book={book} tabbable={focus.tabStop === book.id} />
@@ -106,7 +107,7 @@ function CurrentBook({ book, focus, shift }: { book: BookRecord; focus: ShelfFoc
       </div>
       <div className="current-book-info">
         <div className="current-book-title">{book.title}</div>
-        <div className="current-book-author">{book.author || t('unknownAuthor')}</div>
+        <div className="current-book-author">{byline(book, t('unknownAuthor'))}</div>
         <div className="current-book-progress">
           <Progress book={book} />
           <span className="current-book-when">{t('lastRead', { when: day })}</span>

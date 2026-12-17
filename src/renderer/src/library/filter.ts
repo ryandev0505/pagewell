@@ -1,4 +1,5 @@
 import type { BookRecord, Collection, LibrarySort } from '@shared/types'
+import { albumsTogether } from '../lib/albums'
 
 export type SectionId = 'search' | 'settings' | 'store' | 'home' | 'all' | 'want' | 'finished' | `collection:${string}`
 
@@ -27,7 +28,7 @@ function normalize(text: string): string {
 export function matchesQuery(book: BookRecord, query: string): boolean {
   const q = normalize(query.trim())
   if (!q) return true
-  return normalize(book.title).includes(q) || normalize(book.author ?? '').includes(q)
+  return [book.title, book.author, book.part].some((text) => normalize(text ?? '').includes(q))
 }
 
 export function recency(book: BookRecord): number {
@@ -39,17 +40,19 @@ export function sortBooks(books: BookRecord[], sort: LibrarySort, locale = 'zh-H
   const list = [...books]
   switch (sort) {
     case 'title':
-      return list.sort((a, b) => collator.compare(a.title, b.title))
+      return albumsTogether(list.sort((a, b) => collator.compare(a.title, b.title)))
     case 'author':
-      return list.sort(
-        (a, b) =>
-          collator.compare(a.author || '￿', b.author || '￿') || collator.compare(a.title, b.title)
+      return albumsTogether(
+        list.sort(
+          (a, b) =>
+            collator.compare(a.author || '￿', b.author || '￿') || collator.compare(a.title, b.title)
+        )
       )
     case 'manual':
       return list.sort((a, b) => a.order - b.order)
     case 'recent':
     default:
-      return list.sort((a, b) => recency(b) - recency(a))
+      return albumsTogether(list.sort((a, b) => recency(b) - recency(a)))
   }
 }
 
@@ -110,15 +113,12 @@ export function homeShelves(books: BookRecord[]): HomeShelves {
   const taken = new Set(reading)
   const wanted = books.filter((b) => b.wantToRead && !b.finished && !taken.has(b))
   for (const b of wanted) taken.add(b)
-  const wantToRead = [...wanted].sort((a, b) => b.addedAt - a.addedAt).slice(0, 20)
+  const wantToRead = albumsTogether([...wanted].sort((a, b) => b.addedAt - a.addedAt)).slice(0, 20)
   const finished = books
     .filter((b) => b.finished)
     .sort((a, b) => (b.finishedAt ?? 0) - (a.finishedAt ?? 0))
     .slice(0, 20)
-  const recentlyAdded = books
-    .filter((b) => !b.finished && !taken.has(b))
-    .sort((a, b) => b.addedAt - a.addedAt)
-    .slice(0, 20)
+  const recentlyAdded = albumsTogether(books.filter((b) => !b.finished && !taken.has(b)).sort((a, b) => b.addedAt - a.addedAt)).slice(0, 20)
   return { continueReading, wantToRead, recentlyAdded, finished }
 }
 

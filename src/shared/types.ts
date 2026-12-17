@@ -101,6 +101,9 @@ export interface BookRecord {
   source?: string
   /** multi-part audiobooks (LibriVox): one entry per chapter */
   tracks?: AudioTrack[]
+  /** an audiobook's file: the album and the title in its tag (the title may be a part's: lib/albums.ts) */
+  album?: string
+  part?: string
   /** Manual sort order inside "All" */
   order: number
 }

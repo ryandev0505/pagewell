@@ -1,5 +1,6 @@
 import { imageSize, isOversized } from '@shared/image-size'
 import type { BookRecord } from '@shared/types'
+import { albumTitles } from '../lib/albums'
 import { chineseAuthorName, classicByGutenberg, gutenbergNumber } from '../lib/classics'
 import { isGeneratedGutenbergCover } from '../lib/covers'
 
@@ -174,7 +175,7 @@ function audioDuration(url: string): Promise<number | undefined> {
 const TAGS_BYTES = 1024 * 1024
 
 /**
- * Audiobooks: the title, artist and cover of an ID3 tag (MP3), and the length, without
+ * Audiobooks: the title (or the album's), artist and cover of an ID3 tag (MP3), and the length, without
  * loading the whole file. The tags of M4B and M4A, FLAC, Ogg and Opus files are of other
  * kinds, and are not read: those books keep their file's name.
  */
@@ -188,10 +189,12 @@ async function extractAudio(book: BookRecord): Promise<ExtractedMetadata> {
     // (a large cover makes a longer tag)
     if (id3Length(head) > head.length) head = await window.folio.readBookHead(book.id, id3Length(head))
     const tags = readId3(head)
-    const title = cleanText(tags?.title)
-    if (title) patch.title = title
-    const artist = cleanText(tags?.artist)
-    if (artist) patch.author = artist
+    const author = cleanText(tags?.artist)
+    if (author) patch.author = author
+    const tag = { title: cleanText(tags?.title), author: author || book.author, album: cleanText(tags?.album) }
+    const { own, others } = albumTitles(tag, book.id, (await window.folio.getLibrary()).books)
+    Object.assign(patch, own)
+    for (const other of others) await window.folio.updateBook(other.id, { title: other.title })
     if (tags?.picture?.data.length) cover = await coverFrom(tags.picture.data.slice(), true)
   } catch (err) {
     console.warn('Audio tag extraction failed', err)

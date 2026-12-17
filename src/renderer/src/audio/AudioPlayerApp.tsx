@@ -16,6 +16,7 @@ import {
   IconVolume
 } from '../components/Icons'
 import { MenuHost, openMenuBelow } from '../components/Menu'
+import { partOf } from '../lib/albums'
 import { useAppStore, useLibraryDark, useT } from '../lib/app-store'
 import '../styles/library.css'
 import '../styles/audio.css'
@@ -64,6 +65,8 @@ export default function AudioPlayerApp({ bookId }: { bookId: string }): React.JS
   // streaming audiobooks (LibriVox) are a list of chapter tracks
   const tracks = book?.tracks ?? []
   const multi = tracks.length > 0
+  // a file that is one part of its book, when it has the book's title
+  const part = book ? partOf(book) : undefined
   const before = tracks.slice(0, track).reduce((n, tr) => n + (tr.duration ?? 0), 0)
   const bookTotal = tracks.reduce((n, tr) => n + (tr.duration ?? 0), 0)
 
@@ -170,7 +173,7 @@ export default function AudioPlayerApp({ bookId }: { bookId: string }): React.JS
 
   useMediaSession({
     book,
-    chapter: multi ? tracks[track]?.title : undefined,
+    chapter: multi ? tracks[track]?.title : part,
     playing,
     audio: audioRef.current,
     skip,
@@ -302,6 +305,11 @@ export default function AudioPlayerApp({ bookId }: { bookId: string }): React.JS
         <div className="audio-title" title={book?.title}>
           {book?.title}
         </div>
+        {part && (
+          <div className="audio-part" title={part}>
+            {part}
+          </div>
+        )}
         <div className="audio-author">{book?.author || t('unknownAuthor')}</div>
         {multi && (
           <button className="btn subtle audio-chapter" data-testid="audio-chapter" title={t('chapters')} onClick={(e) => chapterMenu(e.currentTarget)}>
