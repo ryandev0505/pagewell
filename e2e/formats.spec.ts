@@ -622,6 +622,67 @@ test('a picture on a page of its own leaves room for the short caption under it'
   }
 })
 
+/** Covers with a heading for screen readers, hidden each in its way; then pages whose text is seen. */
+const HIDDEN_HEADINGS: MadePage[] = [
+  ['bare', '<img src="p.png" alt=""/>'],
+  ['undisplayed', '<h1>Cover</h1><img src="p.png" alt=""/>', '<style>h1 { display: none }</style>'],
+  ['moved', '<section><h1>The Great Book</h1><p>By An Author</p><img src="p.png" alt=""/></section>', '<style>h1, p { position: absolute; left: -999em }</style>'],
+  ['indented', '<h1>Cover</h1><img src="p.png" alt=""/>', '<style>h1 { text-indent: -9999px; white-space: nowrap; overflow: hidden; height: 1px; margin: 0 }</style>'],
+  ['clipped', '<h1 class="sr">Cover</h1><img src="p.png" alt=""/>', '<style>.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap }</style>'],
+  ['inset', '<h1>Cover</h1><img src="p.png" alt=""/>', '<style>h1 { position: absolute; clip-path: inset(50%) }</style>'],
+  ['clear', '<h1>Cover</h1><img src="p.png" alt=""/>', '<style>h1 { position: absolute; opacity: 0 }</style>'],
+  ['sizeless', '<h1>Cover</h1><img src="p.png" alt=""/>', '<style>h1 { font-size: 0; margin: 0 }</style>'],
+  ['unseen', '<h1>Cover</h1><img src="p.png" alt=""/>', '<style>h1 { position: absolute; visibility: hidden }</style>']
+]
+const CAPTIONS: MadePage[] = [
+  ['under', '<div><img src="p.png" alt=""/></div><p>A caption under it</p>'],
+  ['pale', '<div><img src="p.png" alt=""/></div><p style="opacity: 0.6">A pale caption</p>'],
+  ['over', '<p>A heading over it</p><div><img src="p.png" alt=""/></div>']
+]
+
+/** The picture of the page shown, and its text when it has some to see, in the window's pixels, and the page's room. */
+async function pictureAndText(reader: Page, page: string): Promise<{ picture: DOMRect; text: DOMRect | null; room: DOMRect }> {
+  await reader.evaluate((href) => (window as any).__folioReader.getEngine().goTo(href), `${page}.xhtml`)
+  const look = (): Promise<any> =>
+    reader.evaluate((title) => {
+      const frame = [...document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')].find((f) => f.contentDocument?.title === title && getComputedStyle(f).visibility === 'visible')
+      const img = frame?.contentDocument?.querySelector('img')
+      if (!frame || !img?.naturalWidth) return null
+      const at = frame.getBoundingClientRect()
+      const placed = (box: DOMRect): object => ({ left: box.left + at.left, right: box.right + at.left, top: box.top + at.top, bottom: box.bottom + at.top, width: box.width, height: box.height })
+      const p = img.ownerDocument.querySelector('p')
+      return { picture: placed(img.getBoundingClientRect()), text: p && placed(p.getBoundingClientRect()), room: document.querySelector('.reader-viewport')!.getBoundingClientRect().toJSON() }
+    }, page)
+  await expect.poll(look, { message: page }).not.toBeNull()
+  // (laid out once more when its picture is in)
+  await reader.waitForTimeout(300)
+  return look()
+}
+
+test('a cover fills its page whatever its heading for screen readers is hidden by; a caption that is seen has room', async () => {
+  const opened = await launchApp()
+  try {
+    const files = { 'p.png': blackPng(900, 1200, 0x99) }
+    const long: MadePage = ['text', `<p>${'Words and more words. '.repeat(400)}</p>`]
+    await addFiles(opened, [await epub('covers.epub', [...HIDDEN_HEADINGS, ...CAPTIONS, long], { files })])
+    const reader = await openFile(opened, 'covers.epub')
+    for (const [name] of HIDDEN_HEADINGS) {
+      const { picture, room } = await pictureAndText(reader, name)
+      expect(picture.height, name).toBeGreaterThanOrEqual(room.height - 42)
+      expect(picture.bottom, name).toBeLessThanOrEqual(room.bottom)
+    }
+    for (const [name] of CAPTIONS) {
+      const { picture, text, room } = await pictureAndText(reader, name)
+      expect(Math.min(picture.top, text!.top), name).toBeGreaterThanOrEqual(room.top)
+      expect(Math.max(picture.bottom, text!.bottom), name).toBeLessThanOrEqual(room.bottom)
+      expect(picture.height, name).toBeGreaterThan(room.height * 0.7)
+    }
+    await close(reader)
+  } finally {
+    await opened.app.close()
+  }
+})
+
 test.describe.serial('Pagewell FB2 books', () => {
   let opened: Launched
 
