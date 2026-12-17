@@ -10,7 +10,9 @@ const REASON_LABELS: Record<ImportRejectReason, I18nKey> = {
   diskFull: 'reasonDiskFull',
   noPermission: 'reasonNoPermission',
   noBooks: 'reasonNoBooks',
-  backup: 'reasonBackup'
+  backup: 'reasonBackup',
+  comicArchive: 'reasonComicArchive',
+  noPictures: 'reasonNoPictures'
 }
 
 /** How many failed files are named; the rest are counted. */
@@ -53,7 +55,8 @@ export function importSummary(result: ImportResult, t: Translate): string | null
     const items = result.rejected.slice(0, NAMED).map((path) =>
       t('importFailedItem', {
         name: path.split(/[\\/]/).filter(Boolean).pop() ?? path,
-        reason: t(REASON_LABELS[result.reasons?.[path] ?? 'unsupported'])
+        // (CBR, for a comic in an archive that isn't read)
+        reason: t(REASON_LABELS[result.reasons?.[path] ?? 'unsupported'], { kind: path.slice(path.lastIndexOf('.') + 1).toUpperCase() })
       })
     )
     if (rejected > NAMED) items.push(t('importAndMore', { n: count(rejected - NAMED) }))

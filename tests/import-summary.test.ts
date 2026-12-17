@@ -33,6 +33,17 @@ describe('what an import says', () => {
     )
   })
 
+  it('names the kind of comic archive that is not read, and what to turn it into', () => {
+    const result: ImportResult = {
+      added: [],
+      duplicates: [],
+      rejected: ['C:\\c\\scan.cbr', 'C:\\c\\old.CB7', 'C:\\c\\empty.cbz'],
+      reasons: { 'C:\\c\\scan.cbr': 'comicArchive', 'C:\\c\\old.CB7': 'comicArchive', 'C:\\c\\empty.cbz': 'noPictures' }
+    }
+    expect(importSummary(result, zh)).toBe('3 個檔案無法加入：scan.cbr（不支援 CBR，請先轉成 CBZ）、old.CB7（不支援 CB7，請先轉成 CBZ）、empty.cbz（裡面沒有能顯示的圖片）')
+    expect(importSummary(result, en)).toContain('scan.cbr (CBR isn’t supported; convert it to CBZ)')
+  })
+
   it('tells several imports as one, each file once', () => {
     const numbered = (id: string): ImportResult['added'][number] => ({ id, title: id }) as ImportResult['added'][number]
     const together = togetherImported([
