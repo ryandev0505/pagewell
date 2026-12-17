@@ -1,4 +1,5 @@
 import { RefObject, useEffect, useRef, useState } from 'react'
+import type { Bookmark } from '@shared/types'
 import { Popover } from '../components/Popover'
 import { IconBookmark, IconX } from '../components/Icons'
 import { useT } from '../lib/app-store'
@@ -96,6 +97,10 @@ export function BookmarkList(): React.JSX.Element {
     )
   }
   const sorted = [...bookmarks].sort((a, b) => (a.page ?? 0) - (b.page ?? 0) || (a.progress ?? 0) - (b.progress ?? 0))
+  // a book without chapters has its pages to name a place by; a comic's chapter is many pages,
+  // with no words to tell them apart
+  const pageOf = (b: Bookmark): string | undefined => (b.page ? t('pageN', { n: b.page }) : undefined)
+  const under = (b: Bookmark): string | undefined => b.excerpt || (b.chapter && kind !== 'pdf' ? pageOf(b) : undefined)
   return (
     <div className="bm-list">
       {sorted.map((b) => (
@@ -109,11 +114,11 @@ export function BookmarkList(): React.JSX.Element {
           >
             <IconBookmark filled className="bm-icon" />
             <span className="bm-text">
-              <span className="bm-chapter">{b.chapter || t('untitled')}</span>
-              {b.excerpt && <span className="bm-excerpt">{b.excerpt}</span>}
+              <span className="bm-chapter">{b.chapter || pageOf(b) || t('untitled')}</span>
+              {under(b) && <span className="bm-excerpt">{under(b)}</span>}
             </span>
             <span className="bm-page">
-              {kind === 'pdf' ? b.page : `${Math.round((b.progress ?? 0) * 100)}%`}
+              {kind === 'pdf' && b.chapter ? b.page : `${Math.round((b.progress ?? 0) * 100)}%`}
             </span>
           </button>
           <button className="bm-delete" title={t('removeBookmark')} onClick={() => removeBookmark(b.id)}>
