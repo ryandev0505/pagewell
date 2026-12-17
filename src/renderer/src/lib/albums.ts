@@ -24,8 +24,10 @@ const albumKey = (book: Pick<BookRecord, 'album' | 'author'>): string | undefine
 
 /**
  * What an audiobook's tag makes of its record, and of the records of the album's other
- * tracks: the album is the title when the tag's title is a part's, or when the library has
- * several tracks of it. A title the reader gave a book is left alone.
+ * tracks: the album is the title of them all when any of them has a part's ("Preface" and
+ * "Epilogue" too, with "Chapter 1"). Where none has, the album is a series or a collection,
+ * and each has its own title: Dune and Dune Messiah, of the Dune Chronicles. A title the
+ * reader gave a book is left alone.
  */
 export function albumTitles(
   tag: { title: string; author: string; album: string },
@@ -37,8 +39,9 @@ export function albumTitles(
   const album = /^(?:unknown(?: album)?|untitled|未知(?:的)?(?:專輯|专辑)?)$/i.test(tag.album) ? '' : tag.album
   if (!album || !title) return { own: title || album ? { title: title || album } : {}, others: [] }
   const tracks = books.filter((b) => b.id !== id && albumKey(b) === albumKey({ album, author }))
+  if (![title, ...tracks.map((b) => b.part ?? '')].some(looksLikePart)) return { own: { title, album, part: title }, others: [] }
   return {
-    own: { title: tracks.length || looksLikePart(title) ? album : title, album, part: title },
+    own: { title: album, album, part: title },
     others: tracks.filter((b) => b.title === b.part && b.title !== album).map((b) => ({ id: b.id, title: album }))
   }
 }
