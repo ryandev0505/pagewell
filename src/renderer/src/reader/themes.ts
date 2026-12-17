@@ -662,14 +662,41 @@ export const IMAGE_PAGE_CLASS = 'folio-image-page'
 /** Marks such a document when its text shows: a caption, which the picture leaves room for. */
 export const PICTURE_CAPTION_CLASS = 'folio-picture-caption'
 
-/** Whether a page that is one picture has text to show beside it (a cover's hidden heading, or the name inside an <svg>, is none). */
+/**
+ * Whether a page that is one picture has text to show beside it. The heading many covers have
+ * for screen readers alone is none, however it is hidden: not displayed, clear, of no size,
+ * clipped to a dot, or moved off the page. Nor is the name inside an <svg>.
+ */
 export function hasCaption(doc: Document): boolean {
+  const win = doc.defaultView!
   const texts = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT)
   for (let node = texts.nextNode(); node; node = texts.nextNode()) {
     const el = node.parentElement
-    if (node.nodeValue?.trim() && el && !el.closest('svg, script, style') && el.checkVisibility({ visibilityProperty: true })) return true
+    if (node.nodeValue?.trim() && el && !el.closest('svg, script, style') && isSeen(node, el, win)) return true
   }
   return false
+}
+
+function isSeen(text: Node, el: Element, win: Window): boolean {
+  if (!el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return false
+  const range = el.ownerDocument.createRange()
+  range.selectNodeContents(text)
+  const box = range.getBoundingClientRect()
+  if (box.width < 1 || box.height < 1) return false
+  // Off the page: before its start, or far past it. (Vertical lines run on to the left of the
+  // page, where a caption may stand until the picture has its size.)
+  const far = 2 * Math.max(win.innerWidth, win.innerHeight)
+  const before = win.getComputedStyle(el.ownerDocument.body).writingMode === 'horizontal-tb' ? 0 : -far
+  if (box.right <= before || box.bottom <= 0 || box.left > far || box.top > far) return false
+  for (let at: Element | null = el; at; at = at.parentElement) {
+    const style = win.getComputedStyle(at)
+    const size = at.getBoundingClientRect()
+    if (style.overflow !== 'visible' && (size.width <= 2 || size.height <= 2)) return false
+    // (clip works on nothing else, and hides a heading wherever it is found)
+    if (/^(absolute|fixed)$/.test(style.position) && style.clip !== 'auto') return false
+    if (/inset\((?:50|100)%/.test(style.clipPath)) return false
+  }
+  return true
 }
 
 /** Whether a content document is one picture: a cover or a full-page plate. */
