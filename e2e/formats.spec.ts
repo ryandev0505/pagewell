@@ -5,6 +5,7 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 import { crc32, deflateSync } from 'zlib'
 import JSZip from 'jszip'
+import { PAPER_COLORS, PAPERS } from '../src/shared/reader-themes'
 import { FIXTURES, importFixtures, launchApp, Launched } from './launch'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -163,6 +164,58 @@ await library.locator('.chip-group .chip', { hasText: '漫畫' }).click()
     const reader = await openFile(opened, 'paper-moon.zip')
     await expect(reader.locator('.footer-left')).toHaveText(/^本章/)
     await close(reader)
+  })
+
+  test('the paper shows beside its pages, light or dark, and a page of text stays black on white', async () => {
+    const original = await opened.library.evaluate(async () => (await window.folio.getLibrary()).settings.reader)
+    const set = (reader: object): Promise<unknown> => opened.library.evaluate((r) => window.folio.updateSettings({ reader: r } as never), reader)
+    try {
+      for (const file of ['manga.cbz', 'fixed.epub']) {
+        const page = await openFile(opened, file)
+        for (const background of ['light', 'dark'] as const) {
+          for (const paper of PAPERS) {
+            await set({ paper, background })
+            const wanted = [1, 3, 5].map((i) => parseInt(PAPER_COLORS[paper][background].bg.slice(i, i + 2), 16))
+            // a pixel beside the first page in view, in its frame, as it is painted
+            await expect
+              .poll(
+                async () => {
+                  const at = await page.evaluate(() => {
+                    const frame = document.querySelector<HTMLIFrameElement>('.reader-viewport iframe')!
+                    const body = frame.contentDocument!.body.getBoundingClientRect()
+                    const box = frame.getBoundingClientRect()
+                    // on the side with more room, halfway between the page and the end of its frame
+                    const room = [body.left, box.width - body.right]
+                    return { x: box.left + (room[0] > room[1] ? body.left / 2 : body.right + room[1] / 2), y: box.top + box.height / 2, room: Math.max(...room) }
+                  })
+                  if (at.room < 20) return `no room beside the page: ${at.room}`
+                  const png = (await page.screenshot({ clip: { x: at.x, y: at.y, width: 1, height: 1 } })).toString('base64')
+                  const pixel = await page.evaluate(async (data) => {
+                    const img = new Image()
+                    img.src = `data:image/png;base64,${data}`
+                    await img.decode()
+                    const ctx = document.createElement('canvas').getContext('2d')!
+                    ctx.drawImage(img, 0, 0)
+                    return [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3)
+                  }, png)
+                  // (the rice paper's fibres are a few shades off it)
+                  return pixel.every((c, i) => Math.abs(c - wanted[i]) <= 12) ? 'paper' : `${file}, ${paper}, ${background}: ${pixel} for ${wanted}`
+                },
+                { timeout: 5000 }
+              )
+              .toBe('paper')
+          }
+        }
+        const body = await page.evaluate(() => {
+          const style = getComputedStyle(document.querySelector<HTMLIFrameElement>('.reader-viewport iframe')!.contentDocument!.body)
+          return [style.color, style.backgroundColor]
+        })
+        expect(body).toEqual(['rgb(0, 0, 0)', 'rgb(255, 255, 255)'])
+        await close(page)
+      }
+    } finally {
+      await set({ paper: original.paper, background: original.background })
+    }
   })
 
   test('the reader chooses which way a comic’s pages turn, and it stays with that comic', async () => {

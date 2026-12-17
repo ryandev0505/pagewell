@@ -8,6 +8,7 @@
  * the pages the book puts side by side, each scaled to its half and meeting the other at
  * the fold, or one page in the middle of the window.
  */
+import Contents from 'epubjs/src/contents'
 import DefaultViewManager from 'epubjs/src/managers/default'
 
 export type PageSide = 'left' | 'right' | 'center'
@@ -73,6 +74,28 @@ function sideOf(section: PageSection): PageSide | undefined {
   if (properties.includes('page-spread-right')) return 'right'
   if (properties.includes('rendition:page-spread-center') || properties.includes('page-spread-center')) return 'center'
   return undefined
+}
+
+interface FittedContents {
+  document: Document
+  fit(width: number, height: number, section?: unknown): void
+}
+
+/**
+ * epub.js scales a fixed page to its room (Contents.fit), and takes its ground away each time
+ * it does, after the page is in its place too: black text then stood on whatever paper the
+ * reader has, a dark one among them. The page keeps the ground its book gives it, or takes
+ * the white of the reader's style (themes.ts buildFixedCss).
+ */
+const contentsProto = (Contents as unknown as { prototype: FittedContents }).prototype
+const fitPage = contentsProto.fit
+contentsProto.fit = function (this: FittedContents, width, height, section) {
+  const { style } = this.document.body
+  const ground = style.getPropertyValue('background-color')
+  const priority = style.getPropertyPriority('background-color')
+  fitPage.call(this, width, height, section)
+  if (ground) style.setProperty('background-color', ground, priority)
+  else style.removeProperty('background-color')
 }
 
 const Base = DefaultViewManager as unknown as new (options: unknown) => any
@@ -143,8 +166,7 @@ export class FixedPageManager extends Base {
   /**
    * Puts a page in its room: in the middle of its height, and at the fold of a spread
    * (a left page at its right edge, a right page at its left) or in the middle when alone.
-   * epub.js scales the page from its top left corner and clears its ground: the page takes
-   * the ground its book gives it again, or the white of the reader's style.
+   * (epub.js scales the page from its top left corner.)
    */
   private place(view: any, side: PageSide): void {
     const contents = view.contents
@@ -160,7 +182,6 @@ export class FixedPageManager extends Base {
     const free = roomWidth - width * scale
     body.style.marginLeft = `${side === 'left' ? free : side === 'right' ? 0 : free / 2}px`
     body.style.marginTop = `${Math.max(0, (roomHeight - height * scale) / 2)}px`
-    body.style.removeProperty('background-color')
   }
 
   private turn(by: 1 | -1): Promise<void> | undefined {

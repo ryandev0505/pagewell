@@ -179,6 +179,12 @@
 .reader-viewport iframe {
   border: none;
 }
+/* a fixed page is light on every paper (themes.ts buildFixedCss): its frame is too, for a
+   browser gives a frame of another scheme than its page's a ground of its own, white, which
+   showed as bars beside the page on a dark paper */
+.is-fixed .reader-viewport iframe {
+  color-scheme: light;
+}
 .is-scrolled .reader-viewport .epub-container::-webkit-scrollbar-thumb,
 .pdf-scroller::-webkit-scrollbar-thumb {
   background: color-mix(in srgb, var(--r-text) 30%, transparent);

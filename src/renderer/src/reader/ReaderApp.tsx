@@ -929,7 +929,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
 
   return (
     <div
-      className={`reader-root paper-${theme.id}${theme.texture ? ' textured' : ''}${engSettings.scrolled ? ` is-scrolled scroll-${engSettings.scrollMode}` : ' is-paginated'}${verticalBox ? ' is-vertical' : ''}${kind ? ` kind-${kind}` : ''}${
+      className={`reader-root paper-${theme.id}${theme.texture ? ' textured' : ''}${engSettings.scrolled ? ` is-scrolled scroll-${engSettings.scrollMode}` : ' is-paginated'}${verticalBox ? ' is-vertical' : ''}${fixedLayout ? ' is-fixed' : ''}${kind ? ` kind-${kind}` : ''}${
         chromeVisible ? '' : ' chrome-idle'
       }`}
       style={rootStyle}
