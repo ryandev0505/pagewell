@@ -465,7 +465,9 @@ export class PdfEngine implements ReaderEngine {
       if (page + 1 <= total) right = page + 1
     }
     const lastVisible = right ?? page
-    if (this.place < page || this.place > lastVisible) this.place = current
+    // (turned to: the spread's first page. pdf.js tells of a page on the way first, turning
+    // back the second page of the spread, which would then be kept)
+    if (this.place < page || this.place > lastVisible) this.place = page
     const chapter = this.chapterFor(page)
     const r: Relocation = {
       location: String(current),
