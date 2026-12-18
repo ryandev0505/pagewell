@@ -430,6 +430,32 @@ test('a fixed page stands on white whatever ground its book gives it, and the da
   }
 })
 
+// such a page was laid out without its white (and was black text on the dark paper)
+test('a fixed page that does not say its size stands on white too', async () => {
+  const opened = await launchApp()
+  try {
+    const text = '<p style="margin: 60px">Page</p>'
+    const pages: MadePage[] = [
+      ['unsized', text],
+      ['device', text, '<meta name="viewport" content="width=device-width, initial-scale=1"/>']
+    ]
+    await addFiles(opened, [await epub('unsized.epub', pages, { fixed: true })])
+    await opened.library.evaluate(() => window.folio.updateSettings({ reader: { background: 'dark', paper: 'white' } } as never))
+    const reader = await openFile(opened, 'unsized.epub')
+    for (const [i, [name]] of pages.entries()) {
+      await reader.evaluate((n) => (window as any).__folioReader.getEngine().goToPage(n), i + 1)
+      await placeAt(reader, i + 1)
+      const frame = await reader.evaluate(() => document.querySelector<HTMLIFrameElement>('.reader-viewport iframe')!.getBoundingClientRect().toJSON())
+      const painted = async (x: number, y: number): Promise<number[]> => pixelAt(reader, Math.round(frame.left + x), Math.round(frame.top + y))
+      await expect.poll(() => painted(20, 20), { message: `${name}, its corner` }).toEqual([255, 255, 255])
+      expect(await painted(frame.width / 2, frame.height * 0.7), `${name}, its middle`).toEqual([255, 255, 255])
+    }
+    await close(reader)
+  } finally {
+    await opened.app.close()
+  }
+})
+
 // a search looked through the whole of a chapter's file: its title, its styles, its scripts
 test('a search finds the text a book shows, and none of what it does not', async () => {
   const opened = await launchApp()
