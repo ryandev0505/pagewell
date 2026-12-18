@@ -171,14 +171,19 @@ export class FixedPageManager extends Base {
    */
   private place(view: any, side: PageSide): void {
     const contents = view.contents
-    const body = contents?.document?.body as HTMLElement | undefined
-    if (!body) return
+    if (!contents?.document) return
+    const body = contents.document.body as HTMLElement | null
     const viewport = contents.viewport()
     const width = parseInt(viewport.width)
     const height = parseInt(viewport.height)
-    if (!(width > 0 && height > 0)) return
     const roomWidth = this.layout.columnWidth as number
     const roomHeight = this.layout.height as number
+    // A page that doesn't say its size (no viewport, or width=device-width) is laid out in the
+    // whole of its room, and so is one with no <body>: so is the white under it.
+    if (!body || !(width > 0 && height > 0)) {
+      this.layGround(view, { left: 0, top: 0, right: roomWidth, bottom: roomHeight })
+      return
+    }
     const scale = Math.min(roomWidth / width, roomHeight / height)
     const free = roomWidth - width * scale
     const left = side === 'left' ? free : side === 'right' ? 0 : free / 2
