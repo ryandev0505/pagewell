@@ -354,6 +354,24 @@ test.describe.serial('The place a reader is at', () => {
       await resize(620, 700)
       await expect.poll(pages).toEqual([page])
     }
+    // turned back, two pages at a time: the place is the first of the two, the page a single page
+    // then shows, saved, and bookmarked (from 3 and 4, and from the last two)
+    const place = (): Promise<{ place: string; saved: string }> =>
+      reader.evaluate(() => {
+        const { relocation, data } = (window as any).__folioReader.useReader.getState()
+        return { place: relocation.place, saved: data.location }
+      })
+    const total = await reader.evaluate(() => (window as any).__folioReader.useReader.getState().relocation.totalPages)
+    for (const [from, back] of [[3, 1], [total, total - 3]]) {
+      await resize(1000, 600)
+      await reader.evaluate((n) => (window as any).__folioReader.getEngine().goToPage(n), from)
+      await expect.poll(pages).toContain(from)
+      await reader.keyboard.press('ArrowLeft')
+      await expect.poll(pages).toEqual([back, back + 1])
+      await expect.poll(place).toEqual({ place: String(back), saved: String(back) })
+      await resize(620, 700)
+      await expect.poll(pages).toEqual([back])
+    }
     await reader.close()
   })
 
