@@ -153,6 +153,7 @@ describe('a comic’s file', () => {
       ['水滸傳上冊.jpg', '水滸傳中冊.jpg', '水滸傳下冊.jpg'],
       ['前編 1.jpg', '前編 2.jpg', '中編 1.jpg', '後編 1.jpg'],
       ['前篇.jpg', '中篇.jpg', '后篇.jpg'],
+      ['上期.jpg', '中期.jpg', '下期.jpg'],
       ['上1.jpg', '上10.jpg', '中1.jpg', '下1.jpg'],
       ['第一話上.jpg', '第一話中.jpg', '第一話下.jpg', '第二話上.jpg'],
       // (the same characters in other words are only characters)

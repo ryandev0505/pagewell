@@ -34,8 +34,8 @@ function digits(numerals: string): string {
 const NUMERALS = /[〇零一二兩两三四五六七八九十廿卅百千]+/g
 
 // The parts of a thing in two or three: 上中下, 前中後. Only where the character stands for a
-// part (上, 卷上, 上冊, 中編), not in any word (上海, 前言, 後記).
-const PARTS = /[上前中下後后](?=[冊册卷巻集部編编篇回話话]|\P{Script=Han}|$)/gu
+// part (上, 卷上, 上冊, 中編, 下期), not in any word (上海, 前言, 後記).
+const PARTS = /[上前中下後后](?=[冊册卷巻集部編编篇回話话期]|\P{Script=Han}|$)/gu
 const PART_NUMBERS: Record<string, string> = { 上: '1', 前: '1', 中: '2', 下: '3', 後: '3', 后: '3' }
 
 /** Writes digits for what `pattern` finds, kept apart from digits beside it: 卷一10 is not 卷110. */
