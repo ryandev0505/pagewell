@@ -237,6 +237,11 @@ export class EpubEngine implements ReaderEngine {
   private place: string | null = null
   /** the reader has moved since the place was taken, or last shown again: the pages in view tell it anew */
   private moved = false
+  /** the book is being shown at the place (laid out anew, gone to, opened), not yet in view there */
+  private placing = false
+  /** the scrolling view: how far down the window the place was drawn when the book was last shown at it */
+  private placedAt: number | undefined
+  private scrollTimer: ReturnType<typeof setTimeout> | null = null
   private cfiHelper = new EpubCFI()
   /**
    * Where the story ends, in a book that goes on past it (Project Gutenberg's licence): just
@@ -361,6 +366,8 @@ export class EpubEngine implements ReaderEngine {
 
     this.opts.container.addEventListener('wheel', () => this.extendScroll(), { passive: true })
     this.heedMoves(this.opts.container)
+    // (a scroll is heard here from wherever it comes: scroll events reach an ancestor that listens as they go down)
+    this.opts.container.addEventListener('scroll', () => this.afterScroll(), { capture: true, passive: true })
     this.resizeObserver = new ResizeObserver(() => this.scheduleResize())
     this.resizeObserver.observe(this.opts.container)
   }
@@ -657,6 +664,7 @@ export class EpubEngine implements ReaderEngine {
   private async createRendition(target?: string): Promise<void> {
     this.place = target ?? null
     this.moved = false
+    this.placing = true
     const scrolled = this.settings.scrolled
     const spread = this.settings.multipleColumns && !this.opts.onePage ? 'auto' : 'none'
     const minSpreadWidth = MIN_SPREAD_WIDTH
@@ -707,7 +715,10 @@ export class EpubEngine implements ReaderEngine {
       // In the continuous manager the first positioning happens before the
       // chapter iframe has grown to its full height; re-anchor once it has.
       await new Promise((r) => setTimeout(r, 350))
-      if (target && this.rendition === rendition && !this.destroyed) await rendition.display(target)
+      if (target && this.rendition === rendition && !this.destroyed) {
+        this.placing = true
+        await rendition.display(target)
+      }
       this.extendScroll(true)
     }
   }
@@ -891,7 +902,10 @@ export class EpubEngine implements ReaderEngine {
     )
   }
 
-  /** Notes that the reader may scroll the page by hand: with the wheel, the scroll bar, a selection, a key. */
+  /**
+   * Notes that the reader may move the pages by hand: with the wheel, the scroll bar, a selection,
+   * a key. (Turning pages; the scrolling view tells by where the place is drawn, placeScrolled.)
+   */
   private heedMoves(target: HTMLElement | Document): void {
     // (with Ctrl they change the size of the type)
     const heed = (e: Event): void => {
@@ -1015,6 +1029,7 @@ export class EpubEngine implements ReaderEngine {
    */
   private placeToShow(): string | undefined {
     this.moved = false
+    this.placing = true
     return this.place ?? this.location?.start.cfi ?? (this.rendition as any)?.location?.start?.cfi ?? undefined
   }
 
@@ -1023,6 +1038,7 @@ export class EpubEngine implements ReaderEngine {
     const from = this.place
     this.place = target
     this.moved = false
+    this.placing = true
     try {
       await this.rendition?.display(target)
     } catch (err) {
@@ -1033,17 +1049,73 @@ export class EpubEngine implements ReaderEngine {
 
   /** The reader's place once pages have come into view: the one they had, or where these begin. */
   private placeOn(loc: EpubLocation): string {
+    if (this.settings.scrolled) return this.placeScrolled(loc)
     const place = this.place
+    this.placing = false
     if (place && !this.moved) {
       const shown = this.placeShown(place)
       // (its chapter isn't in view yet: these are the pages before it)
       if (shown === undefined) return place
       if (shown) return shown
-    } else if (place && !this.settings.scrolled && this.inView(place)) {
+    } else if (place && this.inView(place)) {
       return place
     }
     this.moved = true
     return this.topOf(loc)
+  }
+
+  /**
+   * The reader's place in the scrolling view: it stays while its first letter is where the book
+   * was last shown at it (laid out anew, gone to, opened). Scrolled by anything at all (the
+   * wheel, a key, the scroll bar, Narrator), the top of the view is the place: no list of the
+   * ways a page can be scrolled decides it.
+   */
+  private placeScrolled(loc: EpubLocation): string {
+    const place = this.place
+    if (place && this.placing) {
+      // (once: a place whose chapter never comes into view must not stay put for good)
+      this.placing = false
+      const shown = this.placeShown(place)
+      // (its chapter isn't in view yet: shown a moment later)
+      if (shown === undefined) return place
+      const at = shown ? this.screenTop(shown) : undefined
+      if (shown && at !== undefined) {
+        this.placedAt = at
+        return shown
+      }
+    } else if (place && this.placedAt !== undefined && Math.abs((this.screenTop(place) ?? NaN) - this.placedAt) <= 2) {
+      return place
+    }
+    const top = this.topOf(loc)
+    this.placedAt = this.screenTop(top)
+    return top
+  }
+
+  /** How far down the window a place's first letter or picture is drawn; undefined when it isn't. */
+  private screenTop(cfi: string): number | undefined {
+    const contents = this.shownContents(this.sectionOf(cfi))
+    const range = contents && rangeOf(contents, cfi)
+    const first = range && firstDrawn(range.startContainer, range.startOffset)
+    const frame = (contents?.window?.frameElement as HTMLElement | null | undefined)?.getBoundingClientRect()
+    return first && frame ? frame.top + first.box.top : undefined
+  }
+
+  /**
+   * The scrolling view was scrolled: once it is still, where it is is told again, unless the
+   * place is still where it was shown. (epub.js tells it itself after most scrolls, but takes
+   * the first one after a scroll of its own for that one.)
+   */
+  private afterScroll(): void {
+    if (!this.settings.scrolled || this.destroyed) return
+    if (this.scrollTimer) clearTimeout(this.scrollTimer)
+    this.scrollTimer = setTimeout(() => {
+      this.scrollTimer = null
+      const place = this.place
+      if (this.destroyed || this.placing || !place || !this.settings.scrolled) return
+      const at = this.screenTop(place)
+      if (at !== undefined && this.placedAt !== undefined && Math.abs(at - this.placedAt) <= 2) return
+      void this.rendition?.reportLocation()
+    }, 250)
   }
 
   /**
@@ -2474,6 +2546,7 @@ export class EpubEngine implements ReaderEngine {
     if (this.paginationTimer) clearTimeout(this.paginationTimer)
     this.resizeObserver?.disconnect()
     if (this.resizeTimer) clearTimeout(this.resizeTimer)
+    if (this.scrollTimer) clearTimeout(this.scrollTimer)
     try {
       this.rendition?.destroy()
     } catch {
