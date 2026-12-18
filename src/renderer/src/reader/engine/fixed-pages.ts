@@ -201,8 +201,12 @@ export class FixedPageManager extends Base {
    */
   private layGround(view: any, page: { left: number; top: number; right: number; bottom: number }): void {
     const root = view.contents.document.documentElement as HTMLElement
-    const own = root.ownerDocument.defaultView!.getComputedStyle(root).backgroundColor
+    const style = root.ownerDocument.defaultView!.getComputedStyle(root)
+    const own = style.backgroundColor
     root.style.setProperty('background-color', 'transparent', 'important')
+    // (a root without a ground of its own takes <body>'s, over the whole of the room: <body>'s
+    // stays on the page, as with a book that gives both theirs, html, body { background: #fff })
+    if (style.backgroundImage === 'none') root.style.setProperty('background-image', 'linear-gradient(transparent, transparent)', 'important')
     // (whole pixels inside the page: a hair more would show beside it)
     const [left, top] = [Math.ceil(page.left), Math.ceil(page.top)]
     const box = `${left}px ${top}px / ${Math.floor(page.right) - left}px ${Math.floor(page.bottom) - top}px no-repeat`
