@@ -136,7 +136,16 @@ function patchSoftHyphenOffsets(): void {
   }
   const toRange = proto.toRange
   proto.toRange = function (this: CfiProto, doc, ignoreClass) {
-    const range = toRange.call(this, doc, ignoreClass)
+    // A CFI past the end of its text (a place saved in another edition of the book) points at
+    // nothing. epub.js threw, and a chapter shown at it was never shown: the book stayed at
+    // "opening". It gives no range now, as a CFI whose path leads nowhere does, and the chapter
+    // is shown from its start.
+    let range: Range | null
+    try {
+      range = toRange.call(this, doc, ignoreClass)
+    } catch {
+      return null
+    }
     if (!range) return range
     const fix = (node: Node, offset: number): number => {
       if (node.nodeType !== Node.TEXT_NODE) return offset

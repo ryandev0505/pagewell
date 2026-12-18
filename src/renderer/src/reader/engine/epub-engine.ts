@@ -1128,7 +1128,8 @@ export class EpubEngine implements ReaderEngine {
     if (index === undefined || !contents) return undefined
     const isCfi = this.cfiHelper.isCfiString(target)
     const letter = isCfi ? cfiOfLetter(target) : null
-    if (letter) return letter
+    // (one that points at nothing there, as a place saved in another edition can, is no place)
+    if (letter) return rangeOf(contents, letter) ? letter : null
     const doc = contents.document
     if (this.opts.fixedLayout) return isCfi ? target : contents.cfiFromNode(doc.body)
     const node = isCfi ? rangeOf(contents, target)?.startContainer : targetIn(doc, target)
