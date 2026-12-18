@@ -373,6 +373,32 @@ test.describe.serial('The place a reader is at', () => {
     }
   })
 
+  test('a saved place that points at nothing opens its chapter, and a real place is saved', async () => {
+    const id = await ctx.library.evaluate(async () => (await window.folio.getLibrary()).books.find((b) => b.title.includes('Wonderland'))!.id)
+    // chapter II's file: past the end of a paragraph's text (as a place saved in another edition
+    // can be), and down a path that leads to nothing
+    const chapter = 'epubcfi(/6/8!/4/2[pgepubid00004]'
+    for (const damaged of [`${chapter}/12/1:99999)`, `${chapter}/900/1:0)`]) {
+      await ctx.library.evaluate(([book, location]) => window.folio.saveBookData(book, { location, progress: 0.1 }), [id, damaged])
+      const reader = await openReader(ctx.app, ctx.library, 'Wonderland')
+      await waitReady(reader)
+      const opened = await settled(reader)
+      expect(opened.section, `opened at ${damaged}`).toBe(3)
+      expect(opened.page).toBe(1)
+      expect(opened.place).not.toBe(damaged)
+      expect(opened.saved).toBe(opened.place)
+      // ...a place there is
+      expect(
+        await reader.evaluate((place) => {
+          const engine = (window as any).__folioReader.getEngine()
+          const contents = engine.rendition.getContents().find((c: any) => c.sectionIndex === engine.sectionOf(place))
+          return !!contents?.range(place)
+        }, opened.place)
+      ).toBe(true)
+      await reader.close()
+    }
+  })
+
   test('a page that holds only a picture stays in view', async () => {
     // a plate on a page of its own in the middle of a chapter, as Project Gutenberg's illustrated books have
     const zip = await JSZip.loadAsync(readFileSync(join(FIXTURES, 'alice-one-file.epub')))
