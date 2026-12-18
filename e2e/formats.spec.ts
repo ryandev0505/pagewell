@@ -395,6 +395,7 @@ test('a fixed page stands on white whatever ground its book gives it, and the da
     ['none', 'body { margin: 0; background: none !important }', WHITE, WHITE],
     ['a picture that does not cover it', 'body { margin: 0; background: url(dot.png) no-repeat }', BLUE, WHITE],
     ['white on html', 'html { background: #fff } body { margin: 0; background: transparent }', WHITE, WHITE],
+    ['white on both', 'html, body { background: #fff }', WHITE, WHITE],
     ['a colour on html', 'html { background: #ffe9a8 }', CREAM, CREAM],
     ['a colour on body', 'body { background: #ffe9a8 }', CREAM, CREAM],
     ['a colour in its markup', 'style="background: #ffe9a8"', CREAM, CREAM],
