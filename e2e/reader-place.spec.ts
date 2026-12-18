@@ -265,6 +265,114 @@ test.describe.serial('The place a reader is at', () => {
     await reader.close()
   })
 
+  test('the scrolling view: sizes tried keep the place at the top; scrolled by any means, the new top is the place', async () => {
+    await ctx.library.evaluate(() => window.folio.updateSettings({ reader: { scrollMode: 'vertical' } } as never))
+    try {
+      let reader = await openReader(ctx.app, ctx.library, 'Wonderland')
+      await waitReady(reader)
+      await resize(1000, 700)
+      await settled(reader)
+      await reader.evaluate(() => {
+        const engine = (window as any).__folioReader.getEngine()
+        return engine.goToToc(engine.flatToc[3].item)
+      })
+      await settled(reader)
+      await reader.mouse.move(500, 350)
+      await reader.mouse.wheel(0, 700)
+      const home = await settled(reader)
+      // how far below the top of the view the place's first letter is
+      const placeAt = (page: Page): Promise<number | null> =>
+        page.evaluate(() => {
+          const { useReader, getEngine } = (window as any).__folioReader
+          const place: string = useReader.getState().relocation.place
+          const engine = getEngine()
+          const contents = engine.rendition.getContents().find((c: any) => c.sectionIndex === engine.sectionOf(place))
+          const range: Range | null = contents?.range(place)
+          if (!range) return null
+          const letter = range.cloneRange()
+          letter.setEnd(range.startContainer, Math.min(range.startOffset + 1, (range.startContainer.textContent ?? '').length))
+          const top = contents.window.frameElement.getBoundingClientRect().top + letter.getBoundingClientRect().top
+          return Math.round(top - document.querySelector('.epub-container')!.getBoundingClientRect().top)
+        })
+      // (at the top: a heading can stand a little below it, with the space set above it)
+      const near = async (page: Page): Promise<boolean> => {
+        const at = await placeAt(page)
+        return at !== null && at > -40 && at < 160
+      }
+      expect(await near(reader), 'scrolled by the wheel: the place is the top').toBe(true)
+
+      for (const key of [...times(3, LARGER), ...times(3, SMALLER)]) {
+        const now = await press(reader, key)
+        expect(now.place, `the place after ${key}`).toBe(home.place)
+        expect(now.saved).toBe(home.saved)
+        expect(await near(reader), `the place at the top after ${key}`).toBe(true)
+      }
+
+      // scrolled without the wheel, a key or the mouse, as Narrator or a touchpad can
+      await reader.evaluate(() => {
+        document.querySelector('.epub-container')!.scrollTop += 1500
+      })
+      await expect.poll(async () => (await at(reader))?.saved).not.toBe(home.saved)
+      const scrolled = await settled(reader)
+      expect(scrolled.place).toBe(scrolled.saved)
+      expect(await near(reader)).toBe(true)
+
+      // Ctrl+End in the book, then Ctrl+Home
+      await reader.mouse.click(500, 350)
+      for (const key of ['Control+End', 'Control+Home']) {
+        const before = (await settled(reader)).saved
+        await reader.keyboard.press(key)
+        await expect.poll(async () => (await at(reader))?.saved, `the place saved after ${key}`).not.toBe(before)
+        await settled(reader)
+        await expect.poll(() => near(reader), `the place at the top after ${key}`).toBe(true)
+      }
+      const last = await settled(reader)
+      await reader.close()
+      reader = await openReader(ctx.app, ctx.library, 'Wonderland')
+      await waitReady(reader)
+      expect((await settled(reader)).place).toBe(last.place)
+      await expect.poll(() => near(reader)).toBe(true)
+      await reader.close()
+    } finally {
+      await ctx.library.evaluate(() => window.folio.updateSettings({ reader: { scrollMode: 'paged' } } as never))
+    }
+  })
+
+  test('the scrolling view: a picture that comes in late above the place leaves it the place', async () => {
+    await ctx.library.evaluate(() => window.folio.updateSettings({ reader: { scrollMode: 'vertical' } } as never))
+    try {
+      const reader = await openReader(ctx.app, ctx.library, 'Alice in One File')
+      await waitReady(reader)
+      await resize(1000, 700)
+      await settled(reader)
+      await reader.evaluate(() => {
+        const engine = (window as any).__folioReader.getEngine()
+        return engine.goToToc(engine.flatToc[1].item)
+      })
+      await settled(reader)
+      await reader.mouse.move(500, 350)
+      await reader.mouse.wheel(0, 900)
+      const home = await settled(reader)
+      // a block above the place grows, as a picture does when it arrives: the text moves down
+      await reader.evaluate(() => {
+        for (const frame of document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')) {
+          const chapter = frame.contentDocument?.getElementById('pgepubid00004')
+          if (chapter) (chapter.children[3] as HTMLElement).style.paddingTop = '600px'
+        }
+      })
+      await reader.waitForTimeout(1200)
+      const after = await settled(reader)
+      expect(after.place).toBe(home.place)
+      expect(after.saved).toBe(home.saved)
+      // ...and the next scroll makes the top of the view the place
+      await reader.mouse.wheel(0, 100)
+      await expect.poll(async () => (await at(reader))?.saved).not.toBe(home.saved)
+      await reader.close()
+    } finally {
+      await ctx.library.evaluate(() => window.folio.updateSettings({ reader: { scrollMode: 'paged' } } as never))
+    }
+  })
+
   test('a page that holds only a picture stays in view', async () => {
     // a plate on a page of its own in the middle of a chapter, as Project Gutenberg's illustrated books have
     const zip = await JSZip.loadAsync(readFileSync(join(FIXTURES, 'alice-one-file.epub')))
