@@ -132,3 +132,44 @@ for (const moment of ['frame', 'styles'] as const) {
     }
   })
 }
+
+// In the scrolling view epub.js asks for a chapter again when it finds it in view before it
+// is shown (as it looks while the page scrolls): it loaded the chapter's frame once more, the
+// first showing, which the reader waited for, never ended, and the page stayed blank.
+test('a chapter gone to in the scrolling view is shown, however often epub.js asks for it meanwhile', async () => {
+  const id = await idOf('hongloumeng.txt')
+  await ctx.library.evaluate(() => window.folio.updateSettings({ reader: { scrollMode: 'vertical' } } as never))
+  const page = await open(id)
+  try {
+    await shown(page)
+    for (const n of [20, 57, 94, 31]) {
+      const went = await page.evaluate(async (n) => {
+        const engine = (window as any).__folioReader.getEngine()
+        const manager = engine.rendition.manager
+        const going = engine.goToToc(engine.flatToc[n].item).then(() => 'went')
+        // as scrolling does, each frame while the chapter is on its way
+        const until = Date.now() + 1500
+        await new Promise<void>((done) => {
+          const look = (): void => {
+            manager.update()
+            if (Date.now() < until) requestAnimationFrame(look)
+            else done()
+          }
+          requestAnimationFrame(look)
+        })
+        return Promise.race([going, new Promise((r) => setTimeout(() => r('still on its way after 15 s'), 15_000))])
+      }, n)
+      expect(went, `chapter ${n}`).toBe('went')
+      // ...and the page is not blank: the chapter asked for is in view
+      const section = await page.evaluate((n) => (window as any).__folioReader.getEngine().flatToc[n].spineIndex, n)
+      await expect
+        .poll(() => page.evaluate(() => (window as any).__folioReader.getEngine().rendition.manager.views.all().filter((v: any) => v.displayed).map((v: any) => v.section.index)), {
+          message: `chapter ${n}`
+        })
+        .toContain(section)
+    }
+  } finally {
+    await close(page)
+    await ctx.library.evaluate(() => window.folio.updateSettings({ reader: { scrollMode: 'paged' } } as never))
+  }
+})

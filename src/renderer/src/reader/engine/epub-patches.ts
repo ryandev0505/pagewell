@@ -289,18 +289,26 @@ interface ViewProto {
   /** taken out of the page before it was shown, or after */
   takenAway?: boolean
   takeAway?: () => void
+  /** on its way to being shown */
+  showing?: Promise<ViewProto>
 }
 
 /**
  * A chapter is shown once its text is set in its fonts. One that is taken away before that
  * (the window changed size, the reader went elsewhere) is no longer waited for: epub.js waited
  * for the frame it had removed to load, or for its fonts, and what asked for it never heard.
+ *
+ * A chapter asked for again while it is on its way is the same showing: the scrolling view
+ * asks for each chapter it finds in view and not shown yet, as it looks while the page
+ * scrolls. epub.js loaded the chapter's frame once more, the first showing, which the reader
+ * waited for, never ended, and nothing else was shown after it: the page stayed blank.
  */
 function patchPlaceAfterFonts(): void {
   const proto = (IframeView as unknown as { prototype: ViewProto }).prototype
   const display = proto.display
   proto.display = function (this: ViewProto, request) {
     if (this.displayed) return display.call(this, request)
+    if (this.showing) return this.showing
     const gone = new Promise<void>((resolve) => {
       this.takeAway = () => {
         this.takenAway = true
@@ -320,7 +328,13 @@ function patchPlaceAfterFonts(): void {
       this.expand()
       return this
     })
-    return Promise.race([set, gone.then(() => this)])
+    const showing = Promise.race([set, gone.then(() => this)])
+    this.showing = showing
+    // (one that failed may be asked for again)
+    showing.catch(() => {
+      if (this.showing === showing) this.showing = undefined
+    })
+    return showing
   }
   const views = (Views as unknown as { prototype: { destroy(view: ViewProto): void } }).prototype
   const destroy = views.destroy
