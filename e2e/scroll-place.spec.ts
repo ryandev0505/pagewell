@@ -116,27 +116,40 @@ async function scrollTo(page: Page, n: number, top: number): Promise<void> {
 const landed = (top: number | null): boolean => top !== null && Math.abs(top) <= 40
 
 /**
- * Turns the wheel until `done`, and returns every move of the text between two frames that went
- * against it, in px: reading back, nothing on the page ever goes up.
+ * Turns the wheel until `done`, and returns every move of the reader's words between two frames
+ * that went against it, in px: reading back, the words on the page never go up. (The words near
+ * the top of the page and in its middle, each frame, where the frame before had them.)
  */
 async function wheel(page: Page, by: number, done: () => Promise<boolean>): Promise<number[]> {
   await page.evaluate((back) => {
     const w = window as any
     const { manager } = w.__folioReader.getEngine().rendition
     const against: number[] = (w.__against = [])
-    let was = new Map<any, number>()
+    let words: { view: any; range: Range; top: number }[] = []
     w.__watching = true
     const look = (): void => {
-      const page = manager.container.getBoundingClientRect()
-      const now = new Map<any, number>()
-      for (const view of manager.views.all()) {
-        const { top, bottom } = view.element.getBoundingClientRect()
-        now.set(view, top)
-        const before = was.get(view)
-        const moved = before === undefined ? 0 : top - before
-        if (bottom > page.top && top < page.bottom && (back ? moved < -5 : moved > 5)) against.push(Math.round(moved))
+      for (const { view, range, top } of words) {
+        if (!view.iframe || !range.startContainer.isConnected) continue
+        const moved = view.iframe.getBoundingClientRect().top + range.getBoundingClientRect().top - top
+        if (back ? moved < -5 : moved > 5) against.push(Math.round(moved))
       }
-      was = now
+      words = []
+      const page = manager.container.getBoundingClientRect()
+      for (const y of [page.top + page.height * 0.04, page.top + page.height / 2]) {
+        const view = manager.views.all().find((v: any) => {
+          const box = v.element.getBoundingClientRect()
+          return v.iframe && v.contents && box.top <= y && box.bottom > y
+        })
+        if (!view) continue
+        const frame = view.iframe.getBoundingClientRect()
+        const at = view.contents.document.caretRangeFromPoint(page.left + page.width / 2 - frame.left, y - frame.top)
+        if (!at || at.startContainer.nodeType !== Node.TEXT_NODE || at.startOffset >= (at.startContainer as Text).length) continue
+        const range = view.contents.document.createRange()
+        range.setStart(at.startContainer, at.startOffset)
+        range.setEnd(at.startContainer, at.startOffset + 1)
+        const rect = range.getBoundingClientRect()
+        if (rect.height) words.push({ view, range, top: frame.top + rect.top })
+      }
       if (w.__watching) requestAnimationFrame(look)
     }
     requestAnimationFrame(look)
