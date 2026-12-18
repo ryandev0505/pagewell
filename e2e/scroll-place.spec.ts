@@ -222,7 +222,7 @@ test.describe.serial('The place in a scrolled book', () => {
   })
 
   test('a chapter above the page can change height, put in there or read past', async () => {
-    const reader = await open('Shared Files')
+    let reader = await open('Shared Files')
     /** A picture without a size of its own, which comes late, at the end of the chapter before. */
     const picture = (n: number): Promise<void> =>
       reader.evaluate((n) => {
@@ -237,17 +237,55 @@ test.describe.serial('The place in a scrolled book', () => {
           setTimeout(() => (img.src = `data:image/svg+xml,${encodeURIComponent(svg)}`), 300)
         })
       }, n)
-    const tops: Record<string, (number | null)[]> = {}
+    /** Notes where the reader's place is drawn at every frame and every relocation from now on. */
+    const watch = (): Promise<void> =>
+      reader.evaluate(() => {
+        const w = window as any
+        const engine = w.__folioReader.getEngine()
+        const { manager } = engine.rendition
+        const place: string = w.__folioReader.useReader.getState().relocation.place
+        const top = (): number | null => {
+          const view = manager.views.all().find((v: any) => v.contents && place.startsWith(`epubcfi(${v.section.cfiBase}!`))
+          const at = view?.contents.range(place)?.getBoundingClientRect()
+          return at ? view.iframe.getBoundingClientRect().top + at.top - manager.container.getBoundingClientRect().top : null
+        }
+        const seen: (number | null)[] = (w.__seen = [top()])
+        const look = (): void => {
+          seen.push(top())
+          if (w.__seen === seen) requestAnimationFrame(look)
+        }
+        requestAnimationFrame(look)
+        engine.rendition.on('relocated', () => w.__seen === seen && seen.push(top()))
+      })
+    /** How far the place was drawn from where it was at the start, at the furthest. */
+    const furthest = (): Promise<number> =>
+      reader.evaluate(() => {
+        const w = window as any
+        const seen: (number | null)[] = w.__seen
+        w.__seen = null
+        return Math.max(...seen.map((at) => (at === null ? Infinity : Math.abs(at - seen[0]!))))
+      })
+    const tops: Record<string, unknown> = {}
     for (const [how, from] of [['put in above', 6], ['read past', 5]] as const) {
       await jump(reader, 11)
       await jump(reader, from)
       await scrollTo(reader, 6, -50)
       const before = await chapterTop(reader, 6)
+      const place: string = await reader.evaluate(() => (window as any).__folioReader.useReader.getState().relocation.place)
+      await watch()
       await picture(6)
       await still(reader)
-      tops[how] = [before, await chapterTop(reader, 6)]
+      tops[how] = { chapter: [before, await chapterTop(reader, 6)], 'the place moved at most': Math.round(await furthest()) }
+      // the place is the same words, and the book opens on them again
+      expect(await reader.evaluate(() => (window as any).__folioReader.useReader.getState().relocation.place)).toBe(place)
+      await reader.close()
+      reader = await open('Shared Files')
+      expect(landed(await wordsTop(reader, place)), `${how}: opened again`).toBe(true)
     }
-    expect(tops).toEqual({ 'put in above': [-50, -50], 'read past': [-50, -50] })
+    expect(tops).toEqual({
+      'put in above': { chapter: [-50, -50], 'the place moved at most': 0 },
+      'read past': { chapter: [-50, -50], 'the place moved at most': 0 }
+    })
     await reader.close()
   })
 
