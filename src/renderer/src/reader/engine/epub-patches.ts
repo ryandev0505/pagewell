@@ -331,9 +331,9 @@ interface ScrollingManager {
  * leaves the rest to the browser's scroll anchoring. But that moves the page for both kinds,
  * so a chapter put in above moved it twice: a jump to the start of a chapter landed as far
  * into it as the chapter before is long. The anchoring is now off (reader.css), and every
- * chapter is treated alike: one that lies above the page, with another after it, moves the
- * page by its change of height. So does one that comes in there, until it is set in its type,
- * even if the reader has scrolled into its end meanwhile: they came from below.
+ * chapter is treated alike: one that lies wholly above the page, with another after it, moves
+ * the page by its change of height. One the reader has scrolled into doesn't: what it adds or
+ * takes away lies below the words at the top of the page, which stay where they are.
  *
  * A chapter read past lets go of its text and leaves its space; laid out again on the way
  * back, it keeps that space until it is set in its type.
@@ -350,27 +350,29 @@ function patchChaptersAbove(): void {
   proto.createView = function (this: ScrollingManager, section, forceRight) {
     const view = createView.call(this, section, forceRight)
     const { element, display } = view
-    const above = (bottom: number): boolean => bottom <= this.container.getBoundingClientRect().top + 1
     let height = 0
-    let arriving = false
     const keepPlace = (): void => {
       const box = element.getBoundingClientRect()
       const change = box.height - height
       height = box.height
       if (!change || this.settings.axis !== 'vertical' || this.views.indexOf(view) < 0 || this.views.last() === view) return
-      if (arriving || above(box.bottom - change)) this.scrollBy(0, change, true)
+      // (where it ended before: its box has the new height already)
+      if (box.bottom - change <= this.container.getBoundingClientRect().top + 1) this.scrollBy(0, change, true)
     }
     view.on('resized', keepPlace)
+    // (epub.js can ask a view that is on its way to show itself again: the first showing stands)
+    let showing: Promise<unknown> | null = null
     view.display = (request) => {
       if (view.displayed) return display.call(view, request)
-      arriving = above(element.getBoundingClientRect().bottom)
+      if (showing) return showing
       element.style.minHeight = `${height}px`
-      return display.call(view, request).finally(() => {
+      showing = display.call(view, request).finally(() => {
+        showing = null
         element.style.minHeight = ''
         view.bounds(true)
         keepPlace()
-        arriving = false
       })
+      return showing
     }
     return view
   }
