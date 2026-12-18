@@ -173,3 +173,58 @@ test('a chapter gone to in the scrolling view is shown, however often epub.js as
     await ctx.library.evaluate(() => window.folio.updateSettings({ reader: { scrollMode: 'paged' } } as never))
   }
 })
+
+// The scrolling view lets go of a chapter far out of view, and shows it again when the reader
+// comes back to it: it was shown as it had been, with no frame, a blank the height of the
+// chapter, and the reader could not get back above it.
+test('chapters read past in the scrolling view are there again on the way back up', async () => {
+  await ctx.library.evaluate(() => window.folio.updateSettings({ reader: { scrollMode: 'vertical' } } as never))
+  try {
+    for (const [file, start] of [
+      ['alice.epub', 4],
+      ['hongloumeng.txt', 3]
+    ] as const) {
+      const page = await open(await idOf(file))
+      try {
+        await shown(page)
+        await page.evaluate((n) => { const e = (window as any).__folioReader.getEngine(); return e.goTo(e.book.spine.spineItems[n].href) }, start)
+        await page.waitForTimeout(1500)
+        // the chapter at the middle of the window, and whether it shows its text
+        const middle = (): Promise<{ at: number | null; text: number }> =>
+          page.evaluate(() => {
+            const box = document.querySelector('.epub-container')!.getBoundingClientRect()
+            const y = box.top + box.height / 2
+            const views = (window as any).__folioReader.getEngine().rendition.manager.views.all()
+            const view = views.find((v: any) => { const b = v.element.getBoundingClientRect(); return b.top <= y && b.bottom >= y })
+            return { at: view ? view.index : null, text: view?.iframe?.contentDocument?.body?.textContent?.trim().length ?? 0 }
+          })
+        const height = await page.evaluate(() => document.querySelector('.epub-container')!.clientHeight)
+        const scroll = (by: number): Promise<void> => page.evaluate((by) => document.querySelector('.epub-container')!.scrollBy(0, by), by)
+        const blanks: string[] = []
+        const look = async (step: string): Promise<{ at: number | null; text: number }> => {
+          const now = await middle()
+          if (now.at !== null && !now.text) blanks.push(`${step}: section ${now.at}`)
+          return now
+        }
+        let at = start
+        for (let i = 0; i < 160 && at < start + 3; i++) {
+          await scroll(height * 0.9)
+          await page.waitForTimeout(250)
+          at = (await look(`down ${i}`)).at ?? at
+        }
+        expect(at, `${file}, read down`).toBeGreaterThanOrEqual(start + 3)
+        for (let i = 0; i < 240 && at > start - 1; i++) {
+          await scroll(-height * 0.9)
+          await page.waitForTimeout(250)
+          at = (await look(`up ${i}`)).at ?? at
+        }
+        expect(at, `${file}, back up`).toBeLessThanOrEqual(start - 1)
+        expect(blanks, file).toEqual([])
+      } finally {
+        await close(page)
+      }
+    }
+  } finally {
+    await ctx.library.evaluate(() => window.folio.updateSettings({ reader: { scrollMode: 'paged' } } as never))
+  }
+})
