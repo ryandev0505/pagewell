@@ -285,11 +285,12 @@ interface ViewProto {
   /** the chapter's contents; the reader may ask to be told when its type is set (epub-engine.ts) */
   contents?: { onTypeSet?: () => void }
   display(request: unknown): Promise<ViewProto>
+  destroy(): void
   expand(): void
   /** taken out of the page before it was shown, or after */
   takenAway?: boolean
   takeAway?: () => void
-  /** on its way to being shown */
+  /** the showing on its way, while it is */
   showing?: Promise<ViewProto>
 }
 
@@ -302,6 +303,10 @@ interface ViewProto {
  * asks for each chapter it finds in view and not shown yet, as it looks while the page
  * scrolls. epub.js loaded the chapter's frame once more, the first showing, which the reader
  * waited for, never ended, and nothing else was shown after it: the page stayed blank.
+ *
+ * A chapter epub.js lets go of itself (the scrolling view does so with one far out of view,
+ * and keeps the view to show it again when it comes back) is taken away as well, and is
+ * shown afresh the next time.
  */
 function patchPlaceAfterFonts(): void {
   const proto = (IframeView as unknown as { prototype: ViewProto }).prototype
@@ -309,6 +314,7 @@ function patchPlaceAfterFonts(): void {
   proto.display = function (this: ViewProto, request) {
     if (this.displayed) return display.call(this, request)
     if (this.showing) return this.showing
+    this.takenAway = false
     const gone = new Promise<void>((resolve) => {
       this.takeAway = () => {
         this.takenAway = true
@@ -330,11 +336,17 @@ function patchPlaceAfterFonts(): void {
     })
     const showing = Promise.race([set, gone.then(() => this)])
     this.showing = showing
-    // (one that failed may be asked for again)
-    showing.catch(() => {
+    const shown = (): void => {
       if (this.showing === showing) this.showing = undefined
-    })
+    }
+    showing.then(shown, shown)
     return showing
+  }
+  const destroyView = proto.destroy
+  proto.destroy = function (this: ViewProto) {
+    destroyView.call(this)
+    this.takeAway?.()
+    this.showing = undefined
   }
   const views = (Views as unknown as { prototype: { destroy(view: ViewProto): void } }).prototype
   const destroy = views.destroy
