@@ -530,9 +530,9 @@ Copyright © 2026 ryandev0505。采用 GPL-3.0-or-later 许可证。
 
 **Developed by**: ryandev0505
 
-## Listings for 1.10 (draft, not yet in Partner Center)
+## Listings for 1.10 (approved, not yet in Partner Center)
 
-> **Draft, not yet in Partner Center.** These take the place of the listings above when 1.10 is submitted. The product names, the copyright line and the developer stay as they are. Each listing changes one keyword, for what 1.10 opens: 漫畫閱讀器 in place of mobi 閱讀器, 漫画阅读器 in place of MOBI阅读器, and cbz reader in place of mobi reader. (That is a guess at what someone with such a file types: check it with `tasks/probes/store-rank.py` after the release.) None repeats 頁頁 or 页页, which Partner Center drops without a word. After saving, open each listing again and count its seven keywords.
+> **Approved by the owner on 2026-12-18, not yet in Partner Center.** These take the place of the listings above when 1.10 is submitted. The 繁體中文 product name goes back to **頁頁 Pagewell**: with it, a search for 頁頁 found Pagewell first in Taiwan (2026-12-11); under 頁頁 電子書閱讀器 that search found nothing, and the generic words ranked no better (2026-12-15 and 12-17). The other product names, the copyright line and the developer stay as they are. Each listing changes one keyword, for what 1.10 opens: 漫畫閱讀器 in place of mobi 閱讀器, 漫画阅读器 in place of MOBI阅读器, and cbz reader in place of mobi reader. (That is a guess at what someone with such a file types: check it with `tasks/probes/store-rank.py` after the release.) None repeats 頁頁 or 页页, which Partner Center drops without a word. After saving, open each listing again and count its seven keywords.
 
 ### 1.10: 繁體中文
 
@@ -542,7 +542,7 @@ Copyright © 2026 ryandev0505。采用 GPL-3.0-or-later 许可证。
 讀到不懂的字詞，不用離開書：選起來按「查字典」，解釋就開在那一行旁邊。
 • 查字典：中文查教育部《重編國語辭典修訂本》，英文查英漢字典。第一次查的時候下載，之後離線也能查，查了什麼不會傳到任何地方。
 • 漫畫與 FB2：CBZ 和裝著圖片的 ZIP 直接打開，兩頁並排，日本漫畫可以從右往左翻；FB2 電子書也能讀；加入 MP3 有聲書時，會讀出書名、作者和封面。
-• 讀起來更順：註釋開在那一行旁邊，不擋住正在讀的字；頁碼數好了才顯示；雙擊就選對中文詞；英文書的字距更勻稱。
+• 讀起來更順：改字級、改視窗大小都留在原來那一頁；註釋開在那一行旁邊，不擋住正在讀的字；頁碼數好了才顯示；雙擊就選對中文詞；英文書的字距更勻稱，俄文、希臘文也和英文同一種字型。
 一樣免費：書和畫線都沒有數量上限，沒有廣告，不用帳號。
 ```
 
@@ -634,7 +634,7 @@ txt 閱讀器
 Look a word up without leaving your page: select it, choose Look up, and its entry opens beside the line.
 • Dictionaries: English words with definitions in English and glosses in Chinese, and Chinese words from the Revised Mandarin Chinese Dictionary of Taiwan's Ministry of Education. Each is downloaded the first time you need it; after that, every lookup stays on your PC.
 • Comics and FB2: CBZ files and ZIPs of pictures open with two pages side by side, and manga can turn right to left. FB2 books open too, and MP3 audiobooks you add bring their title, author and cover.
-• Easier reading: a note opens beside its line, clear of the words you're reading; page numbers appear once they're counted; and justified English is spaced more evenly.
+• Easier reading: your page stays put when you change the text size or the window; a note opens beside its line, clear of the words you're reading; page numbers appear once they're counted; justified English is spaced more evenly; and Russian and Greek match the English typeface.
 Still free: no limits on books or highlights, no ads, no account.
 ```
 
@@ -722,7 +722,7 @@ pagewell
 读英文书遇到生词，不用离开书：选中单词点“查词典”，释义就打开在那一行旁边。
 • 查词典：英汉词典，中文、英文释义都有，变化形也能查到原形。第一次查的时候下载，之后离线也能查，查了什么不会传到任何地方。
 • 漫画和 FB2：CBZ 和装着图片的 ZIP 直接打开，两页并排，日本漫画可以从右往左翻；FB2 电子书也能读；添加 MP3 有声书时，会读出书名、作者和封面。
-• 读起来更顺：注释打开在那一行旁边，不挡住正在读的字；页码数好了才显示；问号、冒号挨着引号时不再空一大格；双击就选对中文词。
+• 读起来更顺：改字号、改窗口大小都留在原来那一页；注释打开在那一行旁边，不挡住正在读的字；页码数好了才显示；问号、冒号挨着引号时不再空一大格；双击就选对中文词。
 依然免费：书和划线都没有数量上限，没有广告，不用登录。
 ```
 
