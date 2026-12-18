@@ -473,7 +473,8 @@ test.describe.serial('Pagewell', () => {
     await reader.click('.rp-size-step.small')
     await reader.keyboard.press('Escape')
     await reader.waitForTimeout(800)
-    const saved = (await readerState(reader)).relocation.location
+    // (the reader's place: the top of the view scrolled to, partway down a page now)
+    const saved = (await readerState(reader)).relocation.place
     await reader.close()
 
     // position, highlight and bookmark persist
@@ -490,7 +491,7 @@ test.describe.serial('Pagewell', () => {
 
     const again = await openReader(ctx.app, library, 'Alice')
     await waitReady(again)
-    await expect.poll(async () => (await readerState(again)).relocation.location).toBe(saved)
+    await expect.poll(async () => (await readerState(again)).relocation.place).toBe(saved)
     await again.close()
   })
 
