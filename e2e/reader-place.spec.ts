@@ -399,6 +399,51 @@ test.describe.serial('The place a reader is at', () => {
     }
   })
 
+  test('a highlight on text that is no longer there leaves the others on their words', async () => {
+    const id = await ctx.library.evaluate(async () => (await window.folio.getLibrary()).books.find((b) => b.title.includes('Wonderland'))!.id)
+    // chapter III: two highlights, and between them one past the end of its paragraph (as one
+    // saved in another edition of the book can be)
+    const chapter = 'epubcfi(/6/10!/4/2[pgepubid00005]'
+    const good = [`${chapter}/34,/1:0,/1:20)`, `${chapter}/40,/1:0,/1:30)`]
+    const now = Date.now()
+    const mark = (n: number, cfi: string): Record<string, unknown> => ({ id: `place-test-${n}`, color: 'yellow', cfi, text: 'x', createdAt: now, updatedAt: now })
+    const annotations = [mark(1, good[0]), mark(2, `${chapter}/34,/1:99990,/1:99999)`), mark(3, good[1])]
+    await ctx.library.evaluate(([book, list, location]) => window.folio.saveBookData(book as string, { annotations: list, location } as never), [id, annotations, `${chapter}/34/1:0)`] as const)
+    const reader = await openReader(ctx.app, ctx.library, 'Wonderland')
+    await waitReady(reader)
+    await resize(1000, 700)
+    await settled(reader)
+    // where each good highlight's words are, and where the marks are drawn
+    const drawn = (): Promise<{ words: string[]; marks: string[] }> =>
+      reader.evaluate((cfis) => {
+        const engine = (window as any).__folioReader.getEngine()
+        const contents = engine.rendition.getContents().find((c: any) => c.sectionIndex === 4)
+        const frame = contents.window.frameElement.getBoundingClientRect()
+        const at = (r: DOMRect): string => `${Math.round(r.left)},${Math.round(r.top)}`
+        const words = cfis.map((cfi) => {
+          const first = contents.range(cfi).getClientRects()[0]
+          return at(new DOMRect(frame.left + first.left, frame.top + first.top))
+        })
+        const marks = [...document.querySelectorAll('.reader-viewport svg g.folio-hl')].map((g) => at(g.getBoundingClientRect()))
+        return { words: words.sort(), marks: marks.sort() }
+      }, good)
+    const check = async (after: string): Promise<void> => {
+      const { words, marks } = await drawn()
+      expect(marks, `the marks ${after}`).toEqual(words)
+    }
+    await check('as opened')
+    for (const key of [LARGER, SMALLER]) {
+      await press(reader, key)
+      await check(`after ${key}`)
+    }
+    await resize(820, 640)
+    await settled(reader)
+    await check('in a smaller window')
+    await resize(1000, 700)
+    await reader.close()
+    await ctx.library.evaluate((book) => window.folio.saveBookData(book, { annotations: [] } as never), id)
+  })
+
   test('a page that holds only a picture stays in view', async () => {
     // a plate on a page of its own in the middle of a chapter, as Project Gutenberg's illustrated books have
     const zip = await JSZip.loadAsync(readFileSync(join(FIXTURES, 'alice-one-file.epub')))

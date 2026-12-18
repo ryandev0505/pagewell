@@ -136,16 +136,7 @@ function patchSoftHyphenOffsets(): void {
   }
   const toRange = proto.toRange
   proto.toRange = function (this: CfiProto, doc, ignoreClass) {
-    // A CFI past the end of its text (a place saved in another edition of the book) points at
-    // nothing. epub.js threw, and a chapter shown at it was never shown: the book stayed at
-    // "opening". It gives no range now, as a CFI whose path leads nowhere does, and the chapter
-    // is shown from its start.
-    let range: Range | null
-    try {
-      range = toRange.call(this, doc, ignoreClass)
-    } catch {
-      return null
-    }
+    const range = toRange.call(this, doc, ignoreClass)
     if (!range) return range
     const fix = (node: Node, offset: number): number => {
       if (node.nodeType !== Node.TEXT_NODE) return offset
@@ -351,6 +342,26 @@ function patchTextWidth(): void {
 }
 
 /**
+ * A place past the end of its text (one saved in another edition of the book) points at nothing:
+ * epub.js threw looking for where on the chapter it is, the chapter shown at it was never shown,
+ * and the book stayed at "opening". It is at the chapter's start instead, as a place whose path
+ * leads nowhere already was. Only where a place is shown: a mark on such text is not drawn, as
+ * before.
+ */
+function patchPlaceNowhere(): void {
+  type Position = { left: number; top: number }
+  const proto = (Contents as unknown as { prototype: { locationOf(target: string, ignoreClass?: string): Position } }).prototype
+  const locationOf = proto.locationOf
+  proto.locationOf = function (target, ignoreClass) {
+    try {
+      return locationOf.call(this, target, ignoreClass)
+    } catch {
+      return { left: 0, top: 0 }
+    }
+  }
+}
+
+/**
  * Locations.generate reads a book a section at a time, and after each it waits 100 ms, then
  * for the next frame: 85 of the 93 seconds a web novel of 847 chapters (12 MB) took, and
  * nothing at all while the window is minimised. It now reads on for up to LOCATIONS_SLICE_MS
@@ -421,6 +432,7 @@ export function applyEpubPatches(): void {
   if (applied) return
   applied = true
   patchLocationsGenerate()
+  patchPlaceNowhere()
   patchTextWidth()
   patchNextSpread()
   patchVerticalMoveTo()
