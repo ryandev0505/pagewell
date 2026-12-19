@@ -2,7 +2,7 @@
 
 English · [繁體中文](#隱私權政策) · [简体中文](#隐私政策)
 
-_Last updated: 16 December 2026_
+_Last updated: 19 December 2026_
 
 Pagewell (頁頁) is an e-book reader for Windows. It has no accounts, no ads, no analytics, no telemetry and no crash reporting. The developer collects no personal information, and none is sent to the developer.
 
@@ -18,6 +18,8 @@ Settings, under Your data, shows where your library is. To keep your books and n
 Pagewell also keeps a copy of the library's records and of your notes for each of the last seven days, in the `backups` folder of Pagewell's own data folder (`…\Pagewell\backups\`), wherever your library is, to recover them if a file is ever damaged. These copies stay on your PC.
 
 Dictionaries you download are kept in the `dictionaries` folder of Pagewell's own data folder (`…\Pagewell\dictionaries\`), wherever your library is. You can remove them in Settings.
+
+If a window of Pagewell, or a process it runs, stops unexpectedly, Pagewell adds one line about it to `gone.log`, in the `logs` folder of its own data folder (`…\Pagewell\logs\`): the time, Pagewell's version, which window or process it was (for example the reader), why it stopped (for example, it crashed or ran out of memory) and its exit code. The line holds no book titles, file names, folders or text from your books. Only the last 200 lines are kept. The file stays on your PC: it is sent to no one, unless you choose to send it yourself, for example with a problem report.
 
 If you turn on sync, your library is kept in the folder you choose instead (for example a OneDrive folder); copying that folder between PCs is done by your cloud service, under its own privacy policy. Deleting that folder deletes the library.
 
@@ -46,7 +48,7 @@ Changes to this policy are published in this file, with the date above. Question
 
 # 隱私權政策
 
-_最後更新：2026 年 12 月 16 日_
+_最後更新：2026 年 12 月 19 日_
 
 頁頁（Pagewell）是 Windows 的電子書閱讀器。沒有帳號、沒有廣告、沒有使用分析、沒有遙測，也沒有當機回報。開發者不蒐集任何個人資料，也不會有任何個人資料傳給開發者。
 
@@ -62,6 +64,8 @@ _最後更新：2026 年 12 月 16 日_
 不論書櫃放在哪裡，頁頁也會在自己的資料夾裡的 `backups`（`…\Pagewell\backups\`）保留最近七天、每天一份書櫃記錄與筆記的副本，萬一檔案損毀時用來復原。這些副本只留在你的電腦。
 
 你下載的字典存在頁頁自己的資料夾裡的 `dictionaries`（`…\Pagewell\dictionaries\`），不論書櫃放在哪裡；可以在「設定」中移除。
+
+頁頁的視窗或它執行的程式意外停止時，頁頁會在自己的資料夾裡的 `logs`（`…\Pagewell\logs\`）中的 `gone.log` 記下一行：時間、頁頁的版本、是哪個視窗或程式（例如閱讀視窗）、停止的原因（例如當掉或記憶體不足）與結束代碼。這一行不含書名、檔名、資料夾或書中的任何文字，檔案只保留最近 200 行。這個檔案只留在你的電腦，不會傳給任何人，除非你自己選擇傳送，例如附在問題回報裡。
 
 開啟同步後，書櫃改存在你選擇的資料夾（例如 OneDrive 資料夾），在電腦之間的複製由你的雲端服務依其隱私權政策處理。刪除那個資料夾，書櫃就會一併刪除。
 
@@ -90,7 +94,7 @@ _最後更新：2026 年 12 月 16 日_
 
 # 隐私政策
 
-_最后更新：2026 年 12 月 16 日_
+_最后更新：2026 年 12 月 19 日_
 
 页页（Pagewell）是 Windows 上的电子书阅读器。没有账号、没有广告、没有使用分析、没有遥测，也没有崩溃报告。开发者不收集任何个人信息，也不会有任何个人信息发送给开发者。
 
@@ -106,6 +110,8 @@ _最后更新：2026 年 12 月 16 日_
 不论书库放在哪里，页页还会在自己的数据文件夹里的 `backups`（`…\Pagewell\backups\`）保留最近七天、每天一份书库记录和笔记的副本，万一文件损坏时用来恢复。这些副本只留在你的电脑里。
 
 你下载的英汉词典保存在页页自己的数据文件夹里的 `dictionaries`（`…\Pagewell\dictionaries\`），不论书库放在哪里；可以在“设置”中移除。
+
+页页的窗口或它运行的进程意外停止时，页页会在自己的数据文件夹里的 `logs`（`…\Pagewell\logs\`）中的 `gone.log` 记下一行：时间、页页的版本、是哪个窗口或进程（例如阅读窗口）、停止的原因（例如崩溃或内存不足）和退出代码。这一行不含书名、文件名、文件夹或书中的任何文字，文件只保留最近 200 行。这个文件只留在你的电脑里，不会发送给任何人，除非你自己选择发送，例如附在问题报告里。
 
 打开同步后，书库改为保存在你选择的文件夹中（例如 OneDrive 文件夹），在电脑之间的同步由你的网盘服务按其隐私政策处理。删除那个文件夹，书库就会一并删除。
 
