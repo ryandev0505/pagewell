@@ -1,7 +1,8 @@
-import { _electron as electron, ElectronApplication, Page } from '@playwright/test'
-import { mkdtempSync } from 'fs'
+import { _electron as electron, ElectronApplication, Page, test } from '@playwright/test'
+import { mkdtempSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join, resolve } from 'path'
+import { Profile, profilesToDelete, TestLike } from './profiles'
 
 export const ROOT = resolve(__dirname, '..')
 export const FIXTURES = join(ROOT, 'e2e', 'fixtures')
@@ -11,6 +12,59 @@ export interface Launched {
   app: ElectronApplication
   library: Page
   userData: string
+}
+
+const profiles: Profile[] = []
+
+/** The test under way, if any (and the beforeAll and afterAll hooks run as part of one). */
+function running(): TestLike | undefined {
+  try {
+    return test.info()
+  } catch {
+    return undefined
+  }
+}
+
+/** Each open profile learns of the tests that run while its app is open (a few run in one app). */
+function noteRunning(): void {
+  const now = running()
+  if (now) for (const p of profiles) if (p.open) p.tests.add(now)
+}
+
+/** Deletes the profiles of apps that closed in runs that went as expected (profiles.ts). */
+export function tidyProfiles(): void {
+  for (const p of profilesToDelete(profiles, running())) {
+    profiles.splice(profiles.indexOf(p), 1)
+    try {
+      rmSync(p.dir, { recursive: true, force: true, maxRetries: 3 })
+    } catch {
+      // (a file still held: it goes with the next run's cleanup of %TEMP%, or stays)
+    }
+  }
+}
+
+let watching = false
+function watchTests(): void {
+  if (watching) return
+  watching = true
+  setInterval(noteRunning, 200).unref()
+  process.on('exit', tidyProfiles)
+}
+
+/** Keeps track of an app's profile, and says where it is when one of its pages crashes. */
+function track(app: ElectronApplication, library: Page, dir: string, ours: boolean): void {
+  watchTests()
+  let profile = profiles.find((p) => p.dir === dir)
+  if (!profile) profiles.push((profile = { dir, ours, open: true, tests: new Set() }))
+  profile.open = true
+  noteRunning()
+  const crashed = (): void => console.log(`A page of the app crashed. Its profile, with Crashpad\\reports and logs\\gone.log: ${dir}`)
+  library.on('crash', crashed)
+  app.on('window', (page) => page.on('crash', crashed))
+  app.on('close', () => {
+    noteRunning()
+    profile.open = false
+  })
 }
 
 /**
@@ -23,6 +77,7 @@ export async function launchApp(
   extraEnv: Record<string, string> = {},
   { systemColors = false }: { systemColors?: boolean } = {}
 ): Promise<Launched> {
+  tidyProfiles()
   const dir = userData ?? mkdtempSync(join(tmpdir(), 'pagewell-e2e-'))
   // PAGEWELL_EXE=path/to/Pagewell.exe runs the tests against a packaged build.
   const exe = process.env.PAGEWELL_EXE
@@ -50,10 +105,7 @@ export async function launchApp(
     }
   })
   const library = await app.firstWindow()
-  // (a dump and a line in gone.log are in its profile: the app keeps them in test runs)
-  const crashed = (): void => console.log(`A page of the app crashed. Its profile, with Crashpad\\reports and logs\\gone.log: ${dir}`)
-  library.on('crash', crashed)
-  app.on('window', (page) => page.on('crash', crashed))
+  track(app, library, dir, !userData)
   await library.waitForLoadState('domcontentloaded')
   if (ciSize) {
     await library.evaluate(() => window.folio.updateSettings({ readerBounds: { x: 0, y: 0, width: 1024, height: 720 } }))
