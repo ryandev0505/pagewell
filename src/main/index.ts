@@ -59,6 +59,7 @@ import { migrateLegacyData, syncTarget } from './legacy-data'
 import { formatFromPath, LibraryStore } from './library-store'
 import { allowedFileUrl } from './file-guard'
 import { closeAllComics } from './comic'
+import { noteGone, windowOf } from './gone-log'
 import {
   errorCode,
   fileErrorReason,
@@ -94,6 +95,15 @@ function libraryColors(): TitleBarColors {
 if (process.env.PAGEWELL_USER_DATA) {
   app.setPath('userData', process.env.PAGEWELL_USER_DATA)
 }
+
+// A window or process that ends without being closed leaves a line in logs\gone.log (gone-log.ts)
+const goneLog = (): string => join(app.getPath('userData'), 'logs', 'gone.log')
+app.on('render-process-gone', (_event, contents, { reason, exitCode }) => {
+  noteGone(goneLog(), { what: windowOf(contents.getURL()), reason, exitCode }, app.getVersion())
+})
+app.on('child-process-gone', (_event, { type, name, reason, exitCode }) => {
+  noteGone(goneLog(), { what: name ? `${type}/${name}` : type, reason, exitCode }, app.getVersion())
+})
 
 protocol.registerSchemesAsPrivileged([
   {
