@@ -200,10 +200,22 @@ test('chapters read past in the scrolling view are there again on the way back u
           })
         const height = await page.evaluate(() => document.querySelector('.epub-container')!.clientHeight)
         const scroll = (by: number): Promise<void> => page.evaluate((by) => document.querySelector('.epub-container')!.scrollBy(0, by), by)
+        const textOf = (section: number): Promise<number> =>
+          page.evaluate((n) => {
+            const view = (window as any).__folioReader.getEngine().rendition.manager.views.all().find((v: any) => v.index === n)
+            return view?.iframe?.contentDocument?.body?.textContent?.trim().length ?? 0
+          }, section)
         const blanks: string[] = []
         const look = async (step: string): Promise<{ at: number | null; text: number }> => {
           const now = await middle()
-          if (now.at !== null && !now.text) blanks.push(`${step}: section ${now.at}`)
+          if (now.at === null || now.text) return now
+          // (a chapter on its way has no text for a moment, on a busy PC longer: a blank one stays so)
+          let text = 0
+          for (let i = 0; i < 10 && !text; i++) {
+            await page.waitForTimeout(100)
+            text = await textOf(now.at)
+          }
+          if (!text) blanks.push(`${step}: section ${now.at}`)
           return now
         }
         let at = start
