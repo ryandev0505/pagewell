@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { GONE_LOG_LINES, goneLine, noteGone, windowOf } from '../src/main/gone-log'
+import { GONE_LOG_LINES, goneLine, keepsCrashDumps, noteGone, windowOf } from '../src/main/gone-log'
 
 let dir: string
 beforeEach(() => {
@@ -43,5 +43,10 @@ describe('the log of windows and processes that ended', () => {
   it('is never a reason to stop: a log that cannot be written is passed over', () => {
     // (a folder where the file should be)
     expect(() => noteGone(dir, { what: 'reader', reason: 'crashed', exitCode: 1 }, '1.10.1', at)).not.toThrow()
+  })
+
+  it('goes with crash dumps in test runs only', () => {
+    expect(keepsCrashDumps({ PAGEWELL_TEST: '1' })).toBe(true)
+    expect(keepsCrashDumps({})).toBe(false)
   })
 })

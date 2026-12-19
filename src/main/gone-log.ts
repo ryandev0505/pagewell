@@ -45,3 +45,9 @@ export function windowOf(url: string): string {
   }
 }
 
+/**
+ * Whether crashes leave a dump: in test runs only, in the run's own profile, for a page that
+ * crashed in a test to tell what happened. The app as shipped keeps none: a page's dump can hold
+ * the text being read.
+ */
+export const keepsCrashDumps = (env: NodeJS.ProcessEnv): boolean => env.PAGEWELL_TEST === '1'
