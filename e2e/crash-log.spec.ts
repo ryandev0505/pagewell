@@ -1,9 +1,10 @@
 // A page that ends without being closed leaves a line in logs\gone.log, and in a test run a dump in
-// Crashpad\reports.
+// Crashpad\reports. A test's profile goes when its app has closed, once the run is known to have
+// gone as expected (profiles.ts).
 import { expect, test } from '@playwright/test'
 import { existsSync, readdirSync, readFileSync } from 'fs'
 import { join } from 'path'
-import { importFixtures, launchApp, openReader } from './launch'
+import { importFixtures, launchApp, openReader, tidyProfiles } from './launch'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -44,4 +45,22 @@ test('a page that ends without being closed is noted, by its kind alone, and a c
   } finally {
     await app.close()
   }
+})
+
+test.describe.serial('the profile of a test', () => {
+  let profile = ''
+
+  test('stays while its test is under way, its app closed', async () => {
+    const { app, userData } = await launchApp()
+    profile = userData
+    await app.close()
+    tidyProfiles()
+    expect(existsSync(profile)).toBe(true)
+  })
+
+  test('goes once that test has passed', async () => {
+    expect(profile).not.toBe('')
+    tidyProfiles()
+    expect(existsSync(profile)).toBe(false)
+  })
 })
