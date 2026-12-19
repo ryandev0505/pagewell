@@ -75,7 +75,7 @@ function track(app: ElectronApplication, library: Page, dir: string, ours: boole
 export async function launchApp(
   userData?: string,
   extraEnv: Record<string, string> = {},
-  { systemColors = false }: { systemColors?: boolean } = {}
+  { systemColors = false, open = [] }: { systemColors?: boolean; open?: string[] } = {}
 ): Promise<Launched> {
   tidyProfiles()
   const dir = userData ?? mkdtempSync(join(tmpdir(), 'pagewell-e2e-'))
@@ -92,7 +92,8 @@ export async function launchApp(
   const ciSize = process.env.PAGEWELL_CI_SIZE === '1'
   const size = ciSize ? ['--force-device-scale-factor=1'] : []
   const app = await electron.launch({
-    ...(exe ? { executablePath: exe, args: [lang, ...size] } : { args: [ROOT, lang, ...size] }),
+    // (`open`: files to open at start, as File Explorer's "Open with" gives them)
+    ...(exe ? { executablePath: exe, args: [lang, ...size, ...open] } : { args: [ROOT, lang, ...size, ...open] }),
     cwd: ROOT,
     ...(systemColors ? { colorScheme: null } : {}),
     env: {
