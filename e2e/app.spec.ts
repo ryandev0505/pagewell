@@ -1924,6 +1924,23 @@ test.describe.serial('Pagewell books as publishers make them', () => {
           if (to) win.setContentSize(to[0], to[1])
           return was
         }, size)
+      // The page at its size and still. A note followed while the page is set again (a new size
+      // of window or type) is dropped with the page it was on: so a reader sees it, and a test
+      // waits for the page as a reader does before following one.
+      const stageSize = (): Promise<string> =>
+        reader.evaluate(() => {
+          const stage = document.querySelector('.reader-viewport')!
+          return `${stage.clientWidth}×${stage.clientHeight}×${(window as any).__folioReader.useReader.getState().relocation.location}`
+        })
+      const stageStill = async (): Promise<void> => {
+        let settledAt = ''
+        await expect
+          .poll(async () => {
+            const [was, now] = [settledAt, (settledAt = await stageSize())]
+            return was === now
+          }, { intervals: [400] })
+          .toBe(true)
+      }
       const size = await resize([560, 460])
       try {
         await goTo('chapter-1.xhtml#noteref-1')
@@ -1933,6 +1950,7 @@ test.describe.serial('Pagewell books as publishers make them', () => {
             return !!box && box.x > 0 && box.x < 560
           })
           .toBe(true)
+        await stageStill()
         await follow('noteref-1')
         await expect(text).toContainText('Lorina Liddell')
         expect(await coveredAt('noteref-1', false)).toEqual([])
@@ -1978,25 +1996,18 @@ test.describe.serial('Pagewell books as publishers make them', () => {
       await expect(note).toHaveCount(0)
       await resize(windowSize)
       // (the page back at its size and still: a slip opened while it changes is put away)
-      const stageSize = (): Promise<string> =>
-        reader.evaluate(() => {
-          const stage = document.querySelector('.reader-viewport')!
-          return `${stage.clientWidth}×${stage.clientHeight}×${(window as any).__folioReader.useReader.getState().relocation.location}`
-        })
-      let settledAt = ''
-      await expect
-        .poll(async () => {
-          const [was, now] = [settledAt, (settledAt = await stageSize())]
-          return was === now
-        }, { intervals: [400] })
-        .toBe(true)
+      await stageStill()
       await follow('fnref-1')
       await expect(note).toHaveCount(1)
       await library.evaluate(() => window.folio.updateSettings({ reader: { fontSize: 110 } } as never))
       await expect(note).toHaveCount(0)
       await library.evaluate(() => window.folio.updateSettings({ reader: { fontSize: 100 } } as never))
+      // (the size set back at the page before it turns: a size that reaches the page just after a
+      // turn shows the place the turn left, as it did before 1.10)
+      await expect.poll(() => reader.evaluate(() => (window as any).__folioReader.getEngine().settings.fontSize)).toBe(100)
       await goTo('chapter-1.xhtml')
       await expect.poll(chapter).toMatch(/^CHAPTER I\./)
+      await stageStill()
       // a note read from another file while the page turns isn't shown where its mark was
       const turned = (await readerState(reader)).relocation.location
       await reader.evaluate(() => {
