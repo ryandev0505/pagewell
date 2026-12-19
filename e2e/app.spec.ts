@@ -361,18 +361,30 @@ test.describe.serial('Pagewell', () => {
     await pane.locator('.rp-size-step.large').click()
     await expect.poll(async () => ctx.library.evaluate(async () => (await window.folio.getLibrary()).settings.reader.fontSize)).toBe(110)
     await reader.keyboard.press('Escape')
+    // the page laid out again at the new size and shown at the reader's place, as a reader sees
+    // it (meanwhile the new page lies hidden at its chapter's start, a page off on a slow PC)
+    await expect
+      .poll(() =>
+        reader.evaluate(() => {
+          const engine = (window as any).__folioReader.getEngine()
+          return engine.settings.fontSize === 110 && !!engine.place && engine.inView(engine.place)
+        })
+      )
+      .toBe(true)
 
     // highlight the first paragraph of the visible page
     // The content re-renders after the font change; retry until a paragraph is selectable.
     const selectFirstParagraph = (): Promise<boolean> => reader.evaluate(() => {
+      // (words on the page in view: not in a frame still hidden, nor on a page beside it)
+      const view = document.querySelector('.reader-viewport')!.getBoundingClientRect()
       for (const iframe of document.querySelectorAll('.reader-viewport iframe')) {
         const doc = (iframe as HTMLIFrameElement).contentDocument
         const win = (iframe as HTMLIFrameElement).contentWindow
-        if (!doc || !win) continue
+        if (!doc || !win || getComputedStyle(iframe).visibility === 'hidden') continue
         const p = [...doc.querySelectorAll('p')].find((el) => {
           const r = el.getBoundingClientRect()
           const fr = iframe.getBoundingClientRect()
-          return (el.textContent ?? '').length > 60 && fr.left + r.left >= 0 && fr.left + r.left < window.innerWidth
+          return (el.textContent ?? '').length > 60 && fr.left + r.left >= view.left && fr.left + r.left < view.right
         })
         const node = p && document.createTreeWalker(p, NodeFilter.SHOW_TEXT).nextNode()
         if (!node) continue
