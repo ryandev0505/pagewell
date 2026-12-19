@@ -1,4 +1,4 @@
-import { _electron as electron, ElectronApplication, expect, Page, test } from '@playwright/test'
+import { ElectronApplication, expect, Page, test } from '@playwright/test'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
@@ -510,13 +510,12 @@ test.describe.serial('Pagewell on Windows', () => {
       [join(FIXTURES, 'hongloumeng.txt'), /^第一回/],
       [prc, /^CHAPTER I\b/]
     ] as const) {
-      const app = await electron.launch({
-        args: [ROOT, '--lang=zh-TW', file],
-        cwd: ROOT,
-        env: { ...process.env, PAGEWELL_USER_DATA: mkdtempSync(join(tmpdir(), 'pagewell-e2e-')), PAGEWELL_TEST: '1', PAGEWELL_HIDDEN: '1', ELECTRON_RENDERER_URL: '' }
-      })
+      const launched = await launchApp(undefined, { PAGEWELL_HIDDEN: '1' }, { open: [file] })
+      const { app } = launched
       try {
-        const reader = await app.waitForEvent('window', { predicate: (w) => w.url().includes('window=reader'), timeout: 60_000 })
+        // (it may have opened before the library window was ready)
+        await expect.poll(() => readers(launched).length, { timeout: 60_000 }).toBeGreaterThan(0)
+        const reader = readers(launched)[0]
         await waitReady(reader)
         // the book itself, its chapters read from the file
         const toc = (): Promise<string[]> => reader.evaluate(() => (window as any).__folioReader.useReader.getState().toc.map((i: { label: string }) => i.label))
@@ -545,14 +544,10 @@ test.describe.serial('Pagewell on Windows', () => {
     const both = ['docs.zip（不支援的格式）', 'Pagewell-backup-2026-12-15-2100.zip（這是頁頁的備份，請到「設定 › 你的資料 › 從備份還原」）']
     try {
       // the two files selected, at a first start: the second comes before the library window can say anything
-      const first = await electron.launch({
-        args: [ROOT, '--lang=zh-TW', docs],
-        cwd: ROOT,
-        env: { ...process.env, PAGEWELL_USER_DATA: mkdtempSync(join(tmpdir(), 'pagewell-e2e-')), PAGEWELL_TEST: '1', PAGEWELL_HIDDEN: '1', ELECTRON_RENDERER_URL: '' }
-      })
+      const { app: first, library: firstLibrary } = await launchApp(undefined, { PAGEWELL_HIDDEN: '1' }, { open: [docs] })
       try {
         await openWith(first, backup)
-        const toast = (await first.firstWindow()).locator('.toast')
+        const toast = firstLibrary.locator('.toast')
         await expect(toast).toContainText('2 個檔案無法加入')
         for (const reason of both) await expect(toast).toContainText(reason)
       } finally {
