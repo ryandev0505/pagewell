@@ -4,6 +4,7 @@ import {
   BrowserWindowConstructorOptions,
   clipboard,
   ClipboardItem,
+  crashReporter,
   dialog,
   ipcMain,
   IpcMainInvokeEvent,
@@ -59,7 +60,7 @@ import { migrateLegacyData, syncTarget } from './legacy-data'
 import { formatFromPath, LibraryStore } from './library-store'
 import { allowedFileUrl } from './file-guard'
 import { closeAllComics } from './comic'
-import { noteGone, windowOf } from './gone-log'
+import { keepsCrashDumps, noteGone, windowOf } from './gone-log'
 import {
   errorCode,
   fileErrorReason,
@@ -95,6 +96,11 @@ function libraryColors(): TitleBarColors {
 if (process.env.PAGEWELL_USER_DATA) {
   app.setPath('userData', process.env.PAGEWELL_USER_DATA)
 }
+
+// A test run keeps a dump of any of its processes that crashes, in its own profile
+// (Crashpad\reports): nothing else tells what happened to a page that crashed in a test. There
+// is no server, and nothing is sent. (After the profile is set, for the dumps to be in it.)
+if (keepsCrashDumps(process.env)) crashReporter.start({ uploadToServer: false })
 
 // A window or process that ends without being closed leaves a line in logs\gone.log (gone-log.ts)
 const goneLog = (): string => join(app.getPath('userData'), 'logs', 'gone.log')

@@ -50,6 +50,10 @@ export async function launchApp(
     }
   })
   const library = await app.firstWindow()
+  // (a dump and a line in gone.log are in its profile: the app keeps them in test runs)
+  const crashed = (): void => console.log(`A page of the app crashed. Its profile, with Crashpad\\reports and logs\\gone.log: ${dir}`)
+  library.on('crash', crashed)
+  app.on('window', (page) => page.on('crash', crashed))
   await library.waitForLoadState('domcontentloaded')
   if (ciSize) {
     await library.evaluate(() => window.folio.updateSettings({ readerBounds: { x: 0, y: 0, width: 1024, height: 720 } }))
