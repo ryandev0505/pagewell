@@ -44,6 +44,7 @@ import {
   Annotation,
   AppSettings,
   BookData,
+  BookDataSave,
   bookExtension,
   BookFormat,
   BookRecord,
@@ -112,6 +113,11 @@ const LONGEST_TEXT: Partial<Record<keyof BookRecord, number>> = { title: 300, au
 
 /** The most of a book's file that is read for its tags: they come first, a large cover with them. */
 export const MAX_BOOK_HEAD = 16 * 1024 * 1024
+
+/** The options of a save of a book's data, as a window sends them: anything else is no option. */
+export function bookDataSave(value: unknown): BookDataSave {
+  return value && typeof value === 'object' && (value as BookDataSave).derived === true ? { derived: true } : {}
+}
 
 export function formatFromPath(path: string): BookFormat | null {
   return formatOfFile(basename(path))
@@ -1594,7 +1600,11 @@ export class LibraryStore {
     return out
   }
 
-  saveBookData(id: string, patch: Partial<BookData>): BookData | undefined {
+  /**
+   * Changes a book's data. A change `derived` from the book file (BookDataSave) is saved as any
+   * other for now; a sync that merges (C2) will stamp none.
+   */
+  saveBookData(id: string, patch: Partial<BookData>, _options: BookDataSave = {}): BookData | undefined {
     if (!this.getBook(id)) return undefined
     const data = { ...this.getBookData(id), ...patch }
     this.bookData.set(id, data)
