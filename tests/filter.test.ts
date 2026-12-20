@@ -89,10 +89,19 @@ describe('booksForSection', () => {
         const sorted = booksForSection(titles.map((title) => book({ title })), [], 'all', '', 'title', locale).map((b) => b.title)
         expect(sorted, `${locale}: ${titles.join(' ')}`).toEqual([...titles].sort((a, b) => order(a) - order(b)))
       }
+      // a part before a space, a bracket or other punctuation
+      for (const titles of [
+        ['三國演義 下 (中文版)', '三國演義 上 (中文版)'],
+        ['上・下巻 下', '上・下巻 上'],
+        ['史記【下】', '史記【上】']
+      ]) {
+        const sorted = booksForSection(titles.map((title) => book({ title })), [], 'all', '', 'title', locale).map((b) => b.title)
+        expect(sorted, `${locale}: ${titles.join(' ')}`).toEqual([...titles].reverse())
+      }
       // ...by author too, and words that only begin with such a character keep their places
       const byAuthor = booksForSection(['三體 下冊', '三體 上冊'].map((title) => book({ title, author: '劉慈欣' })), [], 'all', '', 'author', locale)
       expect(byAuthor.map((b) => b.title), locale).toEqual(['三體 上冊', '三體 下冊'])
-      const words = ['上海灘', '中國通史', '下一站', '前言', '後記']
+      const words = ['上海灘', '中國通史', '下一站', '前言', '後記', '中の人', '上を向いて歩こう', '前ぶれ', '下町ロケット', '上a']
       const collator = new Intl.Collator(locale, { numeric: true, sensitivity: 'base' })
       expect(booksForSection(words.map((title) => book({ title })), [], 'all', '', 'title', locale).map((b) => b.title), locale).toEqual([...words].sort(collator.compare))
     }
