@@ -1046,7 +1046,6 @@ export class EpubEngine implements ReaderEngine {
     return this.place ?? this.location?.start.cfi ?? (this.rendition as any)?.location?.start?.cfi ?? undefined
   }
 
-  /** Goes to a place in the book: the reader's from now on, though the page begins before it. */
   /**
    * A place from outside, as epub.js can show it (placeOfCfi): a CFI naming only a chapter is
    * that chapter's start; one naming none is no place (undefined).
@@ -1058,6 +1057,7 @@ export class EpubEngine implements ReaderEngine {
     return place ?? undefined
   }
 
+  /** Goes to a place in the book: the reader's from now on, though the page begins before it. */
   private async goToPlace(to: string): Promise<void> {
     const target = this.placeFor(to)
     if (!target) throw new Error(`No such place in this book: ${to}`)
