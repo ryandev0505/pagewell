@@ -472,6 +472,40 @@ test.describe.serial('The place a reader is at', () => {
     await reader.close()
   })
 
+  test('a page turned the moment one page or two is chosen is turned', async () => {
+    const { reader, home } = await openAt('西遊記', 3, 3)
+    const onePage = (one: boolean): Promise<unknown> =>
+      ctx.library.evaluate(
+        (customizations) => window.folio.updateSettings({ reader: { customizations } } as never),
+        one ? Object.fromEntries(['book', 'classic', 'elegant', 'clear', 'ming', 'hei'].map((style) => [style, { multipleColumns: false }])) : {}
+      )
+    // the turn comes as the new pages are made, before epub.js has started them
+    await reader.evaluate(() => {
+      const w = window as any
+      const engine = w.__folioReader.getEngine()
+      const make = engine.createRendition
+      engine.createRendition = function (...args: unknown[]) {
+        engine.createRendition = make
+        const made = make.apply(this, args)
+        try {
+          engine.next()
+        } catch (err) {
+          w.__refused = String(err)
+        }
+        return made
+      }
+    })
+    await onePage(true)
+    await expect.poll(() => reader.evaluate(() => (window as any).__folioReader.getEngine().pagesAcross)).toBe(1)
+    const turned = await settled(reader)
+    expect(await reader.evaluate(() => (window as any).__refused ?? null), 'the turn refused').toBeNull()
+    const after = await reader.evaluate(([at, from]) => (window as any).__folioReader.getEngine().cfiHelper.compare(at, from) > 0, [turned.location, home.place])
+    expect(after, `turned from ${home.place} to ${turned.location}`).toBe(true)
+    await onePage(false)
+    await settled(reader)
+    await reader.close()
+  })
+
   test('a page that holds only a picture stays in view', async () => {
     // a plate on a page of its own in the middle of a chapter, as Project Gutenberg's illustrated books have
     const zip = await JSZip.loadAsync(readFileSync(join(FIXTURES, 'alice-one-file.epub')))

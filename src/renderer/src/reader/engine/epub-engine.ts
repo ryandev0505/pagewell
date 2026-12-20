@@ -1593,15 +1593,30 @@ export class EpubEngine implements ReaderEngine {
   }
 
   next(): void {
-    this.movedAt = Date.now()
-    this.moved = true
-    void this.rendition?.next()
+    this.turn('next')
   }
 
   prev(): void {
+    this.turn('prev')
+  }
+
+  /**
+   * Turns a page. Pages made a moment ago (one page or two, vertical lines, the scrolling view
+   * chosen) can't be turned until epub.js has started them: a turn then threw, and was lost.
+   * It is made once they have started, after the place is shown.
+   */
+  private turn(way: 'next' | 'prev'): void {
     this.movedAt = Date.now()
     this.moved = true
-    void this.rendition?.prev()
+    const rendition = this.rendition
+    if (!rendition) return
+    if (rendition.manager) {
+      void rendition[way]()
+      return
+    }
+    void rendition.started.then(() => {
+      if (this.rendition === rendition && !this.destroyed) void rendition[way]()
+    })
   }
 
   async goTo(location: string): Promise<void> {
