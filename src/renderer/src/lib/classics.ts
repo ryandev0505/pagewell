@@ -127,8 +127,7 @@ const c = (gutenberg: number, hant: string, hans: string, authorHant: string, au
  * a paragraph of its own and lists no stories in its contents, and the reader can't join its
  * lines again without changing the book's markup. Nor are 唐詩三百首 (52323), whose poems run
  * together in long paragraphs, and 阿Ｑ正傳 (25332) and 徬徨 (24042), with characters missing.
- * 鏡花緣 is the edition without missing characters (25377, not 23818). 封神演義 comes last
- * while its contents list no chapters.
+ * 鏡花緣 is the edition without missing characters (25377, not 23818).
  */
 export const CHINESE_CLASSICS: Classic[] = [
   c(23962, '西遊記', '西游记', '吳承恩', '吴承恩', "Wu, Cheng'en"),
@@ -146,13 +145,13 @@ export const CHINESE_CLASSICS: Classic[] = [
   c(25271, '朝花夕拾', '朝花夕拾', '魯迅', '鲁迅', 'Lu, Xun'),
   c(25376, '三俠五義', '三侠五义', '石玉崑', '石玉昆', 'Shi, Yukun'),
   c(25349, '東周列國志', '东周列国志', '馮夢龍', '冯梦龙', 'Feng, Menglong'),
+  c(23910, '封神演義', '封神演义', '陸西星', '陆西星', 'Lu, Xixing'),
   c(7337, '道德經', '道德经', '老子', '老子', 'Laozi'),
   c(23864, '孫子兵法', '孙子兵法', '孫武', '孙武', 'Sunzi'),
   c(25377, '鏡花緣', '镜花缘', '李汝珍', '李汝珍', 'Li, Ruzhen'),
   c(24226, '史記', '史记', '司馬遷', '司马迁', 'Sima, Qian'),
   c(23873, '詩經', '诗经', '佚名', '佚名', 'Anonymous'),
-  c(25288, '山海經', '山海经', '佚名', '佚名', 'Anonymous'),
-  c(23910, '封神演義', '封神演义', '陸西星', '陆西星', 'Lu, Xixing')
+  c(25288, '山海經', '山海经', '佚名', '佚名', 'Anonymous')
 ]
 
 /**
