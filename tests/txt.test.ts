@@ -78,6 +78,8 @@ describe('decodeText', () => {
 describe('chapter detection', () => {
   it('recognises common heading styles', () => {
     const headings = ['第一章', '第十二章 風起', '第3回：大鬧天宮', '第一百零八章', '楔子', '序章 黎明', 'Chapter 1', 'CHAPTER XII. The End', '番外 一']
+    // a Big5-era text writes its zero as a circle (三國志演義's 第一○○回)
+    headings.push('第一○○回：漢兵劫寨破曹真，武侯鬥陣辱仲達')
     for (const h of headings) expect(isChapterHeading(h), h).toBe(true)
     const prose = ['他說第一章很好看，可是後來就不行了，真的不行了，完全不行了啦啦啦啦啦啦啦啦啦啦啦啦啦', '今天天氣很好', 'chapterhouse', '']
     for (const s of prose) expect(isChapterHeading(s), s).toBe(false)
