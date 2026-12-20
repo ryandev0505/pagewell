@@ -1077,6 +1077,15 @@ function backupDirFor(root: string): string {
   return join(backups, `synced-${createHash('sha1').update(resolve(root).toLowerCase()).digest('hex').slice(0, 8)}`)
 }
 
+/**
+ * Where a synced library keeps the versions of library.json it merges from (C2): on this PC,
+ * apart from the daily copies, never in the sync folder nor in a backup. A local library has none.
+ */
+function versionsDirFor(root: string): string | undefined {
+  if (resolve(root).toLowerCase() === resolve(localLibraryPath()).toLowerCase()) return undefined
+  return join(app.getPath('userData'), 'sync-versions', createHash('sha1').update(resolve(root).toLowerCase()).digest('hex').slice(0, 8))
+}
+
 /** Where a restore keeps its journal while it swaps folders (beside the user data, never in a sync folder). */
 function restoreJournalPath(): string {
   return join(app.getPath('userData'), 'restore-journal.json')
@@ -1084,7 +1093,7 @@ function restoreJournalPath(): string {
 
 /** `frozen`: nothing is written (a restore could neither finish nor put the library back). */
 function openStore(root: string, language: Language, frozen = false): LibraryStore {
-  const opened = new LibraryStore(root, language, { backupDir: backupDirFor(root), frozen })
+  const opened = new LibraryStore(root, language, { backupDir: backupDirFor(root), versionsDir: versionsDirFor(root), frozen })
   try {
     opened.userName = userInfo().username
   } catch {

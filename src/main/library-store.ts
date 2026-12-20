@@ -15,6 +15,7 @@ import {
   writeFileSync
 } from 'fs'
 import { open, readdir, readFile, rm, stat, writeFile } from 'fs/promises'
+import { gunzipSync, gzip } from 'zlib'
 import { basename, join } from 'path'
 import {
   BOOK_FILE_MISSING,
@@ -38,7 +39,21 @@ import {
   readTextFile
 } from './library-files'
 import { booksInFolder, copyWhole, firstLine, MAX_FOLDER_FILES, SAVE_EVERY_FILES } from './import-files'
-import { applyNoteChanges, laterRestore, mergeBookData, mergeNotes, sameBookData, withoutOldDeletes } from './notes-merge'
+import {
+  emptyTombstones,
+  LibraryFile,
+  lineageIds,
+  mergeLibraries,
+  mergeTombstones,
+  nextLineage,
+  parseLineage,
+  parseTombstones,
+  sameLibrary,
+  Tombstones,
+  versionsToForget,
+  withoutRemoved
+} from './library-merge'
+import { applyNoteChanges, canonicalJson, laterRestore, mergeBookData, mergeNotes, sameBookData, withoutOldDeletes } from './notes-merge'
 import { bookKind } from './book-kind'
 import { closeAllComics, closeComic, comicContents, comicPage, zippedFb2 } from './comic'
 import {
@@ -69,13 +84,6 @@ import {
 import { isLanguage } from '../shared/language'
 import { PAPERS, TYPE_STYLE_TYPOGRAPHY, TYPE_STYLES } from '../shared/reader-themes'
 
-interface LibraryFile {
-  version: number
-  books: BookRecord[]
-  collections: Collection[]
-  settings: AppSettings
-  stats: ReadingStats
-}
 
 const EMPTY_BOOK_DATA = (): BookData => ({ annotations: [], bookmarks: [] })
 
@@ -185,6 +193,11 @@ export interface LibraryStoreOptions {
   backupDir?: string
   /** how long an unreadable library.json is tried again at start-up before the library opens read-only */
   readRetryMs?: number
+  /**
+   * Where a synced library keeps the last versions of library.json it read or wrote, on this
+   * PC (never in the synced folder, nor in backups): the common ancestors of a merge (C2).
+   */
+  versionsDir?: string
   /**
    * Nothing is written to the folder, not even a missing subfolder: a restore could
    * neither finish nor put the library back, and the next start tries again.
@@ -426,8 +439,6 @@ export class LibraryStore {
   private saveTimer: NodeJS.Timeout | null = null
   /** a write of library.json for reading alone (READING_SAVE_MS) */
   private readingTimer: NodeJS.Timeout | null = null
-  /** how far books are read, as not written yet: kept when another PC's library.json is taken */
-  private pendingProgress = new Map<string, number>()
   private dataTimers = new Map<string, NodeJS.Timeout>()
 
   /** the interface language for a library that has none yet: the system's */
@@ -451,6 +462,7 @@ export class LibraryStore {
     this.defaultLanguage = defaultLanguage
     this.backupDir = options.backupDir ?? null
     this.readRetryMs = options.readRetryMs ?? READ_RETRY_MS
+    this.versionsDir = options.versionsDir ?? null
     if (options.frozen) {
       this.closing = this.closed = this.readOnly = true
       this.readRetryMs = 0
@@ -461,6 +473,9 @@ export class LibraryStore {
     }
     this.state = this.load()
     if (this.readOnly && !options.frozen) this.health.readOnly = true
+    // what another PC removed stays removed, even if a library.json written without it says otherwise
+    this.tombstones = this.readTombstones()
+    this.state = withoutRemoved(this.state, this.tombstones)
   }
 
   /** What went wrong with the library's files, if anything. */
@@ -518,7 +533,9 @@ export class LibraryStore {
         .map(withoutSampleMark),
       collections: (Array.isArray(parsed!.collections) ? parsed!.collections : []).filter(isCollection),
       settings: mergeSettings(parsed!.settings, this.defaultLanguage),
-      stats: parseStats(parsed!.stats)
+      stats: parseStats(parsed!.stats),
+      ...(typeof parsed!.restoredAt === 'number' && Number.isFinite(parsed!.restoredAt) && parsed!.restoredAt > 0 ? { restoredAt: parsed!.restoredAt } : {}),
+      ...(parseLineage(parsed!.sync) ? { sync: parseLineage(parsed!.sync) } : {})
     }
   }
 
@@ -551,6 +568,10 @@ export class LibraryStore {
       if (main) {
         // the last good copy, for the day this one is damaged
         this.refreshCopy(`${file}.bak`, read.text, libraryBookCount)
+        this.libraryOnDisk = read.text
+        this.libraryOnDiskId = main.sync?.id
+        this.lineage = lineageIds(main)
+        if (main.sync) this.rememberVersion(main.sync.id, read.text)
         return main
       }
       console.error('library.json is damaged:', file)
@@ -692,8 +713,175 @@ export class LibraryStore {
     }
     // the file on disk couldn't be read: it may hold more than this session knows
     if (this.readOnly || this.closed) return
-    // the progress not written yet is kept over another PC's library.json until it is
-    if (this.writeJson(this.libraryFile, this.state)) this.pendingProgress.clear()
+    if (!this.onExternalChange) {
+      if (this.writeJson(this.libraryFile, this.state)) {
+        this.libraryOnDisk = this.written.get(this.libraryFile)!
+        this.libraryOnDiskId = undefined
+      }
+      return
+    }
+    // a synced folder: another PC's removals and library.json are merged in, not written over
+    this.flushTombstones()
+    this.takeInOtherPC()
+    const id = randomUUID()
+    this.state.sync = nextLineage(id, this.lineage)
+    if (this.writeJson(this.libraryFile, this.state)) {
+      const text = this.written.get(this.libraryFile)!
+      this.libraryOnDisk = text
+      this.libraryOnDiskId = id
+      this.lineage = [id, ...this.lineage].slice(0, 64)
+      this.rememberVersion(id, text)
+    }
+  }
+
+  /** In a synced folder, right before library.json is written: what another PC wrote to it since this PC last read or wrote it, merged in. */
+  private takeInOtherPC(): void {
+    let json: string
+    try {
+      json = readFileSync(this.libraryFile, 'utf8')
+    } catch {
+      return
+    }
+    if (json === this.libraryOnDisk || json === this.written.get(this.libraryFile)) return
+    const theirs = this.libraryFromText(json)
+    if (!theirs) return
+    this.mergeIn(json, theirs)
+    this.onExternalChange?.({ library: true })
+  }
+
+  /**
+   * Another PC's library.json merged into the state here (mergeLibraries), from the latest
+   * version both come from that this PC still has. Reading time keeps the larger value.
+   */
+  private mergeIn(json: string, theirs: LibraryFile): void {
+    this.tombstones = mergeTombstones(this.tombstones, this.readTombstones())
+    const ours = this.state
+    const merged = mergeLibraries(this.baseFor(theirs), ours, theirs, this.tombstones)
+    // reading time from either PC is never lost
+    if (merged.stats !== ours.stats) mergeStats(merged.stats, ours.stats)
+    for (const id of Object.keys(this.tombstones.books)) this.bookData.delete(id)
+    this.state = merged
+    this.lineage = [...new Set([...lineageIds(theirs), ...this.lineage])].slice(0, 64)
+    const id = theirs.sync?.id
+    if (id) this.rememberVersion(id, json)
+  }
+
+  /**
+   * The common ancestor of this library and another PC's copy: the latest version this one
+   * has that the copy was made from. Else (a copy 1.10 wrote, which has no lineage; or one
+   * from versions this PC never had or no longer keeps) the file as this PC last read or wrote it.
+   */
+  private baseFor(theirs: LibraryFile): LibraryFile {
+    for (const id of lineageIds(theirs)) {
+      const text = id === this.libraryOnDiskId ? this.libraryOnDisk : this.versionText(id)
+      const file = text ? this.libraryFromText(text) : null
+      if (file) return file
+    }
+    if (theirs.sync) this.syncCounts.noAncestor++
+    return (this.libraryOnDisk && this.libraryFromText(this.libraryOnDisk)) || this.emptyLibrary()
+  }
+
+  // ---- versions of library.json kept for merging (C2) ------------------------------------
+
+  /** library.json as this PC last read or wrote it: what the state here was in step with. */
+  private libraryOnDisk: string | null = null
+  /** its write id, if it has one */
+  private libraryOnDiskId: string | undefined
+  /** the writes of library.json the state here comes from, latest first */
+  private lineage: string[] = []
+  private readonly versionsDir: string | null
+  /** versions of library.json read or written here, by write id, the oldest first: packed, or as text until they are */
+  private versions = new Map<string, Buffer | string>()
+  private versionsWork: Promise<void> = Promise.resolve()
+  /** merges for which no common ancestor was known (C2) */
+  readonly syncCounts = { noAncestor: 0 }
+
+  /**
+   * Keeps a version of library.json for later merges, packed (gzip) away from this thread,
+   * within MAX_VERSIONS and MAX_VERSIONS_BYTES: in memory, and in versionsDir for the next start.
+   */
+  private rememberVersion(id: string, text: string): void {
+    if (this.versions.has(id)) return
+    this.versions.set(id, text)
+    this.versionsWork = this.versionsWork.then(
+      () =>
+        new Promise<void>((done) => {
+          gzip(text, { level: 1 }, (err, packed) => {
+            if (!err) this.keepVersion(id, packed)
+            done()
+          })
+        })
+    )
+  }
+
+  private keepVersion(id: string, packed: Buffer): void {
+    this.versions.set(id, packed)
+    for (const old of versionsToForget([...this.versions].map(([key, value]) => ({ key, bytes: Buffer.byteLength(value) })))) this.versions.delete(old)
+    if (!this.versionsDir) return
+    try {
+      mkdirSync(this.versionsDir, { recursive: true })
+      writeFileSync(join(this.versionsDir, `${id}.json.gz`), packed)
+      const kept = readdirSync(this.versionsDir)
+        .filter((name) => name.endsWith('.json.gz'))
+        .map((name) => {
+          const info = statSync(join(this.versionsDir!, name))
+          return { key: name, bytes: info.size, at: info.mtimeMs }
+        })
+        .sort((a, b) => a.at - b.at)
+      for (const old of versionsToForget(kept)) rmSync(join(this.versionsDir, old), { force: true })
+    } catch (err) {
+      console.warn('Could not keep a version of the library', err)
+    }
+  }
+
+  /** Done when the versions being kept are (tests; closing). */
+  versionsKept(): Promise<void> {
+    return this.versionsWork
+  }
+
+  private versionText(id: string): string | undefined {
+    try {
+      const kept = this.versions.get(id) ?? (this.versionsDir ? readFileSync(join(this.versionsDir, `${id}.json.gz`)) : undefined)
+      return typeof kept === 'string' ? kept : kept ? gunzipSync(kept).toString('utf8') : undefined
+    } catch {
+      return undefined
+    }
+  }
+
+  // ---- books and collections removed (tombstones.json, C2) --------------------------------
+
+  /** the books and collections removed, as this PC knows them */
+  private tombstones: Tombstones = emptyTombstones()
+
+  private get tombstonesFile(): string {
+    return join(this.root, 'tombstones.json')
+  }
+
+  private readTombstones(): Tombstones {
+    const read = readTextFile(this.tombstonesFile)
+    return read.kind === 'ok' ? parseTombstones(parseJson(read.text)) : emptyTombstones()
+  }
+
+  /** Writes the removals made here that tombstones.json hasn't got, with another PC's taken in. */
+  private flushTombstones(): void {
+    const onDisk = this.readTombstones()
+    this.tombstones = mergeTombstones(this.tombstones, onDisk)
+    if (canonicalJson(this.tombstones) !== canonicalJson(onDisk)) this.writeJson(this.tombstonesFile, this.tombstones)
+  }
+
+  /** Takes in tombstones.json changed by another PC: what it removed goes here too; false when nothing did. */
+  reloadTombstones(): boolean {
+    const merged = mergeTombstones(this.tombstones, this.readTombstones())
+    if (canonicalJson(merged) === canonicalJson(this.tombstones)) return false
+    this.tombstones = merged
+    const before = this.state
+    this.state = withoutRemoved(before, merged)
+    return this.state.books.length !== before.books.length || this.state.collections.length !== before.collections.length
+  }
+
+  /** When a book or collection removed now is removed: after the last restore, whatever this clock says. */
+  private removedAt(): number {
+    return Math.max(Date.now(), (this.state.restoredAt ?? 0) + 1, (this.tombstones.restoredAt ?? 0) + 1)
   }
 
   /** Tries the saves again (after the reader freed space, say); true when everything was saved. */
@@ -743,7 +931,7 @@ export class LibraryStore {
         if (!name) return
         const rel = String(name).replace(/\\/g, '/')
         const bookData = /^data\/([\w-]+)\.json$/.exec(rel)
-        if (rel !== 'library.json' && !bookData) return
+        if (rel !== 'library.json' && rel !== 'tombstones.json' && !bookData) return
         const prev = this.watchTimers.get(rel)
         if (prev) clearTimeout(prev)
         this.watchTimers.set(
@@ -752,6 +940,8 @@ export class LibraryStore {
             this.watchTimers.delete(rel)
             if (bookData) {
               if (this.reloadBookData(bookData[1])) onChange({ library: false, bookId: bookData[1] })
+            } else if (rel === 'tombstones.json') {
+              if (this.reloadTombstones()) onChange({ library: true })
             } else if (this.reloadLibrary()) {
               onChange({ library: true })
             }
@@ -782,15 +972,18 @@ export class LibraryStore {
     if (json === this.written.get(this.libraryFile)) return false
     const next = this.libraryFromText(json)
     if (!next) return false
-    // reading time from either PC is never lost
-    mergeStats(next.stats, this.state.stats)
-    // nor how far a book was read here, waiting to be written
-    for (const [id, progress] of this.pendingProgress) {
-      const book = next.books.find((b) => b.id === id)
-      if (book) book.progress = progress
+    if (this.readOnly && this.health.problem === 'unreadable') {
+      // the file that couldn't be read at start-up has been read now: it is the library
+      mergeStats(next.stats, this.state.stats)
+      this.state = withoutRemoved(next, this.tombstones)
+    } else {
+      this.mergeIn(json, next)
+      // what the file lacks (a book, a change made here, a later place) is written to it
+      if (!sameLibrary(this.state, next)) this.scheduleSave()
     }
-    this.state = next
     this.written.set(this.libraryFile, json)
+    this.libraryOnDisk = json
+    this.libraryOnDiskId = next.sync?.id
     if (this.readOnly && this.health.problem === 'unreadable') {
       // the file that couldn't be read at start-up has been read now: saving is safe again
       this.readOnly = false
@@ -1273,7 +1466,8 @@ export class LibraryStore {
     const book = this.getBook(id)
     if (!book) return undefined
     book.progress = Number.isFinite(progress) ? Math.min(1, Math.max(0, progress)) : 0
-    this.pendingProgress.set(id, book.progress)
+    // (later than the place it replaces, even if another PC's clock was ahead of this one's)
+    book.placeAt = Math.max(Date.now(), (book.placeAt ?? 0) + 1)
     this.scheduleReadingSave()
     return book
   }
@@ -1302,6 +1496,8 @@ export class LibraryStore {
     const set = new Set(ids)
     const removed = this.state.books.filter((b) => set.has(b.id))
     this.state.books = this.state.books.filter((b) => !set.has(b.id))
+    const at = this.removedAt()
+    for (const book of removed) this.tombstones.books[book.id] = at
     for (const c of this.state.collections) c.bookIds = c.bookIds.filter((id) => !set.has(id))
     // a removed book takes its reading time with it; the daily totals stay
     for (const id of set) delete this.state.stats.books?.[id]
@@ -1534,6 +1730,7 @@ export class LibraryStore {
 
   deleteCollection(id: string): void {
     this.state.collections = this.state.collections.filter((c) => c.id !== id)
+    this.tombstones.collections[id] = this.removedAt()
     this.scheduleSave()
   }
 
@@ -1634,7 +1831,8 @@ export class LibraryStore {
    * would put that over the real file) and its id is added to `notesLeftOut`.
    */
   backupSources(includeBooks: boolean, notesLeftOut: string[] = []): { name: string; data?: Buffer; file?: string }[] {
-    const sources: { name: string; data?: Buffer; file?: string }[] = [{ name: 'library.json', data: Buffer.from(JSON.stringify(this.state)) }]
+    // (the lineage is for merging here, not part of the library)
+    const sources: { name: string; data?: Buffer; file?: string }[] = [{ name: 'library.json', data: Buffer.from(JSON.stringify({ ...this.state, sync: undefined })) }]
     for (const book of this.state.books) {
       const cached = this.bookDataIssues.has(book.id) ? undefined : this.bookData.get(book.id)
       if (cached) {

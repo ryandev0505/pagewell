@@ -1,0 +1,196 @@
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { LibraryStore } from '../src/main/library-store'
+
+// library.json written by two PCs on one synced folder (C2): merged right before every write
+// and on every reload, from the latest version both PCs' copies come from.
+
+let root: string
+let src: string
+let versions: string[]
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'pagewell-sync-'))
+  src = mkdtempSync(join(tmpdir(), 'pagewell-src-'))
+  versions = [mkdtempSync(join(tmpdir(), 'pagewell-va-')), mkdtempSync(join(tmpdir(), 'pagewell-vb-'))]
+})
+afterEach(() => {
+  vi.useRealTimers()
+  for (const d of [root, src, ...versions]) rmSync(d, { recursive: true, force: true })
+})
+
+const libraryFile = (): string => join(root, 'library.json')
+const onDisk = (): { books: { id: string; title: string; author: string; wantToRead: boolean }[]; collections: { name: string }[] } =>
+  JSON.parse(readFileSync(libraryFile(), 'utf8'))
+const names = (collections: { name: string }[]): string[] => collections.map((c) => c.name).sort()
+
+/** A synced store on the folder (its watching stopped: the tests reload by hand), with its own versions on its PC. */
+function pc(versionsDir: string): LibraryStore {
+  const store = new LibraryStore(root, 'en', { versionsDir })
+  store.watchExternalChanges(() => undefined)
+  store.stopWatching()
+  return store
+}
+
+/** PC A with two books, saved; then PC B opening the folder. */
+async function twoPCs(): Promise<{ a: LibraryStore; b: LibraryStore; ids: string[] }> {
+  const a = pc(versions[0])
+  writeFileSync(join(src, 'One.epub'), 'one')
+  writeFileSync(join(src, 'Two.epub'), 'two')
+  const { added } = await a.importFiles([join(src, 'One.epub'), join(src, 'Two.epub')])
+  a.flushAll()
+  const b = pc(versions[1])
+  return { a, b, ids: added.map((book) => book.id) }
+}
+
+describe('library.json from two PCs', () => {
+  it("keeps another PC's change that came while a change here waited to be written", async () => {
+    const { a, b } = await twoPCs()
+    vi.useFakeTimers()
+    a.createCollection('Made on A')
+    vi.advanceTimersByTime(250)
+    b.createCollection('Made on B')
+    // A's library.json comes while B's save waits: its reload is put off to that save
+    expect(b.reloadLibrary()).toBe(false)
+    vi.advanceTimersByTime(250)
+    expect(names(onDisk().collections)).toEqual(['Made on A', 'Made on B'])
+    expect(a.reloadLibrary()).toBe(true)
+    expect(names(a.getState().collections)).toEqual(['Made on A', 'Made on B'])
+  })
+
+  it("two PCs saving at once: neither loses its changes, field by field, from their common version", async () => {
+    const { a, b, ids } = await twoPCs()
+    const common = readFileSync(libraryFile(), 'utf8')
+    a.updateBook(ids[0], { title: 'Renamed on A' })
+    a.flushLibrary()
+    // B read the file before A's save reached it, and saves its own over A's
+    writeFileSync(libraryFile(), common)
+    b.updateBook(ids[0], { author: 'Written on B' })
+    b.updateBook(ids[1], { wantToRead: true })
+    b.flushLibrary()
+    // A takes in B's file, and writes the two together; B takes that in
+    expect(a.reloadLibrary()).toBe(true)
+    a.flushLibrary()
+    expect(b.reloadLibrary()).toBe(true)
+    for (const store of [a, b]) {
+      expect(store.getBook(ids[0])).toMatchObject({ title: 'Renamed on A', author: 'Written on B' })
+      expect(store.getBook(ids[1])?.wantToRead).toBe(true)
+    }
+    expect(onDisk().books.find((x) => x.id === ids[0])).toMatchObject({ title: 'Renamed on A', author: 'Written on B' })
+    expect(a.syncCounts.noAncestor + b.syncCounts.noAncestor).toBe(0)
+  })
+
+  it('the cloud brings the other PC’s version after this one wrote: both keep their changes', async () => {
+    const { a, b, ids } = await twoPCs()
+    const common = readFileSync(libraryFile(), 'utf8')
+    a.updateBook(ids[0], { title: 'Renamed on A' })
+    a.flushLibrary()
+    const fromA = readFileSync(libraryFile(), 'utf8')
+    writeFileSync(libraryFile(), common)
+    b.updateBook(ids[1], { author: 'Written on B' })
+    b.flushLibrary()
+    // the cloud keeps A's version under the name (B's goes to a conflict copy)
+    writeFileSync(libraryFile(), fromA)
+    expect(b.reloadLibrary()).toBe(true)
+    expect(b.getBook(ids[0])?.title).toBe('Renamed on A')
+    expect(b.getBook(ids[1])?.author).toBe('Written on B')
+    b.flushLibrary()
+    expect(a.reloadLibrary()).toBe(true)
+    expect(a.getBook(ids[1])?.author).toBe('Written on B')
+  })
+
+  it('a library.json 1.10 wrote (no lineage) is merged from the file as this PC last had it', async () => {
+    const { a, ids } = await twoPCs()
+    a.updateBook(ids[0], { title: 'Renamed on A' })
+    a.flushLibrary()
+    // 1.10 read that file, renamed the other book, and wrote it without the lineage it doesn't know
+    const file = JSON.parse(readFileSync(libraryFile(), 'utf8'))
+    delete file.sync
+    file.books.find((x: { id: string }) => x.id === ids[1]).title = 'Renamed on 1.10'
+    writeFileSync(libraryFile(), JSON.stringify(file))
+    a.updateBook(ids[0], { author: 'Waiting on A' })
+    // (the change waiting here is saved with the file merged in)
+    expect(a.reloadLibrary()).toBe(false)
+    a.flushLibrary()
+    expect(a.getBook(ids[0])).toMatchObject({ title: 'Renamed on A', author: 'Waiting on A' })
+    expect(a.getBook(ids[1])?.title).toBe('Renamed on 1.10')
+    expect(a.syncCounts.noAncestor).toBe(0)
+  })
+
+  it('with no common version left (a new PC, versions forgotten), merges from the last file and counts it', async () => {
+    const { a, b, ids } = await twoPCs()
+    // B saves a change of its own that A doesn't take in (their saves cross), and then has no
+    // version left of the one they both come from: as a PC whose versions were forgotten
+    const common = readFileSync(libraryFile(), 'utf8')
+    b.updateBook(ids[1], { author: 'On B' })
+    b.flushLibrary()
+    writeFileSync(libraryFile(), common)
+    await b.versionsKept()
+    rmSync(versions[1], { recursive: true, force: true })
+    ;(b as unknown as { versions: Map<string, unknown> }).versions.clear()
+    a.updateBook(ids[0], { title: 'Renamed on A' })
+    a.flushLibrary()
+    a.updateBook(ids[0], { author: 'Again on A' })
+    a.flushLibrary()
+    expect(b.reloadLibrary()).toBe(true)
+    expect(b.getBook(ids[0])).toMatchObject({ title: 'Renamed on A', author: 'Again on A' })
+    expect(b.syncCounts.noAncestor).toBe(1)
+  })
+
+  it('keeps at most 12 versions on the PC, apart from the synced folder', async () => {
+    const { a } = await twoPCs()
+    for (let i = 0; i < 20; i++) {
+      a.updateSettings({ librarySort: i % 2 ? 'title' : 'author' })
+      a.flushLibrary()
+    }
+    await a.versionsKept()
+    expect(readdirSync(versions[0]).filter((name) => name.endsWith('.json.gz')).length).toBe(12)
+    expect(readdirSync(root).filter((name) => /^[\w-]{36}\.json$/.test(name))).toEqual([])
+  })
+})
+
+describe('books and collections removed on one PC', () => {
+  it("stay removed when a copy from before the removal is written, and a book added again is a new one", async () => {
+    const { a, b, ids } = await twoPCs()
+    const before = readFileSync(libraryFile(), 'utf8')
+    await a.removeBooks([ids[1]])
+    a.createCollection('Kept')
+    a.deleteCollection(a.getState().collections[0].id)
+    a.flushLibrary()
+    expect(JSON.parse(readFileSync(join(root, 'tombstones.json'), 'utf8')).books[ids[1]]).toBeGreaterThan(0)
+    // B, which still has it, saves; a 1.10 PC writes the file from before the removal
+    b.updateBook(ids[0], { author: 'B' })
+    b.flushLibrary()
+    expect(onDisk().books.map((x) => x.id)).toEqual([ids[0]])
+    const old = JSON.parse(before)
+    delete old.sync
+    writeFileSync(libraryFile(), JSON.stringify(old))
+    expect(a.reloadLibrary()).toBe(true)
+    expect(a.getState().books.map((x) => x.id)).toEqual([ids[0]])
+    expect(a.getState().collections).toEqual([])
+    // the same file added again: a new book, on both PCs
+    const { added } = await a.importFiles([join(src, 'Two.epub')])
+    a.flushLibrary()
+    expect(b.reloadLibrary()).toBe(true)
+    expect(b.getBook(added[0].id)).toBeTruthy()
+  })
+
+  it('a restore on one PC is not undone by another that saves what it had from before', async () => {
+    const { a, b, ids } = await twoPCs()
+    await b.removeBooks([ids[1]])
+    b.flushLibrary()
+    // A's library is restored from a backup that has both books
+    const restored = JSON.parse(readFileSync(libraryFile(), 'utf8'))
+    restored.books = [...restored.books, { ...restored.books[0], id: ids[1], title: 'Two', fileName: 'two.epub' }]
+    delete restored.sync
+    writeFileSync(libraryFile(), JSON.stringify({ ...restored, restoredAt: Date.now() + 1000 }))
+    writeFileSync(join(root, 'tombstones.json'), JSON.stringify({ restoredAt: Date.now() + 1000, books: {}, collections: {} }))
+    // B, from before the restore, saves a change: it takes the restore first
+    b.updateBook(ids[0], { author: 'B' })
+    b.flushLibrary()
+    expect(onDisk().books.map((x) => x.id).sort()).toEqual([...ids].sort())
+    expect(b.getState().books.map((x) => x.id).sort()).toEqual([...ids].sort())
+  })
+})

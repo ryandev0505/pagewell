@@ -277,13 +277,18 @@ function dataFiles(root: string): { path: string; data: Record<string, unknown> 
   return files
 }
 
-/** When the library, or the backup, was last restored (BookData.restoredAt); 0 if never. */
+/** When the library, or the backup, was last restored (restoredAt, in its files); 0 if never. */
 function lastRestore(...roots: string[]): number {
   let last = 0
+  const take = (value: unknown): void => {
+    const at = (value as { restoredAt?: unknown } | undefined)?.restoredAt
+    if (typeof at === 'number' && Number.isFinite(at)) last = Math.max(last, at)
+  }
   for (const root of roots) {
-    for (const { data } of dataFiles(root)) {
-      const at = data.restoredAt
-      if (typeof at === 'number' && Number.isFinite(at)) last = Math.max(last, at)
+    for (const { data } of dataFiles(root)) take(data)
+    for (const name of ['library.json', 'tombstones.json']) {
+      const read = readTextFile(join(root, name))
+      if (read.kind === 'ok') take(parseJson(read.text))
     }
   }
   return last
@@ -320,6 +325,11 @@ async function unpack(file: string, root: string, staging: string, options: Rest
     // (after any restore seen before, so a PC whose clock is behind doesn't make this one older)
     const restoredAt = Math.max(stamp, lastRestore(root, staging) + 1)
     for (const { path, data } of dataFiles(staging)) writeFileSync(path, JSON.stringify({ ...data, restoredAt }))
+    // so is the library's own file (with no lineage of before), and removals from before it don't count
+    const restoredLibrary: Record<string, unknown> = { ...(library as Record<string, unknown>), restoredAt }
+    delete restoredLibrary.sync
+    writeFileSync(join(staging, 'library.json'), JSON.stringify(restoredLibrary))
+    writeFileSync(join(staging, 'tombstones.json'), JSON.stringify({ restoredAt, books: {}, collections: {} }))
   } finally {
     await zip.close()
   }
