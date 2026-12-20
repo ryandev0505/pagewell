@@ -587,11 +587,12 @@ export class EpubEngine implements ReaderEngine {
       }
       const doc = (section as unknown as { document?: Document }).document
       if (!doc) continue
+      const own = this.ownEntryIn(section.index, doc)
       const markedHere = Array.from(doc.querySelectorAll(`[${HEADING_ATTR}]`))
       for (const heading of markedHere) {
         const id = heading.getAttribute('id')
         const label = singleLine(heading.textContent ?? '')
-        if (!id || !label) continue
+        if (!id || !label || own(label, heading)) continue
         try {
           marked.push({ label, href: `${section.href}#${id}`, spineIndex: section.index, cfi: section.cfiFromElement(heading) })
         } catch {
@@ -601,7 +602,7 @@ export class EpubEngine implements ReaderEngine {
       const headings = textHeadings(doc, this.metadata.title ?? '')
       for (const kind of ['markup', 'numbered', 'alone'] as const) {
         for (const heading of headings[kind]) {
-          const found = this.foundChapter(section, heading)
+          const found = own(heading.label, heading.element) ? undefined : this.foundChapter(section, heading)
           if (found) inText[kind].push(found)
         }
       }
@@ -609,7 +610,7 @@ export class EpubEngine implements ReaderEngine {
       const words = (text: string): string => text.replace(/\s+/g, '')
       const markedWords = new Set(markedHere.map((el) => words(el.textContent ?? '')))
       for (const heading of headings.numbered) {
-        if (markedHere.some((el) => el.contains(heading.node)) || markedWords.has(words(heading.label))) continue
+        if (markedHere.some((el) => el.contains(heading.node)) || markedWords.has(words(heading.label)) || own(heading.label, heading.element)) continue
         const found = this.foundChapter(section, heading)
         if (found) unmarked.push(found)
       }
@@ -628,6 +629,19 @@ export class EpubEngine implements ReaderEngine {
     this.updateTocPages()
     this.opts.events.onTocChanged?.(this.toc)
     this.emitRelocation()
+  }
+
+  /**
+   * Whether a heading found in a section (its words, the paragraph it is) is one of the book's
+   * own contents entries there: of the same words, or the paragraph that entry points at (or
+   * at an anchor in). (An entry for a part points at all of it, and not at its headings.)
+   */
+  private ownEntryIn(spineIndex: number, doc: Document): (label: string, element: Element) => boolean {
+    const words = (text: string): string => text.replace(/\s+/g, '')
+    const own = this.flatToc.filter((entry) => entry.spineIndex === spineIndex)
+    const labels = new Set(own.map((entry) => words(entry.item.label)))
+    const targets = own.map((entry) => targetIn(doc, entry.item.target)).filter((el): el is Element => !!el)
+    return (label, element) => labels.has(words(this.shownText(label))) || targets.some((el) => el === element || element.contains(el))
   }
 
   /** A heading found in a section's text as a chapter: its contents entry goes to its first letter. */

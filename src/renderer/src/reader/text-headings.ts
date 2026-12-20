@@ -22,11 +22,12 @@
 import { isChapterHeading } from '../lib/txt'
 import { chineseNumber } from './chinese-paragraphs'
 
-/** A heading: its words, and where it starts (a letter of a text). */
+/** A heading: its words, where it starts (a letter of a text), and the paragraph it is in. */
 export interface TextHeading {
   node: Text
   offset: number
   label: string
+  element: Element
 }
 
 export interface Headings<T> {
@@ -173,7 +174,7 @@ export function textHeadings(doc: Document, title = ''): Headings<TextHeading> {
   const heading = (block: Block, start: number, words: string): TextHeading | undefined => {
     const place = block.at[start]
     const label = labelOf(words)
-    return place && label ? { node: place.node, offset: place.offset, label } : undefined
+    return place && label ? { node: place.node, offset: place.offset, label, element: block.element } : undefined
   }
   const markup: TextHeading[] = []
   const alone: TextHeading[] = []
