@@ -547,8 +547,8 @@ function patchTextWidth(): void {
  * A place past the end of its text (one saved in another edition of the book) points at nothing:
  * epub.js threw looking for where on the chapter it is, the chapter shown at it was never shown,
  * and the book stayed at "opening". It is at the chapter's start instead, as is a place whose path
- * leads nowhere, or a link to a name the chapter doesn't have. Only where a place is shown: a
- * mark on such text is not drawn, as before.
+ * leads nowhere, or a link to a name the chapter doesn't have or doesn't draw. Only where a place
+ * is shown: a mark on such text is not drawn, as before.
  *
  * The chapter's start is where its first letter or picture is: epub.js gave the left edge of
  * the chapter for all three, which is its end in a book read from right to left.
@@ -563,7 +563,8 @@ function patchPlaceNowhere(): void {
   const found = (doc: Document, target: string, ignoreClass?: string): boolean => {
     if (cfi.isCfiString(target)) return !!new Cfi(target).toRange(doc, ignoreClass)
     const name = target.indexOf('#')
-    return name < 0 || !!doc.getElementById(target.slice(name + 1))
+    // (one that isn't drawn, as with display: none, has no place either)
+    return name < 0 || !!doc.getElementById(target.slice(name + 1))?.getClientRects().length
   }
   proto.locationOf = function (target, ignoreClass) {
     const doc = this.document
