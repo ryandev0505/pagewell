@@ -1,4 +1,4 @@
-import type { Annotation, Bookmark, PageCounts } from '@shared/types'
+import type { Annotation, Bookmark, PageCounts, TextQuote } from '@shared/types'
 import type { EngineSettings, ThemeColors } from '../themes'
 import type { LineFlow, NoteNode } from './notes'
 
@@ -145,6 +145,16 @@ export interface EngineEvents {
   onPageCounts?(counts: PageCounts[]): void
 }
 
+/** A highlight or a bookmark to take the quote of: its CFI, and the words it was made on. */
+export interface QuoteRequest {
+  id: string
+  cfi: string
+  /** a highlight's words as the page showed them; a bookmark's excerpt */
+  text: string
+  /** a bookmark: the start of a page */
+  page?: boolean
+}
+
 export interface BookmarkSnapshot {
   cfi?: string
   page?: number
@@ -177,6 +187,8 @@ export interface ReaderEngine {
   showSearchResult(result: SearchResult): Promise<void>
   clearSearchHighlight(): void
   currentBookmark(): Promise<BookmarkSnapshot | null>
+  /** the quotes of highlights and bookmarks whose CFIs still hold their words (a book that reflows) */
+  quotesOf?(items: QuoteRequest[]): Promise<Map<string, TextQuote>>
   isBookmarkVisible(bookmark: Bookmark): boolean
   clearSelection(): void
   /** Re-computes the layout after the container changed size. */
