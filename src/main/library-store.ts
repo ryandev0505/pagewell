@@ -1114,8 +1114,19 @@ export class LibraryStore {
     this.written.set(file, json)
     const cached = this.bookData.get(id)
     const value = parseJson(json)
-    if (!cached || !isBookDataShape(value)) {
+    if (!isBookDataShape(value)) {
       this.bookData.delete(id)
+      return true
+    }
+    if (!cached) {
+      // not loaded here: merged with the notes this PC last had of it, if the file lacks any
+      const theirs = bookDataFrom(value)
+      const merged = this.withKnownNotes(id, theirs)
+      if (merged === theirs) this.bookData.delete(id)
+      else {
+        this.bookData.set(id, merged)
+        this.scheduleBookData(id)
+      }
       return true
     }
     const theirs = bookDataFrom(value)
@@ -1875,9 +1886,58 @@ export class LibraryStore {
     if (!this.getBook(id)) return EMPTY_BOOK_DATA()
     const cached = this.bookData.get(id)
     if (cached) return cached
-    const data = this.readBookData(id)
+    const read = this.readBookData(id)
+    // (what this PC last had of its notes: a file 1.10 wrote whole may lack some)
+    const data = this.withKnownNotes(id, read)
     this.bookData.set(id, data)
+    if (data !== read) this.scheduleBookData(id)
     return data
+  }
+
+  // ---- what this PC last had of each book's notes (C2) ------------------------------------
+
+  private get notesDir(): string | null {
+    return this.versionsDir ? join(this.versionsDir, 'notes') : null
+  }
+
+  /**
+   * Keeps what this PC last read or wrote of a book's notes, on this PC (packed, away from this
+   * thread): a data file another PC wrote whole without one of them (1.10 does) is merged with it.
+   */
+  private rememberNotes(id: string, data: BookData): void {
+    const dir = this.notesDir
+    if (!dir || !this.onExternalChange) return
+    const notes = JSON.stringify({ annotations: data.annotations, bookmarks: data.bookmarks, deleted: data.deleted })
+    this.versionsWork = this.versionsWork.then(
+      () =>
+        new Promise<void>((done) => {
+          gzip(notes, { level: 1 }, (err, packed) => {
+            try {
+              if (!err) {
+                mkdirSync(dir, { recursive: true })
+                writeFileSync(join(dir, `${id}.json.gz`), packed)
+              }
+            } catch (failed) {
+              console.warn('Could not keep the notes of a book', failed)
+            }
+            done()
+          })
+        })
+    )
+  }
+
+  /** A book's data with the notes this PC last had of it merged in; the same object when none were missing. */
+  private withKnownNotes(id: string, data: BookData): BookData {
+    if (!this.notesDir || !this.onExternalChange || this.bookDataIssues.has(id)) return data
+    let known: BookData
+    try {
+      known = bookDataFrom(JSON.parse(gunzipSync(readFileSync(join(this.notesDir, `${id}.json.gz`))).toString('utf8')))
+    } catch {
+      return data
+    }
+    const merged = { ...data, ...mergeNotes(known, data) }
+    if (merged.deleted === undefined) delete merged.deleted
+    return sameBookData(merged, data) ? data : merged
   }
 
   /**
@@ -2034,7 +2094,8 @@ export class LibraryStore {
     const data = this.bookData.get(id)
     // a data file that couldn't be read is never written over this session
     if (!data || !this.getBook(id) || this.bookDataIssues.has(id)) return
-    this.writeJson(join(this.dataDir, `${id}.json`), this.onExternalChange ? this.takeInOtherPCData(id, data) : data)
+    const written = this.onExternalChange ? this.takeInOtherPCData(id, data) : data
+    if (this.writeJson(join(this.dataDir, `${id}.json`), written)) this.rememberNotes(id, written)
     if (this.dataReloadsWaiting.delete(id) && this.reloadBookData(id)) this.onExternalChange?.({ library: false, bookId: id })
   }
 }

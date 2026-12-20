@@ -361,3 +361,21 @@ describe('a book removed whose file is still there', () => {
     expect(local.getState().books.map((x) => x.id)).toEqual([ids[0]])
   })
 })
+
+describe("a book's data file written whole by 1.10", () => {
+  it("doesn't lose a highlight this PC added, though the book's data isn't loaded here", async () => {
+    const { a, ids } = await twoPCs()
+    const id = ids[0]
+    const path = join(root, 'data', `${id}.json`)
+    a.changeNotes(id, [{ list: 'annotations', op: 'put', item: { id: 'mine', color: 'yellow', text: 'm', createdAt: 5, updatedAt: 5 } }])
+    a.flushBookData(id)
+    await a.versionsKept()
+    // a 1.10 PC, which read the file before that highlight, writes it whole with one of its own
+    writeFileSync(path, JSON.stringify({ annotations: [{ id: 'old', color: 'blue', text: 'o', createdAt: 1, updatedAt: 1 }], bookmarks: [] }))
+    // the next start here: nothing of the book loaded yet
+    const later = pc(versions[0])
+    expect(later.getBookData(id).annotations.map((n) => n.id).sort()).toEqual(['mine', 'old'])
+    later.flushBookData(id)
+    expect(JSON.parse(readFileSync(path, 'utf8')).annotations.map((n: { id: string }) => n.id).sort()).toEqual(['mine', 'old'])
+  })
+})
