@@ -83,6 +83,8 @@ export interface BookRecord {
   lastOpenedAt?: number
   /** 0..1 */
   progress: number
+  /** when progress last changed: of two PCs' records, the later progress is kept (C2) */
+  placeAt?: number
   finished: boolean
   finishedAt?: number
   wantToRead: boolean
