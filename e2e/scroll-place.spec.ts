@@ -352,4 +352,48 @@ test.describe.serial('The place in a scrolled book', () => {
     expect(off).toEqual({})
     await reader.close()
   })
+  // epub.js names the start of the text where the page begins, often a paragraph whose first lines
+  // have gone up out of view: the place was lines above the top, and a new size, a new type or
+  // opening the book again showed those lines again
+  test('after the page is scrolled, the place is on the first line in view', async () => {
+    await ctx.library.evaluate((paths) => window.folio.importFiles(paths), [join(FIXTURES, 'alice.epub')])
+    await expect.poll(() => ctx.library.evaluate(async () => (await window.folio.getLibrary()).books.every((b) => b.metadataReady)), { timeout: 60_000 }).toBe(true)
+    const reader = await open('Wonderland')
+    await ctx.app.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('window=reader'))!.setContentSize(1000, 720)
+    })
+    await still(reader)
+    await jump(reader, 3)
+    /** How many lines above the top of the page the place is drawn: 0 when its line is in view. */
+    const above = (): Promise<{ place: string; lines: number } | null> =>
+      reader.evaluate(() => {
+        const r = (window as any).__folioReader
+        const place: string = r.useReader.getState().relocation?.place
+        const { manager } = r.getEngine().rendition
+        const view = manager.views.all().find((v: any) => v.contents && place?.startsWith(`epubcfi(${v.section.cfiBase}!`))
+        const range: Range | null = view?.contents.range(place) ?? null
+        if (!range) return null
+        // (the letter itself, not the point before it, which can be at the end of the line above)
+        if (range.collapsed && range.startContainer.nodeType === Node.TEXT_NODE) range.setEnd(range.startContainer, Math.min(range.startOffset + 1, range.startContainer.nodeValue!.length))
+        const box = range.getBoundingClientRect()
+        const element = (range.startContainer.nodeType === Node.TEXT_NODE ? range.startContainer.parentElement : range.startContainer) as Element
+        // (a line height of "normal": about 1.2 times the type)
+        const style = getComputedStyle(element)
+        const line = parseFloat(style.lineHeight) || 1.2 * parseFloat(style.fontSize)
+        const below = view.iframe.getBoundingClientRect().top + box.bottom - manager.container.getBoundingClientRect().top
+        return { place, lines: below > 1 ? 0 : Math.round((1 - below / line) * 10) / 10 }
+      })
+    const off: string[] = []
+    await reader.mouse.move(500, 400)
+    for (const by of [110, 99, 412, 396, 130, 358, 258, 114, 376, 142, 425, 368, 47]) {
+      await reader.mouse.wheel(0, by)
+      await still(reader)
+      // (the place is told once the page is still)
+      await reader.waitForTimeout(600)
+      const now = await above()
+      if (!now || now.lines !== 0) off.push(`${now?.lines} lines above, after ${by} px: ${now?.place}`)
+    }
+    expect(off).toEqual([])
+    await reader.close()
+  })
 })
