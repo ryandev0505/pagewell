@@ -137,6 +137,19 @@ describe('mergeNotes', () => {
     }
   })
 
+  it("keeps the note's words written on another PC before a later delete of it", () => {
+    const deleted = apply(data([hl('x', 10)]), { list: 'annotations', op: 'delete', id: 'x', at: 50 })
+    const edited = data([hl('x', 40, { note: 'written on B' })])
+    for (const merged of [merge(deleted, edited), merge(edited, deleted)]) {
+      expect(merged.annotations).toEqual([])
+      expect(merged.deleted).toEqual([{ list: 'annotations', id: 'x', at: 50, item: hl('x', 40, { note: 'written on B' }) }])
+    }
+    // ...and when that edit comes to this PC as a put
+    expect(apply(deleted, { list: 'annotations', op: 'put', item: hl('x', 40, { note: 'written on B' }) }).deleted).toEqual([
+      { list: 'annotations', id: 'x', at: 50, item: hl('x', 40, { note: 'written on B' }) }
+    ])
+  })
+
   it('keeps what a deleted highlight was when two deletes of it meet', () => {
     const one = data([], [], { deleted: [{ list: 'annotations', id: 'x', at: 30, item: hl('x', 10, { note: 'kept' }) }] })
     const two = data([], [], { deleted: [{ list: 'annotations', id: 'x', at: 35 }] })

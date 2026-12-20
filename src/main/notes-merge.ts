@@ -105,6 +105,11 @@ function laterDelete(a: DeletedNote, b: DeletedNote): DeletedNote {
   return kept.item || !other.item ? kept : { ...kept, item: other.item }
 }
 
+/** A delete with the latest copy of what it deleted: the words of a note edited meanwhile are kept too. */
+function withLatestItem(d: DeletedNote, note: Note): DeletedNote {
+  return d.item && noteStamp(d.item) >= noteStamp(note) ? d : { ...d, item: note }
+}
+
 /** A note is shown unless deleted at or after its last change. */
 function isLive(deleted: Map<string, DeletedNote>, list: NoteList, note: Note): boolean {
   const gone = deleted.get(deletedKey(list, note.id))
@@ -125,7 +130,10 @@ export function applyNoteChanges(data: BookData, changes: NoteChange[], now = Da
     const gone = deleted.get(deletedKey(change.list, id))
     if (change.op === 'put') {
       const item = change.item
-      if (gone && gone.at >= noteStamp(item)) continue
+      if (gone && gone.at >= noteStamp(item)) {
+        deleted.set(deletedKey(change.list, id), withLatestItem(gone, item))
+        continue
+      }
       if (index < 0) list.push(item)
       else if (noteStamp(item) >= noteStamp(list[index])) {
         // where an anchor change put it stays: a window can hold it as it was before that
@@ -175,9 +183,16 @@ export function mergeNotes(ours: BookData, theirs: BookData, now = Date.now()): 
     const had = deleted.get(key)
     deleted.set(key, had ? laterDelete(had, d) : d)
   }
+  const live = <T extends Note>(list: NoteList, notes: T[]): T[] =>
+    notes.filter((n) => {
+      if (isLive(deleted, list, n)) return true
+      const key = deletedKey(list, n.id)
+      deleted.set(key, withLatestItem(deleted.get(key)!, n))
+      return false
+    })
   return {
-    annotations: mergeList(ours.annotations, theirs.annotations).filter((n) => isLive(deleted, 'annotations', n)),
-    bookmarks: mergeList(ours.bookmarks, theirs.bookmarks).filter((n) => isLive(deleted, 'bookmarks', n)),
+    annotations: live('annotations', mergeList(ours.annotations, theirs.annotations)),
+    bookmarks: live('bookmarks', mergeList(ours.bookmarks, theirs.bookmarks)),
     deleted: deleted.size ? forgetOld([...deleted.values()], now) : undefined
   }
 }
