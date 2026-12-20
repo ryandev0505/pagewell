@@ -2,7 +2,7 @@ import { Book, EpubCFI, Rendition } from 'epubjs'
 import type Contents from 'epubjs/types/contents'
 import type Section from 'epubjs/types/section'
 import type { NavItem } from 'epubjs/types/navigation'
-import type { Annotation, Bookmark, PageCounts } from '@shared/types'
+import type { Annotation, Bookmark, PageCounts, TextQuote } from '@shared/types'
 import {
   estimateCharsPerPage,
   LOCATIONS_VERSION,
@@ -43,6 +43,7 @@ import { chapterStartAt, DrawnThing, firstDrawn, PICTURES, sectionPage, targetIn
 import { linkKind, markedLine, markNoteLinks, noteContent, noteElement, NoteNode } from './notes'
 import { cfiOfLetter, placeOfCfi, rangeOf } from './reader-place'
 import { ShownText } from './search-text'
+import { chapterText, pageQuoteAt, quoteAt, sameStart, sameWords, textOffset } from './quotes'
 import {
   bookFontCss,
   buildEpubCss,
@@ -68,6 +69,7 @@ import type {
   BookMetadata,
   BookmarkSnapshot,
   EngineEvents,
+  QuoteRequest,
   ReaderEngine,
   Relocation,
   SearchResult,
@@ -2203,6 +2205,71 @@ export class EpubEngine implements ReaderEngine {
     }
     onResults([...results])
     return unread
+  }
+
+  /**
+   * The quotes of highlights and bookmarks (C1), taken from each one's chapter as the book file
+   * has it: search's own documents, not the page, which shows converted characters, soft
+   * hyphens and our joiners. Only of one whose CFI still holds the words it was made on (a
+   * highlight's words as the page showed them, a bookmark's excerpt): a quote of other words
+   * would take it to them in another copy of the book too. A chapter at a time, letting the
+   * page have its turn between them.
+   */
+  async quotesOf(items: QuoteRequest[]): Promise<Map<string, TextQuote>> {
+    const quotes = new Map<string, TextQuote>()
+    if (this.opts.fixedLayout) return quotes
+    const bySection = new Map<number, QuoteRequest[]>()
+    for (const item of items) {
+      const index = this.sectionOf(item.cfi)
+      if (index < 0 || !item.text) continue
+      bySection.set(index, [...(bySection.get(index) ?? []), item])
+    }
+    const spine = this.book.spine as unknown as { get(index: number): Section | null }
+    for (const [index, list] of bySection) {
+      const item = spine.get(index)
+      if (this.destroyed || !item) continue
+      let doc: Document
+      try {
+        doc = await this.ownDocument(item)
+      } catch {
+        continue
+      }
+      if (this.destroyed || !doc.body) continue
+      const chapter = chapterText(doc.body)
+      for (const { id, cfi, text, page } of list) {
+        let range: Range | null = null
+        try {
+          range = new EpubCFI(cfi).toRange(doc)
+        } catch {
+          range = null
+        }
+        if (!range) continue
+        const start = textOffset(chapter, range.startContainer, range.startOffset)
+        if (page) {
+          if (await this.sameShown(chapter.text.slice(start, start + 400), text, sameStart)) quotes.set(id, pageQuoteAt(chapter, start))
+        } else {
+          const quote = quoteAt(chapter, start, textOffset(chapter, range.endContainer, range.endOffset))
+          // (words taken with a ruby's gloss in them, or without)
+          if (quote.exact && ((await this.sameShown(range.toString(), text, sameWords)) || (await this.sameShown(quote.exact, text, sameWords)))) {
+            quotes.set(id, quote)
+          }
+        }
+      }
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    }
+    return quotes
+  }
+
+  /**
+   * Whether the book's words are the words the page showed: a Chinese book can be shown in the
+   * other characters, and its words were taken as shown. (Both in Simplified, then: Traditional
+   * text is told from Simplified, and Simplified is left as it is.)
+   */
+  private async sameShown(book: string, shown: string, same: (a: string, b: string) => boolean): Promise<boolean> {
+    if (same(book, shown)) return true
+    if (!/[\u3400-\u9fff]/.test(shown)) return false
+    const simplified = await loadSimplified()
+    return same(simplified(book), simplified(shown))
   }
 
   /**

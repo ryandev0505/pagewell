@@ -33,6 +33,7 @@ import {
   recordJump,
   saveLocation,
   setEngine,
+  takeQuotes,
   toggleBookmark,
   toggleNotes,
   togglePanel,
@@ -64,6 +65,8 @@ const CHROME_IDLE_MS = 2600
 
 /** The error a reader window fails with when a file of the app's own (an engine) won't load. */
 const APP_FILES_DAMAGED = 'app-files-damaged'
+/** How long after a book opens the quotes of its older highlights are taken (the first page comes first). */
+const TAKE_QUOTES_AFTER_MS = 2000
 
 /**
  * The engine for a book, loaded with it. When it won't load, the app's own files are missing
@@ -655,6 +658,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
   useEffect(() => {
     let disposed = false
     let created: ReaderEngine | null = null
+    let quoting: ReturnType<typeof setTimeout> | undefined
     useReader.setState({ bookId })
     const load = async (): Promise<void> => {
       const lib = await window.folio.getLibrary()
@@ -745,6 +749,8 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
       if (disposed) return
       created.setAnnotations(data.annotations)
       useReader.setState({ status: 'ready', toc: created.getToc() })
+      // the quotes of highlights and bookmarks made before they were kept, once the page is read
+      quoting = setTimeout(() => void takeQuotes(), TAKE_QUOTES_AFTER_MS)
       void detectChinese(created, data.chinese)
       if (isPdf(created)) useReader.setState({ pdfZoom: created.scalePercent })
       if (!record.metadataReady) {
@@ -764,6 +770,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
     })
     return () => {
       disposed = true
+      clearTimeout(quoting)
       stopReadAloud()
       created?.destroy()
       stopSpeaking()

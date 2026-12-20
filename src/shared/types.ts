@@ -283,11 +283,26 @@ export const DEFAULT_SETTINGS: AppSettings = {
 /** Highlighter inks, or an underline; purple is from 1.x and stays readable. */
 export type HighlightColor = 'yellow' | 'orange' | 'green' | 'blue' | 'pink' | 'purple' | 'underline'
 
+/**
+ * The words a highlight or a bookmark is on, as the book file has them (not as the page shows
+ * them), with some of the text on each side: what the W3C's TextQuoteSelector keeps. A CFI says
+ * where the words are in one copy of a book; this says what they are, in any copy.
+ */
+export interface TextQuote {
+  exact: string
+  prefix: string
+  suffix: string
+}
+
 export interface Annotation {
   id: string
   color: HighlightColor
   /** EPUB: CFI range */
   cfi?: string
+  /** EPUB: its words (taken once its CFI is seen to hold the words it was made on) */
+  quote?: TextQuote
+  /** the book file, and our version of its chapters' markup, `cfi` was last seen to hold `quote` in */
+  anchoredIn?: string
   /** PDF: 1-based page number */
   page?: number
   /** PDF: rectangles normalised to the page box: [left, top, width, height] in 0..1 */
@@ -305,6 +320,9 @@ export interface Bookmark {
   id: string
   /** EPUB: CFI of the page start */
   cfi?: string
+  /** EPUB: the words the page starts with (see Annotation) */
+  quote?: TextQuote
+  anchoredIn?: string
   /** PDF, and a book of fixed pages (a comic): 1-based page number */
   page?: number
   chapter?: string
