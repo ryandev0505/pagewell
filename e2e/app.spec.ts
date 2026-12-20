@@ -1663,6 +1663,44 @@ test.describe.serial('Pagewell chapters found in a text', () => {
     }
   })
 
+  test("lists a book's own contents entries once, not again from its headings", async () => {
+    // 第一部 and 第二部 are in the book's own contents (one at its heading, one at its file) and
+    // are headings in its text: the chapters found there come between them, each part once
+    const prose = '話說那人走到門前，看了一看，便回身去了。眾人都不知他的來歷，只得各自散了。'
+    const part = (title: string, chapters: string[]): string =>
+      `<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml" lang="zh-Hant"><head><title>${title}</title></head><body>` +
+      `<h1 id="part">${title}</h1>${chapters.map((c) => `<h2>${c}</h2><p>${prose}</p><p>${prose}</p>`).join('')}</body></html>`
+    const zip = new JSZip()
+    zip.file('mimetype', 'application/epub+zip', { compression: 'STORE' })
+    zip.file('META-INF/container.xml', '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
+    zip.file(
+      'OEBPS/content.opf',
+      '<?xml version="1.0" encoding="UTF-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="uid">parts-twice</dc:identifier><dc:title>兩部之書</dc:title><dc:language>zh-TW</dc:language></metadata>' +
+        '<manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="p1" href="part1.xhtml" media-type="application/xhtml+xml"/><item id="p2" href="part2.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="p1"/><itemref idref="p2"/></spine></package>'
+    )
+    zip.file(
+      'OEBPS/nav.xhtml',
+      '<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>目錄</title></head><body><nav epub:type="toc"><ol><li><a href="part1.xhtml#part">第一部</a></li><li><a href="part2.xhtml">第二部</a></li></ol></nav></body></html>'
+    )
+    zip.file('OEBPS/part1.xhtml', part('第一部', ['第一章 甲', '第二章 乙']))
+    zip.file('OEBPS/part2.xhtml', part('第二部', ['第三章 丙', '第四章 丁']))
+    const file = join(mkdtempSync(join(tmpdir(), 'pagewell-e2e-parts-')), 'parts.epub')
+    writeFileSync(file, await zip.generateAsync({ type: 'nodebuffer' }))
+    const { app, library } = await launchApp()
+    try {
+      await library.evaluate((p) => window.folio.importFiles([p]), file)
+      await expect.poll(() => library.evaluate(async () => (await window.folio.getLibrary()).books.some((b) => b.title === '兩部之書' && b.metadataReady))).toBe(true)
+      const reader = await openReader(app, library, '兩部之書')
+      await waitReady(reader)
+      const labels = async (): Promise<string[]> => ((await readerState(reader)).toc as { label: string }[]).map((t) => t.label)
+      await expect.poll(async () => (await labels()).length, { timeout: 30_000 }).toBeGreaterThan(2)
+      expect(await labels()).toEqual(['第一部', '第一章 甲', '第二章 乙', '第二部', '第三章 丙', '第四章 丁'])
+      await reader.close()
+    } finally {
+      await app.close()
+    }
+  })
+
   test('one whose next file after the cover has no notice opens at that file', async () => {
     // the text skips to the file after only past Project Gutenberg's notice; here the file after
     // the cover is a title page in Chinese, and the book opens there
