@@ -475,6 +475,90 @@ test.describe.serial('The place a reader is at', () => {
     await ctx.library.evaluate((book) => window.folio.saveBookData(book, { annotations: [] } as never), id)
   })
 
+  test('highlights and bookmarks keep the words they are on, as the book file has them', async () => {
+    const book = await ctx.library.evaluate(async () => (await window.folio.getLibrary()).books.find((b) => b.title.includes('Wonderland'))!)
+    const data = (): Promise<any> => ctx.library.evaluate((id) => window.folio.getBookData(id), book.id)
+    const fold = (text: string): string => text.replace(/[\s­​⁠]+/g, '')
+    await ctx.library.evaluate((id) => window.folio.saveBookData(id, { annotations: [], bookmarks: [] } as never), book.id)
+    let { reader } = await openAt('Wonderland', 3, 1)
+    /** The n-th paragraph of the page in view: a range of its first words, its CFI and its words as shown. */
+    const paragraph = (n: number, select: boolean): Promise<{ cfi: string; text: string } | null> =>
+      reader.evaluate(
+        ([n, select]) => {
+          const view = document.querySelector('.reader-viewport')!.getBoundingClientRect()
+          const engine = (window as any).__folioReader.getEngine()
+          for (const contents of engine.rendition.getContents()) {
+            const doc: Document = contents.document
+            const frame = contents.window.frameElement as HTMLIFrameElement
+            if (getComputedStyle(frame).visibility === 'hidden') continue
+            const shown = [...doc.querySelectorAll('p')].filter((p) => {
+              const r = p.getBoundingClientRect()
+              const left = frame.getBoundingClientRect().left + r.left
+              return (p.textContent ?? '').length > 60 && left >= view.left && left < view.right
+            })
+            const node = shown[n] && doc.createTreeWalker(shown[n], NodeFilter.SHOW_TEXT).nextNode()
+            if (!node) continue
+            const range = doc.createRange()
+            range.setStart(node, 0)
+            range.setEnd(node, Math.min(30, node.textContent!.length))
+            if (select) {
+              contents.window.getSelection().removeAllRanges()
+              contents.window.getSelection().addRange(range)
+              doc.dispatchEvent(new Event('selectionchange'))
+            }
+            return { cfi: contents.cfiFromRange(range), text: range.toString().replace(/[­​⁠]/g, '').trim() }
+          }
+          return null
+        },
+        [n, select] as const
+      )
+    // made by hand: a highlight and a bookmark
+    await expect
+      .poll(
+        async () => {
+          if (!(await paragraph(0, true))) return false
+          await reader.waitForTimeout(400)
+          return reader.locator('.selection-menu').isVisible()
+        },
+        { timeout: 30_000 }
+      )
+      .toBe(true)
+    await reader.click('.sel-color >> nth=1')
+    await reader.click('.bookmark-btn')
+    await expect.poll(async () => (await data()).annotations[0]?.quote?.exact ?? null, { timeout: 15_000 }).not.toBeNull()
+    await expect.poll(async () => (await data()).bookmarks[0]?.quote?.exact ?? null, { timeout: 15_000 }).not.toBeNull()
+    let saved = await data()
+    const made = saved.annotations[0]
+    expect(fold(made.quote.exact)).toBe(fold(made.text))
+    expect(made.quote.prefix.length + made.quote.suffix.length).toBeGreaterThan(0)
+    expect(made.anchoredIn).toMatch(new RegExp(`^${book.hash}/\\d+$`))
+    // (taking its quote is no edit of it)
+    expect(made.updatedAt).toBe(made.createdAt)
+    expect(saved.bookmarks[0].anchoredIn).toBe(made.anchoredIn)
+
+    // made before quotes were kept: one on its words, and one whose words are no longer at its CFI
+    const good = (await paragraph(1, false))!
+    const moved = (await paragraph(2, false))!
+    await reader.close()
+    const old = (id: string, at: { cfi: string; text: string }): Record<string, unknown> => ({ id, color: 'green', ...at, createdAt: 1, updatedAt: 1 })
+    await ctx.library.evaluate(
+      ([id, list]) => window.folio.saveBookData(id, { annotations: list } as never),
+      [book.id, [made, old('old-good', good), old('old-moved', { cfi: moved.cfi, text: 'Words this highlight was made on, elsewhere.' })]] as const
+    )
+    reader = await openReader(ctx.app, ctx.library, 'Wonderland')
+    await waitReady(reader)
+    await expect.poll(async () => (await data()).annotations.find((a: any) => a.id === 'old-good')?.quote?.exact ?? null, { timeout: 20_000 }).not.toBeNull()
+    await reader.waitForTimeout(1000)
+    saved = await data()
+    const byId = Object.fromEntries(saved.annotations.map((a: any) => [a.id, a]))
+    expect(fold(byId['old-good'].quote.exact)).toBe(fold(good.text))
+    expect(byId['old-good'].updatedAt).toBe(1)
+    expect(byId['old-moved'].quote, 'no quote of words the highlight was not made on').toBeUndefined()
+    expect(byId[made.id].quote).toEqual(made.quote)
+    await reader.close()
+    await ctx.library.evaluate((id) => window.folio.saveBookData(id, { annotations: [], bookmarks: [] } as never), book.id)
+  })
+
   test('a page turned while the page is set again for a new window size stays turned', async () => {
     const { reader } = await openAt('西遊記', 3, 3)
     const turnedFrom = (await settled(reader)).location
