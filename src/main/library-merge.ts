@@ -121,7 +121,30 @@ export function mergeTombstones(a: Tombstones, b: Tombstones): Tombstones {
   return { ...(restoredAt ? { restoredAt } : {}), books: merge(a.books, b.books), collections: merge(a.collections, b.collections) }
 }
 
-const same = (a: unknown, b: unknown): boolean => canonicalJson(a) === canonicalJson(b)
+/** Whether two values are the same: values as they are, objects by their JSON (keys in order). */
+const same = (a: unknown, b: unknown): boolean => {
+  if (a === b) return true
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false
+  return canonicalJson(a) === canonicalJson(b)
+}
+
+/** Whether two records say the same, field by field. */
+function sameRecord(a: object, b: object): boolean {
+  const [x, y] = [a as Record<string, unknown>, b as Record<string, unknown>]
+  const keys = Object.keys(x).filter((key) => x[key] !== undefined)
+  if (keys.length !== Object.keys(y).filter((key) => y[key] !== undefined).length) return false
+  return keys.every((key) => same(x[key], y[key]))
+}
+
+/** Whether two lists of records hold the same, whatever order they are in. */
+function sameRecords<T extends { id: string }>(a: T[], b: T[]): boolean {
+  if (a.length !== b.length) return false
+  const there = byId(b)
+  return a.every((record) => {
+    const other = there.get(record.id)
+    return !!other && sameRecord(record, other)
+  })
+}
 const byId = <T extends { id: string }>(list: T[]): Map<string, T> => new Map(list.map((x) => [x.id, x]))
 
 /** Field by field: this PC's value where it changed since `base`, the other PC's where not. */
@@ -209,12 +232,14 @@ export function withoutRemoved(file: LibraryFile, tombstones: Tombstones): Libra
 
 /** Whether two copies of library.json say the same: their lineage, and the order books and collections are listed in, aside. */
 export function sameLibrary(a: LibraryFile, b: LibraryFile): boolean {
-  const comparable = ({ sync: _sync, ...file }: LibraryFile): object => ({
-    ...file,
-    books: [...file.books].sort(byOrder),
-    collections: [...file.collections].sort(byMaking)
-  })
-  return same(comparable(a), comparable(b))
+  return (
+    sameRecords(a.books, b.books) &&
+    sameRecords(a.collections, b.collections) &&
+    same(a.settings, b.settings) &&
+    same(a.stats, b.stats) &&
+    a.restoredAt === b.restoredAt &&
+    a.version === b.version
+  )
 }
 
 /**
@@ -237,7 +262,8 @@ export function mergeLibraries(base: LibraryFile, ours: LibraryFile, theirs: Lib
   const books: BookRecord[] = []
   for (const o of ours.books) {
     const t = there.get(o.id)
-    books.push(t ? refill(o, mergeBook(was.get(o.id), o, t)) : o)
+    // (a book the same in both, most of them, is left as it is)
+    books.push(t && !sameRecord(o, t) ? refill(o, mergeBook(was.get(o.id), o, t)) : o)
   }
   for (const t of theirs.books) if (!here.has(t.id)) books.push(t)
   // the order of the books is one thing: a PC that reordered them (1.10 numbers them all anew) has it whole
