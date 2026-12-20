@@ -369,6 +369,31 @@ describe('adding zips to the library', () => {
     expect((await store.importFiles([fonts])).reasons).toEqual({ [fonts]: 'noBooks' })
   })
 
+  it('adds a CBR that is a zip of pictures as the comic it is, and still turns a real RAR away', async () => {
+    const store = new LibraryStore(join(dir, 'library-cbr'))
+    // (many comics are zips named .cbr; and other names for comic archives)
+    const zipped = await zipOf('zipped.cbr', { '1.png': png(1, 2), '2.png': png(1, 2) })
+    const shouting = await zipOf('SHOUTING.CB7', { '1.png': png(1, 2) })
+    const words = await zipOf('words.cbr', { 'readme.txt': 'hello' })
+    const rar = write('real.cbr', Buffer.from('Rar!\x1a\x07\x01\x00 and the rest', 'latin1'))
+    const tar = write('real.cbt', Buffer.from('a tar of pictures'))
+    const result = await store.importFiles([zipped, shouting, words, rar, tar])
+    expect(result.added.map((b) => [b.title, b.format])).toEqual([
+      ['zipped', 'comic'],
+      ['SHOUTING', 'comic']
+    ])
+    // kept as what it is, and opened as one
+    const [comic] = result.added
+    expect(comic.fileName).toBe(`${comic.id}.cbz`)
+    expect((await store.comicContents(comic.id)).pages).toHaveLength(2)
+    expect(result.reasons).toEqual({ [words]: 'noPictures', [rar]: 'comicArchive', [tar]: 'comicArchive' })
+    // from a folder too
+    const folder = join(dir, 'cbr-folder')
+    mkdirSync(folder)
+    await zipOf(join('cbr-folder', 'in-folder.cbr'), { 'a.jpg': png(1, 2) })
+    expect((await store.importFiles([folder])).added.map((b) => b.title)).toEqual(['in-folder'])
+  })
+
   it('reads the FB2 in a zip, and only an FB2 whose name stays in it', async () => {
     const path = await zipOf('tale2.fb2.zip', { 'b1.fb2': 'one', '__MACOSX/._b1.fb2': 'x', 'cover.jpg': 'x' }, 'DEFLATE')
     expect(await isZippedFb2(path)).toBe(true)

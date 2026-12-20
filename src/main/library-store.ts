@@ -1003,8 +1003,9 @@ export class LibraryStore {
         continue
       }
       if (!folder) {
-        if (formatFromPath(path)) files.push(path)
-        else reject(path, isOtherComic(path) ? 'comicArchive' : 'unsupported')
+        // (a CBR may be a zip: what it is decides)
+        if (formatFromPath(path) || isOtherComic(path)) files.push(path)
+        else reject(path, 'unsupported')
         continue
       }
       try {

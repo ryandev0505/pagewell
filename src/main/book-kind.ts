@@ -11,16 +11,21 @@ export type BookKind = { format: BookFormat; extension: string } | { refused: Im
 
 /** How a RAR and a 7-Zip archive start. */
 const OTHER_ARCHIVES = [Buffer.from('Rar!'), Buffer.from([0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c])]
+/** How a zip starts: its first file, or the end of an empty one. */
+const ZIPS = [Buffer.from('PK\x03\x04', 'latin1'), Buffer.from('PK\x05\x06', 'latin1')]
 
-async function isOtherArchive(path: string): Promise<boolean> {
+/** Whether a file starts as one of these. */
+async function startsAs(path: string, starts: Buffer[]): Promise<boolean> {
   const handle = await open(path, 'r')
   try {
     const { buffer, bytesRead } = await handle.read(Buffer.alloc(6), 0, 6, 0)
-    return OTHER_ARCHIVES.some((start) => buffer.subarray(0, bytesRead).indexOf(start) === 0)
+    return starts.some((start) => buffer.subarray(0, bytesRead).indexOf(start) === 0)
   } finally {
     await handle.close()
   }
 }
+
+const isOtherArchive = (path: string): Promise<boolean> => startsAs(path, OTHER_ARCHIVES)
 
 /**
  * Why a CBZ is no comic. Pagewell reads the format, so it is what is in this one: another
@@ -41,7 +46,12 @@ export async function bookKind(path: string): Promise<BookKind> {
   const name = basename(path)
   const format = formatOfFile(name)
   const extension = bookExtension(name)
-  if (!format) return { refused: isOtherComic(name) ? 'comicArchive' : 'unsupported' }
+  if (!format) {
+    if (!isOtherComic(name)) return { refused: 'unsupported' }
+    // a CBR (or CB7...) that is a zip, as many are: the comic it is; a real RAR must be converted
+    if (!(await startsAs(path, ZIPS))) return { refused: 'comicArchive' }
+    return (await isComic(path)) ? { format: 'comic', extension: '.cbz' } : { refused: await cbzRefusal(path) }
+  }
   const zipped = format === 'comic' || extension === '.fb2.zip'
   if (!zipped) return { format, extension }
   if (await isBackup(path)) return { refused: 'backup' }
