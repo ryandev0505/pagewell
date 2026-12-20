@@ -1188,7 +1188,9 @@ export class EpubEngine implements ReaderEngine {
    * The CFI of the first letter in view at or after a point of a chapter, in the scrolling view.
    * Texts wholly above the view are passed over whole; at most a few hundred are looked at. In
    * the one the top of the view cuts through, the letter is found by halves: a paragraph of a
-   * Chinese novel runs to thousands of them, a few milliseconds' worth one at a time.
+   * Chinese novel runs to thousands of them, a few milliseconds' worth one at a time. None once
+   * a text or a letter is drawn below the view (a page that is all a picture, or a gap): every
+   * letter of the texts after it was looked at, seconds' worth.
    */
   private firstLetterInView(contents: Contents, node: Node, offset: number, section: number): string | undefined {
     const doc = contents.document
@@ -1196,6 +1198,7 @@ export class EpubEngine implements ReaderEngine {
     const host = (this.opts.container.querySelector('.epub-container') ?? this.opts.container).getBoundingClientRect()
     if (!frame || !doc.body) return undefined
     const top = host.top - frame.top
+    const bottom = host.bottom - frame.top
     const range = doc.createRange()
     // (a letter that draws nothing, a soft hyphen, counts as below: then a few more are looked at)
     const notAbove = (text: Node, at: number): boolean => {
@@ -1211,6 +1214,7 @@ export class EpubEngine implements ReaderEngine {
       range.selectNodeContents(text)
       const box = range.getBoundingClientRect()
       if (!box.height || box.bottom <= top) continue
+      if (box.top >= bottom) return undefined
       const data = text.nodeValue ?? ''
       // letters go down the page in a text: the first one not above the view
       let from = text === node ? offset : 0
@@ -1222,6 +1226,10 @@ export class EpubEngine implements ReaderEngine {
       for (let at = from; at < data.length; at++) {
         if (!/[^\s\u00ad]/.test(data[at])) continue
         if (this.drawnInView({ node: text, letter: at }, section)) return this.cfiOfDrawn(contents, { node: text, letter: at })
+        range.setStart(text, at)
+        range.setEnd(text, at + 1)
+        const letter = range.getBoundingClientRect()
+        if (letter.height && letter.top >= bottom) return undefined
       }
     }
     return undefined

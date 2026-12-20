@@ -43,6 +43,22 @@ async function sharedFiles(): Promise<string> {
   return path
 }
 
+/** A book of one chapter: a line, a gap the height of a few windows with no letter in it, then long paragraphs. */
+async function gapBook(): Promise<string> {
+  const text = Array.from({ length: 60 }, (_, i) => `<p>Paragraph ${i}. ${'All work and no play makes Jack a dull boy, and every line of it is long. '.repeat(11)}</p>`).join('')
+  const zip = new JSZip()
+  zip.file('mimetype', 'application/epub+zip', { compression: 'STORE' })
+  zip.file('META-INF/container.xml', `<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>`)
+  zip.file(
+    'OEBPS/content.opf',
+    `<?xml version="1.0" encoding="utf-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">gap-book</dc:identifier><dc:title>Gap Book</dc:title><dc:language>en</dc:language><meta property="dcterms:modified">2026-12-20T00:00:00Z</meta></metadata><manifest><item id="c" href="c.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c"/></spine></package>`
+  )
+  zip.file('OEBPS/c.xhtml', `<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>Gap</title></head><body><p>Before the gap.</p><div style="height: 2600px"></div>${text}</body></html>`)
+  const path = join(mkdtempSync(join(tmpdir(), 'pagewell-scroll-')), 'gap-book.epub')
+  writeFileSync(path, await zip.generateAsync({ type: 'nodebuffer', mimeType: 'application/epub+zip' }))
+  return path
+}
+
 async function open(title: string): Promise<Page> {
   const page = await openReader(ctx.app, ctx.library, title)
   await page.waitForFunction(() => (window as any).__folioReader?.useReader.getState().status === 'ready', null, { timeout: 60_000 })
@@ -394,6 +410,33 @@ test.describe.serial('The place in a scrolled book', () => {
       if (!now || now.lines !== 0) off.push(`${now?.lines} lines above, after ${by} px: ${now?.place}`)
     }
     expect(off).toEqual([])
+    await reader.close()
+  })
+  // A page that shows no letter, a gap or a picture with long text below: every letter of the
+  // texts below was looked at for the first in view, seconds' worth at every move
+  test('a page that shows no letter is placed at once', async () => {
+    await ctx.library.evaluate(async (path) => window.folio.importFiles([path]), await gapBook())
+    await expect.poll(() => ctx.library.evaluate(async () => (await window.folio.getLibrary()).books.every((b) => b.metadataReady)), { timeout: 60_000 }).toBe(true)
+    const reader = await open('Gap Book')
+    await reader.evaluate(() => (window as any).__folioReader.getEngine().scrollBy(1200))
+    await still(reader)
+    const found = await reader.evaluate(() => {
+      const engine = (window as any).__folioReader.getEngine()
+      const { manager } = engine.rendition
+      const doc: Document = manager.views.first().contents.document
+      const host = manager.container.getBoundingClientRect()
+      const frame = manager.views.first().iframe.getBoundingClientRect()
+      // (no letter in view: the gap fills it)
+      const texts = Array.from(doc.querySelectorAll('p')).filter((p) => {
+        const box = p.getBoundingClientRect()
+        return frame.top + box.bottom > host.top && frame.top + box.top < host.bottom
+      })
+      const start = performance.now()
+      engine.topOf(engine.location)
+      return { inView: texts.length, ms: performance.now() - start }
+    })
+    expect(found.inView).toBe(0)
+    expect(found.ms).toBeLessThan(50)
     await reader.close()
   })
 })
