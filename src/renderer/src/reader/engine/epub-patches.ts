@@ -469,6 +469,45 @@ function patchChaptersAbove(): void {
   }
 }
 
+interface PlacingView {
+  offset(): { top: number; left: number }
+  locationOf(target: unknown): Spot
+}
+
+/** Where a place lies in its chapter, and (patchScrollToPlace) the chapter. */
+type Spot = { left: number; top: number; view?: PlacingView }
+
+interface ScrollToManager {
+  isPaginated: boolean
+  settings: { axis?: string }
+  container: HTMLElement
+  moveTo(offset: Spot, width?: number): void
+  scrollTo(x: number, y: number, silent: boolean): void
+}
+
+/**
+ * The scrolling view went to a place in a chapter by scrolling on, from where the page was, as
+ * far as the place lies into the chapter: the page was taken to be at the chapter's top, where
+ * the showing had put it when it set out. Shown twice at once (the window changed size twice as
+ * a book opened, and the place was shown again each time), a showing that ended after the other
+ * had gone to the place moved the page on as far again: the book opened pages past it. The page
+ * now goes to where the place lies.
+ */
+function patchScrollToPlace(): void {
+  const view = (IframeView as unknown as { prototype: PlacingView }).prototype
+  const locationOf = view.locationOf
+  view.locationOf = function (this: PlacingView, target) {
+    return Object.defineProperty(locationOf.call(this, target), 'view', { value: this })
+  }
+  const manager = (ContinuousViewManager as unknown as { prototype: ScrollToManager }).prototype
+  const moveTo = manager.moveTo
+  manager.moveTo = function (this: ScrollToManager, offset, width) {
+    if (this.isPaginated || this.settings.axis !== 'vertical' || !offset.view) return moveTo.call(this, offset, width)
+    // (as epub.js: a place above the chapter's top is at its top)
+    this.scrollTo(this.container.scrollLeft, offset.view.offset().top + Math.max(offset.top, 0), true)
+  }
+}
+
 /**
  * Contents.textWidth measures a chapter by the box round everything in it. A heading a
  * publisher keeps for screen readers and moves off the page (Standard Ebooks: position:
@@ -602,6 +641,7 @@ export function applyEpubPatches(): void {
   patchPlaceAfterFonts()
   patchTakenAwayChapter()
   patchChaptersAbove()
+  patchScrollToPlace()
   ;(Mapping as unknown as { prototype: { splitTextNodeIntoRanges: typeof splitTextNodeIntoRanges } }).prototype.splitTextNodeIntoRanges =
     splitTextNodeIntoRanges
 }

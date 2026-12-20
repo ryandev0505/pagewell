@@ -318,6 +318,31 @@ test.describe.serial('The place in a scrolled book', () => {
     await reader.close()
   })
 
+  test('a place shown again while it is on its way is gone to once', async () => {
+    // (as a book opens and the window changes size twice: the place is shown each time)
+    const reader = await open('Shared Files')
+    // the third chapter of a file, far into it
+    await jump(reader, 8)
+    const place: string = await reader.evaluate(() => (window as any).__folioReader.useReader.getState().relocation.place)
+    await jump(reader, 0)
+    await reader.evaluate((place) => {
+      const { rendition } = (window as any).__folioReader.getEngine()
+      const index = rendition.book.spine.get(place).index
+      void rendition.display(place)
+      return new Promise<void>((done) => {
+        const again = (): void => {
+          if (rendition.manager.views.all().some((v: any) => v.section.index === index)) void rendition.display(place).then(done)
+          else setTimeout(again, 1)
+        }
+        again()
+      })
+    }, place)
+    await still(reader)
+    const top = await wordsTop(reader, place)
+    expect(landed(top), `the words at ${top} px`).toBe(true)
+    await reader.close()
+  })
+
   test('a search result, a bookmark, a link, the way back and a new size of type land on their words', async () => {
     const reader = await open('Shared Files')
     const off: Record<string, number | null> = {}
