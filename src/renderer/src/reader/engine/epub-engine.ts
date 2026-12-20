@@ -25,6 +25,7 @@ import {
   cornerQuotes,
   curlyQuotes,
   endsWithFullStops,
+  hasHan,
   horizontalMarkup,
   loadDisplayConverter,
   loadSimplified,
@@ -391,10 +392,13 @@ export class EpubEngine implements ReaderEngine {
    * Gutenberg draws for a book that has none (the title over coloured shapes): at its
    * text, past that placeholder and Project Gutenberg's notice, which stay in the book for
    * a reader who turns back. The library shows such a book in a cover of Pagewell's own.
-   * (A book with a cover of its own opens on it.)
+   * A Chinese book from Project Gutenberg opens at its Chinese text whatever its cover (its
+   * transcriber's, in English, as 封神演義's is), past a title page in English after the
+   * notice (Feng Shen Yan Yi, by Xi Xing Lu). (Another book with a cover of its own opens on
+   * it.)
    */
   private async startOfText(): Promise<string | undefined> {
-    const [first, second] = ((this.book.spine as any).spineItems ?? []) as Section[]
+    const [first, second, third] = ((this.book.spine as any).spineItems ?? []) as Section[]
     if (!this.gutenberg || !first || !second) return undefined
     const load = async (section: Section): Promise<Document> =>
       ((await section.load(this.book.load.bind(this.book))) as unknown as Element).ownerDocument
@@ -403,7 +407,7 @@ export class EpubEngine implements ReaderEngine {
       const picture = cover.querySelector('image, img')
       const path = picture?.getAttribute('xlink:href') ?? picture?.getAttribute('href') ?? picture?.getAttribute('src') ?? undefined
       // (the book is known to be Project Gutenberg's: its picture's name says the rest)
-      if (!isImagePage(cover) || !isGeneratedGutenbergCover('gutenberg.org', path)) return undefined
+      if (!isImagePage(cover) || !(this.chinese || isGeneratedGutenbergCover('gutenberg.org', path))) return undefined
     } catch {
       return undefined
     } finally {
@@ -412,8 +416,11 @@ export class EpubEngine implements ReaderEngine {
     try {
       // the notice heads the first file of the text, and ends its page (themes.ts); a
       // Chinese book's credit lines (Produced by …) are set under it (chinese-paragraphs.ts)
-      const text = (await load(second)).querySelector(`#pg-header ~ :not([${CREDIT_ATTR}])`)
-      return text ? second.cfiFromElement(text) : second.href
+      const after = Array.from((await load(second)).querySelectorAll(`#pg-header ~ :not([${CREDIT_ATTR}])`))
+      const text = this.chinese ? after.find((el) => hasHan(el.textContent ?? '')) : after[0]
+      if (text) return second.cfiFromElement(text)
+      // (nothing Chinese after the notice in its file: the text starts in the next)
+      return this.chinese && third ? third.href : second.href
     } catch {
       return second.href
     } finally {

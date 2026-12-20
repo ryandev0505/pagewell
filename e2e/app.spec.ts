@@ -1618,6 +1618,52 @@ test.describe.serial('Pagewell chapters in one file', () => {
   })
 })
 
+test.describe.serial('Pagewell chapters found in a text', () => {
+  // Project Gutenberg's classics made from plain text list only their licence in their
+  // contents, and some run a chapter's heading on after the end of the one before
+  // (封神演義, 儒林外史): the contents are found in the text, which the page keeps as it is
+  test('a Chinese book from Project Gutenberg with a cover of its own opens at its first chapter, its chapters found in its text', async () => {
+    const { app, library } = await launchApp()
+    try {
+      await importFixtures(library, ['xiyouji-own-cover.epub'])
+      const reader = await openReader(app, library, '西遊記')
+      await waitReady(reader)
+      const shown = (): Promise<string> => reader.evaluate(() => (window as any).__folioReader.getEngine().visibleText() as string)
+      // past its cover, Project Gutenberg's notice and its title page in English
+      await expect.poll(shown).toContain('靈根育孕源流出')
+      expect(await shown()).not.toMatch(/Xi You Ji|Project Gutenberg/)
+
+      const toc = async (): Promise<{ label: string; target: string; page?: number }[]> => (await readerState(reader)).toc
+      await expect.poll(async () => (await toc()).filter((t) => /^第.+回 /.test(t.label)).length, { timeout: 30_000 }).toBeGreaterThanOrEqual(18)
+      const labels = (await toc()).map((t) => t.label)
+      expect(labels[0]).toBe('Xi You Ji')
+      expect(labels.slice(1, 3)).toEqual(['第一回 靈根育孕源流出 心性修持大道生', '第二回 悟徹菩提真妙理 斷魔歸本合元神'])
+      expect(labels.at(-1)).toBe('THE FULL PROJECT GUTENBERG™ LICENSE')
+
+      // a chapter gone to from the contents is on the page shown, which names the page the
+      // contents give it; its heading is still the end of the chapter before's paragraph
+      const fifth = (await toc()).findIndex((t) => t.label.startsWith('第五回'))
+      await expect.poll(async () => (await toc())[fifth].page ?? 0, { timeout: 30_000 }).toBeGreaterThan(0)
+      await reader.click('button[aria-label="目錄"]')
+      await reader.click(`.toc-row >> nth=${fifth}`)
+      await expect.poll(shown).toContain('第五回')
+      const { relocation, toc: now } = await readerState(reader)
+      expect([relocation.pageLeft, relocation.pageRight]).toContain(now[fifth].page)
+      const heading = await reader.evaluate(() => {
+        for (const frame of document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')) {
+          const p = [...(frame.contentDocument?.querySelectorAll('p') ?? [])].find((el) => el.textContent?.includes('第五回'))
+          if (p) return { marked: p.hasAttribute('data-folio-heading'), before: p.textContent!.split('第五回')[0].trim().slice(-7) }
+        }
+        return null
+      })
+      expect(heading).toEqual({ marked: false, before: '且聽下回分解。' })
+      await reader.close()
+    } finally {
+      await app.close()
+    }
+  })
+})
+
 test.describe.serial('Pagewell pictures', () => {
   // Project Gutenberg gives a figure a width (<div class="figcenter" style="width: 550px">);
   // narrower than the column and centred, its picture used to run on into the next page
