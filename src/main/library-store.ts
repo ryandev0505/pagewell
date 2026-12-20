@@ -38,6 +38,7 @@ import {
   readTextFile
 } from './library-files'
 import { booksInFolder, copyWhole, firstLine, MAX_FOLDER_FILES, SAVE_EVERY_FILES } from './import-files'
+import { applyNoteChanges } from './notes-merge'
 import { bookKind } from './book-kind'
 import { closeAllComics, closeComic, comicContents, comicPage, zippedFb2 } from './comic'
 import {
@@ -56,6 +57,7 @@ import {
   isOtherComic,
   Language,
   LibraryState,
+  NoteChange,
   PageBackground,
   AudioTrack,
   ReadingStats,
@@ -1598,14 +1600,27 @@ export class LibraryStore {
     if (!this.getBook(id)) return undefined
     const data = { ...this.getBookData(id), ...patch }
     this.bookData.set(id, data)
-    if (this.closed) return data
+    this.scheduleBookData(id)
+    return data
+  }
+
+  /** Adds, changes and deletes a book's highlights and bookmarks one by one (NoteChange). */
+  changeNotes(id: string, changes: NoteChange[]): BookData | undefined {
+    if (!this.getBook(id)) return undefined
+    const data = applyNoteChanges(this.getBookData(id), changes)
+    this.bookData.set(id, data)
+    this.scheduleBookData(id)
+    return data
+  }
+
+  private scheduleBookData(id: string): void {
+    if (this.closed) return
     const timer = this.dataTimers.get(id)
     if (timer) clearTimeout(timer)
     this.dataTimers.set(
       id,
       setTimeout(() => this.flushBookData(id), 400)
     )
-    return data
   }
 
   flushBookData(id: string): void {

@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import type { DictionaryId } from '@shared/dictionary'
 import type { ChineseScript } from '@shared/language'
-import type { Annotation, BookData, Bookmark, BookRecord, ChineseDisplay, HighlightColor } from '@shared/types'
+import type { Annotation, BookData, Bookmark, BookRecord, ChineseDisplay, HighlightColor, NoteChange } from '@shared/types'
 import { useAppStore } from '../lib/app-store'
 import { getLanguage } from '../lib/i18n'
 import { shownScript } from './chinese'
@@ -301,15 +301,24 @@ export function setRightToLeft(rightToLeft: boolean): void {
   persist({ rightToLeft, ...(data.location ? { location: data.location, progress: data.progress } : {}) })
 }
 
-function setAnnotations(annotations: Annotation[]): void {
+/**
+ * Shows the highlights and saves how they changed: one by one, never the list. A list made
+ * before another PC's highlight came would delete it (NoteChange).
+ */
+function changeAnnotations(annotations: Annotation[], change: NoteChange): void {
   useReader.setState((s) => ({ data: { ...s.data, annotations } }))
   engine?.setAnnotations(annotations)
-  persist({ annotations })
+  sendNoteChange(change)
 }
 
-function setBookmarks(bookmarks: Bookmark[]): void {
+function changeBookmarks(bookmarks: Bookmark[], change: NoteChange): void {
   useReader.setState((s) => ({ data: { ...s.data, bookmarks } }))
-  persist({ bookmarks })
+  sendNoteChange(change)
+}
+
+function sendNoteChange(change: NoteChange): void {
+  const { bookId } = useReader.getState()
+  if (bookId) void window.folio.changeNotes(bookId, [change])
 }
 
 function newId(): string {
@@ -347,7 +356,7 @@ export function addHighlight(sel: SelectionInfo, color: HighlightColor): Annotat
     updatedAt: now
   }
   localStorage.setItem(LAST_COLOR_KEY, color)
-  setAnnotations([...useReader.getState().data.annotations, annotation])
+  changeAnnotations([...useReader.getState().data.annotations, annotation], { list: 'annotations', op: 'put', item: annotation })
   engine?.clearSelection()
   useReader.setState({ selection: null })
   return annotation
@@ -355,14 +364,22 @@ export function addHighlight(sel: SelectionInfo, color: HighlightColor): Annotat
 
 export function updateAnnotation(id: string, patch: Partial<Annotation>): void {
   if (patch.color) localStorage.setItem(LAST_COLOR_KEY, patch.color)
-  const list = useReader
-    .getState()
-    .data.annotations.map((a) => (a.id === id ? { ...a, ...patch, updatedAt: Date.now() } : a))
-  setAnnotations(list)
+  const { annotations } = useReader.getState().data
+  const old = annotations.find((a) => a.id === id)
+  if (!old) return
+  // (later than the copy changed, even if another PC's clock was ahead of this one's)
+  const item = { ...old, ...patch, updatedAt: Math.max(Date.now(), old.updatedAt + 1) }
+  changeAnnotations(
+    annotations.map((a) => (a.id === id ? item : a)),
+    { list: 'annotations', op: 'put', item }
+  )
 }
 
 export function removeAnnotation(id: string): void {
-  setAnnotations(useReader.getState().data.annotations.filter((a) => a.id !== id))
+  changeAnnotations(
+    useReader.getState().data.annotations.filter((a) => a.id !== id),
+    { list: 'annotations', op: 'delete', id, at: Date.now() }
+  )
   useReader.setState((s) => ({
     activeAnnotation: s.activeAnnotation?.id === id ? null : s.activeAnnotation,
     noteEditor: s.noteEditor?.id === id ? null : s.noteEditor
@@ -379,7 +396,7 @@ export async function toggleBookmark(): Promise<void> {
   const existing = visibleBookmark()
   const { bookmarks } = useReader.getState().data
   if (existing) {
-    setBookmarks(bookmarks.filter((b) => b.id !== existing.id))
+    removeBookmark(existing.id)
     return
   }
   const snap = await engine.currentBookmark()
@@ -393,11 +410,14 @@ export async function toggleBookmark(): Promise<void> {
     progress: snap.progress,
     createdAt: Date.now()
   }
-  setBookmarks([...bookmarks, bookmark])
+  changeBookmarks([...bookmarks, bookmark], { list: 'bookmarks', op: 'put', item: bookmark })
 }
 
 export function removeBookmark(id: string): void {
-  setBookmarks(useReader.getState().data.bookmarks.filter((b) => b.id !== id))
+  changeBookmarks(
+    useReader.getState().data.bookmarks.filter((b) => b.id !== id),
+    { list: 'bookmarks', op: 'delete', id, at: Date.now() }
+  )
 }
 
 export function saveLocation(location: string, progress: number): void {

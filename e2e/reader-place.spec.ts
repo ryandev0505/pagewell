@@ -472,7 +472,11 @@ test.describe.serial('The place a reader is at', () => {
     await check('in a smaller window')
     await resize(1000, 700)
     await reader.close()
-    await ctx.library.evaluate((book) => window.folio.saveBookData(book, { annotations: [] } as never), id)
+    // (a list never deletes: each is deleted on its own)
+    await ctx.library.evaluate(
+      ([book, ids]) => window.folio.changeNotes(book as string, (ids as string[]).map((n) => ({ list: 'annotations', op: 'delete', id: n, at: Date.now() }))),
+      [id, annotations.map((a) => a.id)] as const
+    )
   })
 
   test('a page turned while the page is set again for a new window size stays turned', async () => {

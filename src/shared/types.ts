@@ -464,8 +464,11 @@ export interface FolioApi {
   removeFromCollection(collectionId: string, bookIds: string[]): Promise<void>
   updateSettings(patch: Partial<AppSettings>): Promise<AppSettings>
   getBookData(id: string): Promise<BookData>
+  /** Highlight and bookmark lists in `patch` only add or change: nothing is deleted by leaving it out. */
   saveBookData(id: string, patch: Partial<BookData>): Promise<void>
   saveBookDataSync(id: string, patch: Partial<BookData>): void
+  /** Adds, changes and deletes a book's highlights and bookmarks one by one. */
+  changeNotes(id: string, changes: NoteChange[]): Promise<void>
   openBook(id: string): Promise<void>
   showLibrary(): Promise<void>
   showInFolder(id: string): Promise<void>
@@ -587,6 +590,7 @@ export const IPC = {
   getBookData: 'bookdata:get',
   saveBookData: 'bookdata:save',
   saveBookDataSync: 'bookdata:save-sync',
+  changeNotes: 'bookdata:change-notes',
   openBook: 'window:open-book',
   showLibrary: 'window:show-library',
   showInFolder: 'shell:show-in-folder',

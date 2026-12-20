@@ -37,6 +37,7 @@ const api: FolioApi = {
   updateSettings: (patch) => ipcRenderer.invoke(IPC.updateSettings, patch),
   getBookData: (id) => ipcRenderer.invoke(IPC.getBookData, id),
   saveBookData: (id, patch) => ipcRenderer.invoke(IPC.saveBookData, id, patch),
+  changeNotes: (id, changes) => ipcRenderer.invoke(IPC.changeNotes, id, changes),
   saveBookDataSync: (id, patch) => {
     ipcRenderer.sendSync(IPC.saveBookDataSync, id, patch)
   },

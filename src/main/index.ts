@@ -58,6 +58,7 @@ import { LATEST_RELEASE_API } from '../shared/updates'
 import { UpdateChecker } from './updates'
 import { migrateLegacyData, syncTarget } from './legacy-data'
 import { formatFromPath, LibraryStore } from './library-store'
+import { noteChanges, putsOf } from './notes-merge'
 import { allowedFileUrl } from './file-guard'
 import { closeAllComics } from './comic'
 import { keepsCrashDumps, noteGone, windowOf } from './gone-log'
@@ -968,7 +969,11 @@ function registerIpc(): void {
 
   ipcMain.handle(IPC.getBookData, (_e, id: unknown) => store.getBookData(str(id)))
 
-  const saveBookData = (sender: Electron.WebContents, id: string, patch: Partial<BookData>): void => {
+  const saveBookData = (sender: Electron.WebContents, id: string, given: Partial<BookData>): void => {
+    // highlights and bookmarks sent as lists only add or change: one left out stays (NoteChange)
+    const { annotations: _a, bookmarks: _b, deleted: _d, ...patch } = given
+    const puts = putsOf(given)
+    if (puts.length) store.changeNotes(id, puts)
     const data = store.saveBookData(id, patch)
     if (!data) return
     if (typeof patch.progress === 'number') {
@@ -980,8 +985,12 @@ function registerIpc(): void {
         }
       }
     }
-    if (patch.annotations || patch.bookmarks) broadcastBookData(id, data, sender)
+    if (puts.length) broadcastBookData(id, data, sender)
   }
+  ipcMain.handle(IPC.changeNotes, (event, id: unknown, changes: unknown) => {
+    const data = store.changeNotes(str(id), noteChanges(changes))
+    if (data) broadcastBookData(str(id), data, event.sender)
+  })
   ipcMain.handle(IPC.saveBookData, (event, id: unknown, patch: unknown) => {
     saveBookData(event.sender, str(id), (patch ?? {}) as Partial<BookData>)
   })
