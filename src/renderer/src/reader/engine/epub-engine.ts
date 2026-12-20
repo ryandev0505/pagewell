@@ -724,10 +724,11 @@ export class EpubEngine implements ReaderEngine {
     if (this.settings.scrolled) {
       // In the continuous manager the first positioning happens before the
       // chapter iframe has grown to its full height; re-anchor once it has.
+      // Not once the reader has moved: a scroll made meanwhile was put back.
+      // (A new size of window shows the place meanwhile, as it is then.)
       await new Promise((r) => setTimeout(r, 350))
-      if (target && this.rendition === rendition && !this.destroyed) {
-        this.placing = true
-        await rendition.display(target)
+      if (target && this.rendition === rendition && !this.destroyed && !this.moved) {
+        await rendition.display(this.placeToShow())
       }
       this.extendScroll(true)
     }

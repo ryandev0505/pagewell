@@ -532,6 +532,36 @@ test.describe.serial('The place a reader is at', () => {
     await reader.close()
   })
 
+  test('the scrolling view: a scroll made the moment it is chosen stands', async () => {
+    const { reader, home } = await openAt('Wonderland', 3, 2)
+    // the page is scrolled as the place is first shown in the new view (the place was shown again
+    // a moment later, and the scroll was put back)
+    await reader.evaluate(() => {
+      const engine = (window as any).__folioReader.getEngine()
+      const make = engine.createRendition
+      engine.createRendition = function (...args: unknown[]) {
+        engine.createRendition = make
+        const made = make.apply(this, args)
+        engine.rendition.once('relocated', () => engine.scrollBy(400))
+        return made
+      }
+    })
+    await ctx.library.evaluate(() => window.folio.updateSettings({ reader: { scrollMode: 'vertical' } } as never))
+    try {
+      await expect.poll(() => reader.evaluate(() => (window as any).__folioReader.getEngine().settings.scrolled)).toBe(true)
+      await reader.waitForTimeout(800)
+      await settled(reader)
+      const top = await reader.evaluate((place) => {
+        const engine = (window as any).__folioReader.getEngine()
+        return Math.round(engine.screenTop(place) - engine.rendition.manager.container.getBoundingClientRect().top)
+      }, home.place)
+      expect(top, 'the place, scrolled up past the top').toBeLessThan(-300)
+    } finally {
+      await ctx.library.evaluate(() => window.folio.updateSettings({ reader: { scrollMode: 'paged' } } as never))
+    }
+    await reader.close()
+  })
+
   test('a page that holds only a picture stays in view', async () => {
     // a plate on a page of its own in the middle of a chapter, as Project Gutenberg's illustrated books have
     const zip = await JSZip.loadAsync(readFileSync(join(FIXTURES, 'alice-one-file.epub')))
