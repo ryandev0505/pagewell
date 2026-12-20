@@ -1,0 +1,190 @@
+/**
+ * A book's highlights, notes and bookmarks, changed one by one and merged item by item
+ * (C2): two PCs that share a library folder each keep what the other added, and a delete
+ * stays a delete. Pure functions, no files.
+ */
+import { ANCHOR_FIELDS } from '../shared/types'
+import type { AnchorChange, Annotation, BookData, Bookmark, DeletedNote, NoteChange, NoteList } from '../shared/types'
+
+type Note = Annotation | Bookmark
+
+/** The most changes a window sends at once that are taken. */
+const MAX_CHANGES = 10_000
+
+/** A value as JSON with each object's keys in order: two values are the same when it is. */
+export function canonicalJson(value: unknown): string {
+  const sorted = (_key: string, v: unknown): unknown =>
+    v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : v
+  return JSON.stringify(value, sorted) ?? ''
+}
+
+/** When a highlight was last changed by the reader (a bookmark, made): the later copy wins. */
+export function noteStamp(note: Note): number {
+  const at = (note as Partial<Annotation>).updatedAt ?? note.createdAt
+  return typeof at === 'number' && Number.isFinite(at) ? at : 0
+}
+
+/** A note's anchor fields, as they are. */
+function anchorsOf(note: Note): AnchorChange {
+  const fields: AnchorChange = {}
+  for (const key of ANCHOR_FIELDS) {
+    const value = (note as unknown as Record<string, unknown>)[key]
+    if (value !== undefined) fields[key] = value
+  }
+  return fields
+}
+
+/** A note with anchor fields set; one given as null is taken away. Nothing else changes. */
+function withAnchors<T extends Note>(note: T, fields: AnchorChange): T {
+  const next = { ...note } as unknown as Record<string, unknown>
+  for (const key of ANCHOR_FIELDS) {
+    const value = fields[key]
+    if (value === undefined) continue
+    if (value === null) delete next[key]
+    else next[key] = value
+  }
+  return next as unknown as T
+}
+
+const deletedKey = (list: NoteList, id: string): string => `${list}/${id}`
+
+/**
+ * Of two copies of one note, the one kept: the later; of two as late, the one whose anchor
+ * was taken from the book file more recently (C1), then the larger JSON, so every PC keeps
+ * the same one.
+ */
+function laterNote<T extends Note>(a: T, b: T): T {
+  const [sa, sb] = [noteStamp(a), noteStamp(b)]
+  if (sa !== sb) return sa > sb ? a : b
+  const [aa, ab] = [String((a as { anchoredIn?: unknown }).anchoredIn ?? ''), String((b as { anchoredIn?: unknown }).anchoredIn ?? '')]
+  if (aa !== ab) return aa > ab ? a : b
+  return canonicalJson(a) >= canonicalJson(b) ? a : b
+}
+
+/** Of two records of one delete, the one kept: the later, then the one that keeps what was deleted. */
+function laterDelete(a: DeletedNote, b: DeletedNote): DeletedNote {
+  const kept = a.at !== b.at ? (a.at > b.at ? a : b) : canonicalJson(a) >= canonicalJson(b) ? a : b
+  const other = kept === a ? b : a
+  return kept.item || !other.item ? kept : { ...kept, item: other.item }
+}
+
+/** A note is shown unless deleted at or after its last change. */
+function isLive(deleted: Map<string, DeletedNote>, list: NoteList, note: Note): boolean {
+  const gone = deleted.get(deletedKey(list, note.id))
+  return !gone || noteStamp(note) > gone.at
+}
+
+/**
+ * A book's data with changes made: notes added, edited, deleted (and kept as deleted), or their
+ * anchors set. A put older than the copy kept, or than its delete, is passed over.
+ */
+export function applyNoteChanges(data: BookData, changes: NoteChange[]): BookData {
+  const lists: Record<NoteList, Note[]> = { annotations: [...data.annotations], bookmarks: [...data.bookmarks] }
+  const deleted = new Map((data.deleted ?? []).map((d) => [deletedKey(d.list, d.id), d]))
+  for (const change of changes) {
+    const list = lists[change.list]
+    const id = change.op === 'put' ? change.item.id : change.id
+    const index = list.findIndex((n) => n.id === id)
+    const gone = deleted.get(deletedKey(change.list, id))
+    if (change.op === 'put') {
+      const item = change.item
+      if (gone && gone.at >= noteStamp(item)) continue
+      if (index < 0) list.push(item)
+      // (the anchor taken from the book file stays unless the reader's copy has one)
+      else if (noteStamp(item) >= noteStamp(list[index])) list[index] = { ...anchorsOf(list[index]), ...item } as Note
+    } else if (change.op === 'delete') {
+      const old = index >= 0 ? list[index] : undefined
+      // (later than the copy deleted, whatever this PC's clock says)
+      const at = Math.max(change.at, old ? noteStamp(old) + 1 : 0, gone?.at ?? 0)
+      if (old) list.splice(index, 1)
+      deleted.set(deletedKey(change.list, id), { list: change.list, id, at, ...(old ? { item: old } : gone?.item ? { item: gone.item } : {}) })
+    } else if (index >= 0) {
+      list[index] = withAnchors(list[index], change.fields)
+    }
+  }
+  return {
+    ...data,
+    annotations: lists.annotations as Annotation[],
+    bookmarks: lists.bookmarks as Bookmark[],
+    ...(deleted.size ? { deleted: [...deleted.values()] } : {})
+  }
+}
+
+/** Two copies of a list by id, each note the later of its copies; this side's order first. */
+function mergeList<T extends Note>(ours: T[], theirs: T[]): T[] {
+  const there = new Map(theirs.map((n) => [n.id, n]))
+  const here = new Set(ours.map((n) => n.id))
+  const merged = ours.map((n) => {
+    const other = there.get(n.id)
+    return other ? laterNote(n, other) : n
+  })
+  for (const n of theirs) if (!here.has(n.id)) merged.push(n)
+  return merged
+}
+
+/**
+ * The highlights, notes and bookmarks of two copies of a book's data (this PC's and the file
+ * another PC wrote): every note of either, the later copy of one on both, and none deleted
+ * at or after its last change. A note missing from one copy is not deleted by that.
+ */
+export function mergeNotes(ours: BookData, theirs: BookData): Pick<BookData, 'annotations' | 'bookmarks' | 'deleted'> {
+  const deleted = new Map<string, DeletedNote>()
+  for (const d of [...(ours.deleted ?? []), ...(theirs.deleted ?? [])]) {
+    if (!isDeletedNote(d)) continue
+    const key = deletedKey(d.list, d.id)
+    const had = deleted.get(key)
+    deleted.set(key, had ? laterDelete(had, d) : d)
+  }
+  return {
+    annotations: mergeList(ours.annotations, theirs.annotations).filter((n) => isLive(deleted, 'annotations', n)),
+    bookmarks: mergeList(ours.bookmarks, theirs.bookmarks).filter((n) => isLive(deleted, 'bookmarks', n)),
+    deleted: deleted.size ? [...deleted.values()] : undefined
+  }
+}
+
+/** A list of highlights or bookmarks as puts: each added or changed, none deleted. */
+export function putsOf(patch: Partial<BookData>): NoteChange[] {
+  const puts: NoteChange[] = []
+  for (const item of Array.isArray(patch.annotations) ? patch.annotations : []) {
+    if (isNote(item)) puts.push({ list: 'annotations', op: 'put', item })
+  }
+  for (const item of Array.isArray(patch.bookmarks) ? patch.bookmarks : []) {
+    if (isNote(item)) puts.push({ list: 'bookmarks', op: 'put', item })
+  }
+  return puts
+}
+
+function isNote(value: unknown): value is Annotation & Bookmark {
+  return !!value && typeof value === 'object' && !Array.isArray(value) && typeof (value as Note).id === 'string' && (value as Note).id.length <= 200
+}
+
+function isNoteList(value: unknown): value is NoteList {
+  return value === 'annotations' || value === 'bookmarks'
+}
+
+function isDeletedNote(value: unknown): value is DeletedNote {
+  const d = value as DeletedNote
+  return !!d && typeof d === 'object' && isNoteList(d.list) && typeof d.id === 'string' && typeof d.at === 'number' && Number.isFinite(d.at)
+}
+
+/** The changes a window sent, as far as they are changes: anything else is passed over. */
+export function noteChanges(value: unknown): NoteChange[] {
+  if (!Array.isArray(value)) return []
+  const changes: NoteChange[] = []
+  for (const c of value.slice(0, MAX_CHANGES) as Record<string, unknown>[]) {
+    if (!c || typeof c !== 'object' || !isNoteList(c.list)) continue
+    if (c.op === 'put' && isNote(c.item)) {
+      changes.push({ list: c.list, op: 'put', item: c.item } as NoteChange)
+    } else if (c.op === 'delete' && typeof c.id === 'string' && typeof c.at === 'number' && Number.isFinite(c.at)) {
+      changes.push({ list: c.list, op: 'delete', id: c.id, at: c.at })
+    } else if (c.op === 'anchor' && typeof c.id === 'string' && c.fields && typeof c.fields === 'object' && !Array.isArray(c.fields)) {
+      const fields: AnchorChange = {}
+      for (const key of ANCHOR_FIELDS) {
+        const v = (c.fields as Record<string, unknown>)[key]
+        if (v === null || typeof v === 'string' || (typeof v === 'number' && Number.isFinite(v)) || (!!v && typeof v === 'object')) fields[key] = v
+      }
+      changes.push({ list: c.list, op: 'anchor', id: c.id, fields })
+    }
+  }
+  return changes
+}

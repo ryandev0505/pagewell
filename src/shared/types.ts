@@ -333,6 +333,42 @@ export interface BookData {
   readAloud?: string
   /** the pages of each chapter file in the last few layouts the book was read in, newest first */
   pageCounts?: PageCounts[]
+  /** highlights and bookmarks deleted: a copy of one on another PC doesn't bring it back (C2) */
+  deleted?: DeletedNote[]
+}
+
+export type NoteList = 'annotations' | 'bookmarks'
+
+/**
+ * The fields of a highlight or a bookmark taken from the book file (C1), not set by the reader:
+ * where it lies, and the words it is on. A change of them is no edit (NoteChange 'anchor').
+ */
+export const ANCHOR_FIELDS = ['cfi', 'quote', 'anchoredIn', 'lostIn', 'earlierCfi', 'chapter', 'progress'] as const
+export type AnchorField = (typeof ANCHOR_FIELDS)[number]
+/** Anchor fields to set on a highlight or a bookmark; one sent as null is taken away. */
+export type AnchorChange = Partial<Record<AnchorField, unknown>>
+
+/**
+ * One change to a book's highlights, notes or bookmarks, as a window sends it. A list is never
+ * sent whole: one made before another PC's change came would take that change away.
+ * - put: a highlight or bookmark added or edited by the reader. Its updatedAt (a bookmark's
+ *   createdAt) says when: of two copies, the later is kept.
+ * - delete: taken away at `at`; it comes back only if edited later than that, elsewhere.
+ * - anchor: fields taken from the book file, set without a new time. An unknown or deleted
+ *   highlight or bookmark is passed over.
+ */
+export type NoteChange =
+  | { list: 'annotations'; op: 'put'; item: Annotation }
+  | { list: 'bookmarks'; op: 'put'; item: Bookmark }
+  | { list: NoteList; op: 'delete'; id: string; at: number }
+  | { list: NoteList; op: 'anchor'; id: string; fields: AnchorChange }
+
+/** A highlight or bookmark deleted: when, and what it was (a highlight's words and note are kept). */
+export interface DeletedNote {
+  list: NoteList
+  id: string
+  at: number
+  item?: Annotation | Bookmark
 }
 
 /** A book's pages counted in one layout, so they aren't counted again when it is read so again. */
