@@ -573,6 +573,14 @@ test.describe.serial('The place a reader is at', () => {
       await resize(1000, 600)
       await reader.evaluate((n) => (window as any).__folioReader.getEngine().goToPage(n), from)
       await expect.poll(pages).toContain(from)
+      // (two pages across, and still, before the turn)
+      let last = ''
+      await expect
+        .poll(async () => {
+          const [was, now] = [last, (last = JSON.stringify(await pages()))]
+          return was === now
+        }, { intervals: [400] })
+        .toBe(true)
       await reader.keyboard.press('ArrowLeft')
       await expect.poll(pages).toEqual([back, back + 1])
       await expect.poll(place).toEqual({ place: String(back), saved: String(back) })
