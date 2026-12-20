@@ -339,3 +339,25 @@ describe('tombstones.json that cannot be read', () => {
     expect(JSON.parse(readFileSync(path, 'utf8')).books[ids[1]]).toBeGreaterThan(0)
   })
 })
+
+describe('a book removed whose file is still there', () => {
+  it('is not taken back as a found book, nor by turning sync on or off', async () => {
+    const { a, ids } = await twoPCs()
+    const book = a.getBook(ids[1])!
+    const file = join(root, 'books', book.fileName)
+    const bytes = readFileSync(file)
+    await a.removeBooks([ids[1]])
+    a.flushLibrary()
+    // its file's deletion hasn't come yet (or failed: the file was held)
+    writeFileSync(file, bytes)
+    expect(await a.adoptOrphans()).toBe(0)
+    expect(a.getBook(ids[1])).toBeUndefined()
+    // a 1.10 PC writes library.json with it; this PC's library is merged in, as when sync is turned off
+    const listed = JSON.parse(readFileSync(libraryFile(), 'utf8'))
+    listed.books.push({ ...book })
+    writeFileSync(libraryFile(), JSON.stringify(listed))
+    const local = new LibraryStore(mkdtempSync(join(tmpdir(), 'pagewell-local-')), 'en')
+    local.mergeFrom(root, { takeSettings: true })
+    expect(local.getState().books.map((x) => x.id)).toEqual([ids[0]])
+  })
+})

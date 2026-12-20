@@ -1194,7 +1194,11 @@ export class LibraryStore {
     }
     const idMap = new Map<string, string>()
     let added = 0
+    // (a book removed in either library stays removed, even if a library.json written without its removal lists it)
+    const theirTombstones = readTextFile(join(otherRoot, 'tombstones.json'))
+    const removed = mergeTombstones(this.tombstones, theirTombstones.kind === 'ok' ? parseTombstones(parseJson(theirTombstones.text)) : emptyTombstones()).books
     for (const book of other.books) {
+      if (removed[book.id] !== undefined) continue
       const mine = this.state.books.find(
         (b) => b.id === book.id || (!!b.hash && b.hash === book.hash) || (!!b.source && b.source === book.source)
       )
@@ -1504,6 +1508,8 @@ export class LibraryStore {
       }
       const format = formatFromPath(name)
       if (known.has(name.toLowerCase()) || !format || !isSafeFileName(name)) continue
+      // a book removed (here or on another PC) whose file's deletion hasn't come, or failed
+      if (this.tombstones.books[name.slice(0, -bookExtension(name).length || undefined)] !== undefined) continue
       try {
         const info = await stat(path)
         if (!info.isFile()) continue
