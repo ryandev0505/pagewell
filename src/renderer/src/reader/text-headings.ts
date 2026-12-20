@@ -73,6 +73,15 @@ const CLOSE = 100
 /** the first words of a chapter of a Chinese novel, which plain text can run on from its heading */
 const TELLING = /(?<=.{4})(?:話說|卻說|话说|却说)/
 
+/**
+ * A chapter's heading, as a plain-text book's are found, but with a circle read as a zero
+ * (三國志演義's 第一○○回), one character for one. (Not where the page marks its headings, nor
+ * in a TXT book: a heading new there would move the places saved after it.)
+ */
+function chapterHeading(line: string): boolean {
+  return isChapterHeading(line.replace(/○/g, '〇'))
+}
+
 function tag(node: Node): string {
   return ((node as Element).localName ?? '').toLowerCase()
 }
@@ -181,7 +190,7 @@ export function textHeadings(doc: Document, title = ''): Headings<TextHeading> {
       if (!HAN.test(line.text)) continue
       const part = PART.exec(line.text)
       const piece = PIECE.exec(line.text)
-      if (isChapterHeading(line.text) || VOLUME.test(line.text) || part || (piece && HAN.test(piece[2]))) {
+      if (chapterHeading(line.text) || VOLUME.test(line.text) || part || (piece && HAN.test(piece[2]))) {
         const found = heading(block, line.start, line.text)
         if (found) numbered.push({ block: b, line: l, heading: found, part: part ? chineseNumber(part[1]) : undefined, piece: piece ? Number(piece[1]) : undefined })
         continue
@@ -189,7 +198,7 @@ export function textHeadings(doc: Document, title = ''): Headings<TextHeading> {
       // run into the chapter's first words (…倪廷璽安慶招親話說鮑文卿到城北去…), or on after the chapter before
       const telling = TELLING.exec(line.text)
       const runOn = RUN_ON.exec(line.text)
-      const words = telling && isChapterHeading(line.text.slice(0, telling.index)) ? line.text.slice(0, telling.index) : undefined
+      const words = telling && chapterHeading(line.text.slice(0, telling.index)) ? line.text.slice(0, telling.index) : undefined
       const found = words ? heading(block, line.start, words) : runOn && heading(block, line.start + line.text.lastIndexOf(runOn[1]), runOn[1])
       if (found) numbered.push({ block: b, line: l, heading: found })
     }

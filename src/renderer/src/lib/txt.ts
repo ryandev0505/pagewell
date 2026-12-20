@@ -293,7 +293,7 @@ export interface TxtChapter {
   role?: 'notice' | 'licence'
 }
 
-const NUM = '0-9０-９〇○零一二三四五六七八九十百千萬万两兩廿卅'
+const NUM = '0-9０-９〇零一二三四五六七八九十百千萬万两兩廿卅'
 const HEADING_PATTERNS: RegExp[] = [
   new RegExp(`^第\\s*[${NUM}]+\\s*[章回節节卷集部篇幕話话](?:[\\s　:：、.．\\-—]+.{0,40})?$`),
   /^(?:序章|序言|序|楔子|引子|前言|自序|後記|后记|尾聲|尾声|終章|终章|完本感言)(?:[\s　:：、.．\-—]+.{0,30})?$/,

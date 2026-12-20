@@ -138,6 +138,16 @@ describe('chapter headings', () => {
     ])
   })
 
+  it('leaves a chapter numbered with a circle for its zero (第一○○回) as it was, and the ids after it', () => {
+    // 三國志演義, 紅樓夢 and 三俠五義 from Project Gutenberg write 第一○○回. A saved place names a
+    // heading by its id (folio-heading-N): marking those would move every place after them
+    const doc = chapter('<p>第九十九回：諸葛亮大破魏兵</p><p>第一○○回：漢兵劫寨破曹真</p><p>第一○一回：出隴上諸葛妝神</p><p>第一一一回：鄧士載智敗姜伯約</p>')
+    markParagraphs(doc)
+    const paragraphs = Array.from(doc.getElementsByTagName('p'))
+    expect(paragraphs.map((p) => p.getAttribute('id') || null)).toEqual(['folio-heading-0', null, null, 'folio-heading-1'])
+    expect(paragraphs.map((p) => p.hasAttribute(HEADING_ATTR))).toEqual([true, false, false, true])
+  })
+
   it('starts a page at a heading only in a book wrapped at a fixed width', () => {
     const css = chineseHeadingCss().join('\n')
     expect(css).toContain('html[data-folio-wrapped] p[data-folio-heading] { break-before: column; }')
