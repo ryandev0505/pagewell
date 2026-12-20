@@ -1,3 +1,4 @@
+import * as OpenCC from 'opencc-js'
 import { describe, expect, it } from 'vitest'
 import { chineseAuthorName, classicByGutenberg, CHINESE_CLASSICS, gutenbergNumber, starterBooks } from '../src/renderer/src/lib/classics'
 
@@ -19,7 +20,7 @@ describe('Chinese classics on Project Gutenberg', () => {
   })
 
   it('head the books an empty library offers, in the characters of the interface', () => {
-    expect(starterBooks('zh-TW').map((b) => b.title)).toEqual(['西遊記', '紅樓夢', '三國志演義', '水滸傳', '論語', '道德經'])
+    expect(starterBooks('zh-TW').map((b) => b.title)).toEqual(['西遊記', '紅樓夢', '三國志演義', '水滸傳', '論語', '聊齋志異'])
     expect(starterBooks('zh-CN')[0]).toMatchObject({ title: '西游记', author: '吴承恩', source: 'gutenberg:23962' })
   })
 
@@ -36,6 +37,33 @@ describe('Chinese classics on Project Gutenberg', () => {
     })
     expect(new Set(books.map((b) => b.source)).size).toBe(6)
     for (const book of books) expect(book.description).toBeTruthy()
+  })
+
+  it('come in the order of the shelf: the four novels, then what a first minute and a student go to', () => {
+    expect(CHINESE_CLASSICS.map((b) => b.title.hant)).toEqual([
+      '西遊記', '紅樓夢', '三國志演義', '水滸傳', '論語', '聊齋志異', '孟子', '古文觀止', '世說新語', '浮生六記', '儒林外史', '老殘遊記',
+      '朝花夕拾', '三俠五義', '東周列國志', '道德經', '孫子兵法', '鏡花緣', '史記', '詩經', '山海經', '封神演義'
+    ])
+    // the edition of 鏡花緣 without missing characters
+    expect(classicByGutenberg(25377)?.title.hant).toBe('鏡花緣')
+    expect(classicByGutenberg(23818)).toBeUndefined()
+    expect(chineseAuthorName('Menglong Feng', 'hans')).toBe('冯梦龙')
+  })
+
+  it('say what each book is in both sets of characters, the one as the other', () => {
+    const converted = OpenCC.Converter({ from: 'tw', to: 'cn' })
+    /** The characters of a Simplified text that aren't OpenCC's for the Traditional one, but where both read as written. */
+    const unlike = (hant: string, hans: string): string[] =>
+      [...hans].filter((c, i) => c !== [...converted(hant)][i] && !(c === [...hant][i] && KEPT.has(c)))
+    // (OpenCC writes 著 as 着 in 所著, "written by")
+    const KEPT = new Set('著')
+    for (const book of CHINESE_CLASSICS) {
+      expect(book.about.hant, book.title.hant).toMatch(/^\p{Script=Han}.{6,30}。$/u)
+      expect([...book.about.hans].length, book.title.hant).toBe([...book.about.hant].length)
+      expect(unlike(book.about.hant, book.about.hans), book.title.hant).toEqual([])
+      expect(unlike(book.title.hant, book.title.hans), book.title.hant).toEqual([])
+      expect(unlike(book.author.hant, book.author.hans), book.title.hant).toEqual([])
+    }
   })
 
   it('list each book once, with both sets of characters', () => {
