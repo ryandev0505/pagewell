@@ -3,6 +3,7 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { LibraryStore } from '../src/main/library-store'
+import type { Annotation } from '../src/shared/types'
 
 let pcA: string
 let pcB: string
@@ -139,5 +140,79 @@ describe('library folder sync', () => {
     expect(pc1.reloadLibrary()).toBe(true)
     expect(pc1.getState().stats.days['2026-11-03']).toBe(500)
     expect(pc1.getState().stats.days['2026-11-04']).toBe(60)
+  })
+})
+
+describe("highlights and bookmarks from two PCs' stores on one folder", () => {
+  const hl = (id: string, at: number, more: Partial<Annotation> = {}): Annotation => ({ id, color: 'yellow', text: id, createdAt: at, updatedAt: at, ...more })
+  const shown = (store: LibraryStore, id: string): string[] => store.getBookData(id).annotations.map((a) => a.id).sort()
+
+  async function twoPCs(): Promise<{ a: LibraryStore; b: LibraryStore; id: string; file: string }> {
+    const a = new LibraryStore(pcA)
+    const { added } = await a.importFiles([file('Book.epub', 'bytes')])
+    const id = added[0].id
+    a.changeNotes(id, [{ list: 'annotations', op: 'put', item: hl('seed', 1) }])
+    a.flushAll()
+    const b = new LibraryStore(pcA)
+    expect(shown(b, id)).toEqual(['seed'])
+    return { a, b, id, file: join(pcA, 'data', `${id}.json`) }
+  }
+
+  it("takes in another PC's highlight with this one's, and writes this one's back", async () => {
+    const { a, b, id } = await twoPCs()
+    a.changeNotes(id, [{ list: 'annotations', op: 'put', item: hl('A1', 10) }])
+    a.flushBookData(id)
+    expect(b.reloadBookData(id)).toBe(true)
+    expect(shown(b, id)).toEqual(['A1', 'seed'])
+    b.changeNotes(id, [{ list: 'annotations', op: 'put', item: hl('B1', 20) }])
+    b.flushBookData(id)
+    expect(a.reloadBookData(id)).toBe(true)
+    expect(shown(a, id)).toEqual(['A1', 'B1', 'seed'])
+  })
+
+  it('a file written from an older list deletes nothing: what it lacks is kept and written again', async () => {
+    const { a, id, file } = await twoPCs()
+    const stale = readFileSync(file, 'utf8')
+    a.changeNotes(id, [{ list: 'annotations', op: 'put', item: hl('A1', 10) }])
+    a.flushBookData(id)
+    // another PC, which hadn't A1 yet, writes the book's data
+    writeFileSync(file, stale.replace('"annotations"', '"location":"elsewhere","annotations"'))
+    expect(a.reloadBookData(id)).toBe(true)
+    expect(shown(a, id)).toEqual(['A1', 'seed'])
+    expect(a.getBookData(id).location).toBe('elsewhere')
+    a.flushBookData(id)
+    expect(JSON.parse(readFileSync(file, 'utf8')).annotations.map((n: Annotation) => n.id).sort()).toEqual(['A1', 'seed'])
+  })
+
+  it('a delete reaches the other PC and stays a delete', async () => {
+    const { a, b, id } = await twoPCs()
+    a.changeNotes(id, [{ list: 'annotations', op: 'delete', id: 'seed', at: Date.now() }])
+    a.flushBookData(id)
+    expect(b.reloadBookData(id)).toBe(true)
+    expect(shown(b, id)).toEqual([])
+    // B's own copy of it, put again as it was, doesn't bring it back
+    b.changeNotes(id, [{ list: 'annotations', op: 'put', item: hl('seed', 1) }])
+    expect(shown(b, id)).toEqual([])
+  })
+
+  it('turning sync on or off keeps the highlights of both libraries, whichever file is newer', async () => {
+    const a = new LibraryStore(pcA)
+    const { added } = await a.importFiles([file('Book.epub', 'bytes')])
+    const id = added[0].id
+    a.changeNotes(id, [{ list: 'annotations', op: 'put', item: hl('on A', 10) }])
+    a.flushAll()
+    const b = new LibraryStore(pcB)
+    b.mergeFrom(pcA, { takeSettings: true })
+    b.changeNotes(id, [{ list: 'annotations', op: 'put', item: hl('on B', 20) }])
+    b.flushAll()
+    a.changeNotes(id, [{ list: 'annotations', op: 'put', item: hl('on A later', 30) }])
+    a.saveBookData(id, { location: 'A is newer' })
+    a.flushAll()
+    await new Promise((r) => setTimeout(r, 30))
+    writeFileSync(join(pcA, 'data', `${id}.json`), readFileSync(join(pcA, 'data', `${id}.json`)))
+    b.mergeFrom(pcA, { takeSettings: false })
+    expect(shown(b, id)).toEqual(['on A', 'on A later', 'on B'])
+    expect(b.getBookData(id).location).toBe('A is newer')
+    expect(JSON.parse(readFileSync(join(pcB, 'data', `${id}.json`), 'utf8')).annotations).toHaveLength(3)
   })
 })

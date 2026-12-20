@@ -38,7 +38,7 @@ import {
   readTextFile
 } from './library-files'
 import { booksInFolder, copyWhole, firstLine, MAX_FOLDER_FILES, SAVE_EVERY_FILES } from './import-files'
-import { applyNoteChanges } from './notes-merge'
+import { applyNoteChanges, canonicalJson, mergeNotes } from './notes-merge'
 import { bookKind } from './book-kind'
 import { closeAllComics, closeComic, comicContents, comicPage, zippedFb2 } from './comic'
 import {
@@ -78,6 +78,13 @@ interface LibraryFile {
 }
 
 const EMPTY_BOOK_DATA = (): BookData => ({ annotations: [], bookmarks: [] })
+
+/** A book's highlights, bookmarks and deleted ones. */
+const notesOf = (data: BookData): Pick<BookData, 'annotations' | 'bookmarks' | 'deleted'> => ({
+  annotations: data.annotations,
+  bookmarks: data.bookmarks,
+  deleted: data.deleted
+})
 
 /** A book's data as parsed from its file, with lists that hold only records. */
 function bookDataFrom(value: unknown): BookData {
@@ -793,7 +800,11 @@ export class LibraryStore {
     return true
   }
 
-  /** Drops the cached data of a book changed by another PC; false when nothing changed. */
+  /**
+   * Takes in a book's data file changed by another PC; false when nothing changed. Its
+   * highlights and bookmarks are merged with the ones here, note by note: one this PC has
+   * that the other PC's file hasn't is kept, and written, not lost.
+   */
   reloadBookData(id: string): boolean {
     if (this.dataTimers.has(id) || !this.getBook(id)) return false
     const file = join(this.dataDir, `${id}.json`)
@@ -805,8 +816,38 @@ export class LibraryStore {
     }
     if (json === this.written.get(file)) return false
     this.written.set(file, json)
-    this.bookData.delete(id)
+    const cached = this.bookData.get(id)
+    const value = parseJson(json)
+    if (!cached || !isBookDataShape(value)) {
+      this.bookData.delete(id)
+      return true
+    }
+    const theirs = bookDataFrom(value)
+    const merged = { ...theirs, ...mergeNotes(cached, theirs) }
+    this.bookData.set(id, merged)
+    if (canonicalJson(notesOf(merged)) !== canonicalJson(notesOf(theirs))) this.scheduleBookData(id)
     return true
+  }
+
+  /**
+   * Another library's data file for a book here: the newer file's place and settings, and the
+   * highlights and bookmarks of both, note by note. A file that can't be read is taken whole
+   * if it is the newer, as before.
+   */
+  private mergeBookDataFrom(id: string, otherFile: string, otherNewer: boolean): void {
+    const other = readTextFile(otherFile)
+    const value = other.kind === 'ok' ? parseJson(other.text) : undefined
+    const mine = this.getBookData(id)
+    if (!isBookDataShape(value) || this.bookDataIssues.has(id)) {
+      if (otherNewer) {
+        copyFileSync(otherFile, join(this.dataDir, `${id}.json`))
+        this.bookData.delete(id)
+      }
+      return
+    }
+    const theirs = bookDataFrom(value)
+    this.bookData.set(id, { ...(otherNewer ? theirs : mine), ...mergeNotes(mine, theirs) })
+    this.flushBookData(id)
   }
 
   /**
@@ -842,10 +883,7 @@ export class LibraryStore {
           const { id: _id, fileName: _f, hash: _h, hasCover: _c, coverVersion: _v, ...rest } = book
           Object.assign(mine, rest)
         }
-        if (existsSync(otherData) && newer(otherData, myData)) {
-          copyFileSync(otherData, myData)
-          this.bookData.delete(mine.id)
-        }
+        if (existsSync(otherData)) this.mergeBookDataFrom(mine.id, otherData, newer(otherData, myData))
         if (!mine.hasCover && book.hasCover && existsSync(otherCover)) {
           copyFileSync(otherCover, this.coverPath(mine.id))
           mine.hasCover = true
