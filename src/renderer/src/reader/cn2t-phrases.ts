@@ -9,6 +9,14 @@
  * enough not to catch modern prose: 云 "says" only before a colon, 丑 the earthly branch
  * only in its set phrases, and the longer phrases after 回归 and 奏准 keep 迴歸分析 and
  * 演奏準備 as they were (the modern cases in tests/chinese.test.ts).
+ *
+ * The last ones are for a book in Traditional characters with Simplified ones mixed in, as
+ * Project Gutenberg's 紅樓夢, 儒林外史 and 東周列國志 are, shown all in Traditional once the
+ * reader asks for it. OpenCC's phrases are in Simplified, and a Traditional character beside a
+ * Simplified one keeps them from matching (詩云 isn't 诗云): 詩云 became 詩雲, 干淨 幹淨, 州吁
+ * 州籲. Each is one that recurs in those three books (of some 880 wrong changes, from 44,000
+ * changes made), keyed as they write it; where OpenCC gets the Simplified word wrong as well
+ * (判云, 里克, 寡人欲), that is put right too.
  */
 export const PHRASES = [
   // 乾, dry
@@ -129,5 +137,67 @@ export const PHRASES = [
   '和面临 和面臨',
   '和面前 和面前',
   '和面子 和面子',
-  '和面积 和面積'
+  '和面积 和面積',
+  // in a Traditional book with Simplified characters mixed in: 云, says
+  '詩云： 詩云：',
+  '歎云： 歎云：',
+  '嘆云： 嘆云：',
+  '叹云： 嘆云：',
+  '絕云： 絕云：',
+  '绝云： 絕云：',
+  '書云： 書云：',
+  '判云： 判云：',
+  '偈云： 偈云：',
+  '無可云證 無可云證',
+  '无可云证 無可云證',
+  // ...names: of a man (里克, 州吁, 余大先生), of a queen (申后), of a dynasty (夏后)
+  '里克 里克',
+  '州吁 州吁',
+  '申后 申后',
+  '重申后 重申後',
+  '引申后 引申後',
+  '夏后商周 夏后商周',
+  '余大先生 余大先生',
+  '余二先生 余二先生',
+  '余殷道 余殷道',
+  '余有達 余有達',
+  '余有达 余有達',
+  '余夔 余夔',
+  '余敷道 余敷道',
+  '余生員 余生員',
+  // ...里, the length (于十 is OpenCC's, and would take the 十)
+  '十里之 十里之',
+  '于十里之 於十里之',
+  '數里 數里',
+  // ...了 after 明, not 明瞭 (我回 is OpenCC's, and would take the 回)
+  '回明了 回明了',
+  '我回明了 我回明了',
+  '說明了 說明了',
+  '問明了 問明了',
+  '稟明了 稟明了',
+  '禀明了 稟明了',
+  // ...乾, dry, and 干, to concern (不干 is OpenCC's, and would take the 干)
+  '干淨 乾淨',
+  '不干淨 不乾淨',
+  '筍干 筍乾',
+  '干轉 乾轉',
+  '無干 無干',
+  '干連 干連',
+  // ...the rest that recur
+  '門斗 門斗',
+  '長吁 長吁',
+  '寡人欲 寡人欲',
+  '淨面皮 淨面皮',
+  '精打采 精打采',
+  '名表章 名表章',
+  '凶報 凶報',
+  '凶报 凶報',
+  '凶吉 凶吉',
+  '回心 回心',
+  '挨打 挨打',
+  '丰韻 丰韻',
+  '盜跖 盜跖',
+  '戚戚 戚戚',
+  '游絲 游絲',
+  '游魚 游魚'
 ].join('|')
