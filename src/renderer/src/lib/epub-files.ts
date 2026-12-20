@@ -5,6 +5,7 @@ import Archive from 'epubjs/src/archive'
 import EpubBook from 'epubjs/src/book'
 import type JSZip from 'jszip'
 import { closeEmptyElements, escapeAmpersands, forgivingZip } from './epub-repair'
+import { svgAsPage } from './svg-page'
 
 /**
  * Opens an EPUB. `ready` fails when epub.js cannot open the file (no zip, no package
@@ -40,6 +41,11 @@ function patchArchive(): void {
     // (a path's extension, as its file has it: CH1.XHTML)
     const type = extension?.toLowerCase()
     if (typeof response !== 'string') return handleResponse.call(this, response, type)
+    // a page that is an SVG document: read as the page of XHTML that holds it, as epub.js reads only those
+    if (type === 'svg') {
+      const page = svgAsPage(response)
+      if (page) return proto.handleResponse.call(this, page, 'xhtml')
+    }
     // epub.js reads a chapter named .html as HTML; as a rule it is XHTML
     if (type === 'html' || type === 'htm') {
       return handleResponse.call(this, XHTML.test(response.slice(0, 1000)) ? closeEmptyElements(response) : response, type)
