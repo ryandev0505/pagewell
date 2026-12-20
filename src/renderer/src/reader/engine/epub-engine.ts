@@ -416,11 +416,13 @@ export class EpubEngine implements ReaderEngine {
     try {
       // the notice heads the first file of the text, and ends its page (themes.ts); a
       // Chinese book's credit lines (Produced by …) are set under it (chinese-paragraphs.ts)
-      const after = Array.from((await load(second)).querySelectorAll(`#pg-header ~ :not([${CREDIT_ATTR}])`))
+      const doc = await load(second)
+      const after = Array.from(doc.querySelectorAll(`#pg-header ~ :not([${CREDIT_ATTR}])`))
       const text = this.chinese ? after.find((el) => hasHan(el.textContent ?? '')) : after[0]
       if (text) return second.cfiFromElement(text)
-      // (nothing Chinese after the notice in its file: the text starts in the next)
-      return this.chinese && third ? third.href : second.href
+      // (the notice, and nothing Chinese after it in its file: the text starts in the next; a
+      // file without the notice is the text's, as a title page in Chinese is)
+      return this.chinese && third && doc.getElementById('pg-header') ? third.href : second.href
     } catch {
       return second.href
     } finally {
