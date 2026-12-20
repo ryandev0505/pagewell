@@ -2,7 +2,8 @@
  * Chinese classics on Project Gutenberg, with their titles and authors in Traditional and
  * Simplified characters: the Free books shelf of Chinese classics, and the Chinese names
  * of authors that Gutenberg's catalogue gives in pinyin ("Wu, Cheng'en" for 吳承恩).
- * Ids and catalogue names checked against gutendex.com on 2026-12-02.
+ * Ids and catalogue names checked against gutendex.com on 2026-12-02, and Project Gutenberg's
+ * catalogue (pg_catalog.csv) on 2026-12-20.
  */
 
 import type { ChineseScript } from '@shared/language'
@@ -24,10 +25,6 @@ const ABOUT: Record<number, [string, string]> = {
   7337: [
     "老子五千言，道家思想的源頭。",
     "老子五千言，道家思想的源头。"
-  ],
-  23818: [
-    "唐敖等人海外遊歷奇國異俗，後半寫百位才女。",
-    "唐敖等人海外游历奇国异俗，后半写百位才女。"
   ],
   23839: [
     "孔子與弟子的言行錄，儒家最重要的經典。",
@@ -57,6 +54,14 @@ const ABOUT: Record<number, [string, string]> = {
     "唐僧師徒四人西天取經，一路降妖伏魔。",
     "唐僧师徒四人西天取经，一路降妖伏魔。"
   ],
+  24047: [
+    "記漢末至東晉名士言行的軼事小品。",
+    "记汉末至东晋名士言行的轶事小品。"
+  ],
+  24178: [
+    "孟子遊說諸侯、論辯仁政與性善的言行錄。",
+    "孟子游说诸侯、论辩仁政与性善的言行录。"
+  ],
   24032: [
     "寫科舉制度下讀書人百態的諷刺小說。",
     "写科举制度下读书人百态的讽刺小说。"
@@ -77,6 +82,10 @@ const ABOUT: Record<number, [string, string]> = {
     "沈復回憶與妻子芸娘平凡日子的自傳散文。",
     "沈复回忆与妻子芸娘平凡日子的自传散文。"
   ],
+  25225: [
+    "清初選編的古文讀本，收先秦至明代散文二百二十二篇。",
+    "清初选编的古文读本，收先秦至明代散文二百二十二篇。"
+  ],
   25271: [
     "魯迅回憶童年與青年時代的散文集。",
     "鲁迅回忆童年与青年时代的散文集。"
@@ -84,6 +93,18 @@ const ABOUT: Record<number, [string, string]> = {
   25288: [
     "記山川地理與神話異獸的先秦古籍。",
     "记山川地理与神话异兽的先秦古籍。"
+  ],
+  25349: [
+    "從周宣王到秦統一天下，春秋戰國群雄爭霸的歷史演義。",
+    "从周宣王到秦统一天下，春秋战国群雄争霸的历史演义。"
+  ],
+  25376: [
+    "包公斷案，展昭與五鼠等俠客行俠仗義的公案小說。",
+    "包公断案，展昭与五鼠等侠客行侠仗义的公案小说。"
+  ],
+  25377: [
+    "唐敖等人海外遊歷奇國異俗，後半寫百位才女。",
+    "唐敖等人海外游历奇国异俗，后半写百位才女。"
   ],
   51828: [
     "近五百篇談狐說鬼的文言短篇小說。",
@@ -100,10 +121,14 @@ const c = (gutenberg: number, hant: string, hans: string, authorHant: string, au
 })
 
 /**
- * In the order of the shelf: the four great novels first, then the rest by how widely they're
- * read. 吶喊 (27166) is not on it: Project Gutenberg's edition makes every line of the printed
- * page a paragraph of its own and lists no stories in its contents, and the reader can't
- * join its lines again without changing the book's markup.
+ * In the order of the shelf: the four great novels first, then the books a reader's first
+ * minute and a student's year go to (the first six are the empty library's), then the rest.
+ * 吶喊 (27166) is not on it: Project Gutenberg's edition makes every line of the printed page
+ * a paragraph of its own and lists no stories in its contents, and the reader can't join its
+ * lines again without changing the book's markup. Nor are 唐詩三百首 (52323), whose poems run
+ * together in long paragraphs, and 阿Ｑ正傳 (25332) and 徬徨 (24042), with characters missing.
+ * 鏡花緣 is the edition without missing characters (25377, not 23818). 封神演義 comes last
+ * while its contents list no chapters.
  */
 export const CHINESE_CLASSICS: Classic[] = [
   c(23962, '西遊記', '西游记', '吳承恩', '吴承恩', "Wu, Cheng'en"),
@@ -111,18 +136,23 @@ export const CHINESE_CLASSICS: Classic[] = [
   c(23950, '三國志演義', '三国志演义', '羅貫中', '罗贯中', 'Luo, Guanzhong'),
   c(23863, '水滸傳', '水浒传', '施耐庵', '施耐庵', "Shi, Nai'an"),
   c(23839, '論語', '论语', '孔子', '孔子', 'Confucius'),
-  c(7337, '道德經', '道德经', '老子', '老子', 'Laozi'),
   c(51828, '聊齋志異', '聊斋志异', '蒲松齡', '蒲松龄', 'Pu, Songling'),
-  c(24032, '儒林外史', '儒林外史', '吳敬梓', '吴敬梓', 'Wu, Jingzi'),
-  c(25271, '朝花夕拾', '朝花夕拾', '魯迅', '鲁迅', 'Lu, Xun'),
+  c(24178, '孟子', '孟子', '孟子', '孟子', 'Mencius'),
+  c(25225, '古文觀止', '古文观止', '吳楚材', '吴楚材', 'Wu, Chengquan'),
+  c(24047, '世說新語', '世说新语', '劉義慶', '刘义庆', 'Liu, Yiqing'),
   c(25192, '浮生六記', '浮生六记', '沈復', '沈复', 'Shen, Fu'),
+  c(24032, '儒林外史', '儒林外史', '吳敬梓', '吴敬梓', 'Wu, Jingzi'),
   c(25124, '老殘遊記', '老残游记', '劉鶚', '刘鹗', 'Liu, E'),
-  c(23910, '封神演義', '封神演义', '陸西星', '陆西星', 'Lu, Xixing'),
-  c(23818, '鏡花緣', '镜花缘', '李汝珍', '李汝珍', 'Li, Ruzhen'),
+  c(25271, '朝花夕拾', '朝花夕拾', '魯迅', '鲁迅', 'Lu, Xun'),
+  c(25376, '三俠五義', '三侠五义', '石玉崑', '石玉昆', 'Shi, Yukun'),
+  c(25349, '東周列國志', '东周列国志', '馮夢龍', '冯梦龙', 'Feng, Menglong'),
+  c(7337, '道德經', '道德经', '老子', '老子', 'Laozi'),
   c(23864, '孫子兵法', '孙子兵法', '孫武', '孙武', 'Sunzi'),
+  c(25377, '鏡花緣', '镜花缘', '李汝珍', '李汝珍', 'Li, Ruzhen'),
   c(24226, '史記', '史记', '司馬遷', '司马迁', 'Sima, Qian'),
   c(23873, '詩經', '诗经', '佚名', '佚名', 'Anonymous'),
-  c(25288, '山海經', '山海经', '佚名', '佚名', 'Anonymous')
+  c(25288, '山海經', '山海经', '佚名', '佚名', 'Anonymous'),
+  c(23910, '封神演義', '封神演义', '陸西星', '陆西星', 'Lu, Xixing')
 ]
 
 /**
