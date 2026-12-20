@@ -16,7 +16,7 @@ import {
 } from 'fs'
 import { mkdir, open, readdir, readFile, rm, stat, writeFile } from 'fs/promises'
 import { gunzipSync, gzip } from 'zlib'
-import { basename, join } from 'path'
+import { basename, dirname, join } from 'path'
 import {
   BOOK_FILE_MISSING,
   BookDataIssue,
@@ -538,6 +538,7 @@ export class LibraryStore {
     this.backupDir = options.backupDir ?? null
     this.readRetryMs = options.readRetryMs ?? READ_RETRY_MS
     this.versionsDir = options.versionsDir ?? null
+    this.loadCounts()
     this.deviceId = options.deviceId && /^[\w-]{1,64}$/.test(options.deviceId) ? options.deviceId : null
     if (options.frozen) {
       this.closing = this.closed = this.readOnly = true
@@ -889,7 +890,10 @@ export class LibraryStore {
   private mergeIn(json: string, theirs: LibraryFile): void {
     this.tombstones = mergeTombstones(this.tombstones, this.readTombstones() ?? emptyTombstones())
     const ours = this.state
-    const merged = mergeLibraries(this.baseFor(theirs), ours, theirs, this.tombstones)
+    // (a copy from a later restore is taken whole: there is nothing to merge it from)
+    const restored = (theirs.restoredAt ?? 0) > (ours.restoredAt ?? 0)
+    const merged = mergeLibraries(restored ? theirs : this.baseFor(theirs), ours, theirs, this.tombstones, this.syncCounts)
+    this.syncCounts.merges++
     // reading time from either PC is never lost, unless it was cleared since; a removed book's goes with it
     merged.stats = mergeReadingStats(ours.stats, theirs.stats)
     for (const id of Object.keys(this.tombstones.books)) delete merged.stats.books?.[id]
@@ -897,6 +901,7 @@ export class LibraryStore {
     this.state = merged
     this.followClear()
     this.lineage = [...new Set([...lineageIds(theirs), ...this.lineage])].slice(0, 64)
+    this.saveCounts()
     if (theirs.sync) this.rememberVersion(theirs.sync.id, json, theirs.sync.at)
   }
 
@@ -936,8 +941,38 @@ export class LibraryStore {
   /** when each was written (its PC's clock) */
   private versionTimes = new Map<string, number>()
   private versionsWork: Promise<void> = Promise.resolve()
-  /** merges for which no common ancestor was known, and conflicted copies merged (C2) */
-  readonly syncCounts = { noAncestor: 0, conflictCopies: 0 }
+  /**
+   * What merging met in this library, counted on this PC (C2; shown nowhere yet): merges that
+   * took another PC's library.json in, fields both changed, merges with no common version known,
+   * and conflicted copies merged. Kept beside the versions.
+   */
+  readonly syncCounts = { merges: 0, conflicts: 0, noAncestor: 0, conflictCopies: 0 }
+
+  private get countsFile(): string | null {
+    return this.versionsDir ? join(this.versionsDir, 'counts.json') : null
+  }
+
+  private loadCounts(): void {
+    const file = this.countsFile
+    const read = file ? readTextFile(file) : null
+    const value = read?.kind === 'ok' ? (parseJson(read.text) as Record<string, unknown> | undefined) : undefined
+    if (!value || typeof value !== 'object') return
+    for (const key of Object.keys(this.syncCounts) as (keyof typeof this.syncCounts)[]) {
+      const kept = value[key]
+      if (typeof kept === typeof this.syncCounts[key]) (this.syncCounts as Record<string, unknown>)[key] = kept
+    }
+  }
+
+  private saveCounts(): void {
+    const file = this.countsFile
+    if (!file) return
+    try {
+      mkdirSync(dirname(file), { recursive: true })
+      writeFileSync(file, JSON.stringify(this.syncCounts))
+    } catch (err) {
+      console.warn('Could not keep the sync counts', err)
+    }
+  }
 
   /**
    * Keeps a version of library.json for later merges, packed (gzip) away from this thread,
@@ -1084,6 +1119,7 @@ export class LibraryStore {
     this.onExternalChange?.({ library: true })
     if (!this.health.saveFailure) for (const path of merged) this.keepInBackups(path)
     this.syncCounts.conflictCopies += merged.length
+    this.saveCounts()
     return merged.length
   }
 

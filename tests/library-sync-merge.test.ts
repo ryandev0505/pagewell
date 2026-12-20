@@ -543,3 +543,19 @@ describe("each PC's reading time in a file of its own", () => {
     expect(local.getState().stats.days[today]).toBe(1500)
   })
 })
+
+describe('what merging met, counted on this PC', () => {
+  it('counts merges and fields both PCs changed, and keeps the counts for the next start', async () => {
+    const { a, b, ids } = await twoPCs()
+    const common = readFileSync(libraryFile(), 'utf8')
+    a.updateBook(ids[0], { title: 'A' })
+    a.flushLibrary()
+    writeFileSync(libraryFile(), common)
+    b.updateBook(ids[0], { title: 'B' })
+    b.flushLibrary()
+    expect(a.reloadLibrary()).toBe(true)
+    expect(a.syncCounts).toMatchObject({ merges: 1, conflicts: 1, noAncestor: 0 })
+    const later = pc(versions[0])
+    expect(later.syncCounts).toMatchObject({ merges: 1, conflicts: 1 })
+  })
+})

@@ -147,14 +147,21 @@ function sameRecords<T extends { id: string }>(a: T[], b: T[]): boolean {
 }
 const byId = <T extends { id: string }>(list: T[]): Map<string, T> => new Map(list.map((x) => [x.id, x]))
 
+/** What a merge met: fields both PCs changed, each its own way (this PC's kept). */
+export interface MergeCounts {
+  conflicts: number
+}
+
 /** Field by field: this PC's value where it changed since `base`, the other PC's where not. */
-function mergeFields<T extends object>(base: T | undefined, ours: T, theirs: T): T {
+function mergeFields<T extends object>(base: T | undefined, ours: T, theirs: T, counts?: MergeCounts): T {
   const was = (base ?? {}) as Record<string, unknown>
   const here = ours as Record<string, unknown>
   const there = theirs as Record<string, unknown>
   const merged: Record<string, unknown> = {}
   for (const key of new Set([...Object.keys(there), ...Object.keys(here)])) {
-    const value = same(here[key], was[key]) ? there[key] : here[key]
+    const changedHere = !same(here[key], was[key])
+    if (counts && changedHere && !same(there[key], was[key]) && !same(here[key], there[key])) counts.conflicts++
+    const value = changedHere ? here[key] : there[key]
     if (value !== undefined) merged[key] = value
   }
   return merged as T
@@ -188,8 +195,8 @@ function refill<T extends object>(record: T, fields: T): T {
 }
 
 /** A book on both PCs: its fields merged, the later place read, the later opening. */
-function mergeBook(base: BookRecord | undefined, ours: BookRecord, theirs: BookRecord): BookRecord {
-  const merged = mergeFields(base, ours, theirs)
+function mergeBook(base: BookRecord | undefined, ours: BookRecord, theirs: BookRecord, counts?: MergeCounts): BookRecord {
+  const merged = mergeFields(base, ours, theirs, counts)
   const [here, there] = [ours.placeAt ?? 0, theirs.placeAt ?? 0]
   // (as late, or no time, as 1.10 leaves it: the field merge has it)
   if (here !== there) {
@@ -249,7 +256,7 @@ export function sameLibrary(a: LibraryFile, b: LibraryFile): boolean {
  * at all. This PC's book records are changed in place. The reading time is the caller's (it
  * keeps the larger value per day: mergeStats).
  */
-export function mergeLibraries(base: LibraryFile, ours: LibraryFile, theirs: LibraryFile, tombstones: Tombstones): LibraryFile {
+export function mergeLibraries(base: LibraryFile, ours: LibraryFile, theirs: LibraryFile, tombstones: Tombstones, counts?: MergeCounts): LibraryFile {
   const [ourRestore, theirRestore] = [ours.restoredAt ?? 0, theirs.restoredAt ?? 0]
   const live = (file: LibraryFile): LibraryFile => withoutRemoved(file, tombstones)
   if (theirRestore > ourRestore) return live(theirs)
@@ -263,7 +270,7 @@ export function mergeLibraries(base: LibraryFile, ours: LibraryFile, theirs: Lib
   for (const o of ours.books) {
     const t = there.get(o.id)
     // (a book the same in both, most of them, is left as it is)
-    books.push(t && !sameRecord(o, t) ? refill(o, mergeBook(was.get(o.id), o, t)) : o)
+    books.push(t && !sameRecord(o, t) ? refill(o, mergeBook(was.get(o.id), o, t, counts)) : o)
   }
   for (const t of theirs.books) if (!here.has(t.id)) books.push(t)
   // the order of the books is one thing: a PC that reordered them (1.10 numbers them all anew) has it whole
@@ -283,7 +290,7 @@ export function mergeLibraries(base: LibraryFile, ours: LibraryFile, theirs: Lib
   for (const o of ours.collections) {
     const t = thereCollection.get(o.id)
     const b = wasCollection.get(o.id)
-    collections.push(t ? { ...mergeFields(b, o, t), bookIds: mergeIds(b?.bookIds ?? [], o.bookIds, t.bookIds) } : o)
+    collections.push(t ? { ...mergeFields(b, o, t, counts), bookIds: mergeIds(b?.bookIds ?? [], o.bookIds, t.bookIds) } : o)
   }
   for (const t of theirs.collections) if (!hereCollection.has(t.id)) collections.push(t)
 
