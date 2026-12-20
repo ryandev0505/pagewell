@@ -31,6 +31,7 @@ import {
   AppSettings,
   AUDIO_EXTENSIONS,
   BookData,
+  BookDataSave,
   BookFormat,
   BookRecord,
   ImportResult,
@@ -58,7 +59,7 @@ import { SPEECH_SETTINGS_URI } from '../shared/speech'
 import { LATEST_RELEASE_API } from '../shared/updates'
 import { UpdateChecker } from './updates'
 import { migrateLegacyData, syncTarget } from './legacy-data'
-import { formatFromPath, LibraryStore } from './library-store'
+import { bookDataSave, formatFromPath, LibraryStore } from './library-store'
 import { allowedFileUrl } from './file-guard'
 import { closeAllComics } from './comic'
 import { keepsCrashDumps, noteGone, windowOf } from './gone-log'
@@ -985,8 +986,8 @@ function registerIpc(): void {
 
   ipcMain.handle(IPC.getBookData, (_e, id: unknown) => store.getBookData(str(id)))
 
-  const saveBookData = (sender: Electron.WebContents, id: string, patch: Partial<BookData>): void => {
-    const data = store.saveBookData(id, patch)
+  const saveBookData = (sender: Electron.WebContents, id: string, patch: Partial<BookData>, options?: BookDataSave): void => {
+    const data = store.saveBookData(id, patch, options)
     if (!data) return
     if (typeof patch.progress === 'number') {
       // a page turn: the other windows are told only how far the book is read, not sent the library
@@ -999,8 +1000,8 @@ function registerIpc(): void {
     }
     if (patch.annotations || patch.bookmarks) broadcastBookData(id, data, sender)
   }
-  ipcMain.handle(IPC.saveBookData, (event, id: unknown, patch: unknown) => {
-    saveBookData(event.sender, str(id), (patch ?? {}) as Partial<BookData>)
+  ipcMain.handle(IPC.saveBookData, (event, id: unknown, patch: unknown, options: unknown) => {
+    saveBookData(event.sender, str(id), (patch ?? {}) as Partial<BookData>, bookDataSave(options))
   })
   ipcMain.on(IPC.saveBookDataSync, (event, id: unknown, patch: unknown) => {
     try {

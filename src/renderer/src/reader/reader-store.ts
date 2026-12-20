@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import type { DictionaryId } from '@shared/dictionary'
 import type { ChineseScript } from '@shared/language'
-import type { Annotation, BookData, Bookmark, BookRecord, ChineseDisplay, HighlightColor } from '@shared/types'
+import type { Annotation, BookData, BookDataSave, Bookmark, BookRecord, ChineseDisplay, HighlightColor } from '@shared/types'
 import { useAppStore } from '../lib/app-store'
 import { getLanguage } from '../lib/i18n'
 import { shownScript } from './chinese'
@@ -221,9 +221,9 @@ export function togglePanel(panel: Exclude<ReaderPanel, null>): void {
 
 // ------------------------------------------------------------- persistence
 
-function persist(patch: Partial<BookData>): void {
+function persist(patch: Partial<BookData>, options?: BookDataSave): void {
   const { bookId } = useReader.getState()
-  if (bookId) void window.folio.saveBookData(bookId, patch)
+  if (bookId) void window.folio.saveBookData(bookId, patch, options)
 }
 
 /** Opens the card maker on a passage. */
