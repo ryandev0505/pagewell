@@ -454,3 +454,92 @@ describe('reading time from two PCs', () => {
     expect(b.getState().stats.days['2026-11-03']).toBeUndefined()
   })
 })
+
+describe("each PC's reading time in a file of its own", () => {
+  const day = new Date(2026, 11, 20, 9)
+  const today = '2026-12-20'
+  /** A synced store with this PC's id. */
+  function device(name: string, versionsDir: string): LibraryStore {
+    const store = new LibraryStore(root, 'en', { versionsDir, deviceId: `pc-${name}` })
+    store.watchExternalChanges(() => undefined)
+    store.stopWatching()
+    return store
+  }
+  async function twoDevices(): Promise<{ a: LibraryStore; b: LibraryStore; ids: string[] }> {
+    const { ids } = await twoPCs()
+    return { a: device('a', versions[0]), b: device('b', versions[1]), ids }
+  }
+  const takeIn = (...stores: LibraryStore[]): void => {
+    for (const store of stores) {
+      const internal = store as unknown as { readStatsFiles(): void }
+      internal.readStatsFiles()
+      store.reloadLibrary()
+    }
+  }
+
+  it('adds up what each PC read, offline or not, and counts nothing twice', async () => {
+    const { a, b, ids } = await twoDevices()
+    a.addReadingTime(600, day, ids[0])
+    b.addReadingTime(900, day, ids[0])
+    // the two save at once, offline: each its own file
+    a.flushLibrary()
+    b.flushLibrary()
+    for (let round = 0; round < 3; round++) {
+      takeIn(a, b)
+      a.flushLibrary()
+      b.flushLibrary()
+    }
+    for (const store of [a, b]) {
+      expect(store.getState().stats.days[today]).toBe(1500)
+      expect(store.getState().stats.books?.[ids[0]]?.[today]).toBe(1500)
+    }
+    expect(JSON.parse(readFileSync(join(root, 'stats', 'pc-a.json'), 'utf8')).days[today]).toBe(600)
+    expect(JSON.parse(readFileSync(join(root, 'stats', 'pc-b.json'), 'utf8')).days[today]).toBe(900)
+    expect(JSON.parse(readFileSync(libraryFile(), 'utf8')).stats.days[today]).toBeUndefined()
+  })
+
+  it("adds the library's reading time from before, once", async () => {
+    const { a, ids } = await twoPCs()
+    // read before each PC kept a file of its own (1.10, or this version before)
+    a.addReadingTime(300, day, ids[0])
+    a.flushLibrary()
+    const [pa, pb] = [device('a', versions[0]), device('b', versions[1])]
+    pa.addReadingTime(600, day, ids[0])
+    pa.flushLibrary()
+    takeIn(pb)
+    pb.flushLibrary()
+    takeIn(pa)
+    for (const store of [pa, pb]) expect(store.getState().stats.days[today]).toBe(900)
+  })
+
+  it("a clear on one PC clears all, and what is read after it counts", async () => {
+    const { a, b, ids } = await twoDevices()
+    a.addReadingTime(600, day, ids[0])
+    b.addReadingTime(900, day, ids[0])
+    a.flushLibrary()
+    b.flushLibrary()
+    takeIn(a, b)
+    a.clearStats()
+    a.flushLibrary()
+    takeIn(b)
+    b.flushLibrary()
+    for (const store of [a, b]) expect(store.getState().stats.days[today]).toBeUndefined()
+    expect(JSON.parse(readFileSync(join(root, 'stats', 'pc-b.json'), 'utf8')).days[today]).toBeUndefined()
+    const tomorrow = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000)
+    b.addReadingTime(120, tomorrow, ids[0])
+    b.flushLibrary()
+    takeIn(a)
+    expect(Object.values(a.getState().stats.days)).toEqual([120])
+  })
+
+  it('turning sync off keeps every PC’s reading time', async () => {
+    const { a, b, ids } = await twoDevices()
+    a.addReadingTime(600, day, ids[0])
+    b.addReadingTime(900, day, ids[0])
+    a.flushLibrary()
+    b.flushLibrary()
+    const local = new LibraryStore(mkdtempSync(join(tmpdir(), 'pagewell-local-')), 'en')
+    local.mergeFrom(root, { takeSettings: true })
+    expect(local.getState().stats.days[today]).toBe(1500)
+  })
+})

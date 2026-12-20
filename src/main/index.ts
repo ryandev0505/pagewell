@@ -19,7 +19,7 @@ import {
   type Session,
   shell
 } from 'electron'
-import { createHash } from 'crypto'
+import { createHash, randomUUID } from 'crypto'
 import { cpSync, createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'fs'
 import { rm } from 'fs/promises'
 import { release, userInfo } from 'os'
@@ -1086,6 +1086,27 @@ function versionsDirFor(root: string): string | undefined {
   return join(app.getPath('userData'), 'sync-versions', createHash('sha1').update(resolve(root).toLowerCase()).digest('hex').slice(0, 8))
 }
 
+/**
+ * This PC, for its reading-time file in a synced folder (C2): kept in the user data, never in
+ * the folder, so a PC keeps its own whatever library it opens.
+ */
+function deviceId(): string {
+  const file = join(app.getPath('userData'), 'device.json')
+  try {
+    const id = (JSON.parse(readFileSync(file, 'utf8')) as { id?: unknown }).id
+    if (typeof id === 'string' && /^[\w-]{8,64}$/.test(id)) return id
+  } catch {
+    // none yet
+  }
+  const id = randomUUID()
+  try {
+    writeFileSync(file, JSON.stringify({ id }))
+  } catch (err) {
+    console.warn('Could not keep this PC’s id', err)
+  }
+  return id
+}
+
 /** Where a restore keeps its journal while it swaps folders (beside the user data, never in a sync folder). */
 function restoreJournalPath(): string {
   return join(app.getPath('userData'), 'restore-journal.json')
@@ -1093,7 +1114,7 @@ function restoreJournalPath(): string {
 
 /** `frozen`: nothing is written (a restore could neither finish nor put the library back). */
 function openStore(root: string, language: Language, frozen = false): LibraryStore {
-  const opened = new LibraryStore(root, language, { backupDir: backupDirFor(root), versionsDir: versionsDirFor(root), frozen })
+  const opened = new LibraryStore(root, language, { backupDir: backupDirFor(root), versionsDir: versionsDirFor(root), deviceId: deviceId(), frozen })
   try {
     opened.userName = userInfo().username
   } catch {

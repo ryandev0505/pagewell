@@ -213,6 +213,8 @@ export interface LibraryStoreOptions {
    * PC (never in the synced folder, nor in backups): the common ancestors of a merge (C2).
    */
   versionsDir?: string
+  /** this PC: in a synced folder it records its reading time in a file of its own (stats/<deviceId>.json) */
+  deviceId?: string
   /**
    * Nothing is written to the folder, not even a missing subfolder: a restore could
    * neither finish nor put the library back, and the next start tries again.
@@ -424,16 +426,48 @@ export function mergeReadingStats(ours: ReadingStats, theirs: ReadingStats): Rea
     return merged
   }
   const [kept, other] = here > there ? [ours, theirs] : [theirs, ours]
-  const day = dayKey(new Date(Math.max(here, there)))
-  const after = (record: Record<string, number>): Record<string, number> => Object.fromEntries(Object.entries(record).filter(([d]) => d > day))
-  const since: ReadingStats = {
-    days: after(other.days),
-    books: Object.fromEntries(Object.entries(other.books ?? {}).map(([id, days]) => [id, after(days)])),
-    hours: Object.fromEntries(Object.entries(other.hours ?? {}).filter(([month]) => month > day.slice(0, 7)))
-  }
   const merged = structuredClone(kept)
-  mergeStats(merged, since)
+  mergeStats(merged, statsAfter(other, dayKey(new Date(Math.max(here, there)))))
   return merged
+}
+
+/** Reading time of the days after `day` (and of the months after its month, by the hour). */
+function statsAfter(stats: ReadingStats, day: string): ReadingStats {
+  const after = (record: Record<string, number>): Record<string, number> => Object.fromEntries(Object.entries(record).filter(([d]) => d > day))
+  return {
+    days: after(stats.days),
+    books: Object.fromEntries(Object.entries(stats.books ?? {}).map(([id, days]) => [id, after(days)])),
+    hours: Object.fromEntries(Object.entries(stats.hours ?? {}).filter(([month]) => month > day.slice(0, 7)))
+  }
+}
+
+/** Adds reading time to reading time, day by day, book by book, hour by hour. */
+function addStats(into: ReadingStats, from: ReadingStats): void {
+  for (const [day, seconds] of Object.entries(from.days)) into.days[day] = (into.days[day] ?? 0) + seconds
+  for (const [id, days] of Object.entries(from.books ?? {})) {
+    const mine = ((into.books ??= {})[id] ??= {})
+    for (const [day, seconds] of Object.entries(days)) mine[day] = (mine[day] ?? 0) + seconds
+  }
+  for (const [month, hours] of Object.entries(from.hours ?? {})) {
+    const mine = ((into.hours ??= {})[month] ??= new Array<number>(24).fill(0))
+    hours.forEach((seconds, hour) => (mine[hour] = (mine[hour] ?? 0) + seconds))
+  }
+}
+
+/**
+ * The reading time of a synced library: the library's own (from before each PC kept a file of
+ * its own, and what Pagewell 1.10 adds to it) and each PC's file, added up: a second is in one
+ * of them only. A clear on any PC counts for all: what a file has of the days up to it, unless
+ * that file was cleared since, isn't counted. A removed book's isn't either.
+ */
+export function totalReadingTime(shared: ReadingStats, pcs: ReadingStats[], removed: Record<string, number> = {}): ReadingStats {
+  const clearedAt = Math.max(shared.clearedAt ?? 0, ...pcs.map((pc) => pc.clearedAt ?? 0))
+  const day = clearedAt ? dayKey(new Date(clearedAt)) : ''
+  const fresh = (stats: ReadingStats): ReadingStats => ((stats.clearedAt ?? 0) >= clearedAt ? stats : statsAfter(stats, day))
+  const total = structuredClone(fresh(shared))
+  for (const pc of pcs) addStats(total, fresh(pc))
+  for (const id of Object.keys(removed)) delete total.books?.[id]
+  return clearedAt ? { ...total, clearedAt } : total
 }
 
 /**
@@ -504,6 +538,7 @@ export class LibraryStore {
     this.backupDir = options.backupDir ?? null
     this.readRetryMs = options.readRetryMs ?? READ_RETRY_MS
     this.versionsDir = options.versionsDir ?? null
+    this.deviceId = options.deviceId && /^[\w-]{1,64}$/.test(options.deviceId) ? options.deviceId : null
     if (options.frozen) {
       this.closing = this.closed = this.readOnly = true
       this.readRetryMs = 0
@@ -822,6 +857,7 @@ export class LibraryStore {
     }
     // a synced folder: another PC's removals and library.json are merged in, not written over
     this.flushTombstones()
+    this.flushOwnStats()
     this.takeInOtherPC(json === undefined ? readNow(this.libraryFile) : json)
     const id = randomUUID()
     const at = Date.now()
@@ -859,6 +895,7 @@ export class LibraryStore {
     for (const id of Object.keys(this.tombstones.books)) delete merged.stats.books?.[id]
     for (const id of Object.keys(this.tombstones.books)) this.bookData.delete(id)
     this.state = merged
+    this.followClear()
     this.lineage = [...new Set([...lineageIds(theirs), ...this.lineage])].slice(0, 64)
     if (theirs.sync) this.rememberVersion(theirs.sync.id, json, theirs.sync.at)
   }
@@ -1064,6 +1101,72 @@ export class LibraryStore {
     }
   }
 
+  // ---- reading time, each PC's in a file of its own (C2) ----------------------------------
+
+  private readonly deviceId: string | null
+  /** the reading time this PC recorded since it keeps a file of its own; the other PCs' files */
+  private ownStats: ReadingStats = emptyStats()
+  private ownStatsChanged = false
+  private otherStats = new Map<string, ReadingStats>()
+
+  /** In a synced folder, this PC's reading time goes to stats/<deviceId>.json, written by this PC only. */
+  private get statsPerPC(): boolean {
+    return !!this.onExternalChange && !!this.deviceId
+  }
+
+  private get statsDir(): string {
+    return join(this.root, 'stats')
+  }
+
+  /** The PCs' reading-time files: this PC's own as it last wrote it, and the others'. */
+  private readStatsFiles(): void {
+    if (!this.statsPerPC) return
+    let names: string[] = []
+    try {
+      names = readdirSync(this.statsDir)
+    } catch {
+      return
+    }
+    for (const name of names) this.takeStatsFile(name, readNow(join(this.statsDir, name)))
+    this.followClear()
+  }
+
+  /** Takes in a PC's reading-time file; false when it isn't one (or is this PC's own, written here). */
+  private takeStatsFile(name: string, text: string | null): boolean {
+    const id = /^([\w-]{1,64})\.json$/.exec(name)?.[1]
+    const value = text === null ? undefined : parseJson(text)
+    if (!id || !value || typeof value !== 'object') return false
+    if (id !== this.deviceId) this.otherStats.set(id, parseStats(value))
+    else if (!this.ownStatsChanged) this.ownStats = parseStats(value)
+    else return false
+    return true
+  }
+
+  /** A clear made on another PC clears what this PC's own file has of the days up to it too. */
+  private followClear(): void {
+    const clearedAt = Math.max(this.state.stats.clearedAt ?? 0, ...[...this.otherStats.values()].map((pc) => pc.clearedAt ?? 0))
+    if (clearedAt <= (this.ownStats.clearedAt ?? 0)) return
+    this.ownStats = { ...statsAfter(this.ownStats, dayKey(new Date(clearedAt))), clearedAt }
+    this.ownStatsChanged = true
+  }
+
+  /** Writes this PC's reading-time file, if anything was read since. */
+  private flushOwnStats(): void {
+    if (!this.statsPerPC || !this.ownStatsChanged) return
+    try {
+      mkdirSync(this.statsDir, { recursive: true })
+    } catch {
+      return
+    }
+    if (this.writeJson(join(this.statsDir, `${this.deviceId}.json`), this.ownStats)) this.ownStatsChanged = false
+  }
+
+  /** The reading time shown: in a synced folder, the library's own and every PC's added up (totalReadingTime). */
+  private readingTime(): ReadingStats {
+    if (!this.statsPerPC) return this.state.stats
+    return totalReadingTime(this.state.stats, [this.ownStats, ...this.otherStats.values()], this.tombstones.books)
+  }
+
   // ---- books and collections removed (tombstones.json, C2) --------------------------------
 
   /** the books and collections removed, as this PC knows them */
@@ -1147,7 +1250,9 @@ export class LibraryStore {
    * Pending local edits win (they are written right after and reach the other PC).
    */
   watchExternalChanges(onChange: (change: { library: boolean; bookId?: string }) => void): void {
+    const first = !this.onExternalChange
     this.onExternalChange = onChange
+    if (first) this.readStatsFiles()
     if (this.watcher) return
     try {
       this.watcher = watch(this.root, { recursive: true }, (_event, name) => {
@@ -1165,6 +1270,15 @@ export class LibraryStore {
               this.mergeConflictCopies()
             }, 1000)
           )
+          return
+        }
+        const statsFile = /^stats\/([\w-]+\.json)$/.exec(rel)
+        if (statsFile) {
+          void readLater(join(this.statsDir, statsFile[1])).then((json) => {
+            if (this.written.get(join(this.statsDir, statsFile[1])) === json || !this.takeStatsFile(statsFile[1], json)) return
+            this.followClear()
+            onChange({ library: true })
+          })
           return
         }
         const bookData = /^data\/([\w-]+)\.json$/.exec(rel)
@@ -1379,7 +1493,18 @@ export class LibraryStore {
       if (mine) mine.bookIds = [...new Set([...mine.bookIds, ...ids])]
       else this.state.collections.push({ ...c, bookIds: ids })
     }
-    mergeStats(this.state.stats, other.stats, (id) => idMap.get(id))
+    // (a synced library's reading time is its own and each PC's file's: totalReadingTime)
+    const pcs: ReadingStats[] = []
+    try {
+      for (const name of readdirSync(join(otherRoot, 'stats'))) {
+        const text = readNow(join(otherRoot, 'stats', name))
+        const value = /^[\w-]{1,64}\.json$/.test(name) && text !== null ? parseJson(text) : undefined
+        if (value && typeof value === 'object') pcs.push(parseStats(value))
+      }
+    } catch {
+      // no reading-time files: a library not synced, or synced by 1.10
+    }
+    mergeStats(this.state.stats, totalReadingTime(other.stats, pcs), (id) => idMap.get(id))
     if (options.takeSettings) this.state.settings = other.settings
     this.flushLibrary()
     return added
@@ -1435,7 +1560,7 @@ export class LibraryStore {
       books: this.state.books,
       collections: this.state.collections,
       settings: this.state.settings,
-      stats: this.state.stats,
+      stats: this.readingTime(),
       userName: this.userName
     }
   }
@@ -1446,7 +1571,9 @@ export class LibraryStore {
   addReadingTime(seconds: number, date = new Date(), bookId?: string): void {
     if (!(seconds > 0) || seconds > 3600) return
     const add = Math.round(seconds)
-    const stats = this.state.stats
+    // (in a synced folder, in this PC's own file: totalReadingTime)
+    const stats = this.statsPerPC ? this.ownStats : this.state.stats
+    if (this.statsPerPC) this.ownStatsChanged = true
     const key = dayKey(date)
     stats.days[key] = (stats.days[key] ?? 0) + add
     const hours = ((stats.hours ??= {})[key.slice(0, 7)] ??= new Array<number>(24).fill(0))
@@ -1459,12 +1586,17 @@ export class LibraryStore {
   }
 
   todaySeconds(date = new Date()): number {
-    return this.state.stats.days[dayKey(date)] ?? 0
+    return this.readingTime().days[dayKey(date)] ?? 0
   }
 
   clearStats(): void {
     // (after any clear before it, whatever this clock says: another PC's reading time from before isn't merged back)
-    this.state.stats = { ...emptyStats(), clearedAt: Math.max(Date.now(), (this.state.stats.clearedAt ?? 0) + 1) }
+    const before = Math.max(this.readingTime().clearedAt ?? 0, this.state.stats.clearedAt ?? 0)
+    this.state.stats = { ...emptyStats(), clearedAt: Math.max(Date.now(), before + 1) }
+    if (this.statsPerPC) {
+      this.ownStats = { ...emptyStats(), clearedAt: this.state.stats.clearedAt }
+      this.ownStatsChanged = true
+    }
     this.scheduleSave()
   }
 
@@ -1746,7 +1878,13 @@ export class LibraryStore {
     for (const book of removed) this.tombstones.books[book.id] = at
     for (const c of this.state.collections) c.bookIds = c.bookIds.filter((id) => !set.has(id))
     // a removed book takes its reading time with it; the daily totals stay
-    for (const id of set) delete this.state.stats.books?.[id]
+    for (const id of set) {
+      delete this.state.stats.books?.[id]
+      if (this.ownStats.books?.[id]) {
+        delete this.ownStats.books[id]
+        this.ownStatsChanged = true
+      }
+    }
     this.scheduleSave()
     // (a page asked for just now opens its comic once more: the file is let go after that)
     await Promise.allSettled(this.partReads)
