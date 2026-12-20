@@ -314,6 +314,7 @@ describe("a book's data written by two PCs on one synced folder", () => {
     a.changeNotes(id, [{ list: 'annotations', op: 'put', item: hl('A1', 30) }])
     expect(a.reloadBookData(id)).toBe(false)
     vi.advanceTimersByTime(400)
+    await a.savesDone()
     expect(saved().annotations.map((n) => n.id).sort()).toEqual(['A1', 'B1'])
     expect(saved().deleted?.map((d) => d.id)).toEqual(['seed'])
     expect(shown(a, id)).toEqual(['A1', 'B1'])

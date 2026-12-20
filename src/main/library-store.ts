@@ -14,7 +14,7 @@ import {
   watch,
   writeFileSync
 } from 'fs'
-import { open, readdir, readFile, rm, stat, writeFile } from 'fs/promises'
+import { mkdir, open, readdir, readFile, rm, stat, writeFile } from 'fs/promises'
 import { gunzipSync, gzip } from 'zlib'
 import { basename, join } from 'path'
 import {
@@ -87,6 +87,20 @@ import { PAPERS, TYPE_STYLE_TYPOGRAPHY, TYPE_STYLES } from '../shared/reader-the
 
 
 const EMPTY_BOOK_DATA = (): BookData => ({ annotations: [], bookmarks: [] })
+
+/** A file's text now, or null when it is missing or can't be read. */
+function readNow(path: string): string | null {
+  try {
+    return readFileSync(path, 'utf8')
+  } catch {
+    return null
+  }
+}
+
+/** A file's text, read away from this thread (a cloud file may have to come down), or null. */
+function readLater(path: string): Promise<string | null> {
+  return readFile(path, 'utf8').catch(() => null)
+}
 
 /** A book's data as parsed from its file, with lists that hold only records. */
 function bookDataFrom(value: unknown): BookData {
@@ -741,14 +755,14 @@ export class LibraryStore {
   private scheduleSave(): void {
     if (this.closed) return
     if (this.saveTimer) clearTimeout(this.saveTimer)
-    this.saveTimer = setTimeout(() => this.flushLibrary(), 250)
+    this.saveTimer = setTimeout(() => this.flushLibraryLater(), 250)
   }
 
   /** Schedules a write of library.json for a change only of reading: within READING_SAVE_MS, not each time. */
   private scheduleReadingSave(): void {
     // (a write already waiting takes it along)
     if (this.closed || this.saveTimer || this.readingTimer) return
-    this.readingTimer = setTimeout(() => this.flushLibrary(), READING_SAVE_MS)
+    this.readingTimer = setTimeout(() => this.flushLibraryLater(), READING_SAVE_MS)
   }
 
   /** Writes library.json now if a change waits for it (a reader window closed: its place, its size). */
@@ -756,7 +770,39 @@ export class LibraryStore {
     if (this.readingTimer || this.saveTimer) this.flushLibrary()
   }
 
-  flushLibrary(): void {
+  /** library.json being read for a save on a timer */
+  private libraryRead: Promise<void> | null = null
+  /** saves on a timer waiting for their file to be read */
+  private savesWaiting = new Set<Promise<void>>()
+
+  /** Done when the saves made on a timer that wait for their file to be read are made (tests). */
+  async savesDone(): Promise<void> {
+    while (this.savesWaiting.size) await Promise.all([...this.savesWaiting])
+  }
+
+  private waitFor(save: Promise<void>): Promise<void> {
+    this.savesWaiting.add(save)
+    void save.finally(() => this.savesWaiting.delete(save))
+    return save
+  }
+
+  /**
+   * A save on a timer. In a synced folder library.json is read first away from this thread
+   * (a cloud file may have to come down), then the save is made if it is still due.
+   */
+  private flushLibraryLater(): void {
+    if (!this.onExternalChange) return this.flushLibrary()
+    if (this.libraryRead) return
+    this.libraryRead = this.waitFor(
+      readLater(this.libraryFile).then((json) => {
+        this.libraryRead = null
+        if (this.saveTimer || this.readingTimer) this.flushLibrary(json)
+      })
+    )
+  }
+
+  /** Writes library.json; in a synced folder, `json` is the file as it was just read (null: none), else it is read now. */
+  flushLibrary(json?: string | null): void {
     if (this.saveTimer) {
       clearTimeout(this.saveTimer)
       this.saveTimer = null
@@ -776,7 +822,7 @@ export class LibraryStore {
     }
     // a synced folder: another PC's removals and library.json are merged in, not written over
     this.flushTombstones()
-    this.takeInOtherPC()
+    this.takeInOtherPC(json === undefined ? readNow(this.libraryFile) : json)
     const id = randomUUID()
     const at = Date.now()
     this.state.sync = nextLineage(id, at, this.lineage)
@@ -791,13 +837,8 @@ export class LibraryStore {
   }
 
   /** In a synced folder, right before library.json is written: what another PC wrote to it since this PC last read or wrote it, merged in. */
-  private takeInOtherPC(): void {
-    let json: string
-    try {
-      json = readFileSync(this.libraryFile, 'utf8')
-    } catch {
-      return
-    }
+  private takeInOtherPC(json: string | null): void {
+    if (json === null) return
     if (json === this.libraryOnDisk || json === this.written.get(this.libraryFile)) return
     const theirs = this.libraryFromText(json)
     if (!theirs) return
@@ -873,31 +914,36 @@ export class LibraryStore {
       () =>
         new Promise<void>((done) => {
           gzip(text, { level: 1 }, (err, packed) => {
-            if (!err) this.keepVersion(id, packed, at)
-            done()
+            if (err) done()
+            else void this.keepVersion(id, packed, at).finally(done)
           })
         })
     )
   }
 
-  private keepVersion(id: string, packed: Buffer, at: number): void {
+  /** (its disk work away from this thread) */
+  private async keepVersion(id: string, packed: Buffer, at: number): Promise<void> {
     this.versions.set(id, packed)
-    for (const old of versionsToForget([...this.versions].map(([key, value]) => ({ key, bytes: Buffer.byteLength(value) })))) {
+    // (a version not packed yet counts by its length)
+    for (const old of versionsToForget([...this.versions].map(([key, value]) => ({ key, bytes: value.length })))) {
       this.versions.delete(old)
       this.versionTimes.delete(old)
     }
-    if (!this.versionsDir) return
+    const dir = this.versionsDir
+    if (!dir) return
     try {
-      mkdirSync(this.versionsDir, { recursive: true })
-      writeFileSync(join(this.versionsDir, `${at}-${id}.json.gz`), packed)
-      const kept = readdirSync(this.versionsDir)
-        .filter((name) => name.endsWith('.json.gz'))
-        .map((name) => {
-          const info = statSync(join(this.versionsDir!, name))
-          return { key: name, bytes: info.size, at: info.mtimeMs }
-        })
-        .sort((a, b) => a.at - b.at)
-      for (const old of versionsToForget(kept)) rmSync(join(this.versionsDir, old), { force: true })
+      await mkdir(dir, { recursive: true })
+      await writeFile(join(dir, `${at}-${id}.json.gz`), packed)
+      const kept = await Promise.all(
+        (await readdir(dir))
+          .filter((name) => name.endsWith('.json.gz'))
+          .map(async (name) => {
+            const info = await stat(join(dir, name))
+            return { key: name, bytes: info.size, at: info.mtimeMs }
+          })
+      )
+      kept.sort((a, b) => a.at - b.at)
+      for (const old of versionsToForget(kept)) await rm(join(dir, old), { force: true })
     } catch (err) {
       console.warn('Could not keep a version of the library', err)
     }
@@ -1129,12 +1175,18 @@ export class LibraryStore {
           rel,
           setTimeout(() => {
             this.watchTimers.delete(rel)
+            // (read away from this thread: a cloud file may have to come down)
             if (bookData) {
-              if (this.reloadBookData(bookData[1])) onChange({ library: false, bookId: bookData[1] })
+              const id = bookData[1]
+              void readLater(join(this.dataDir, `${id}.json`)).then((json) => {
+                if (this.reloadBookData(id, json)) onChange({ library: false, bookId: id })
+              })
             } else if (rel === 'tombstones.json') {
               if (this.reloadTombstones()) onChange({ library: true })
-            } else if (this.reloadLibrary()) {
-              onChange({ library: true })
+            } else {
+              void readLater(this.libraryFile).then((json) => {
+                if (this.reloadLibrary(json)) onChange({ library: true })
+              })
             }
           }, 300)
         )
@@ -1152,15 +1204,10 @@ export class LibraryStore {
   }
 
   /** Re-reads library.json after an external change; false when nothing changed. */
-  reloadLibrary(): boolean {
+  reloadLibrary(read?: string | null): boolean {
     if (this.saveTimer) return false
-    let json: string
-    try {
-      json = readFileSync(this.libraryFile, 'utf8')
-    } catch {
-      return false
-    }
-    if (json === this.written.get(this.libraryFile)) return false
+    const json = read === undefined ? readNow(this.libraryFile) : read
+    if (json === null || json === this.written.get(this.libraryFile)) return false
     const next = this.libraryFromText(json)
     if (!next) return false
     if (this.readOnly && this.health.problem === 'unreadable') {
@@ -1190,7 +1237,7 @@ export class LibraryStore {
    * highlights and bookmarks are merged with the ones here, note by note: one this PC has
    * that the other PC's file hasn't is kept, and written, not lost.
    */
-  reloadBookData(id: string): boolean {
+  reloadBookData(id: string, read?: string | null): boolean {
     if (!this.getBook(id)) return false
     // (a change here waits to be written: the file is merged in right before, and read again after)
     if (this.dataTimers.has(id)) {
@@ -1198,13 +1245,8 @@ export class LibraryStore {
       return false
     }
     const file = join(this.dataDir, `${id}.json`)
-    let json: string
-    try {
-      json = readFileSync(file, 'utf8')
-    } catch {
-      return false
-    }
-    if (json === this.written.get(file)) return false
+    const json = read === undefined ? readNow(file) : read
+    if (json === null || json === this.written.get(file)) return false
     this.written.set(file, json)
     const cached = this.bookData.get(id)
     const value = parseJson(json)
@@ -1238,15 +1280,9 @@ export class LibraryStore {
    * In a synced folder, right before a book's data is written: what another PC wrote to the
    * file since this PC last read or wrote it is merged in (mergeBookData), not written over.
    */
-  private takeInOtherPCData(id: string, ours: BookData): BookData {
+  private takeInOtherPCData(id: string, ours: BookData, json: string | null): BookData {
     const file = join(this.dataDir, `${id}.json`)
-    let json: string
-    try {
-      json = readFileSync(file, 'utf8')
-    } catch {
-      return ours
-    }
-    if (json === this.written.get(file)) return ours
+    if (json === null || json === this.written.get(file)) return ours
     const value = parseJson(json)
     if (!isBookDataShape(value)) return ours
     const merged = mergeBookData(ours, bookDataFrom(value), 'ours')
@@ -2007,15 +2043,11 @@ export class LibraryStore {
       () =>
         new Promise<void>((done) => {
           gzip(notes, { level: 1 }, (err, packed) => {
-            try {
-              if (!err) {
-                mkdirSync(dir, { recursive: true })
-                writeFileSync(join(dir, `${id}.json.gz`), packed)
-              }
-            } catch (failed) {
-              console.warn('Could not keep the notes of a book', failed)
-            }
-            done()
+            if (err) return done()
+            mkdir(dir, { recursive: true })
+              .then(() => writeFile(join(dir, `${id}.json.gz`), packed))
+              .catch((failed) => console.warn('Could not keep the notes of a book', failed))
+              .finally(done)
           })
         })
     )
@@ -2151,7 +2183,7 @@ export class LibraryStore {
     if (timer) clearTimeout(timer)
     this.dataTimers.set(
       id,
-      setTimeout(() => this.flushBookData(id), 400)
+      setTimeout(() => this.flushBookDataLater(id), 400)
     )
   }
 
@@ -2182,14 +2214,26 @@ export class LibraryStore {
     return changed
   }
 
-  flushBookData(id: string): void {
+  /** A save of a book's data on a timer: in a synced folder its file is read away from this thread first. */
+  private flushBookDataLater(id: string): void {
+    if (!this.onExternalChange) return this.flushBookData(id)
+    void this.waitFor(
+      readLater(join(this.dataDir, `${id}.json`)).then((json) => {
+        if (this.dataTimers.has(id)) this.flushBookData(id, json)
+      })
+    )
+  }
+
+  /** Writes a book's data; in a synced folder, `json` is its file as just read (null: none), else it is read now. */
+  flushBookData(id: string, json?: string | null): void {
     const timer = this.dataTimers.get(id)
     if (timer) clearTimeout(timer)
     this.dataTimers.delete(id)
     const data = this.bookData.get(id)
     // a data file that couldn't be read is never written over this session
     if (!data || !this.getBook(id) || this.bookDataIssues.has(id)) return
-    const written = this.onExternalChange ? this.takeInOtherPCData(id, data) : data
+    const file = join(this.dataDir, `${id}.json`)
+    const written = this.onExternalChange ? this.takeInOtherPCData(id, data, json === undefined ? readNow(file) : json) : data
     if (this.writeJson(join(this.dataDir, `${id}.json`), written)) this.rememberNotes(id, written)
     if (this.dataReloadsWaiting.delete(id) && this.reloadBookData(id)) this.onExternalChange?.({ library: false, bookId: id })
   }

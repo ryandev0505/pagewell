@@ -51,10 +51,12 @@ describe('library.json from two PCs', () => {
     vi.useFakeTimers()
     a.createCollection('Made on A')
     vi.advanceTimersByTime(250)
+    await a.savesDone()
     b.createCollection('Made on B')
     // A's library.json comes while B's save waits: its reload is put off to that save
     expect(b.reloadLibrary()).toBe(false)
     vi.advanceTimersByTime(250)
+    await b.savesDone()
     expect(names(onDisk().collections)).toEqual(['Made on A', 'Made on B'])
     expect(a.reloadLibrary()).toBe(true)
     expect(names(a.getState().collections)).toEqual(['Made on A', 'Made on B'])
@@ -275,6 +277,7 @@ describe('two PCs taking in each other’s library.json', () => {
       for (const store of [a, b]) {
         store.reloadLibrary()
         vi.advanceTimersByTime(1000)
+        await store.savesDone()
         const now = readFileSync(libraryFile(), 'utf8')
         if (now !== last) writes.push(`round ${round}`)
         last = now
@@ -308,6 +311,7 @@ describe('copies cloud clients kept, listing books in other orders', () => {
       for (const store of [b, withBackups, a]) {
         store.reloadLibrary()
         vi.advanceTimersByTime(1000)
+        await store.savesDone()
         const now = readFileSync(libraryFile(), 'utf8')
         if (now !== last) writes.push(round)
         last = now
