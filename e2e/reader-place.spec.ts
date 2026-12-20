@@ -376,28 +376,52 @@ test.describe.serial('The place a reader is at', () => {
   })
 
   test('a saved place that points at nothing opens its chapter, and a real place is saved', async () => {
-    const id = await ctx.library.evaluate(async () => (await window.folio.getLibrary()).books.find((b) => b.title.includes('Wonderland'))!.id)
-    // chapter II's file: past the end of a paragraph's text (as a place saved in another edition
-    // can be), and down a path that leads to nothing
-    const chapter = 'epubcfi(/6/8!/4/2[pgepubid00004]'
-    for (const damaged of [`${chapter}/12/1:99999)`, `${chapter}/900/1:0)`]) {
-      await ctx.library.evaluate(([book, location]) => window.folio.saveBookData(book, { location, progress: 0.1 }), [id, damaged])
-      const reader = await openReader(ctx.app, ctx.library, 'Wonderland')
-      await waitReady(reader)
-      const opened = await settled(reader)
-      expect(opened.section, `opened at ${damaged}`).toBe(3)
-      expect(opened.page).toBe(1)
-      expect(opened.place).not.toBe(damaged)
-      expect(opened.saved).toBe(opened.place)
-      // ...a place there is
-      expect(
-        await reader.evaluate((place) => {
-          const engine = (window as any).__folioReader.getEngine()
-          const contents = engine.rendition.getContents().find((c: any) => c.sectionIndex === engine.sectionOf(place))
-          return !!contents?.range(place)
-        }, opened.place)
-      ).toBe(true)
-      await reader.close()
+    // (in a book read from left to right, and in one read from right to left, whose chapters
+    // begin at their right)
+    const zip = await JSZip.loadAsync(readFileSync(join(FIXTURES, 'alice.epub')))
+    const opf = await zip.file('OEBPS/content.opf')!.async('string')
+    zip.file(
+      'OEBPS/content.opf',
+      opf
+        .replace('<spine toc="ncx2">', '<spine toc="ncx2" page-progression-direction="rtl">')
+        .replace("Alice's Adventures in Wonderland", 'Alice from the Right')
+        .replace(/(<dc:identifier[^>]*>)/, '$1rtl-')
+    )
+    const path = join(mkdtempSync(join(tmpdir(), 'pagewell-rtl-')), 'rtl.epub')
+    writeFileSync(path, await zip.generateAsync({ type: 'nodebuffer' }))
+    const books = await ctx.library.evaluate(async (p) => {
+      const count = (await window.folio.getLibrary()).books.length
+      await window.folio.importFiles([p])
+      return count
+    }, path)
+    await expect
+      .poll(() => ctx.library.evaluate(async () => (await window.folio.getLibrary()).books.filter((b) => b.metadataReady).length))
+      .toBe(books + 1)
+
+    for (const title of ['Wonderland', 'Alice from the Right']) {
+      const id = await ctx.library.evaluate(async (t) => (await window.folio.getLibrary()).books.find((b) => b.title.includes(t))!.id, title)
+      // chapter II's file: past the end of a paragraph's text (as a place saved in another edition
+      // can be), and down a path that leads to nothing
+      const chapter = 'epubcfi(/6/8!/4/2[pgepubid00004]'
+      for (const damaged of [`${chapter}/12/1:99999)`, `${chapter}/900/1:0)`]) {
+        await ctx.library.evaluate(([book, location]) => window.folio.saveBookData(book, { location, progress: 0.1 }), [id, damaged])
+        const reader = await openReader(ctx.app, ctx.library, title)
+        await waitReady(reader)
+        const opened = await settled(reader)
+        expect(opened.section, `${title} opened at ${damaged}`).toBe(3)
+        expect(opened.page, `${title}: the chapter's first page`).toBe(1)
+        expect(opened.place).not.toBe(damaged)
+        expect(opened.saved).toBe(opened.place)
+        // ...a place there is
+        expect(
+          await reader.evaluate((place) => {
+            const engine = (window as any).__folioReader.getEngine()
+            const contents = engine.rendition.getContents().find((c: any) => c.sectionIndex === engine.sectionOf(place))
+            return !!contents?.range(place)
+          }, opened.place)
+        ).toBe(true)
+        await reader.close()
+      }
     }
   })
 

@@ -18,6 +18,7 @@ import Views from 'epubjs/src/managers/helpers/views'
 import IframeView from 'epubjs/src/managers/views/iframe'
 import Locations from 'epubjs/src/locations'
 import Mapping from 'epubjs/src/mapping'
+import { firstDrawn } from './chapter-starts'
 import { insertedIn } from './dashes'
 import { rawOffset, SHY, visibleOffset } from './hyphenation'
 import { tokenOffsets } from './text-ranges'
@@ -545,20 +546,34 @@ function patchTextWidth(): void {
 /**
  * A place past the end of its text (one saved in another edition of the book) points at nothing:
  * epub.js threw looking for where on the chapter it is, the chapter shown at it was never shown,
- * and the book stayed at "opening". It is at the chapter's start instead, as a place whose path
- * leads nowhere already was. Only where a place is shown: a mark on such text is not drawn, as
- * before.
+ * and the book stayed at "opening". It is at the chapter's start instead, as is a place whose path
+ * leads nowhere, or a link to a name the chapter doesn't have. Only where a place is shown: a
+ * mark on such text is not drawn, as before.
+ *
+ * The chapter's start is where its first letter or picture is: epub.js gave the left edge of
+ * the chapter for all three, which is its end in a book read from right to left.
  */
 function patchPlaceNowhere(): void {
   type Position = { left: number; top: number }
-  const proto = (Contents as unknown as { prototype: { locationOf(target: string, ignoreClass?: string): Position } }).prototype
+  const proto = (Contents as unknown as { prototype: { document?: Document; locationOf(target: string, ignoreClass?: string): Position } })
+    .prototype
   const locationOf = proto.locationOf
+  const Cfi = EpubCFI as unknown as new (cfi?: string) => { isCfiString(s: unknown): boolean; toRange(doc: Document, ignoreClass?: string): Range | null }
+  const cfi = new Cfi()
+  const found = (doc: Document, target: string, ignoreClass?: string): boolean => {
+    if (cfi.isCfiString(target)) return !!new Cfi(target).toRange(doc, ignoreClass)
+    const name = target.indexOf('#')
+    return name < 0 || !!doc.getElementById(target.slice(name + 1))
+  }
   proto.locationOf = function (target, ignoreClass) {
+    const doc = this.document
     try {
-      return locationOf.call(this, target, ignoreClass)
+      if (!doc || found(doc, target, ignoreClass)) return locationOf.call(this, target, ignoreClass)
     } catch {
-      return { left: 0, top: 0 }
+      // (past the end of its text)
     }
+    const first = doc?.body && firstDrawn(doc.body)
+    return { left: first ? first.box.left : 0, top: 0 }
   }
 }
 
