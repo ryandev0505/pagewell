@@ -84,6 +84,26 @@ describe('mergeLibraries', () => {
     expect(merged.settings).toMatchObject({ librarySort: 'title', libraryView: 'list' })
   })
 
+  it('merges the settings field by field inside the reader settings, goals and a type style’s layout', () => {
+    const settings = structuredClone(DEFAULT_SETTINGS)
+    const start = lib([], [], { settings })
+    const ours = lib([], [], {
+      settings: { ...settings, reader: { ...settings.reader, fontSize: 120, customizations: { book: { lineHeight: 1.8 } as never } }, goals: { ...settings.goals, dailyMinutes: 45 } }
+    })
+    const theirs = lib([], [], {
+      settings: { ...settings, reader: { ...settings.reader, paper: 'kraft', customizations: { book: { fontFamily: 'Georgia' } as never } }, goals: { ...settings.goals, enabled: !settings.goals.enabled } }
+    })
+    for (const merged of [merge(start, ours, theirs), merge(start, theirs, ours)]) {
+      expect(merged.settings.reader).toMatchObject({ fontSize: 120, paper: 'kraft', customizations: { book: { lineHeight: 1.8, fontFamily: 'Georgia' } } })
+      expect(merged.settings.goals).toMatchObject({ dailyMinutes: 45, enabled: !settings.goals.enabled })
+    }
+    // a window's place and size are one thing
+    const moved = lib([], [], { settings: { ...settings, readerBounds: { x: 100, y: 100, width: 800, height: 600 } } })
+    const sized = lib([], [], { settings: { ...settings, readerBounds: { x: 0, y: 0, width: 1200, height: 900 } } })
+    const before = lib([], [], { settings: { ...settings, readerBounds: { x: 0, y: 0, width: 800, height: 600 } } })
+    expect(merge(before, moved, sized).settings.readerBounds).toEqual({ x: 100, y: 100, width: 800, height: 600 })
+  })
+
   it("changes this PC's book records in place, for code that holds one", () => {
     const ours = lib([book('a'), book('b')])
     const held = ours.books[0]

@@ -136,6 +136,27 @@ function mergeFields<T extends object>(base: T | undefined, ours: T, theirs: T):
   return merged as T
 }
 
+/** Settings that are one thing, not merged key by key. */
+const WHOLE_SETTINGS = new Set(['libraryBounds', 'readerBounds'])
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
+
+/**
+ * Settings merged key by key, and so are the objects in them (the reader settings, the goals,
+ * a type style's layout), each key as either PC changed it since `base`, this PC's where both did.
+ */
+function mergeNested(base: unknown, ours: unknown, theirs: unknown, whole = false): unknown {
+  if (whole || !isPlainObject(ours) || !isPlainObject(theirs) || (base !== undefined && !isPlainObject(base))) return same(ours, base) ? theirs : ours
+  const was = (base ?? {}) as Record<string, unknown>
+  const merged: Record<string, unknown> = {}
+  for (const key of new Set([...Object.keys(theirs), ...Object.keys(ours)])) {
+    // (a window's place and size go together)
+    const value = mergeNested(was[key], ours[key], theirs[key], WHOLE_SETTINGS.has(key))
+    if (value !== undefined) merged[key] = value
+  }
+  return merged
+}
+
 /** A record with the fields of another, in place: code that holds the record (an import under way) keeps it. */
 function refill<T extends object>(record: T, fields: T): T {
   for (const key of Object.keys(record)) if (!(key in fields)) delete (record as Record<string, unknown>)[key]
@@ -243,7 +264,7 @@ export function mergeLibraries(base: LibraryFile, ours: LibraryFile, theirs: Lib
     version: 1,
     books: books.sort(byOrder),
     collections: collections.sort(byMaking),
-    settings: mergeFields(base.settings, ours.settings, theirs.settings),
+    settings: mergeNested(base.settings, ours.settings, theirs.settings) as AppSettings,
     stats: theirs.stats,
     // (the files' own restore: tombstones.json can come before the library.json of its restore)
     ...(Math.max(ourRestore, theirRestore) ? { restoredAt: Math.max(ourRestore, theirRestore) } : {}),
