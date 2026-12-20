@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -294,5 +294,20 @@ describe('LibraryStore reading saves', () => {
     expect(JSON.parse(readFileSync(join(dir, 'library.json'), 'utf8')).stats.days['2026-12-13']).toBeUndefined()
     vi.advanceTimersByTime(READING_SAVE_MS)
     expect(JSON.parse(readFileSync(join(dir, 'library.json'), 'utf8')).stats.days['2026-12-13']).toBe(15)
+  })
+})
+
+describe('LibraryStore saves', () => {
+  it("writes through a temp file of its own, not one another PC's save may hold", async () => {
+    const store = new LibraryStore(dir)
+    await store.importFiles([file('Book.epub', 'bytes')])
+    store.flushAll()
+    // another PC sharing the folder is writing library.json through the temp file it would use
+    mkdirSync(join(dir, 'library.json.tmp'))
+    store.updateSettings({ librarySort: 'title' })
+    store.flushLibrary()
+    expect(store.getHealth().saveFailure).toBeUndefined()
+    expect(JSON.parse(readFileSync(join(dir, 'library.json'), 'utf8')).settings.librarySort).toBe('title')
+    expect(readdirSync(dir).filter((name) => name.endsWith('.tmp'))).toEqual(['library.json.tmp'])
   })
 })

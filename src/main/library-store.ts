@@ -146,7 +146,8 @@ function sleepSync(ms: number): void {
  * finally fall back to copying over it. Never throws: returns why it failed, or null.
  */
 function writeJsonSafe(path: string, json: string): SaveFailure | null {
-  const tmp = `${path}.tmp`
+  // (a name of its own: another PC sharing the folder can be writing the same file)
+  const tmp = `${path}.${process.pid}-${randomUUID().slice(0, 8)}.tmp`
   try {
     writeFileSync(tmp, json, 'utf8')
   } catch (err) {
