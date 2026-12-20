@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -309,5 +309,22 @@ describe('LibraryStore saves', () => {
     expect(store.getHealth().saveFailure).toBeUndefined()
     expect(JSON.parse(readFileSync(join(dir, 'library.json'), 'utf8')).settings.librarySort).toBe('title')
     expect(readdirSync(dir).filter((name) => name.endsWith('.tmp'))).toEqual(['library.json.tmp'])
+  })
+})
+
+describe('LibraryStore temp files', () => {
+  it('removes its own left by a save cut short over an hour ago, and nothing else', () => {
+    new LibraryStore(dir).flushAll()
+    const old = (Date.now() - 2 * 60 * 60 * 1000) / 1000
+    const files = {
+      stale: ['library.json.1234-ab12cd34.tmp', 'library.json.tmp', join('data', '0b6a6d1e-3c2f-4a5b-9e8d-7c6b5a4f3e2d.json.99-00ff00ff.tmp')],
+      kept: ['library.json.5678-12345678.tmp', 'readme.tmp', join('data', 'notes.txt')]
+    }
+    for (const name of [...files.stale, ...files.kept]) writeFileSync(join(dir, name), 'x')
+    for (const name of files.stale) utimesSync(join(dir, name), old, old)
+    utimesSync(join(dir, 'readme.tmp'), old, old)
+    new LibraryStore(dir)
+    for (const name of files.stale) expect(existsSync(join(dir, name)), name).toBe(false)
+    for (const name of files.kept) expect(existsSync(join(dir, name)), name).toBe(true)
   })
 })

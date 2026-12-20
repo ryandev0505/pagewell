@@ -497,12 +497,38 @@ export class LibraryStore {
       for (const dir of [root, this.booksDir, this.coversDir, this.dataDir]) {
         if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
       }
+      this.removeStaleTemps()
     }
     this.state = this.load()
     if (this.readOnly && !options.frozen) this.health.readOnly = true
     // what another PC removed stays removed, even if a library.json written without it says otherwise
     this.tombstones = this.readTombstones() ?? emptyTombstones()
     this.state = withoutRemoved(this.state, this.tombstones)
+  }
+
+  /**
+   * Removes this app's temp files that a save cut short (a crash, a power cut) left over an
+   * hour ago: each holds a copy of the library, and in a synced folder it would go to every PC.
+   */
+  private removeStaleTemps(): void {
+    const ownTemp = /\.json(\.\d+-[0-9a-f]{8})?\.tmp$/
+    const before = Date.now() - 60 * 60 * 1000
+    for (const dir of [this.root, this.dataDir]) {
+      let names: string[] = []
+      try {
+        names = readdirSync(dir)
+      } catch {
+        continue
+      }
+      for (const name of names) {
+        if (!ownTemp.test(name)) continue
+        try {
+          if (statSync(join(dir, name)).mtimeMs < before) rmSync(join(dir, name), { force: true })
+        } catch {
+          // (held: the next start tries again)
+        }
+      }
+    }
   }
 
   /** What went wrong with the library's files, if anything. */
