@@ -414,6 +414,8 @@ export interface ReadingStats {
   books?: Record<string, Record<string, number>>
   /** seconds per hour of the day (24 numbers, 0 = midnight) per month YYYY-MM (since 1.3) */
   hours?: Record<string, number[]>
+  /** when the reading time was last cleared: another PC's from before is not merged back (C2) */
+  clearedAt?: number
 }
 
 export interface LibraryState {

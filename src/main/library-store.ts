@@ -393,7 +393,33 @@ export function parseStats(value: unknown): ReadingStats {
       if (Array.isArray(hours) && hours.length === 24) stats.hours![month] = hours.map((n) => (typeof n === 'number' && n > 0 ? n : 0))
     }
   }
+  if (typeof raw.clearedAt === 'number' && Number.isFinite(raw.clearedAt) && raw.clearedAt > 0) stats.clearedAt = raw.clearedAt
   return stats
+}
+
+/**
+ * Reading time from two PCs' copies of one library: the larger value of each (mergeStats). One
+ * cleared later than the other wins: what the other had from before, up to the day of that
+ * clear, is not merged back; what it has of the days after is.
+ */
+export function mergeReadingStats(ours: ReadingStats, theirs: ReadingStats): ReadingStats {
+  const [here, there] = [ours.clearedAt ?? 0, theirs.clearedAt ?? 0]
+  if (here === there) {
+    const merged = structuredClone(theirs)
+    mergeStats(merged, ours)
+    return merged
+  }
+  const [kept, other] = here > there ? [ours, theirs] : [theirs, ours]
+  const day = dayKey(new Date(Math.max(here, there)))
+  const after = (record: Record<string, number>): Record<string, number> => Object.fromEntries(Object.entries(record).filter(([d]) => d > day))
+  const since: ReadingStats = {
+    days: after(other.days),
+    books: Object.fromEntries(Object.entries(other.books ?? {}).map(([id, days]) => [id, after(days)])),
+    hours: Object.fromEntries(Object.entries(other.hours ?? {}).filter(([month]) => month > day.slice(0, 7)))
+  }
+  const merged = structuredClone(kept)
+  mergeStats(merged, since)
+  return merged
 }
 
 /**
@@ -761,8 +787,9 @@ export class LibraryStore {
     this.tombstones = mergeTombstones(this.tombstones, this.readTombstones() ?? emptyTombstones())
     const ours = this.state
     const merged = mergeLibraries(this.baseFor(theirs), ours, theirs, this.tombstones)
-    // reading time from either PC is never lost
-    if (merged.stats !== ours.stats) mergeStats(merged.stats, ours.stats)
+    // reading time from either PC is never lost, unless it was cleared since; a removed book's goes with it
+    merged.stats = mergeReadingStats(ours.stats, theirs.stats)
+    for (const id of Object.keys(this.tombstones.books)) delete merged.stats.books?.[id]
     for (const id of Object.keys(this.tombstones.books)) this.bookData.delete(id)
     this.state = merged
     this.lineage = [...new Set([...lineageIds(theirs), ...this.lineage])].slice(0, 64)
@@ -1374,7 +1401,8 @@ export class LibraryStore {
   }
 
   clearStats(): void {
-    this.state.stats = emptyStats()
+    // (after any clear before it, whatever this clock says: another PC's reading time from before isn't merged back)
+    this.state.stats = { ...emptyStats(), clearedAt: Math.max(Date.now(), (this.state.stats.clearedAt ?? 0) + 1) }
     this.scheduleSave()
   }
 
