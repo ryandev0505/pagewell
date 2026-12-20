@@ -1,15 +1,15 @@
 import { create } from 'zustand'
 import type { DictionaryId } from '@shared/dictionary'
 import type { ChineseScript } from '@shared/language'
-import type { Annotation, BookData, BookDataSave, Bookmark, BookRecord, ChineseDisplay, HighlightColor } from '@shared/types'
+import type { Annotation, BookData, BookDataSave, Bookmark, BookRecord, ChineseDisplay, HighlightColor, TextQuote } from '@shared/types'
 import { useAppStore } from '../lib/app-store'
 import { getLanguage } from '../lib/i18n'
 import { shownScript } from './chinese'
-import type { BookNote, ReaderEngine, Relocation, SearchResult, SelectionInfo, TocItem } from './engine/types'
+import type { BookNote, QuoteRequest, ReaderEngine, Relocation, SearchResult, SelectionInfo, TocItem } from './engine/types'
 import type { EpubEngine } from './engine/epub-engine'
 import type { PdfEngine } from './engine/pdf-engine'
 import { dictionaryFor } from './lookup'
-import { namedPages } from './pages'
+import { LOCATIONS_VERSION, namedPages } from './pages'
 
 export type ReaderPanel = 'toc' | 'appearance' | 'search' | null
 export type NotesTab = 'notes' | 'bookmarks'
@@ -312,6 +312,22 @@ function setBookmarks(bookmarks: Bookmark[]): void {
   persist({ bookmarks })
 }
 
+/**
+ * Saves what is taken from the book file about highlights and bookmarks (their quotes, where
+ * they lie): every such change, and only those, is saved here. It is no edit of them
+ * (BookDataSave.derived): their updatedAt stays as it is.
+ */
+function setAnchors(annotations: Annotation[] | null, bookmarks: Bookmark[] | null): void {
+  // (a list not changed is not sent: an empty key would empty it)
+  const patch: Partial<BookData> = {}
+  if (annotations) patch.annotations = annotations
+  if (bookmarks) patch.bookmarks = bookmarks
+  if (!annotations && !bookmarks) return
+  useReader.setState((s) => ({ data: { ...s.data, ...patch } }))
+  if (annotations) engine?.setAnnotations(annotations)
+  persist(patch, { derived: true })
+}
+
 function newId(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
 }
@@ -350,6 +366,7 @@ export function addHighlight(sel: SelectionInfo, color: HighlightColor): Annotat
   setAnnotations([...useReader.getState().data.annotations, annotation])
   engine?.clearSelection()
   useReader.setState({ selection: null })
+  void takeQuotes()
   return annotation
 }
 
@@ -395,6 +412,65 @@ export async function toggleBookmark(): Promise<void> {
     createdAt: Date.now()
   }
   setBookmarks([...bookmarks, bookmark])
+  void takeQuotes()
+}
+
+// ------------------------------------------------------------- quotes (C1)
+
+/** The book file, and our version of its chapters' markup, the CFIs of this book are made in now. */
+function fileKey(): string | undefined {
+  const hash = useReader.getState().book?.hash
+  return hash ? `${hash}/${LOCATIONS_VERSION}` : undefined
+}
+
+let taking: Promise<void> | null = null
+let takeAgain = false
+
+/**
+ * Takes the quote of every highlight and bookmark that has none yet, where its CFI still holds
+ * the words it was made on: a new one, and once each of those made before quotes were kept.
+ * Not an edit of them: updatedAt stays. They are saved the way every change to them is.
+ */
+export function takeQuotes(): Promise<void> {
+  if (taking) {
+    takeAgain = true
+    return taking
+  }
+  taking = (async () => {
+    do {
+      takeAgain = false
+      await takeQuotesOnce()
+    } while (takeAgain)
+  })().finally(() => (taking = null))
+  return taking
+}
+
+async function takeQuotesOnce(): Promise<void> {
+  const e = engine
+  const key = fileKey()
+  if (!e?.quotesOf || !key) return
+  const { annotations, bookmarks } = useReader.getState().data
+  const items: QuoteRequest[] = [
+    ...annotations.filter((a) => a.cfi && !a.quote).map((a) => ({ id: a.id, cfi: a.cfi!, text: a.text })),
+    ...bookmarks.filter((b) => b.cfi && !b.quote && b.excerpt).map((b) => ({ id: b.id, cfi: b.cfi!, text: b.excerpt!, page: true }))
+  ]
+  if (!items.length) return
+  const quotes = await e.quotesOf(items)
+  if (engine !== e || fileKey() !== key || !quotes.size) return
+  const asked = new Map(items.map((item) => [item.id, item.cfi]))
+  // (onto the lists as they are now: one may have been changed or removed meanwhile)
+  const quoted = <T extends { id: string; cfi?: string; quote?: TextQuote }>(list: T[]): T[] | null => {
+    let changed = false
+    const next = list.map((x) => {
+      const quote = quotes.get(x.id)
+      if (!quote || x.quote || x.cfi !== asked.get(x.id)) return x
+      changed = true
+      return { ...x, quote, anchoredIn: key }
+    })
+    return changed ? next : null
+  }
+  const data = useReader.getState().data
+  setAnchors(quoted(data.annotations), quoted(data.bookmarks))
 }
 
 export function removeBookmark(id: string): void {
