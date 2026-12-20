@@ -51,8 +51,10 @@ async function settled(page: Page): Promise<At> {
   for (let i = 0; i < 75; i++) {
     await page.waitForTimeout(200)
     const now = await at(page)
+    // (on a busy PC epub.js can lay a new size of type out for longer than the page is looked at)
+    const busy = await page.evaluate(() => !!(window as any).__folioReader.getEngine()?.rendition?.q?.running)
     const key = JSON.stringify(now)
-    still = now && key === last ? still + 1 : 0
+    still = now && !busy && key === last ? still + 1 : 0
     last = key
     if (still >= 3) return now!
   }
