@@ -195,6 +195,25 @@ describe("highlights and bookmarks from two PCs' stores on one folder", () => {
     expect(shown(b, id)).toEqual([])
   })
 
+  it("a restore from a backup on another PC is taken as it is, and a copy from before it doesn't undo it", async () => {
+    const { a, b, id, file } = await twoPCs()
+    const before = readFileSync(file, 'utf8')
+    a.changeNotes(id, [{ list: 'annotations', op: 'put', item: hl('after the backup', 10) }])
+    a.flushBookData(id)
+    expect(b.reloadBookData(id)).toBe(true)
+    expect(shown(b, id)).toEqual(['after the backup', 'seed'])
+    // the library is restored (on A, say) from a backup made before that highlight
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(before), restoredAt: 500 }))
+    expect(b.reloadBookData(id)).toBe(true)
+    expect(shown(b, id)).toEqual(['seed'])
+    // a PC that hadn't taken the restore writes its copy from before: the restore stands
+    writeFileSync(file, readFileSync(file, 'utf8').replace(',"restoredAt":500', '').replace('"annotations":[', `"annotations":[${JSON.stringify(hl('stale', 20))},`))
+    expect(b.reloadBookData(id)).toBe(true)
+    expect(shown(b, id)).toEqual(['seed'])
+    b.flushBookData(id)
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({ restoredAt: 500, annotations: [{ id: 'seed' }] })
+  })
+
   it('turning sync on or off keeps the highlights of both libraries, whichever file is newer', async () => {
     const a = new LibraryStore(pcA)
     const { added } = await a.importFiles([file('Book.epub', 'bytes')])

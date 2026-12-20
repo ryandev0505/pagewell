@@ -3,7 +3,7 @@
 import { copyFileSync, existsSync, linkSync, mkdirSync, readdirSync, renameSync, rmSync, statfsSync, writeFileSync } from 'fs'
 import { open, rename } from 'fs/promises'
 import { basename, dirname, join } from 'path'
-import { isLibraryShape, parseJson, readTextFile } from './library-files'
+import { isBookDataShape, isLibraryShape, parseJson, readTextFile } from './library-files'
 import { formatOfFile } from '../shared/types'
 import { writeZip, ZipError, ZipReader, type ZipSource } from './zip'
 
@@ -266,7 +266,7 @@ const SPARE_BYTES = 64 * 1024 * 1024
  * The whole backup is checked again first (the file may have changed since it was picked),
  * and it must fit on the disk with room to spare.
  */
-async function unpack(file: string, root: string, staging: string, options: RestoreOptions): Promise<void> {
+async function unpack(file: string, root: string, staging: string, options: RestoreOptions, stamp: number): Promise<void> {
   const zip = await openBackup(file)
   try {
     const { bytes } = await checkBackup(zip)
@@ -283,6 +283,15 @@ async function unpack(file: string, root: string, staging: string, options: Rest
       const target = join(staging, 'books', name)
       const before = join(root, 'books', name)
       if (!existsSync(target) && existsSync(before)) linkOrCopy(before, target)
+    }
+    // each book's data says when it was restored: another PC sharing the library takes it as it
+    // is, rather than merging its own copy from before into it, which would undo the restore
+    for (const name of readdirSync(join(staging, 'data'))) {
+      if (!/^[\w-]+\.json$/.test(name)) continue
+      const path = join(staging, 'data', name)
+      const read = readTextFile(path)
+      const data = read.kind === 'ok' ? parseJson(read.text) : undefined
+      if (isBookDataShape(data)) writeFileSync(path, JSON.stringify({ ...(data as object), restoredAt: stamp }))
     }
   } finally {
     await zip.close()
@@ -307,7 +316,7 @@ export async function restoreLibrary(file: string, root: string, options: Restor
     if (options.crashAt === step) throw new Error(`stopped at ${step}`)
   }
   try {
-    await unpack(file, root, journal.staging, options)
+    await unpack(file, root, journal.staging, options, stamp)
   } catch (err) {
     removeIfPossible(journal.staging)
     throw err

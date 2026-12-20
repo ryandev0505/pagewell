@@ -38,7 +38,7 @@ import {
   readTextFile
 } from './library-files'
 import { booksInFolder, copyWhole, firstLine, MAX_FOLDER_FILES, SAVE_EVERY_FILES } from './import-files'
-import { applyNoteChanges, canonicalJson, mergeNotes } from './notes-merge'
+import { applyNoteChanges, canonicalJson, laterRestore, mergeNotes } from './notes-merge'
 import { bookKind } from './book-kind'
 import { closeAllComics, closeComic, comicContents, comicPage, zippedFb2 } from './comic'
 import {
@@ -823,9 +823,11 @@ export class LibraryStore {
       return true
     }
     const theirs = bookDataFrom(value)
-    const merged = { ...theirs, ...mergeNotes(cached, theirs) }
+    // (a copy from a later restore is taken as it is; one from before the restore here, not at all)
+    const restored = laterRestore(cached, theirs)
+    const merged = restored === 'theirs' ? theirs : restored === 'ours' ? cached : { ...theirs, ...mergeNotes(cached, theirs) }
     this.bookData.set(id, merged)
-    if (canonicalJson(notesOf(merged)) !== canonicalJson(notesOf(theirs))) this.scheduleBookData(id)
+    if (restored === 'ours' || canonicalJson(notesOf(merged)) !== canonicalJson(notesOf(theirs))) this.scheduleBookData(id)
     return true
   }
 

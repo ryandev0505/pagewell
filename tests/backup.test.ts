@@ -148,6 +148,8 @@ describe('backups', () => {
     const restored = new LibraryStore(root, 'en')
     expect(restored.getState().books.map((b) => b.id).sort()).toEqual(added.map((b) => b.id).sort())
     expect(restored.getBookData(added[0].id).annotations.map((a) => a.text)).toEqual(['q'])
+    // (marked as restored: another PC sharing the library takes it as it is, C2)
+    expect(restored.getBookData(added[0].id).restoredAt).toBeGreaterThan(0)
     expect(readFileSync(restored.coverPath(added[0].id))).toEqual(Buffer.from([1, 2, 3]))
     // the book still on this PC is taken from the library set aside; the removed one is not there
     expect((await restored.readBookFile(added[1].id)).toString()).toBe('book b')

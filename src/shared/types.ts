@@ -335,6 +335,8 @@ export interface BookData {
   pageCounts?: PageCounts[]
   /** highlights and bookmarks deleted: a copy of one on another PC doesn't bring it back (C2) */
   deleted?: DeletedNote[]
+  /** when the library was restored from a backup: a copy from before is not merged in (C2) */
+  restoredAt?: number
 }
 
 export type NoteList = 'annotations' | 'bookmarks'

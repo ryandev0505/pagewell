@@ -142,6 +142,16 @@ export function mergeNotes(ours: BookData, theirs: BookData): Pick<BookData, 'an
   }
 }
 
+/**
+ * Of two copies of a book's data in one library, the one from a later restore from a backup:
+ * it is taken whole, not merged with the other, so that the restore is not undone. null when
+ * both come from the same restore (or none): they are merged.
+ */
+export function laterRestore(ours: BookData, theirs: BookData): 'ours' | 'theirs' | null {
+  const at = (d: BookData): number => (typeof d.restoredAt === 'number' && Number.isFinite(d.restoredAt) ? d.restoredAt : 0)
+  return at(ours) === at(theirs) ? null : at(ours) > at(theirs) ? 'ours' : 'theirs'
+}
+
 /** A list of highlights or bookmarks as puts: each added or changed, none deleted. */
 export function putsOf(patch: Partial<BookData>): NoteChange[] {
   const puts: NoteChange[] = []

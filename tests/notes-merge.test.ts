@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyNoteChanges, mergeNotes, noteChanges, putsOf } from '../src/main/notes-merge'
+import { applyNoteChanges, laterRestore, mergeNotes, noteChanges, putsOf } from '../src/main/notes-merge'
 import type { Annotation, BookData, Bookmark, NoteChange } from '../src/shared/types'
 
 const hl = (id: string, at: number, more: Partial<Annotation> = {}): Annotation => ({
@@ -142,6 +142,17 @@ describe('mergeNotes', () => {
     expect(sorted(ab)).toEqual(sorted(ba))
     expect(sorted(mergeNotes({ ...a, ...ab }, b))).toEqual(sorted(ab))
     expect(ids(ab)).toEqual(['a', 'b', 'n', 's'])
+  })
+})
+
+describe('laterRestore', () => {
+  it('names the copy from a later restore from a backup, which is taken whole; none when both come from the same', () => {
+    expect(laterRestore(data([], [], { restoredAt: 50 }), data())).toBe('ours')
+    expect(laterRestore(data(), data([], [], { restoredAt: 50 }))).toBe('theirs')
+    expect(laterRestore(data([], [], { restoredAt: 40 }), data([], [], { restoredAt: 50 }))).toBe('theirs')
+    expect(laterRestore(data([], [], { restoredAt: 50 }), data([], [], { restoredAt: 50 }))).toBeNull()
+    expect(laterRestore(data(), data())).toBeNull()
+    expect(laterRestore(data([], [], { restoredAt: Number.NaN }), data())).toBeNull()
   })
 })
 
