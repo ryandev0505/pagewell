@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -315,5 +315,27 @@ describe('copies cloud clients kept, listing books in other orders', () => {
     }
     expect(writes.filter((round) => round > 0)).toEqual([])
     for (const store of [a, b, withBackups]) expect(store.getState().books).toHaveLength(4)
+  })
+})
+
+describe('tombstones.json that cannot be read', () => {
+  it('is never written over: half synced (damaged) or held (unreadable)', async () => {
+    const { a, ids } = await twoPCs()
+    const path = join(root, 'tombstones.json')
+    writeFileSync(path, '{"books":{"abc":12')
+    await a.removeBooks([ids[1]])
+    a.flushLibrary()
+    expect(readFileSync(path, 'utf8')).toBe('{"books":{"abc":12')
+    // ...and the removal is kept here, written once the file can be read
+    expect(a.getState().books.map((x) => x.id)).toEqual([ids[0]])
+    rmSync(path)
+    mkdirSync(path)
+    a.updateSettings({ librarySort: 'title' })
+    a.flushLibrary()
+    expect(a.getHealth().saveFailure).toBeUndefined()
+    rmSync(path, { recursive: true })
+    a.updateSettings({ librarySort: 'author' })
+    a.flushLibrary()
+    expect(JSON.parse(readFileSync(path, 'utf8')).books[ids[1]]).toBeGreaterThan(0)
   })
 })

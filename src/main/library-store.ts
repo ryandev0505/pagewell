@@ -475,7 +475,7 @@ export class LibraryStore {
     this.state = this.load()
     if (this.readOnly && !options.frozen) this.health.readOnly = true
     // what another PC removed stays removed, even if a library.json written without it says otherwise
-    this.tombstones = this.readTombstones()
+    this.tombstones = this.readTombstones() ?? emptyTombstones()
     this.state = withoutRemoved(this.state, this.tombstones)
   }
 
@@ -755,7 +755,7 @@ export class LibraryStore {
    * version both come from that this PC still has. Reading time keeps the larger value.
    */
   private mergeIn(json: string, theirs: LibraryFile): void {
-    this.tombstones = mergeTombstones(this.tombstones, this.readTombstones())
+    this.tombstones = mergeTombstones(this.tombstones, this.readTombstones() ?? emptyTombstones())
     const ours = this.state
     const merged = mergeLibraries(this.baseFor(theirs), ours, theirs, this.tombstones)
     // reading time from either PC is never lost
@@ -934,21 +934,28 @@ export class LibraryStore {
     return join(this.root, 'tombstones.json')
   }
 
-  private readTombstones(): Tombstones {
+  /**
+   * tombstones.json as it is: null when it can't be read now (held, half written or half
+   * synced): it is then neither taken as empty nor written over.
+   */
+  private readTombstones(): Tombstones | null {
     const read = readTextFile(this.tombstonesFile)
-    return read.kind === 'ok' ? parseTombstones(parseJson(read.text)) : emptyTombstones()
+    if (read.kind === 'missing') return emptyTombstones()
+    const value = read.kind === 'ok' ? parseJson(read.text) : undefined
+    return value && typeof value === 'object' && !Array.isArray(value) ? parseTombstones(value) : null
   }
 
   /** Writes the removals made here that tombstones.json hasn't got, with another PC's taken in. */
   private flushTombstones(): void {
     const onDisk = this.readTombstones()
+    if (!onDisk) return
     this.tombstones = mergeTombstones(this.tombstones, onDisk)
     if (canonicalJson(this.tombstones) !== canonicalJson(onDisk)) this.writeJson(this.tombstonesFile, this.tombstones)
   }
 
   /** Takes in tombstones.json changed by another PC: what it removed goes here too; false when nothing did. */
   reloadTombstones(): boolean {
-    const merged = mergeTombstones(this.tombstones, this.readTombstones())
+    const merged = mergeTombstones(this.tombstones, this.readTombstones() ?? emptyTombstones())
     if (canonicalJson(merged) === canonicalJson(this.tombstones)) return false
     this.tombstones = merged
     const before = this.state
