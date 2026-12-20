@@ -78,6 +78,9 @@ export function LibraryNotices(): React.JSX.Element | null {
   if (health.syncUnavailable) {
     notices.push({ key: 'sync', severity: 'warning', title: t('healthSyncTitle'), body: t('healthSyncBody', { p: health.syncUnavailable }), lasting: true })
   }
+  if (health.olderPagewell) {
+    notices.push({ key: 'olderPagewell', severity: 'info', title: t('healthOlderAppTitle'), body: t('healthOlderAppBody') })
+  }
   if (health.restored) {
     notices.push({
       key: 'restored',

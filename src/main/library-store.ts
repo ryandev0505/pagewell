@@ -672,6 +672,8 @@ export class LibraryStore {
         // the last good copy, for the day this one is damaged
         this.refreshCopy(`${file}.bak`, read.text, libraryBookCount)
         this.libraryOnDisk = read.text
+        // (written by 1.10 since this PC last had the library open?)
+        this.noteOlderPagewell(main)
         this.libraryOnDiskId = main.sync?.id
         this.libraryOnDiskAt = main.sync?.at
         this.lineage = lineageIds(main)
@@ -890,6 +892,7 @@ export class LibraryStore {
   private mergeIn(json: string, theirs: LibraryFile): void {
     this.tombstones = mergeTombstones(this.tombstones, this.readTombstones() ?? emptyTombstones())
     const ours = this.state
+    this.noteOlderPagewell(theirs)
     // (a copy from a later restore is taken whole: there is nothing to merge it from)
     const restored = (theirs.restoredAt ?? 0) > (ours.restoredAt ?? 0)
     const merged = mergeLibraries(restored ? theirs : this.baseFor(theirs), ours, theirs, this.tombstones, this.syncCounts)
@@ -944,9 +947,9 @@ export class LibraryStore {
   /**
    * What merging met in this library, counted on this PC (C2; shown nowhere yet): merges that
    * took another PC's library.json in, fields both changed, merges with no common version known,
-   * and conflicted copies merged. Kept beside the versions.
+   * conflicted copies merged, and files a PC with Pagewell 1.10 wrote. Kept beside the versions.
    */
-  readonly syncCounts = { merges: 0, conflicts: 0, noAncestor: 0, conflictCopies: 0 }
+  readonly syncCounts = { merges: 0, conflicts: 0, noAncestor: 0, conflictCopies: 0, olderPagewell: 0, olderPagewellShown: false }
 
   private get countsFile(): string | null {
     return this.versionsDir ? join(this.versionsDir, 'counts.json') : null
@@ -972,6 +975,21 @@ export class LibraryStore {
     } catch (err) {
       console.warn('Could not keep the sync counts', err)
     }
+  }
+
+  /**
+   * library.json with no lineage after this PC has seen one in this folder (this session, or in
+   * the versions it keeps of it): a PC with Pagewell 1.10 wrote it. Told once (LibraryHealth).
+   */
+  private noteOlderPagewell(theirs: LibraryFile): void {
+    if (theirs.sync || (!this.lineage.length && !this.versions.size && !this.versionFiles().size)) return
+    this.syncCounts.olderPagewell++
+    if (!this.syncCounts.olderPagewellShown) {
+      this.syncCounts.olderPagewellShown = true
+      this.health.olderPagewell = true
+      this.onHealthChange?.()
+    }
+    this.saveCounts()
   }
 
   /**

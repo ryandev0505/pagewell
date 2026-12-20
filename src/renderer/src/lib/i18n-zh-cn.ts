@@ -499,6 +499,8 @@ export const zhCN: Record<Exclude<I18nKey, ChineseDictionaryKey>, string> = {
   healthAdoptedBody: '上次添加时没能保存它们的记录，现在已放回书库。',
   healthSyncTitle: '无法访问同步文件夹',
   healthSyncBody: '当前显示的是这台电脑上的书库，现在的更改只会留在这台电脑上。文件夹：{p}',
+  healthOlderAppTitle: '另一台电脑用的是旧版页页',
+  healthOlderAppBody: '请在那台电脑上更新页页，删除和恢复才会在电脑之间同步。',
   syncEmptyHint: '同步文件夹可以访问时，你的书会显示在这里。',
   healthRestoredTitle: '已从备份恢复书库',
   healthRestoredBody: '恢复了 {books}。原来的书库已另存一份，不会删除。',

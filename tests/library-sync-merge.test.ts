@@ -558,4 +558,35 @@ describe('what merging met, counted on this PC', () => {
     const later = pc(versions[0])
     expect(later.syncCounts).toMatchObject({ merges: 1, conflicts: 1 })
   })
+
+  it('tells once that a PC with Pagewell 1.10 writes the library, and not for a first start or a restore', async () => {
+    const { a, ids } = await twoPCs()
+    // a library 1.10 wrote, opened by this version for the first time: nothing to tell
+    expect(a.getHealth().olderPagewell).toBeUndefined()
+    a.updateBook(ids[0], { author: 'A' })
+    a.flushLibrary()
+    const by110 = (title: string): void => {
+      const file = JSON.parse(readFileSync(libraryFile(), 'utf8'))
+      delete file.sync
+      file.books[0].title = title
+      writeFileSync(libraryFile(), JSON.stringify(file))
+    }
+    by110('Renamed on 1.10')
+    expect(a.reloadLibrary()).toBe(true)
+    expect(a.getHealth().olderPagewell).toBe(true)
+    expect(a.syncCounts.olderPagewell).toBe(1)
+    // the next start: counted (at the start, and again), not told again
+    await a.versionsKept()
+    const later = pc(versions[0])
+    by110('Again on 1.10')
+    expect(later.reloadLibrary()).toBe(true)
+    expect(later.getHealth().olderPagewell).toBeUndefined()
+    expect(later.syncCounts.olderPagewell).toBeGreaterThanOrEqual(2)
+    const counted = later.syncCounts.olderPagewell
+    // a library restored from a backup has a lineage of its own: not 1.10's
+    const restored = JSON.parse(readFileSync(libraryFile(), 'utf8'))
+    writeFileSync(libraryFile(), JSON.stringify({ ...restored, restoredAt: Date.now() + 1000, sync: { id: 'restored-1', at: Date.now() + 1000, from: [] } }))
+    expect(later.reloadLibrary()).toBe(true)
+    expect(later.syncCounts.olderPagewell).toBe(counted)
+  })
 })

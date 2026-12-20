@@ -36,6 +36,8 @@ export interface LibraryHealth {
    * next start tries again; the library from before is in this folder
    */
   restoreStuck?: string
+  /** another PC writes the synced library with an older Pagewell (1.10): its deletes and restores don't sync (shown once) */
+  olderPagewell?: boolean
 }
 
 /** A book's highlights and notes couldn't be read: nothing is saved for it this session. */

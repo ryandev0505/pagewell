@@ -1,5 +1,5 @@
 import { expect, Page, test } from '@playwright/test'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'fs'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { importFixtures, launchApp, openReader } from './launch'
@@ -122,5 +122,32 @@ test('two PCs on one synced folder: changes made at the same moment are all kept
   } finally {
     await a.app.close()
     await b?.app.close()
+  }
+})
+
+test('a PC with an older Pagewell writing the synced library is told of, once', async () => {
+  const cloud = mkdtempSync(join(tmpdir(), 'pagewell-e2e-cloud-'))
+  const shared = join(cloud, 'Pagewell Library')
+  mkdirSync(shared)
+  const userData = mkdtempSync(join(tmpdir(), 'pagewell-e2e-older-'))
+  writeFileSync(join(userData, 'library-location.json'), JSON.stringify({ path: shared }))
+  const { app, library } = await launchApp(userData)
+  try {
+    await importFixtures(library, ['alice.epub'])
+    await library.waitForTimeout(1500)
+    const notice = library.locator('.info-bar[data-notice="olderPagewell"]')
+    await expect(notice).toHaveCount(0)
+    // Pagewell 1.10 on another PC renames the book and writes library.json as it does, without what it doesn't know
+    const file = JSON.parse(readFileSync(join(shared, 'library.json'), 'utf8'))
+    delete file.sync
+    file.books[0].title = 'Renamed on 1.10'
+    writeFileSync(join(shared, 'library.json'), JSON.stringify(file))
+    await expect(notice).toBeVisible({ timeout: 15_000 })
+    await expect(notice).toContainText('另一台電腦用的是較舊的頁頁')
+    await expect.poll(async () => (await library.evaluate(() => window.folio.getLibrary())).books[0].title).toBe('Renamed on 1.10')
+    await notice.locator('button[aria-label="關閉"]').click()
+    await expect(notice).toHaveCount(0)
+  } finally {
+    await app.close()
   }
 })

@@ -1,5 +1,6 @@
 // "Back up library…" and "Restore from backup…": the library as one zip in a folder the
 // reader picks, and that zip put back in place of the library (the one before is kept aside).
+import { randomUUID } from 'crypto'
 import { copyFileSync, existsSync, linkSync, mkdirSync, readdirSync, renameSync, rmSync, statfsSync, writeFileSync } from 'fs'
 import { open, rename } from 'fs/promises'
 import { basename, dirname, join } from 'path'
@@ -326,8 +327,8 @@ async function unpack(file: string, root: string, staging: string, options: Rest
     const restoredAt = Math.max(stamp, lastRestore(root, staging) + 1)
     for (const { path, data } of dataFiles(staging)) writeFileSync(path, JSON.stringify({ ...data, restoredAt }))
     // so is the library's own file (with no lineage of before), and removals from before it don't count
-    const restoredLibrary: Record<string, unknown> = { ...(library as Record<string, unknown>), restoredAt }
-    delete restoredLibrary.sync
+    // (a lineage of its own, from nothing before it: not one of 1.10, which has none)
+    const restoredLibrary: Record<string, unknown> = { ...(library as Record<string, unknown>), restoredAt, sync: { id: randomUUID(), at: restoredAt, from: [] } }
     writeFileSync(join(staging, 'library.json'), JSON.stringify(restoredLibrary))
     writeFileSync(join(staging, 'tombstones.json'), JSON.stringify({ restoredAt, books: {}, collections: {} }))
   } finally {
