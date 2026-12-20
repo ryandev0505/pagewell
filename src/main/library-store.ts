@@ -571,8 +571,9 @@ export class LibraryStore {
         this.refreshCopy(`${file}.bak`, read.text, libraryBookCount)
         this.libraryOnDisk = read.text
         this.libraryOnDiskId = main.sync?.id
+        this.libraryOnDiskAt = main.sync?.at
         this.lineage = lineageIds(main)
-        if (main.sync) this.rememberVersion(main.sync.id, read.text)
+        if (main.sync) this.rememberVersion(main.sync.id, read.text, main.sync.at)
         return main
       }
       console.error('library.json is damaged:', file)
@@ -717,7 +718,7 @@ export class LibraryStore {
     if (!this.onExternalChange) {
       if (this.writeJson(this.libraryFile, this.state)) {
         this.libraryOnDisk = this.written.get(this.libraryFile)!
-        this.libraryOnDiskId = undefined
+        this.libraryOnDiskId = this.libraryOnDiskAt = undefined
       }
       return
     }
@@ -725,13 +726,15 @@ export class LibraryStore {
     this.flushTombstones()
     this.takeInOtherPC()
     const id = randomUUID()
-    this.state.sync = nextLineage(id, this.lineage)
+    const at = Date.now()
+    this.state.sync = nextLineage(id, at, this.lineage)
     if (this.writeJson(this.libraryFile, this.state)) {
       const text = this.written.get(this.libraryFile)!
       this.libraryOnDisk = text
       this.libraryOnDiskId = id
+      this.libraryOnDiskAt = at
       this.lineage = [id, ...this.lineage].slice(0, 64)
-      this.rememberVersion(id, text)
+      this.rememberVersion(id, text, at)
     }
   }
 
@@ -763,8 +766,7 @@ export class LibraryStore {
     for (const id of Object.keys(this.tombstones.books)) this.bookData.delete(id)
     this.state = merged
     this.lineage = [...new Set([...lineageIds(theirs), ...this.lineage])].slice(0, 64)
-    const id = theirs.sync?.id
-    if (id) this.rememberVersion(id, json)
+    if (theirs.sync) this.rememberVersion(theirs.sync.id, json, theirs.sync.at)
   }
 
   /**
@@ -773,7 +775,13 @@ export class LibraryStore {
    * from versions this PC never had or no longer keeps) the file as this PC last read or wrote it.
    */
   private baseFor(theirs: LibraryFile): LibraryFile {
-    for (const id of lineageIds(theirs)) {
+    // (after merges, a lineage isn't in the order its writes were made: the newest this PC has is taken)
+    const kept = this.keptVersionTimes()
+    const known = lineageIds(theirs)
+      .map((id) => ({ id, at: id === this.libraryOnDiskId ? (this.libraryOnDiskAt ?? 0) : kept.get(id) }))
+      .filter((v): v is { id: string; at: number } => v.at !== undefined)
+      .sort((x, y) => y.at - x.at)
+    for (const { id } of known) {
       const text = id === this.libraryOnDiskId ? this.libraryOnDisk : this.versionText(id)
       const file = text ? this.libraryFromText(text) : null
       if (file) return file
@@ -786,13 +794,16 @@ export class LibraryStore {
 
   /** library.json as this PC last read or wrote it: what the state here was in step with. */
   private libraryOnDisk: string | null = null
-  /** its write id, if it has one */
+  /** its write id and time, if it has them */
   private libraryOnDiskId: string | undefined
+  private libraryOnDiskAt: number | undefined
   /** the writes of library.json the state here comes from, latest first */
   private lineage: string[] = []
   private readonly versionsDir: string | null
   /** versions of library.json read or written here, by write id, the oldest first: packed, or as text until they are */
   private versions = new Map<string, Buffer | string>()
+  /** when each was written (its PC's clock) */
+  private versionTimes = new Map<string, number>()
   private versionsWork: Promise<void> = Promise.resolve()
   /** merges for which no common ancestor was known, and conflicted copies merged (C2) */
   readonly syncCounts = { noAncestor: 0, conflictCopies: 0 }
@@ -801,27 +812,31 @@ export class LibraryStore {
    * Keeps a version of library.json for later merges, packed (gzip) away from this thread,
    * within MAX_VERSIONS and MAX_VERSIONS_BYTES: in memory, and in versionsDir for the next start.
    */
-  private rememberVersion(id: string, text: string): void {
+  private rememberVersion(id: string, text: string, at = 0): void {
     if (this.versions.has(id)) return
     this.versions.set(id, text)
+    this.versionTimes.set(id, at)
     this.versionsWork = this.versionsWork.then(
       () =>
         new Promise<void>((done) => {
           gzip(text, { level: 1 }, (err, packed) => {
-            if (!err) this.keepVersion(id, packed)
+            if (!err) this.keepVersion(id, packed, at)
             done()
           })
         })
     )
   }
 
-  private keepVersion(id: string, packed: Buffer): void {
+  private keepVersion(id: string, packed: Buffer, at: number): void {
     this.versions.set(id, packed)
-    for (const old of versionsToForget([...this.versions].map(([key, value]) => ({ key, bytes: Buffer.byteLength(value) })))) this.versions.delete(old)
+    for (const old of versionsToForget([...this.versions].map(([key, value]) => ({ key, bytes: Buffer.byteLength(value) })))) {
+      this.versions.delete(old)
+      this.versionTimes.delete(old)
+    }
     if (!this.versionsDir) return
     try {
       mkdirSync(this.versionsDir, { recursive: true })
-      writeFileSync(join(this.versionsDir, `${id}.json.gz`), packed)
+      writeFileSync(join(this.versionsDir, `${at}-${id}.json.gz`), packed)
       const kept = readdirSync(this.versionsDir)
         .filter((name) => name.endsWith('.json.gz'))
         .map((name) => {
@@ -842,11 +857,36 @@ export class LibraryStore {
 
   private versionText(id: string): string | undefined {
     try {
-      const kept = this.versions.get(id) ?? (this.versionsDir ? readFileSync(join(this.versionsDir, `${id}.json.gz`)) : undefined)
+      const name = this.versions.has(id) ? undefined : this.versionFiles().get(id)?.name
+      const kept = this.versions.get(id) ?? (name && this.versionsDir ? readFileSync(join(this.versionsDir, name)) : undefined)
       return typeof kept === 'string' ? kept : kept ? gunzipSync(kept).toString('utf8') : undefined
     } catch {
       return undefined
     }
+  }
+
+  /** The versions kept on this PC's disk, by write id: their files, named `<time>-<id>.json.gz`. */
+  private versionFiles(): Map<string, { name: string; at: number }> {
+    const files = new Map<string, { name: string; at: number }>()
+    if (!this.versionsDir) return files
+    let names: string[] = []
+    try {
+      names = readdirSync(this.versionsDir)
+    } catch {
+      return files
+    }
+    for (const name of names) {
+      const m = /^(\d+)-([\w-]+)\.json\.gz$/.exec(name)
+      if (m) files.set(m[2], { name, at: Number(m[1]) })
+    }
+    return files
+  }
+
+  /** When each version kept (in memory or on disk) was written. */
+  private keptVersionTimes(): Map<string, number> {
+    const times = new Map([...this.versionFiles()].map(([id, file]) => [id, file.at]))
+    for (const [id, at] of this.versionTimes) times.set(id, at)
+    return times
   }
 
   // ---- copies a cloud client kept of files two PCs changed at once (C2) -------------------
@@ -1082,6 +1122,7 @@ export class LibraryStore {
     this.written.set(this.libraryFile, json)
     this.libraryOnDisk = json
     this.libraryOnDiskId = next.sync?.id
+    this.libraryOnDiskAt = next.sync?.at
     if (this.readOnly && this.health.problem === 'unreadable') {
       // the file that couldn't be read at start-up has been read now: saving is safe again
       this.readOnly = false

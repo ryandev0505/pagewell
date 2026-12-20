@@ -7,9 +7,10 @@
 import type { AppSettings, BookRecord, Collection, ReadingStats } from '../shared/types'
 import { canonicalJson } from './notes-merge'
 
-/** Which write of library.json a copy is, and the writes it was made from, latest first (C2). */
+/** Which write of library.json a copy is, when it was made (its PC's clock), and the writes it was made from (C2). */
 export interface Lineage {
   id: string
+  at?: number
   from: string[]
 }
 
@@ -82,7 +83,7 @@ const isWriteId = (value: unknown): value is string => typeof value === 'string'
 export function parseLineage(value: unknown): Lineage | undefined {
   const v = value as Partial<Lineage> | undefined
   if (!v || typeof v !== 'object' || !isWriteId(v.id) || !Array.isArray(v.from)) return undefined
-  return { id: v.id, from: v.from.filter(isWriteId).slice(0, MAX_LINEAGE) }
+  return { id: v.id, ...(isTime(v.at) ? { at: v.at } : {}), from: v.from.filter(isWriteId).slice(0, MAX_LINEAGE) }
 }
 
 /** The write ids a copy of library.json comes from, itself first. */
@@ -90,9 +91,9 @@ export function lineageIds(file: Pick<LibraryFile, 'sync'>): string[] {
   return file.sync ? [file.sync.id, ...file.sync.from] : []
 }
 
-/** Lineage for a new write: what this one was made from, the latest first, none twice. */
-export function nextLineage(id: string, ...from: string[][]): Lineage {
-  return { id, from: [...new Set(from.flat())].slice(0, MAX_LINEAGE) }
+/** Lineage for a new write made at `at`: what this one was made from, none twice. */
+export function nextLineage(id: string, at: number, ...from: string[][]): Lineage {
+  return { id, at, from: [...new Set(from.flat())].slice(0, MAX_LINEAGE) }
 }
 
 /** tombstones.json as it is read: anything that isn't a tombstone is passed over. */

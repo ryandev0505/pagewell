@@ -158,7 +158,8 @@ describe('lineage and the versions kept', () => {
   it('takes a sound lineage only', () => {
     expect(parseLineage({ id: 'w2', from: ['w1', 5, '../x'] })).toEqual({ id: 'w2', from: ['w1'] })
     expect(parseLineage({ id: '', from: [] })).toBeUndefined()
-    expect(nextLineage('w3', ['w2', 'w1'], ['x1', 'w1']).from).toEqual(['w2', 'w1', 'x1'])
+    expect(nextLineage('w3', 5, ['w2', 'w1'], ['x1', 'w1'])).toEqual({ id: 'w3', at: 5, from: ['w2', 'w1', 'x1'] })
+    expect(parseLineage({ id: 'w2', at: 7, from: [] })).toEqual({ id: 'w2', at: 7, from: [] })
   })
 
   it('keeps the newest 12 versions within 25 MB, forgetting the oldest first', () => {

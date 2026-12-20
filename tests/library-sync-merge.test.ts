@@ -379,3 +379,41 @@ describe("a book's data file written whole by 1.10", () => {
     expect(JSON.parse(readFileSync(path, 'utf8')).annotations.map((n: { id: string }) => n.id).sort()).toEqual(['mine', 'old'])
   })
 })
+
+describe('three PCs on one folder', () => {
+  it('a field changed twice on one PC is not undone by the merge on another, whatever came in between', async () => {
+    const { a, b, ids } = await twoPCs()
+    versions.push(mkdtempSync(join(tmpdir(), 'pagewell-vc-')))
+    const c = pc(versions[2])
+    // (a clock that goes on from the time the library was made above)
+    vi.useFakeTimers({ now: Date.now() + 60_000 })
+    const tick = (): void => {
+      vi.setSystemTime(Date.now() + 60_000)
+    }
+    const common = readFileSync(libraryFile(), 'utf8')
+    // C renames the second book; A takes that in
+    c.updateBook(ids[1], { title: 'Named on C' })
+    c.flushLibrary()
+    const fromC = readFileSync(libraryFile(), 'utf8')
+    expect(a.reloadLibrary()).toBe(true)
+    tick()
+    // a minute later B, without C's, sets the first book's author to x; A takes that in and saves the two together
+    writeFileSync(libraryFile(), common)
+    b.updateBook(ids[0], { author: 'x' })
+    b.flushLibrary()
+    expect(a.reloadLibrary()).toBe(true)
+    a.flushLibrary()
+    tick()
+    // then B gets C's file (not A's), takes it in and saves; then sets the author again, to y
+    writeFileSync(libraryFile(), fromC)
+    expect(b.reloadLibrary()).toBe(true)
+    b.flushLibrary()
+    tick()
+    b.updateBook(ids[0], { author: 'y' })
+    b.flushLibrary()
+    // A takes in B's: its latest common version with B is B's first, not C's from before it
+    expect(a.reloadLibrary()).toBe(true)
+    expect(a.getBook(ids[0])?.author).toBe('y')
+    expect(a.getBook(ids[1])?.title).toBe('Named on C')
+  })
+})
