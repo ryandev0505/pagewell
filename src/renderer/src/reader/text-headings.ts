@@ -80,7 +80,7 @@ const TELLING = /(?<=.{4})(?:話說|卻說|话说|却说)/
  * in a TXT book: a heading new there would move the places saved after it.)
  */
 function chapterHeading(line: string): boolean {
-  return isChapterHeading(line.replace(/○/g, '〇'))
+  return isChapterHeading(line.includes('○') ? line.replace(/○/g, '〇') : line)
 }
 
 function tag(node: Node): string {
@@ -120,25 +120,22 @@ interface Line {
 interface Block {
   element: Element
   lines: Line[]
-  /** the text and letter each character of the block's text comes from (a <br>: none) */
-  at: ({ node: Text; offset: number } | null)[]
+  /** the texts the block's text is made of, each with where it starts in it (a <br> is a new line in none) */
+  texts: { node: Text; start: number }[]
 }
 
-/** A block's lines (a <br> or a new line ends one), with where each character comes from. */
+/** A block's lines (a <br> or a new line ends one), and the texts they are made of. */
 function readBlock(element: Element): Block {
   let text = ''
-  const at: Block['at'] = []
+  const texts: Block['texts'] = []
   const visit = (node: Node): void => {
     for (let child = node.firstChild; child; child = child.nextSibling) {
       if (child.nodeType === 3) {
-        const data = (child as Text).data
-        for (let i = 0; i < data.length; i++) at.push({ node: child as Text, offset: i })
-        text += data
+        texts.push({ node: child as Text, start: text.length })
+        text += (child as Text).data
       } else if (child.nodeType === 1) {
-        if (tag(child) === 'br') {
-          text += '\n'
-          at.push(null)
-        } else visit(child)
+        if (tag(child) === 'br') text += '\n'
+        else visit(child)
       }
     }
   }
@@ -149,7 +146,33 @@ function readBlock(element: Element): Block {
     if (piece.trim()) lines.push({ text: piece.trim(), start: start + piece.length - piece.trimStart().length })
     start += piece.length + 1
   }
-  return { element, lines, at }
+  return { element, lines, texts }
+}
+
+/** The text and letter that character `at` of a block's text is (none for a <br>'s new line), found by halves. */
+function placeIn(block: Block, at: number): { node: Text; offset: number } | undefined {
+  let low = 0
+  let high = block.texts.length - 1
+  let found = -1
+  while (low <= high) {
+    const middle = (low + high) >> 1
+    if (block.texts[middle].start <= at) {
+      found = middle
+      low = middle + 1
+    } else high = middle - 1
+  }
+  const text = block.texts[found]
+  return text && at - text.start < text.node.data.length ? { node: text.node, offset: at - text.start } : undefined
+}
+
+/** How many Han characters a text has (HAN's), counted without making anything. */
+function hanCount(text: string): number {
+  let count = 0
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i)
+    if ((c >= 0x3400 && c <= 0x9fff) || (c >= 0xf900 && c <= 0xfaff)) count++
+  }
+  return count
 }
 
 /** A heading's words on one line, as the contents show them. */
@@ -172,7 +195,7 @@ export function textHeadings(doc: Document, title = ''): Headings<TextHeading> {
     .map(readBlock)
     .filter((block) => block.lines.length > 0)
   const heading = (block: Block, start: number, words: string): TextHeading | undefined => {
-    const place = block.at[start]
+    const place = placeIn(block, start)
     const label = labelOf(words)
     return place && label ? { node: place.node, offset: place.offset, label, element: block.element } : undefined
   }
@@ -251,21 +274,24 @@ export function textHeadings(doc: Document, title = ''): Headings<TextHeading> {
   }
   // the same heading twice, with next to no text between (at the foot of the chapter before, and
   // again at the head of its own), is one
-  const hanBefore = new Map<string, number>()
-  let han = 0
-  for (const [b, block] of blocks.entries()) {
-    for (const [l, line] of block.lines.entries()) {
-      hanBefore.set(`${b}:${l}`, han)
-      han += [...line.text].filter((c) => HAN.test(c)).length
-    }
-  }
   const order = (a: { block: number; line: number }, z: { block: number; line: number }): number => a.block - z.block || a.line - z.line
   const sorted = [...kept, ...above].sort(order)
+  /** whether fewer than CLOSE Han characters come between a heading's words and the next line given */
+  const close = (a: { block: number; line: number; heading: TextHeading }, z: { block: number; line: number }): boolean => {
+    let between = -hanCount(a.heading.label)
+    for (let b = a.block, l = a.line; b < z.block || (b === z.block && l < z.line); ) {
+      between += hanCount(blocks[b].lines[l].text)
+      if (between >= CLOSE) return false
+      if (++l >= blocks[b].lines.length) {
+        b++
+        l = 0
+      }
+    }
+    return true
+  }
   const once = sorted.filter((n, i) => {
     const before = sorted[i - 1]
-    if (!before || before.heading.label !== n.heading.label) return true
-    const between = (hanBefore.get(`${n.block}:${n.line}`) ?? 0) - (hanBefore.get(`${before.block}:${before.line}`) ?? 0)
-    return between - [...before.heading.label].filter((c) => HAN.test(c)).length >= CLOSE
+    return !before || before.heading.label !== n.heading.label || !close(before, n)
   })
   const numberedHeadings = once.map((n) => n.heading)
 
@@ -289,14 +315,15 @@ export function textHeadings(doc: Document, title = ''): Headings<TextHeading> {
     const block = blocks[b]
     if (MARKUP.has(tag(block.element))) continue
     if (!single[b]) {
-      const [first, ...rest] = block.lines
+      const first = block.lines[0]
       const last = block.lines[block.lines.length - 1]
-      const under = block.lines.slice(0, -1).every((line) => line.text.replace(/\s+/g, '').length <= MOST_TITLE)
+      const several = block.lines.length > 1
+      const under = (): boolean => block.lines.slice(0, -1).every((line) => line.text.replace(/\s+/g, '').length <= MOST_TITLE)
       // first in its paragraph, its text after it (阿長與山海經⏎長媽媽，已經說過…)
-      if (rest.length && titleLike(first.text) && prose(rest)) {
+      if (several && titleLike(first.text) && prose(block.lines.slice(1))) {
         const found = heading(block, first.start, first.text)
         if (found) alone.push(found)
-      } else if (rest.length && under && titleLike(last.text) && b + 1 < blocks.length && prose(blocks[b + 1].lines)) {
+      } else if (several && titleLike(last.text) && under() && b + 1 < blocks.length && prose(blocks[b + 1].lines)) {
         // last in a short paragraph, under the date of the piece before (五月十日。⏎五猖會)
         const found = heading(block, last.start, last.text)
         if (found) alone.push(found)
