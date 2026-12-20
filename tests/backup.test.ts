@@ -162,6 +162,26 @@ describe('backups', () => {
     expect(readdirSync(dir).filter((f) => f.startsWith('library.before-restore-'))).toHaveLength(2)
   })
 
+  it('marks a restore after any restore the library has seen, whatever this clock says', async () => {
+    const root = join(dir, 'library')
+    const src = join(dir, 'src')
+    mkdirSync(src)
+    writeFileSync(join(src, 'a.epub'), 'book a')
+    const store = new LibraryStore(root, 'en')
+    const { added } = await store.importFiles([join(src, 'a.epub')])
+    const id = added[0].id
+    // restored before on another PC whose clock is a day ahead of this one's
+    const ahead = Date.now() + 24 * 60 * 60 * 1000
+    store.saveBookData(id, { annotations: [{ id: 'h', color: 'blue', text: 'q', createdAt: 1, updatedAt: 1 }], restoredAt: ahead })
+    store.flushAll()
+    const zip = join(dir, 'backup.zip')
+    await writeBackup(zip, { app: 'Pagewell', version: '1.11.0', createdAt: 5, books: 1, includesBooks: false }, store.backupSources(false))
+    await store.close()
+    await restoreLibrary(zip, root, { journal: join(dir, 'journal.json') })
+    // this restore is the later one, on every PC
+    expect(new LibraryStore(root, 'en').getBookData(id).restoredAt).toBeGreaterThan(ahead)
+  })
+
   it('can be restored right after a comic was read, whose file is kept open for its next page', async () => {
     const root = join(dir, 'library')
     const store = new LibraryStore(root, 'en')

@@ -258,6 +258,37 @@ export interface RestoreOptions {
   freeBytes?: number
 }
 
+/** The books' data files of a library folder, as far as they can be read. */
+function dataFiles(root: string): { path: string; data: Record<string, unknown> }[] {
+  let names: string[]
+  try {
+    names = readdirSync(join(root, 'data'))
+  } catch {
+    return []
+  }
+  const files: { path: string; data: Record<string, unknown> }[] = []
+  for (const name of names) {
+    if (!/^[\w-]+\.json$/.test(name)) continue
+    const path = join(root, 'data', name)
+    const read = readTextFile(path)
+    const data = read.kind === 'ok' ? parseJson(read.text) : undefined
+    if (isBookDataShape(data)) files.push({ path, data: data as Record<string, unknown> })
+  }
+  return files
+}
+
+/** When the library, or the backup, was last restored (BookData.restoredAt); 0 if never. */
+function lastRestore(...roots: string[]): number {
+  let last = 0
+  for (const root of roots) {
+    for (const { data } of dataFiles(root)) {
+      const at = data.restoredAt
+      if (typeof at === 'number' && Number.isFinite(at)) last = Math.max(last, at)
+    }
+  }
+  return last
+}
+
 /** What is kept free on the disk after a restore, for Windows and the reader's next save. */
 const SPARE_BYTES = 64 * 1024 * 1024
 
@@ -285,14 +316,10 @@ async function unpack(file: string, root: string, staging: string, options: Rest
       if (!existsSync(target) && existsSync(before)) linkOrCopy(before, target)
     }
     // each book's data says when it was restored: another PC sharing the library takes it as it
-    // is, rather than merging its own copy from before into it, which would undo the restore
-    for (const name of readdirSync(join(staging, 'data'))) {
-      if (!/^[\w-]+\.json$/.test(name)) continue
-      const path = join(staging, 'data', name)
-      const read = readTextFile(path)
-      const data = read.kind === 'ok' ? parseJson(read.text) : undefined
-      if (isBookDataShape(data)) writeFileSync(path, JSON.stringify({ ...(data as object), restoredAt: stamp }))
-    }
+    // is, rather than merging its own copy from before into it, which would undo the restore.
+    // (after any restore seen before, so a PC whose clock is behind doesn't make this one older)
+    const restoredAt = Math.max(stamp, lastRestore(root, staging) + 1)
+    for (const { path, data } of dataFiles(staging)) writeFileSync(path, JSON.stringify({ ...data, restoredAt }))
   } finally {
     await zip.close()
   }

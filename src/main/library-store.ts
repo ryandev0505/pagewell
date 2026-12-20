@@ -833,9 +833,10 @@ export class LibraryStore {
   }
 
   /**
-   * Another library's data file for a book here: the newer file's place and settings, and the
-   * highlights and bookmarks of both, note by note. A file that can't be read is taken whole
-   * if it is the newer, as before.
+   * Another library's data file for a book here: the highlights and bookmarks of both, note by
+   * note, and the place and settings of the one restored from a backup later (else of the newer
+   * file), which keeps that restore's mark. A file that can't be read is taken whole if it is
+   * the newer, as before.
    */
   private mergeBookDataFrom(id: string, otherFile: string, otherNewer: boolean): void {
     const other = readTextFile(otherFile)
@@ -849,7 +850,10 @@ export class LibraryStore {
       return
     }
     const theirs = bookDataFrom(value)
-    this.bookData.set(id, { ...(otherNewer ? theirs : mine), ...mergeNotes(mine, theirs) })
+    const restored = laterRestore(mine, theirs)
+    const fields = restored ? (restored === 'theirs' ? theirs : mine) : otherNewer ? theirs : mine
+    const restoredAt = Math.max(mine.restoredAt ?? 0, theirs.restoredAt ?? 0)
+    this.bookData.set(id, { ...fields, ...mergeNotes(mine, theirs), ...(restoredAt ? { restoredAt } : {}) })
     this.flushBookData(id)
   }
 

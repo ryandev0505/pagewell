@@ -230,6 +230,30 @@ describe("highlights and bookmarks from two PCs' stores on one folder", () => {
     expect(shown(a, id)).toEqual(['seed'])
   })
 
+  it('turning sync on after a restore keeps the restore, and the notes of both libraries', async () => {
+    const a = new LibraryStore(pcA)
+    const { added } = await a.importFiles([file('Book.epub', 'bytes')])
+    const id = added[0].id
+    a.changeNotes(id, [{ list: 'annotations', op: 'put', item: hl('on A', 10) }])
+    a.flushAll()
+    const b = new LibraryStore(pcB)
+    b.mergeFrom(pcA, { takeSettings: true })
+    // B's library is restored from a backup; A's data file for the book is written after that
+    b.saveBookData(id, { location: 'restored place', restoredAt: 500 })
+    b.flushAll()
+    a.changeNotes(id, [{ list: 'annotations', op: 'put', item: hl('on A later', 30) }])
+    a.saveBookData(id, { location: 'A, newer file' })
+    a.flushAll()
+    await new Promise((r) => setTimeout(r, 30))
+    writeFileSync(join(pcA, 'data', `${id}.json`), readFileSync(join(pcA, 'data', `${id}.json`)))
+    b.mergeFrom(pcA, { takeSettings: false })
+    const merged = b.getBookData(id)
+    expect(merged.annotations.map((n) => n.id).sort()).toEqual(['on A', 'on A later'])
+    // the restore stands: still marked, and its place is kept over the other file's, newer as it is
+    expect(merged.restoredAt).toBe(500)
+    expect(merged.location).toBe('restored place')
+  })
+
   it('turning sync on or off keeps the highlights of both libraries, whichever file is newer', async () => {
     const a = new LibraryStore(pcA)
     const { added } = await a.importFiles([file('Book.epub', 'bytes')])
