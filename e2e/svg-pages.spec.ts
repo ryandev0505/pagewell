@@ -18,8 +18,12 @@ async function book(): Promise<string> {
     `<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>${n}</title>${VP}<style>body { margin: 0 } p { font-size: 48px }</style></head><body><p>Page ${n}</p></body></html>`
   const svg =
     '<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">\n' +
-    '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" width="100%" height="100%" viewBox="0 0 600 800">' +
-    '<rect id="ground" width="600" height="800" fill="#2a7"/><circle cx="300" cy="400" r="200" fill="#fff"/></svg>'
+    '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" width="100%" height="100%" viewBox="0 0 600 800" onload="document.documentElement.setAttribute(\'data-ran\', \'svg onload\')">' +
+    '<rect id="ground" width="600" height="800" fill="#2a7"/><circle cx="300" cy="400" r="200" fill="#fff"/>' +
+    // what a book's page may carry that must never run, as on any other page
+    '<script>document.documentElement.setAttribute("data-ran", "script"); parent.__ranInBook = true</script>' +
+    '<g onload="document.documentElement.setAttribute(\'data-ran\', \'onload\')"/>' +
+    '<foreignObject width="10" height="10"><img xmlns="http://www.w3.org/1999/xhtml" src="nothing.png" onerror="document.documentElement.setAttribute(\'data-ran\', \'onerror\')"/></foreignObject></svg>'
   const files: [string, string, string][] = [
     ['p1', 'p1.xhtml', page(1)],
     ['p2', 'p2.svg', svg],
@@ -69,6 +73,15 @@ test('a fixed page that is an SVG document is shown, whole and in its proportion
     // scaled to the window as the other pages are, in the proportions of its viewBox
     expect(page.width / page.height).toBeCloseTo(600 / 800, 2)
     expect(page.inside).toBe(true)
+    // in a frame that runs nothing, as the other pages are (epub.js's sandbox, without scripts; the
+    // window's script-src, which a page written into its frame keeps): its script and handlers did not run
+    await reader.waitForTimeout(500)
+    expect(
+      await reader.evaluate(() => {
+        const frame = document.querySelector<HTMLIFrameElement>('.reader-viewport iframe')!
+        return { sandbox: frame.getAttribute('sandbox'), ran: frame.contentDocument!.documentElement.getAttribute('data-ran'), parent: (window as any).__ranInBook ?? null }
+      })
+    ).toEqual({ sandbox: 'allow-same-origin', ran: null, parent: null })
     // and the page after it turns to as the others do
     await reader.keyboard.press('ArrowRight')
     await expect.poll(() => reader.evaluate(() => (window as any).__folioReader.useReader.getState().relocation?.pageLeft)).toBe(3)
