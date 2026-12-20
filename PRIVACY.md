@@ -17,6 +17,8 @@ Settings, under Your data, shows where your library is. To keep your books and n
 
 Pagewell also keeps a copy of the library's records and of your notes for each of the last seven days, in the `backups` folder of Pagewell's own data folder (`…\Pagewell\backups\`), wherever your library is, to recover them if a file is ever damaged. These copies stay on your PC.
 
+When you delete a highlight, a note or a bookmark, Pagewell keeps what it was in the book's notes for up to 30 days, so that the deletion syncs correctly between PCs; after that it keeps only a record that it was deleted.
+
 Dictionaries you download are kept in the `dictionaries` folder of Pagewell's own data folder (`…\Pagewell\dictionaries\`), wherever your library is. You can remove them in Settings.
 
 If a window of Pagewell, or a process it runs, stops unexpectedly, Pagewell adds one line about it to `gone.log`, in the `logs` folder of its own data folder (`…\Pagewell\logs\`): the time, Pagewell's version, which window or process it was (for example the reader), why it stopped (for example, it crashed or ran out of memory) and its exit code. The line holds no book titles, file names, folders or text from your books. Only the last 200 lines are kept. The file stays on your PC: it is sent to no one, unless you choose to send it yourself, for example with a problem report.
@@ -63,6 +65,8 @@ _最後更新：2026 年 12 月 19 日_
 
 不論書櫃放在哪裡，頁頁也會在自己的資料夾裡的 `backups`（`…\Pagewell\backups\`）保留最近七天、每天一份書櫃記錄與筆記的副本，萬一檔案損毀時用來復原。這些副本只留在你的電腦。
 
+你刪除的畫線、筆記或書籤，頁頁會在那本書的筆記裡保留原本的內容最多 30 天，好讓刪除在電腦之間正確同步；之後只留下「已刪除」的記錄。
+
 你下載的字典存在頁頁自己的資料夾裡的 `dictionaries`（`…\Pagewell\dictionaries\`），不論書櫃放在哪裡；可以在「設定」中移除。
 
 頁頁的視窗或它執行的程式意外停止時，頁頁會在自己的資料夾裡的 `logs`（`…\Pagewell\logs\`）中的 `gone.log` 記下一行：時間、頁頁的版本、是哪個視窗或程式（例如閱讀視窗）、停止的原因（例如當掉或記憶體不足）與結束代碼。這一行不含書名、檔名、資料夾或書中的任何文字，檔案只保留最近 200 行。這個檔案只留在你的電腦，不會傳給任何人，除非你自己選擇傳送，例如附在問題回報裡。
@@ -108,6 +112,8 @@ _最后更新：2026 年 12 月 19 日_
 “设置”中的“你的数据”会显示书库的位置。要保留图书和笔记，可以在那里**备份书库**（在你选择的文件夹中保存为一个 ZIP 文件），或**导出所有划线和笔记**（Markdown 或纯文本）。备份和导出的文件只会写到你选择的地方。
 
 不论书库放在哪里，页页还会在自己的数据文件夹里的 `backups`（`…\Pagewell\backups\`）保留最近七天、每天一份书库记录和笔记的副本，万一文件损坏时用来恢复。这些副本只留在你的电脑里。
+
+你删除的划线、笔记或书签，页页会在那本书的笔记里保留原来的内容最多 30 天，以便删除在电脑之间正确同步；之后只保留“已删除”的记录。
 
 你下载的英汉词典保存在页页自己的数据文件夹里的 `dictionaries`（`…\Pagewell\dictionaries\`），不论书库放在哪里；可以在“设置”中移除。
 

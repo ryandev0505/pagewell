@@ -11,6 +11,23 @@ type Note = Annotation | Bookmark
 /** The most changes a window sends at once that are taken. */
 const MAX_CHANGES = 10_000
 
+/**
+ * How long what a deleted note was is kept with its delete: an edit of it made meanwhile on
+ * another PC is settled against it. Then only the delete itself (id, time) is kept (PRIVACY.md).
+ */
+export const DELETED_NOTE_KEPT_MS = 30 * 24 * 60 * 60 * 1000
+
+/** Deletes with what was deleted forgotten once it was DELETED_NOTE_KEPT_MS ago. */
+function forgetOld(deleted: DeletedNote[], now: number): DeletedNote[] {
+  return deleted.map((d) => (d.item && now - d.at > DELETED_NOTE_KEPT_MS ? { list: d.list, id: d.id, at: d.at } : d))
+}
+
+/** A book's data with what notes deleted long ago were forgotten; null when there is none. */
+export function withoutOldDeletes(data: BookData, now = Date.now()): BookData | null {
+  if (!data.deleted?.some((d) => d.item && now - d.at > DELETED_NOTE_KEPT_MS)) return null
+  return { ...data, deleted: forgetOld(data.deleted, now) }
+}
+
 /** A value as JSON with each object's keys in order: two values are the same when it is. */
 export function canonicalJson(value: unknown): string {
   const sorted = (_key: string, v: unknown): unknown =>
@@ -98,7 +115,7 @@ function isLive(deleted: Map<string, DeletedNote>, list: NoteList, note: Note): 
  * A book's data with changes made: notes added, edited, deleted (and kept as deleted), or their
  * anchors set. A put older than the copy kept, or than its delete, is passed over.
  */
-export function applyNoteChanges(data: BookData, changes: NoteChange[]): BookData {
+export function applyNoteChanges(data: BookData, changes: NoteChange[], now = Date.now()): BookData {
   const lists: Record<NoteList, Note[]> = { annotations: [...data.annotations], bookmarks: [...data.bookmarks] }
   const deleted = new Map((data.deleted ?? []).map((d) => [deletedKey(d.list, d.id), d]))
   for (const change of changes) {
@@ -129,7 +146,7 @@ export function applyNoteChanges(data: BookData, changes: NoteChange[]): BookDat
     ...data,
     annotations: lists.annotations as Annotation[],
     bookmarks: lists.bookmarks as Bookmark[],
-    ...(deleted.size ? { deleted: [...deleted.values()] } : {})
+    ...(deleted.size ? { deleted: forgetOld([...deleted.values()], now) } : {})
   }
 }
 
@@ -150,7 +167,7 @@ function mergeList<T extends Note>(ours: T[], theirs: T[]): T[] {
  * another PC wrote): every note of either, the later copy of one on both, and none deleted
  * at or after its last change. A note missing from one copy is not deleted by that.
  */
-export function mergeNotes(ours: BookData, theirs: BookData): Pick<BookData, 'annotations' | 'bookmarks' | 'deleted'> {
+export function mergeNotes(ours: BookData, theirs: BookData, now = Date.now()): Pick<BookData, 'annotations' | 'bookmarks' | 'deleted'> {
   const deleted = new Map<string, DeletedNote>()
   for (const d of [...(ours.deleted ?? []), ...(theirs.deleted ?? [])]) {
     if (!isDeletedNote(d)) continue
@@ -161,7 +178,7 @@ export function mergeNotes(ours: BookData, theirs: BookData): Pick<BookData, 'an
   return {
     annotations: mergeList(ours.annotations, theirs.annotations).filter((n) => isLive(deleted, 'annotations', n)),
     bookmarks: mergeList(ours.bookmarks, theirs.bookmarks).filter((n) => isLive(deleted, 'bookmarks', n)),
-    deleted: deleted.size ? [...deleted.values()] : undefined
+    deleted: deleted.size ? forgetOld([...deleted.values()], now) : undefined
   }
 }
 

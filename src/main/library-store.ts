@@ -38,7 +38,7 @@ import {
   readTextFile
 } from './library-files'
 import { booksInFolder, copyWhole, firstLine, MAX_FOLDER_FILES, SAVE_EVERY_FILES } from './import-files'
-import { applyNoteChanges, canonicalJson, laterRestore, mergeNotes } from './notes-merge'
+import { applyNoteChanges, canonicalJson, laterRestore, mergeNotes, withoutOldDeletes } from './notes-merge'
 import { bookKind } from './book-kind'
 import { closeAllComics, closeComic, comicContents, comicPage, zippedFb2 } from './comic'
 import {
@@ -1662,6 +1662,33 @@ export class LibraryStore {
       id,
       setTimeout(() => this.flushBookData(id), 400)
     )
+  }
+
+  /**
+   * Forgets what notes deleted long ago were, in every book's data: their deletes stay
+   * (DELETED_NOTE_KEPT_MS, PRIVACY.md). A file at a time; returns how many books changed.
+   */
+  async forgetOldDeletes(now = Date.now()): Promise<number> {
+    let names: string[]
+    try {
+      names = await readdir(this.dataDir)
+    } catch {
+      return 0
+    }
+    let changed = 0
+    for (const name of names) {
+      if (this.closing) break
+      const id = /^([\w-]+)\.json$/.exec(name)?.[1]
+      if (!id || !this.getBook(id)) continue
+      const text = await readFile(join(this.dataDir, name), 'utf8').catch(() => '')
+      if (!text.includes('"deleted"')) continue
+      const kept = withoutOldDeletes(this.getBookData(id), now)
+      if (!kept || this.bookDataIssues.has(id)) continue
+      this.bookData.set(id, kept)
+      this.flushBookData(id)
+      changed++
+    }
+    return changed
   }
 
   flushBookData(id: string): void {

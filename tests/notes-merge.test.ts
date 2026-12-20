@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyNoteChanges, laterRestore, mergeNotes, noteChanges, putsOf } from '../src/main/notes-merge'
+import { applyNoteChanges, DELETED_NOTE_KEPT_MS, laterRestore, mergeNotes, noteChanges, putsOf, withoutOldDeletes } from '../src/main/notes-merge'
 import type { Annotation, BookData, Bookmark, NoteChange } from '../src/shared/types'
 
 const hl = (id: string, at: number, more: Partial<Annotation> = {}): Annotation => ({
@@ -18,7 +18,10 @@ const data = (annotations: Annotation[] = [], bookmarks: Bookmark[] = [], more: 
   ...more
 })
 const ids = (d: Pick<BookData, 'annotations' | 'bookmarks'>): string[] => [...d.annotations, ...d.bookmarks].map((n) => n.id).sort()
-const apply = (d: BookData, ...changes: NoteChange[]): BookData => applyNoteChanges(d, changes)
+/** Now, in these tests: a little after the times they give notes (and well within 30 days of them). */
+const T = 1_000_000
+const apply = (d: BookData, ...changes: NoteChange[]): BookData => applyNoteChanges(d, changes, T)
+const merge = (a: BookData, b: BookData, now = T): Pick<BookData, 'annotations' | 'bookmarks' | 'deleted'> => mergeNotes(a, b, now)
 
 describe('applyNoteChanges', () => {
   it('adds and edits a highlight; an edit older than the copy kept is passed over', () => {
@@ -95,7 +98,7 @@ describe("a reader's edit and the anchor taken from the book file (C1)", () => {
   })
 
   it("two PCs' copies: the reader's fields of the later one, and the anchor of the anchored one", () => {
-    for (const merged of [mergeNotes(data([moved]), data([stale])), mergeNotes(data([stale]), data([moved]))]) {
+    for (const merged of [merge(data([moved]), data([stale])), merge(data([stale]), data([moved]))]) {
       expect(merged.annotations[0]).toEqual({ ...stale, cfi: moved.cfi, anchoredIn: 'hash2/3', quote: moved.quote, chapter: 'II', progress: 0.4 })
     }
   })
@@ -106,29 +109,29 @@ describe('mergeNotes', () => {
     const seed = [hl('s', 1)]
     const a = data([...seed, hl('a1', 10), hl('a2', 11)])
     const b = data([...seed, hl('b1', 12)], [bm('m', 13)])
-    expect(ids(mergeNotes(a, b))).toEqual(['a1', 'a2', 'b1', 'm', 's'])
-    expect(ids(mergeNotes(b, a))).toEqual(['a1', 'a2', 'b1', 'm', 's'])
+    expect(ids(merge(a, b))).toEqual(['a1', 'a2', 'b1', 'm', 's'])
+    expect(ids(merge(b, a))).toEqual(['a1', 'a2', 'b1', 'm', 's'])
   })
 
   it('takes the later copy of a highlight edited on both, the same on both PCs', () => {
     const a = data([hl('x', 10, { color: 'blue' })])
     const b = data([hl('x', 20, { color: 'pink', note: 'later' })])
-    expect(mergeNotes(a, b).annotations).toEqual([hl('x', 20, { color: 'pink', note: 'later' })])
-    expect(mergeNotes(b, a).annotations).toEqual([hl('x', 20, { color: 'pink', note: 'later' })])
+    expect(merge(a, b).annotations).toEqual([hl('x', 20, { color: 'pink', note: 'later' })])
+    expect(merge(b, a).annotations).toEqual([hl('x', 20, { color: 'pink', note: 'later' })])
   })
 
   it('deletes a copy made before the delete, from either side', () => {
     const deleted = apply(data([hl('x', 10)]), { list: 'annotations', op: 'delete', id: 'x', at: 30 })
     const other = data([hl('x', 10)])
-    expect(ids(mergeNotes(deleted, other))).toEqual([])
-    expect(ids(mergeNotes(other, deleted))).toEqual([])
-    expect(mergeNotes(other, deleted).deleted).toHaveLength(1)
+    expect(ids(merge(deleted, other))).toEqual([])
+    expect(ids(merge(other, deleted))).toEqual([])
+    expect(merge(other, deleted).deleted).toHaveLength(1)
   })
 
   it("keeps a note edited after another PC's delete, and the delete with it", () => {
     const deleted = apply(data([hl('x', 10)]), { list: 'annotations', op: 'delete', id: 'x', at: 30 })
     const edited = data([hl('x', 40, { note: 'written later' })])
-    for (const merged of [mergeNotes(deleted, edited), mergeNotes(edited, deleted)]) {
+    for (const merged of [merge(deleted, edited), merge(edited, deleted)]) {
       expect(merged.annotations).toEqual([hl('x', 40, { note: 'written later' })])
       expect(merged.deleted).toHaveLength(1)
     }
@@ -137,7 +140,7 @@ describe('mergeNotes', () => {
   it('keeps what a deleted highlight was when two deletes of it meet', () => {
     const one = data([], [], { deleted: [{ list: 'annotations', id: 'x', at: 30, item: hl('x', 10, { note: 'kept' }) }] })
     const two = data([], [], { deleted: [{ list: 'annotations', id: 'x', at: 35 }] })
-    for (const merged of [mergeNotes(one, two), mergeNotes(two, one)]) {
+    for (const merged of [merge(one, two), merge(two, one)]) {
       expect(merged.deleted).toEqual([{ list: 'annotations', id: 'x', at: 35, item: hl('x', 10, { note: 'kept' }) }])
     }
   })
@@ -145,26 +148,50 @@ describe('mergeNotes', () => {
   it('of two copies as late, keeps the one anchored more recently, whichever side it is on', () => {
     const plain = hl('x', 10)
     const anchored = { ...hl('x', 10), quote: { exact: 'x', prefix: '', suffix: '' }, anchoredIn: 'v2' } as Annotation
-    expect(mergeNotes(data([plain]), data([anchored])).annotations).toEqual([anchored])
-    expect(mergeNotes(data([anchored]), data([plain])).annotations).toEqual([anchored])
+    expect(merge(data([plain]), data([anchored])).annotations).toEqual([anchored])
+    expect(merge(data([anchored]), data([plain])).annotations).toEqual([anchored])
     const older = { ...anchored, anchoredIn: 'v1' } as Annotation
-    expect(mergeNotes(data([older]), data([anchored])).annotations).toEqual([anchored])
-    expect(mergeNotes(data([anchored]), data([older])).annotations).toEqual([anchored])
+    expect(merge(data([older]), data([anchored])).annotations).toEqual([anchored])
+    expect(merge(data([anchored]), data([older])).annotations).toEqual([anchored])
   })
 
   it('merges to the same notes in either order, and again to the same', () => {
     const a = apply(data([hl('s', 1), hl('a', 10)], [bm('m', 5)]), { list: 'bookmarks', op: 'delete', id: 'm', at: 20 })
     const b = data([hl('s', 3, { color: 'green' }), hl('b', 12)], [bm('m', 5), bm('n', 6)])
-    const ab = mergeNotes(a, b)
-    const ba = mergeNotes(b, a)
+    const ab = merge(a, b)
+    const ba = merge(b, a)
     const sorted = (d: Pick<BookData, 'annotations' | 'bookmarks' | 'deleted'>): unknown => ({
       annotations: [...d.annotations].sort((x, y) => x.id.localeCompare(y.id)),
       bookmarks: [...d.bookmarks].sort((x, y) => x.id.localeCompare(y.id)),
       deleted: d.deleted
     })
     expect(sorted(ab)).toEqual(sorted(ba))
-    expect(sorted(mergeNotes({ ...a, ...ab }, b))).toEqual(sorted(ab))
+    expect(sorted(merge({ ...a, ...ab }, b))).toEqual(sorted(ab))
     expect(ids(ab)).toEqual(['a', 'b', 'n', 's'])
+  })
+})
+
+describe('what a deleted note was, kept for 30 days', () => {
+  const day = 24 * 60 * 60 * 1000
+  const deletedAt = 1_000 * day
+  const gone = applyNoteChanges(data([hl('a', 10, { note: 'my words' })]), [{ list: 'annotations', op: 'delete', id: 'a', at: deletedAt }], deletedAt)
+
+  it('keeps it for 30 days to settle an edit made meanwhile, then only the delete', () => {
+    const later = (days: number): BookData => applyNoteChanges(gone, [], deletedAt + days * day)
+    expect(later(29).deleted).toEqual([{ list: 'annotations', id: 'a', at: deletedAt, item: hl('a', 10, { note: 'my words' }) }])
+    expect(later(31).deleted).toEqual([{ list: 'annotations', id: 'a', at: deletedAt }])
+    expect(DELETED_NOTE_KEPT_MS).toBe(30 * day)
+  })
+
+  it('forgets it when merging, and the delete still holds against an old copy', () => {
+    const merged = merge(gone, data([hl('a', 10, { note: 'my words' })]), deletedAt + 31 * day)
+    expect(merged.annotations).toEqual([])
+    expect(merged.deleted).toEqual([{ list: 'annotations', id: 'a', at: deletedAt }])
+  })
+
+  it('says when a book holds any to forget', () => {
+    expect(withoutOldDeletes(gone, deletedAt + 29 * day)).toBeNull()
+    expect(withoutOldDeletes(gone, deletedAt + 31 * day)?.deleted).toEqual([{ list: 'annotations', id: 'a', at: deletedAt }])
   })
 })
 

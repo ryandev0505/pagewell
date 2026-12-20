@@ -214,6 +214,22 @@ describe("highlights and bookmarks from two PCs' stores on one folder", () => {
     expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({ restoredAt: 500, annotations: [{ id: 'seed' }] })
   })
 
+  it('forgets what notes deleted over 30 days ago were, in every book, and keeps the deletes', async () => {
+    const { id, file } = await twoPCs()
+    const day = 24 * 60 * 60 * 1000
+    const now = Date.now()
+    // as an earlier session left it: a delete 40 days old and one 5 days old, each with its note
+    const old = { list: 'annotations', id: 'old', at: now - 40 * day, item: hl('old', 1, { note: 'long gone' }) }
+    const recent = { list: 'annotations', id: 'recent', at: now - 5 * day, item: hl('recent', 2, { note: 'kept a while' }) }
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), deleted: [old, recent] }))
+    // (the next start)
+    const a = new LibraryStore(pcA)
+    expect(await a.forgetOldDeletes(now - 20 * day)).toBe(0)
+    expect(await a.forgetOldDeletes(now)).toBe(1)
+    expect(JSON.parse(readFileSync(file, 'utf8')).deleted).toEqual([{ list: 'annotations', id: 'old', at: now - 40 * day }, recent])
+    expect(shown(a, id)).toEqual(['seed'])
+  })
+
   it('turning sync on or off keeps the highlights of both libraries, whichever file is newer', async () => {
     const a = new LibraryStore(pcA)
     const { added } = await a.importFiles([file('Book.epub', 'bytes')])

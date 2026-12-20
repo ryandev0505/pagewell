@@ -1437,6 +1437,8 @@ if (gotLock) {
     applyAppTheme()
     libraryWindow = createLibraryWindow()
     adoptOrphanedBooks()
+    // what notes deleted over 30 days ago were is forgotten (PRIVACY.md), a while after the start
+    setTimeout(() => void store.forgetOldDeletes(), 60_000).unref()
     // a moment after the library window opens, so the check never slows the start
     updates.setAutomatic(store.getSettings().checkForUpdates, isTest ? 0 : 5000)
 
