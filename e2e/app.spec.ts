@@ -27,6 +27,30 @@ async function waitReady(page: Page): Promise<void> {
   })
 }
 
+/**
+ * Waits until the page has been still for a while: the reading area's size and the place shown
+ * the same at two looks 400 ms apart. A page set again for a new size of window or type moves
+ * meanwhile, and a click on it or a turn of it can go with it, as a reader would see; a reader
+ * waits for the page, and so does a test.
+ */
+async function pageStill(page: Page): Promise<void> {
+  const look = (): Promise<string> =>
+    page.evaluate(() => {
+      const stage = document.querySelector('.reader-viewport')!
+      return `${stage.clientWidth}×${stage.clientHeight}×${(window as any).__folioReader.useReader.getState().relocation?.location}`
+    })
+  let last = ''
+  await expect
+    .poll(async () => {
+      const [was, now] = [last, (last = await look())]
+      return was === now
+    }, { intervals: [400] })
+    .toBe(true)
+}
+
+const typeSize = (page: Page): Promise<number> => page.evaluate(() => (window as any).__folioReader.getEngine().settings.fontSize)
+const stageBox = async (page: Page): Promise<{ width: number; height: number }> => (await page.locator('.reader-viewport').boundingBox())!
+
 /** The book's text, line by line, under an element of the reader window (in view, on the page). */
 async function textUnder(page: Page, selector: string): Promise<string[]> {
   return page.evaluate((sel) => {
@@ -436,10 +460,13 @@ test.describe.serial('Pagewell', () => {
     // typography changes re-render the chapter without duplicating marks, and the mark is
     // drawn again over its words (hyphenation rewrites the text after epub.js puts marks in)
     for (const size of ['.rp-size-step.large', '.rp-size-step.small']) {
+      const was = await typeSize(reader)
       await reader.click('button[aria-label="閱讀設定"]')
       await reader.click(size)
       await reader.keyboard.press('Escape')
-      await reader.waitForTimeout(1200)
+      // (the new size at the page, and the page set in it)
+      await expect.poll(() => typeSize(reader)).not.toBe(was)
+      await pageStill(reader)
       expect(await reader.locator('g[ref="folio-hl"]').count()).toBe(1)
       const drawn = await reader.locator('g[ref="folio-hl"]').first().boundingBox()
       expect(drawn?.width ?? 0).toBeGreaterThan(20)
@@ -1959,6 +1986,9 @@ test.describe.serial('Pagewell books as publishers make them', () => {
         await resize(size)
       }
       await expect.poll(chapter).toMatch(/^CHAPTER I\./)
+      // (the window back at its size, and the page set in it)
+      await expect.poll(async () => (await stageBox(reader)).width).toBeGreaterThan(560)
+      await pageStill(reader)
 
       // a footnote in the chapter itself
       await page.locator('#fnref-1').click()
@@ -2663,11 +2693,14 @@ test.describe.serial('Pagewell before its first book', () => {
       expect(await reader.locator('.reader-footer .footer-count').textContent()).not.toMatch(/^[1-9]\d?%$/)
       // In a shorter window the notice runs to a second page. The text still starts a left
       // page: it never shares a spread with the notice's last line.
+      const tall = (await stageBox(reader)).height
       await app.evaluate(({ BrowserWindow }) => {
         const win = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('window=reader'))!
         win.setBounds({ ...win.getBounds(), height: 520 })
       })
-      await reader.waitForTimeout(1500)
+      // (the page set again in the shorter window before it is turned)
+      await expect.poll(async () => (await stageBox(reader)).height).toBeLessThan(tall)
+      await pageStill(reader)
       await expect.poll(shown).toContain('第一回')
       expect(await shown()).not.toContain('START OF THE PROJECT')
       // a page back is the notice's last line, on a page of its own; before it the rest of
