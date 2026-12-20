@@ -1662,6 +1662,32 @@ test.describe.serial('Pagewell chapters found in a text', () => {
       await app.close()
     }
   })
+
+  test('one whose next file after the cover has no notice opens at that file', async () => {
+    // the text skips to the file after only past Project Gutenberg's notice; here the file after
+    // the cover is a title page in Chinese, and the book opens there
+    const zip = await JSZip.loadAsync(readFileSync(join(FIXTURES, 'xiyouji-own-cover.epub')))
+    const page = await zip.file('OEBPS/title.xhtml')!.async('string')
+    const body = page.indexOf('<body')
+    zip.file('OEBPS/title.xhtml', `${page.slice(0, page.indexOf('>', body) + 1)}<p>西遊記</p><p>吳承恩　著</p></body></html>`)
+    const opf = await zip.file('OEBPS/content.opf')!.async('string')
+    zip.file('OEBPS/content.opf', opf.replace(/<dc:title>[^<]*</, '<dc:title>西遊記（題頁）<'))
+    const file = join(mkdtempSync(join(tmpdir(), 'pagewell-e2e-title-page-')), 'title-page.epub')
+    writeFileSync(file, await zip.generateAsync({ type: 'nodebuffer' }))
+    const { app, library } = await launchApp()
+    try {
+      await library.evaluate((p) => window.folio.importFiles([p]), file)
+      await expect.poll(() => library.evaluate(async () => (await window.folio.getLibrary()).books.some((b) => b.title === '西遊記（題頁）' && b.metadataReady))).toBe(true)
+      const reader = await openReader(app, library, '西遊記（題頁）')
+      await waitReady(reader)
+      const shown = (): Promise<string> => reader.evaluate(() => (window as any).__folioReader.getEngine().visibleText() as string)
+      await expect.poll(shown).toContain('吳承恩')
+      expect(await shown()).not.toContain('靈根育孕源流出')
+      await reader.close()
+    } finally {
+      await app.close()
+    }
+  })
 })
 
 test.describe.serial('Pagewell pictures', () => {
