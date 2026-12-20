@@ -10,7 +10,7 @@ import { IconHeadphones, IconX } from '../components/Icons'
 import { useAppStore, useT } from '../lib/app-store'
 import type { Translate } from '../lib/app-store'
 import { classicStoreItems } from '../lib/classics'
-import { gutenbergBooks, librivoxBooks, StoreItem } from '../lib/catalog'
+import { gutenbergBooks, librivoxBooks, ownedCopy, StoreItem } from '../lib/catalog'
 import type { I18nKey } from '../lib/i18n'
 import { openBook } from './actions'
 import { useLibrary } from './library-store'
@@ -203,6 +203,12 @@ function StoreShelf({ def, onOpen }: { def: ShelfDef; onOpen(item: StoreItem): v
  * (the reader has been told).
  */
 export async function readFree(item: StoreItem, t: Translate): Promise<boolean> {
+  // (a copy taken under a source the book had before: the library has it already)
+  const taken = item.formerSources?.length ? ownedCopy(item, useLibrary.getState().books) : undefined
+  if (taken) {
+    openBook(taken.id)
+    return true
+  }
   try {
     const res = await window.folio.storeGet({
       kind: item.kind,
@@ -248,7 +254,7 @@ export function useDownloads(): { downloads: Record<string, number>; read(item: 
 export function StoreDetail({ item, onClose }: { item: StoreItem; onClose(): void }): React.JSX.Element {
   const t = useT()
   const language = useAppStore((s) => s.settings.language)
-  const owned = useLibrary((s) => s.books.find((b) => b.source === item.source))
+  const owned = useLibrary((s) => ownedCopy(item, s.books))
   const { downloads, read } = useDownloads()
   const busy = downloads[item.source]
   const sheetRef = useRef<HTMLDivElement>(null)

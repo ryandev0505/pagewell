@@ -1,6 +1,7 @@
 import * as OpenCC from 'opencc-js'
 import { describe, expect, it } from 'vitest'
-import { chineseAuthorName, classicByGutenberg, CHINESE_CLASSICS, gutenbergNumber, starterBooks } from '../src/renderer/src/lib/classics'
+import { ownedCopy } from '../src/renderer/src/lib/catalog'
+import { chineseAuthorName, classicByGutenberg, CHINESE_CLASSICS, classicStoreItems, gutenbergNumber, starterBooks } from '../src/renderer/src/lib/classics'
 
 describe('Chinese classics on Project Gutenberg', () => {
   it('are found by the number in a Gutenberg identifier', () => {
@@ -46,7 +47,13 @@ describe('Chinese classics on Project Gutenberg', () => {
     ])
     // the edition of 鏡花緣 without missing characters
     expect(classicByGutenberg(25377)?.title.hant).toBe('鏡花緣')
-    expect(classicByGutenberg(23818)).toBeUndefined()
+    // ...and a copy taken from the shelf before, as 23818, is still that classic: in Chinese, and
+    // the one the shelf opens, not a second download
+    expect(classicByGutenberg(23818)?.title.hant).toBe('鏡花緣')
+    const shelved = classicStoreItems('hant').find((item) => item.title === '鏡花緣')!
+    const taken = { id: 'b1', source: 'gutenberg:23818' }
+    expect(ownedCopy(shelved, [{ id: 'b0', source: 'gutenberg:23962' }, taken])).toBe(taken)
+    expect(ownedCopy(classicStoreItems('hant')[0], [taken])).toBeUndefined()
     expect(chineseAuthorName('Menglong Feng', 'hans')).toBe('冯梦龙')
   })
 
