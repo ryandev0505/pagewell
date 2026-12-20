@@ -78,6 +78,29 @@ describe('applyNoteChanges', () => {
   })
 })
 
+describe("a reader's edit and the anchor taken from the book file (C1)", () => {
+  // anchored by C1: the words found again further on, after a new edition of the book
+  const moved = { ...hl('a', 10, { chapter: 'II', progress: 0.4 }), cfi: 'epubcfi(/6/8!/4/40,/1:0,/1:5)', anchoredIn: 'hash2/3', quote: { exact: 'a', prefix: '', suffix: '' } } as Annotation
+  // a window that still holds the highlight as it was before that, recoloured
+  const stale = hl('a', 20, { color: 'blue', note: 'mine', chapter: 'I', progress: 0.1 })
+
+  it("a put changes the reader's fields of a stored highlight, never where an anchor change put it", () => {
+    const d = apply(data([moved]), { list: 'annotations', op: 'put', item: stale })
+    expect(d.annotations[0]).toEqual({ ...stale, cfi: moved.cfi, anchoredIn: 'hash2/3', quote: moved.quote, chapter: 'II', progress: 0.4 })
+  })
+
+  it('a put over a highlight no anchor change has written is taken as sent', () => {
+    const d = apply(data([hl('a', 10, { chapter: 'I' })]), { list: 'annotations', op: 'put', item: { ...hl('a', 20), cfi: 'epubcfi(/6/4!/4/2,/1:1,/1:6)' } })
+    expect(d.annotations[0]).toEqual({ ...hl('a', 20, { chapter: 'I' }), cfi: 'epubcfi(/6/4!/4/2,/1:1,/1:6)' })
+  })
+
+  it("two PCs' copies: the reader's fields of the later one, and the anchor of the anchored one", () => {
+    for (const merged of [mergeNotes(data([moved]), data([stale])), mergeNotes(data([stale]), data([moved]))]) {
+      expect(merged.annotations[0]).toEqual({ ...stale, cfi: moved.cfi, anchoredIn: 'hash2/3', quote: moved.quote, chapter: 'II', progress: 0.4 })
+    }
+  })
+})
+
 describe('mergeNotes', () => {
   it("keeps both PCs' new highlights: one missing from a copy is not deleted by that", () => {
     const seed = [hl('s', 1)]

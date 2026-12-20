@@ -48,17 +48,37 @@ function withAnchors<T extends Note>(note: T, fields: AnchorChange): T {
 
 const deletedKey = (list: NoteList, id: string): string => `${list}/${id}`
 
+/** Whether an anchor change (C1) has written a note's anchor fields: a reader's put leaves them be. */
+function isAnchored(note: Note): boolean {
+  const n = note as { anchoredIn?: unknown; lostIn?: unknown }
+  return n.anchoredIn !== undefined || n.lostIn !== undefined
+}
+
+/** A note with the anchor fields of another copy of it, and none of its own. */
+function withAnchorsOf<T extends Note>(note: T, source: Note): T {
+  const next = { ...note } as unknown as Record<string, unknown>
+  for (const key of ANCHOR_FIELDS) delete next[key]
+  return { ...next, ...anchorsOf(source) } as unknown as T
+}
+
 /**
- * Of two copies of one note, the one kept: the later; of two as late, the one whose anchor
- * was taken from the book file more recently (C1), then the larger JSON, so every PC keeps
- * the same one.
+ * The copy of a note whose anchor is kept: the one anchored in the larger file key (C1),
+ * then the one with the larger anchor fields, so every PC keeps the same.
+ */
+function anchorSource(a: Note, b: Note): Note {
+  const [aa, ab] = [String((a as { anchoredIn?: unknown }).anchoredIn ?? ''), String((b as { anchoredIn?: unknown }).anchoredIn ?? '')]
+  if (aa !== ab) return aa > ab ? a : b
+  return canonicalJson(anchorsOf(a)) >= canonicalJson(anchorsOf(b)) ? a : b
+}
+
+/**
+ * Of two copies of one note, the one kept: the reader's fields of the later (of two as late,
+ * the larger JSON), and the anchor fields of anchorSource, so every PC keeps the same.
  */
 function laterNote<T extends Note>(a: T, b: T): T {
   const [sa, sb] = [noteStamp(a), noteStamp(b)]
-  if (sa !== sb) return sa > sb ? a : b
-  const [aa, ab] = [String((a as { anchoredIn?: unknown }).anchoredIn ?? ''), String((b as { anchoredIn?: unknown }).anchoredIn ?? '')]
-  if (aa !== ab) return aa > ab ? a : b
-  return canonicalJson(a) >= canonicalJson(b) ? a : b
+  const later = sa !== sb ? (sa > sb ? a : b) : canonicalJson(a) >= canonicalJson(b) ? a : b
+  return withAnchorsOf(later, anchorSource(a, b))
 }
 
 /** Of two records of one delete, the one kept: the later, then the one that keeps what was deleted. */
@@ -90,8 +110,11 @@ export function applyNoteChanges(data: BookData, changes: NoteChange[]): BookDat
       const item = change.item
       if (gone && gone.at >= noteStamp(item)) continue
       if (index < 0) list.push(item)
-      // (the anchor taken from the book file stays unless the reader's copy has one)
-      else if (noteStamp(item) >= noteStamp(list[index])) list[index] = { ...anchorsOf(list[index]), ...item } as Note
+      else if (noteStamp(item) >= noteStamp(list[index])) {
+        // where an anchor change put it stays: a window can hold it as it was before that
+        const stored = list[index]
+        list[index] = isAnchored(stored) ? withAnchorsOf(item, stored) : ({ ...anchorsOf(stored), ...item } as Note)
+      }
     } else if (change.op === 'delete') {
       const old = index >= 0 ? list[index] : undefined
       // (later than the copy deleted, whatever this PC's clock says)
