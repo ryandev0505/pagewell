@@ -317,6 +317,8 @@ export interface BookData {
   /** EPUB: CFI, PDF: page number as string */
   location?: string
   progress?: number
+  /** when the place (location, progress) last changed: of two PCs' places, the later is kept (C2) */
+  placeAt?: number
   annotations: Annotation[]
   bookmarks: Bookmark[]
   /** cached epub.js locations JSON */

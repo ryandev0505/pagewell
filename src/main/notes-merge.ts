@@ -207,6 +207,43 @@ export function laterRestore(ours: BookData, theirs: BookData): 'ours' | 'theirs
   return at(ours) === at(theirs) ? null : at(ours) > at(theirs) ? 'ours' : 'theirs'
 }
 
+/** A book's caches: never merged, nor a reason to write a file again (they come from the book). */
+const CACHE_FIELDS = ['locations', 'locationsVersion', 'pageCounts'] as const
+/** Where a book is read to, kept or taken together. */
+const PLACE_FIELDS = ['location', 'progress', 'placeAt'] as const
+
+function setField(data: BookData, key: keyof BookData, value: unknown): void {
+  if (value === undefined) delete data[key]
+  else (data as unknown as Record<string, unknown>)[key] = value
+}
+
+/**
+ * Two copies of a book's data in one library: this PC's and the file another PC wrote. A
+ * copy from a later restore is taken whole (laterRestore). Otherwise the notes are merged note
+ * by note; the place is the later one (placeAt; of two as late, the file's); the caches stay as
+ * they are here; and the rest comes from `fieldsFrom`: the file's when it is taken in, this PC's
+ * when a change made here waits to be written over it.
+ */
+export function mergeBookData(ours: BookData, theirs: BookData, fieldsFrom: 'ours' | 'theirs', now = Date.now()): BookData {
+  const restored = laterRestore(ours, theirs)
+  if (restored) return restored === 'theirs' ? theirs : ours
+  const merged: BookData = { ...(fieldsFrom === 'theirs' ? theirs : ours) }
+  const place = (ours.placeAt ?? 0) > (theirs.placeAt ?? 0) ? ours : theirs
+  for (const key of PLACE_FIELDS) setField(merged, key, place[key])
+  for (const key of CACHE_FIELDS) setField(merged, key, ours[key] ?? theirs[key])
+  return { ...merged, ...mergeNotes(ours, theirs, now) }
+}
+
+/** Whether two copies of a book's data say the same, caches aside. */
+export function sameBookData(a: BookData, b: BookData): boolean {
+  const withoutCaches = (d: BookData): BookData => {
+    const copy = { ...d }
+    for (const key of CACHE_FIELDS) delete copy[key]
+    return copy
+  }
+  return canonicalJson(withoutCaches(a)) === canonicalJson(withoutCaches(b))
+}
+
 /** A list of highlights or bookmarks as puts: each added or changed, none deleted. */
 export function putsOf(patch: Partial<BookData>): NoteChange[] {
   const puts: NoteChange[] = []

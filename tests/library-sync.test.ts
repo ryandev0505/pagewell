@@ -1,9 +1,9 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LibraryStore } from '../src/main/library-store'
-import type { Annotation } from '../src/shared/types'
+import type { Annotation, BookData } from '../src/shared/types'
 
 let pcA: string
 let pcB: string
@@ -273,5 +273,127 @@ describe("highlights and bookmarks from two PCs' stores on one folder", () => {
     expect(shown(b, id)).toEqual(['on A', 'on A later', 'on B'])
     expect(b.getBookData(id).location).toBe('A is newer')
     expect(JSON.parse(readFileSync(join(pcB, 'data', `${id}.json`), 'utf8')).annotations).toHaveLength(3)
+  })
+})
+
+describe("a book's data written by two PCs on one synced folder", () => {
+  const hl = (id: string, at: number, more: Partial<Annotation> = {}): Annotation => ({ id, color: 'yellow', text: id, createdAt: at, updatedAt: at, ...more })
+  const shown = (store: LibraryStore, id: string): string[] => store.getBookData(id).annotations.map((a) => a.id).sort()
+
+  /** Two PCs' stores on one folder, as synced libraries (their watching stopped: the tests reload by hand). */
+  async function syncedPCs(root = pcA): Promise<{ a: LibraryStore; b: LibraryStore; id: string; file: string; saved(): BookData }> {
+    const a = new LibraryStore(root)
+    const { added } = await a.importFiles([file('Book.epub', 'bytes')])
+    const id = added[0].id
+    a.changeNotes(id, [{ list: 'annotations', op: 'put', item: hl('seed', 1) }])
+    a.saveBookData(id, { bookmarks: [{ id: 'b1', cfi: 'epubcfi(/6/4!/4/2/1:0)', createdAt: 1 }] })
+    a.flushAll()
+    const b = new LibraryStore(root)
+    for (const store of [a, b]) {
+      store.watchExternalChanges(() => undefined)
+      store.stopWatching()
+    }
+    expect(shown(b, id)).toEqual(['seed'])
+    const path = join(root, 'data', `${id}.json`)
+    return { a, b, id, file: path, saved: () => JSON.parse(readFileSync(path, 'utf8')) }
+  }
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it("keeps another PC's notes and deletes that came while a change here waited to be written", async () => {
+    const { a, b, id, saved } = await syncedPCs()
+    vi.useFakeTimers()
+    b.changeNotes(id, [
+      { list: 'annotations', op: 'put', item: hl('B1', 10) },
+      { list: 'annotations', op: 'delete', id: 'seed', at: 20 }
+    ])
+    b.flushBookData(id)
+    // within 0.7 s on A: a highlight; B's file comes while it waits, and its reload is put off
+    a.changeNotes(id, [{ list: 'annotations', op: 'put', item: hl('A1', 30) }])
+    expect(a.reloadBookData(id)).toBe(false)
+    vi.advanceTimersByTime(400)
+    expect(saved().annotations.map((n) => n.id).sort()).toEqual(['A1', 'B1'])
+    expect(saved().deleted?.map((d) => d.id)).toEqual(['seed'])
+    expect(shown(a, id)).toEqual(['A1', 'B1'])
+  })
+
+  it('a file 1.10 wrote from its list deletes nothing, and brings back nothing deleted', async () => {
+    const { a, id, file, saved } = await syncedPCs()
+    a.changeNotes(id, [{ list: 'annotations', op: 'delete', id: 'seed', at: Date.now() }])
+    a.flushBookData(id)
+    // 1.10 read the file before the delete, adds a highlight, and writes its whole list
+    const old = { annotations: [hl('seed', 1), hl('L1', 5)], bookmarks: [] }
+    writeFileSync(file, JSON.stringify(old))
+    expect(a.reloadBookData(id)).toBe(true)
+    expect(shown(a, id)).toEqual(['L1'])
+    // ...and again, with a list that leaves the deleted one out
+    a.flushBookData(id)
+    writeFileSync(file, JSON.stringify({ annotations: [hl('L2', 6)], bookmarks: [] }))
+    expect(a.reloadBookData(id)).toBe(true)
+    a.flushBookData(id)
+    expect(saved().annotations.map((n) => n.id).sort()).toEqual(['L1', 'L2'])
+    expect(saved().deleted?.map((d) => d.id)).toEqual(['seed'])
+  })
+
+  it('an edit and a delete of one highlight on PCs whose clocks differ: the later by stamp, the same on both, the note kept', async () => {
+    const hour = 60 * 60 * 1000
+    for (const deleteLater of [false, true]) {
+      const { a, b, id } = await syncedPCs(deleteLater ? pcB : pcA)
+      const now = Date.now()
+      // B's clock is an hour ahead of A's; the delete on A comes after B's edit, by the clock on the wall
+      b.changeNotes(id, [{ list: 'annotations', op: 'put', item: hl('seed', now + hour, { note: 'from B' }) }])
+      b.flushBookData(id)
+      a.changeNotes(id, [{ list: 'annotations', op: 'delete', id: 'seed', at: deleteLater ? now + 2 * hour : now }])
+      a.flushBookData(id)
+      expect(b.reloadBookData(id)).toBe(true)
+      for (const store of [a, b]) {
+        const data = store.getBookData(id)
+        if (deleteLater) {
+          expect(data.annotations).toEqual([])
+          expect((data.deleted?.[0].item as Annotation).note).toBe('from B')
+        } else {
+          expect(data.annotations).toEqual([hl('seed', now + hour, { note: 'from B' })])
+        }
+      }
+    }
+  })
+
+  it('a bookmark deleted stays deleted, and one added again at its page is a new one', async () => {
+    const { a, b, id, saved } = await syncedPCs()
+    a.changeNotes(id, [
+      { list: 'bookmarks', op: 'delete', id: 'b1', at: Date.now() },
+      { list: 'bookmarks', op: 'put', item: { id: 'b2', cfi: 'epubcfi(/6/4!/4/2/1:0)', createdAt: Date.now() + 1 } }
+    ])
+    a.flushBookData(id)
+    // B still holds b1, and writes a change of its own over the file
+    b.changeNotes(id, [{ list: 'annotations', op: 'put', item: hl('B1', 10) }])
+    b.flushBookData(id)
+    expect(saved().bookmarks.map((m) => m.id)).toEqual(['b2'])
+    expect(a.reloadBookData(id)).toBe(true)
+    expect(a.getBookData(id).bookmarks.map((m) => m.id)).toEqual(['b2'])
+  })
+
+  it('keeps the later place, even from a PC whose clock is behind, and leaves the caches out', async () => {
+    const { a, b, id, saved } = await syncedPCs()
+    vi.useFakeTimers({ now: new Date(2026, 11, 20, 10) })
+    a.saveBookData(id, { location: 'read on A', progress: 0.5, locations: 'A cache' })
+    a.flushBookData(id)
+    expect(b.reloadBookData(id)).toBe(true)
+    // later, on B, whose clock says 9:00
+    vi.setSystemTime(new Date(2026, 11, 20, 9))
+    b.saveBookData(id, { location: 'read on B', progress: 0.6, locations: 'B cache' })
+    b.flushBookData(id)
+    expect(saved()).toMatchObject({ location: 'read on B', progress: 0.6 })
+    expect(a.reloadBookData(id)).toBe(true)
+    expect(a.getBookData(id)).toMatchObject({ location: 'read on B', progress: 0.6, locations: 'A cache' })
+    // a file that differs only in its caches is not written again
+    a.flushBookData(id)
+    const before = readFileSync(join(pcA, 'data', `${id}.json`), 'utf8')
+    writeFileSync(join(pcA, 'data', `${id}.json`), before.replace('A cache', 'another cache'))
+    expect(a.reloadBookData(id)).toBe(true)
+    vi.advanceTimersByTime(1000)
+    expect(readFileSync(join(pcA, 'data', `${id}.json`), 'utf8')).toContain('another cache')
   })
 })

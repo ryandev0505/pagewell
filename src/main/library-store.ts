@@ -38,7 +38,7 @@ import {
   readTextFile
 } from './library-files'
 import { booksInFolder, copyWhole, firstLine, MAX_FOLDER_FILES, SAVE_EVERY_FILES } from './import-files'
-import { applyNoteChanges, canonicalJson, laterRestore, mergeNotes, withoutOldDeletes } from './notes-merge'
+import { applyNoteChanges, laterRestore, mergeBookData, mergeNotes, sameBookData, withoutOldDeletes } from './notes-merge'
 import { bookKind } from './book-kind'
 import { closeAllComics, closeComic, comicContents, comicPage, zippedFb2 } from './comic'
 import {
@@ -78,13 +78,6 @@ interface LibraryFile {
 }
 
 const EMPTY_BOOK_DATA = (): BookData => ({ annotations: [], bookmarks: [] })
-
-/** A book's highlights, bookmarks and deleted ones. */
-const notesOf = (data: BookData): Pick<BookData, 'annotations' | 'bookmarks' | 'deleted'> => ({
-  annotations: data.annotations,
-  bookmarks: data.bookmarks,
-  deleted: data.deleted
-})
 
 /** A book's data as parsed from its file, with lists that hold only records. */
 function bookDataFrom(value: unknown): BookData {
@@ -719,6 +712,11 @@ export class LibraryStore {
 
   /** JSON this process last wrote to each file, so the sync watcher can skip its own writes. */
   private written = new Map<string, string>()
+  /**
+   * Set for a library in a synced folder (watchExternalChanges), and kept when the watching
+   * stops (the saves at quitting merge too): told of another PC's changes merged in.
+   */
+  private onExternalChange: ((change: { library: boolean; bookId?: string }) => void) | null = null
   private watcher: FSWatcher | null = null
   private watchTimers = new Map<string, NodeJS.Timeout>()
 
@@ -738,6 +736,7 @@ export class LibraryStore {
    * Pending local edits win (they are written right after and reach the other PC).
    */
   watchExternalChanges(onChange: (change: { library: boolean; bookId?: string }) => void): void {
+    this.onExternalChange = onChange
     if (this.watcher) return
     try {
       this.watcher = watch(this.root, { recursive: true }, (_event, name) => {
@@ -807,7 +806,12 @@ export class LibraryStore {
    * that the other PC's file hasn't is kept, and written, not lost.
    */
   reloadBookData(id: string): boolean {
-    if (this.dataTimers.has(id) || !this.getBook(id)) return false
+    if (!this.getBook(id)) return false
+    // (a change here waits to be written: the file is merged in right before, and read again after)
+    if (this.dataTimers.has(id)) {
+      this.dataReloadsWaiting.add(id)
+      return false
+    }
     const file = join(this.dataDir, `${id}.json`)
     let json: string
     try {
@@ -824,12 +828,35 @@ export class LibraryStore {
       return true
     }
     const theirs = bookDataFrom(value)
-    // (a copy from a later restore is taken as it is; one from before the restore here, not at all)
-    const restored = laterRestore(cached, theirs)
-    const merged = restored === 'theirs' ? theirs : restored === 'ours' ? cached : { ...theirs, ...mergeNotes(cached, theirs) }
+    const merged = mergeBookData(cached, theirs, 'theirs')
     this.bookData.set(id, merged)
-    if (restored === 'ours' || canonicalJson(notesOf(merged)) !== canonicalJson(notesOf(theirs))) this.scheduleBookData(id)
+    // what the file lacks (a note, a later place, a restore it was written before) is written to it
+    if (!sameBookData(merged, theirs)) this.scheduleBookData(id)
     return true
+  }
+
+  /** Books whose data file another PC changed while a change here waited to be written. */
+  private dataReloadsWaiting = new Set<string>()
+
+  /**
+   * In a synced folder, right before a book's data is written: what another PC wrote to the
+   * file since this PC last read or wrote it is merged in (mergeBookData), not written over.
+   */
+  private takeInOtherPCData(id: string, ours: BookData): BookData {
+    const file = join(this.dataDir, `${id}.json`)
+    let json: string
+    try {
+      json = readFileSync(file, 'utf8')
+    } catch {
+      return ours
+    }
+    if (json === this.written.get(file)) return ours
+    const value = parseJson(json)
+    if (!isBookDataShape(value)) return ours
+    const merged = mergeBookData(ours, bookDataFrom(value), 'ours')
+    this.bookData.set(id, merged)
+    if (!sameBookData(merged, ours)) this.onExternalChange?.({ library: false, bookId: id })
+    return merged
   }
 
   /**
@@ -1643,7 +1670,10 @@ export class LibraryStore {
 
   saveBookData(id: string, patch: Partial<BookData>): BookData | undefined {
     if (!this.getBook(id)) return undefined
-    const data = { ...this.getBookData(id), ...patch }
+    const before = this.getBookData(id)
+    const data = { ...before, ...patch }
+    // (later than the place it replaces, even if another PC's clock was ahead of this one's)
+    if ('location' in patch || 'progress' in patch) data.placeAt = Math.max(Date.now(), (before.placeAt ?? 0) + 1)
     this.bookData.set(id, data)
     this.scheduleBookData(id)
     return data
@@ -1701,6 +1731,8 @@ export class LibraryStore {
     this.dataTimers.delete(id)
     const data = this.bookData.get(id)
     // a data file that couldn't be read is never written over this session
-    if (data && this.getBook(id) && !this.bookDataIssues.has(id)) this.writeJson(join(this.dataDir, `${id}.json`), data)
+    if (!data || !this.getBook(id) || this.bookDataIssues.has(id)) return
+    this.writeJson(join(this.dataDir, `${id}.json`), this.onExternalChange ? this.takeInOtherPCData(id, data) : data)
+    if (this.dataReloadsWaiting.delete(id) && this.reloadBookData(id)) this.onExternalChange?.({ library: false, bookId: id })
   }
 }
