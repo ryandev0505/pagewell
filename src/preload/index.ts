@@ -36,7 +36,7 @@ const api: FolioApi = {
   removeFromCollection: (id, bookIds) => ipcRenderer.invoke(IPC.removeFromCollection, id, bookIds),
   updateSettings: (patch) => ipcRenderer.invoke(IPC.updateSettings, patch),
   getBookData: (id) => ipcRenderer.invoke(IPC.getBookData, id),
-  saveBookData: (id, patch) => ipcRenderer.invoke(IPC.saveBookData, id, patch),
+  saveBookData: (id, patch, options) => ipcRenderer.invoke(IPC.saveBookData, id, patch, options),
   saveBookDataSync: (id, patch) => {
     ipcRenderer.sendSync(IPC.saveBookDataSync, id, patch)
   },
