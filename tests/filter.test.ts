@@ -32,6 +32,8 @@ const books = [
   book({ id: 'c', title: '三國演義', author: '羅貫中', addedAt: 3, finished: true, finishedAt: 9 }),
   book({ id: 'd', title: 'Mango', author: '', addedAt: 4, format: 'txt', order: -5 })
 ]
+/** Where a part stands among its siblings: 上 and 前 first, 中, then 下, 後 and 后. */
+const order = (title: string): number => (/[上前]/.test(title.slice(-3)) ? 1 : /中/.test(title.slice(-3)) ? 2 : 3)
 const collections: Collection[] = [{ id: 'col', name: 'C', bookIds: ['d', 'a'], createdAt: 0 }]
 
 describe('booksForSection', () => {
@@ -71,6 +73,29 @@ describe('booksForSection', () => {
     expect(byAuthor.slice(0, 2)).toEqual(['b', 'a'])
     expect(byAuthor[byAuthor.length - 1]).toBe('d') // unknown author last
     expect(booksForSection(books, [], 'all', '', 'manual').map((b) => b.id)[0]).toBe('d')
+  })
+
+  it('sorts the parts of a book in two or three as they are read: 上中下, 前後, in every language', () => {
+    const parts = [
+      ['西遊記（下）', '西遊記（上）', '西遊記（中）'],
+      ['水滸傳 下卷', '水滸傳 上卷'],
+      ['銀河英雄傳說 後篇', '銀河英雄傳說 前篇'],
+      ['银河英雄传说 后篇', '银河英雄传说 前篇'],
+      ['紅樓夢 卷下', '紅樓夢 卷中', '紅樓夢 卷上'],
+      ['三體 下冊', '三體 中冊', '三體 上冊']
+    ]
+    for (const locale of ['zh-Hant', 'zh-Hans', 'en']) {
+      for (const titles of parts) {
+        const sorted = booksForSection(titles.map((title) => book({ title })), [], 'all', '', 'title', locale).map((b) => b.title)
+        expect(sorted, `${locale}: ${titles.join(' ')}`).toEqual([...titles].sort((a, b) => order(a) - order(b)))
+      }
+      // ...by author too, and words that only begin with such a character keep their places
+      const byAuthor = booksForSection(['三體 下冊', '三體 上冊'].map((title) => book({ title, author: '劉慈欣' })), [], 'all', '', 'author', locale)
+      expect(byAuthor.map((b) => b.title), locale).toEqual(['三體 上冊', '三體 下冊'])
+      const words = ['上海灘', '中國通史', '下一站', '前言', '後記']
+      const collator = new Intl.Collator(locale, { numeric: true, sensitivity: 'base' })
+      expect(booksForSection(words.map((title) => book({ title })), [], 'all', '', 'title', locale).map((b) => b.title), locale).toEqual([...words].sort(collator.compare))
+    }
   })
 
   it('searches title and author case-insensitively', () => {

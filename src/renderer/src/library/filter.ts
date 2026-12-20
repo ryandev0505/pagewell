@@ -1,4 +1,5 @@
 import type { BookRecord, Collection, LibrarySort } from '@shared/types'
+import { partsInDigits } from '@shared/natural-order'
 import { albumsTogether } from '../lib/albums'
 
 export type SectionId = 'search' | 'settings' | 'store' | 'home' | 'all' | 'want' | 'finished' | `collection:${string}`
@@ -37,17 +38,14 @@ export function recency(book: BookRecord): number {
 
 export function sortBooks(books: BookRecord[], sort: LibrarySort, locale = 'zh-Hant'): BookRecord[] {
   const collator = new Intl.Collator(locale, { numeric: true, sensitivity: 'base' })
+  // the parts of a book in two or three as they are read (上中下, 前後), not by their characters' order
+  const byTitle = (a: BookRecord, b: BookRecord): number => collator.compare(partsInDigits(a.title), partsInDigits(b.title)) || collator.compare(a.title, b.title)
   const list = [...books]
   switch (sort) {
     case 'title':
-      return albumsTogether(list.sort((a, b) => collator.compare(a.title, b.title)))
+      return albumsTogether(list.sort(byTitle))
     case 'author':
-      return albumsTogether(
-        list.sort(
-          (a, b) =>
-            collator.compare(a.author || '￿', b.author || '￿') || collator.compare(a.title, b.title)
-        )
-      )
+      return albumsTogether(list.sort((a, b) => collator.compare(a.author || '￿', b.author || '￿') || byTitle(a, b)))
     case 'manual':
       return list.sort((a, b) => a.order - b.order)
     case 'recent':

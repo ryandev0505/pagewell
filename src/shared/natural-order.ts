@@ -45,7 +45,10 @@ const numbered = (name: string, pattern: RegExp, number: (found: string) => stri
     return apart(name[at - 1]) + number(found) + apart(name[at + found.length])
   })
 
-const inDigits = (name: string): string => numbered(numbered(name, NUMERALS, digits), PARTS, (part) => PART_NUMBERS[part])
+/** A name with its parts in two or three as digits: 西遊記（上） as 西遊記（1）, 卷下 as 卷3. */
+export const partsInDigits = (name: string): string => numbered(name, PARTS, (part) => PART_NUMBERS[part])
+
+const inDigits = (name: string): string => partsInDigits(numbered(name, NUMERALS, digits))
 
 /** Compares two names as people number them; names that differ are never equal. */
 export function naturalOrder(a: string, b: string): number {
