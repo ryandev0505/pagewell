@@ -1827,9 +1827,7 @@ export class EpubEngine implements ReaderEngine {
         // epub.js had noted the size already: it may have laid the page out for it, as the margins
         // followed a new size of type, after placing the page by the width it had before. The
         // columns then lie across the page's edge: the place is shown again where it now is.
-        if (noted && manager._stageSize === noted && !this.settings.scrolled && !this.pageLinedUp()) {
-          void this.rendition.display(this.placeToShow()).catch(() => undefined)
-        }
+        if (noted && manager._stageSize === noted && !this.settings.scrolled) this.lineUpPage()
       } catch (err) {
         console.warn('resize failed', err)
       }
@@ -1858,6 +1856,22 @@ export class EpubEngine implements ReaderEngine {
     const view = manager?.views?.first?.()
     const width = (view?.iframe ?? view?.element)?.offsetWidth
     if (manager && width && Math.abs(width - room) > 1) manager._stageSize = undefined
+  }
+
+  /**
+   * Shows the place again if the page lies across its columns, once the page being shown is
+   * done. epub.js sets aside a display still in progress when a new one comes, and the old one
+   * goes on underneath: a page turned meanwhile was put back at the place when it ended (a turn
+   * just after a window was resized was lost). Not once the reader has moved: their page stands.
+   */
+  private lineUpPage(): void {
+    const rendition = this.rendition
+    const queue = (rendition as unknown as { q?: { enqueue(task: () => void): Promise<unknown> } } | null)?.q
+    if (!rendition || !queue) return
+    void queue.enqueue(() => {
+      if (this.rendition !== rendition || this.destroyed || this.moved || this.pageLinedUp()) return
+      void rendition.display(this.placeToShow()).catch(() => undefined)
+    })
   }
 
   /** Whether the page in view is a whole page of its chapter as it is laid out, and holds the reader's place. */

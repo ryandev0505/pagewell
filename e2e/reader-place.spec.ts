@@ -444,6 +444,34 @@ test.describe.serial('The place a reader is at', () => {
     await ctx.library.evaluate((book) => window.folio.saveBookData(book, { annotations: [] } as never), id)
   })
 
+  test('a page turned while the page is set again for a new window size stays turned', async () => {
+    const { reader } = await openAt('西遊記', 3, 3)
+    const turnedFrom = (await settled(reader)).location
+    // The order a slow PC gives a window made larger: epub.js clears the page and shows the place
+    // again, which takes a while for a long chapter; the page's own resize comes late, with the
+    // size noted already and the page not laid out yet; the reader turns back meanwhile.
+    await reader.evaluate(async () => {
+      const engine = (window as any).__folioReader.getEngine()
+      engine.rendition.manager.clear()
+      void engine.rendition.display(engine.placeToShow())
+      // (the chapter is in its frame, and being set in its type)
+      await new Promise<void>((done) => {
+        const look = (): void => (engine.rendition.getContents().length ? done() : void setTimeout(look, 5))
+        look()
+      })
+      engine.lastSize = ''
+      engine.resize()
+      engine.prev()
+    })
+    const before = (where: string): Promise<boolean> =>
+      reader.evaluate(([at, from]) => (window as any).__folioReader.getEngine().cfiHelper.compare(at, from) < 0, [where, turnedFrom])
+    await expect.poll(async () => before((await at(reader))?.location ?? turnedFrom)).toBe(true)
+    // ...and once it has all been shown, the page is still the one turned to
+    const after = await settled(reader)
+    expect(await before(after.location), `turned from ${turnedFrom}, now ${after.location}`).toBe(true)
+    await reader.close()
+  })
+
   test('a page that holds only a picture stays in view', async () => {
     // a plate on a page of its own in the middle of a chapter, as Project Gutenberg's illustrated books have
     const zip = await JSZip.loadAsync(readFileSync(join(FIXTURES, 'alice-one-file.epub')))
