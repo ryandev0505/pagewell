@@ -1146,7 +1146,8 @@ export class EpubEngine implements ReaderEngine {
 
   /**
    * A place as a CFI of what the page draws there, a letter or a picture: an element's or a
-   * link's is its first. Null when that isn't in view, undefined when its chapter isn't.
+   * link's is its first. Null when that isn't in view (a letter or a picture is the place
+   * wherever it is), undefined when its chapter isn't.
    */
   private placeShown(target: string): string | null | undefined {
     const index = ((this.book.spine as any).get(target) as Section | null)?.index
@@ -1160,8 +1161,14 @@ export class EpubEngine implements ReaderEngine {
     if (this.opts.fixedLayout) return isCfi ? target : contents.cfiFromNode(doc.body)
     const node = isCfi ? rangeOf(contents, target)?.startContainer : targetIn(doc, target)
     const first = node && firstDrawn(node)
+    if (!first) return null
+    // A picture stays the place, as a letter does, while the page is laid out anew: epub.js can
+    // place the page for a width it has before the window's margins follow the window, and the
+    // picture is pages away once they have (lineUpPage shows it again). What an element or a link
+    // points at may be drawn on another page (an empty anchor at the foot of the one before).
+    if (isCfi && first.node === node) return target
     // (a scrolled page is placed before its chapter has its height, and again after)
-    if (!first || !(this.settings.scrolled || this.drawnInView(first, index))) return null
+    if (!(this.settings.scrolled || this.drawnInView(first, index))) return null
     return this.cfiOfDrawn(contents, first)
   }
 

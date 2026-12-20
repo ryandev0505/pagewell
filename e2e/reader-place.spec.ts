@@ -515,6 +515,23 @@ test.describe.serial('The place a reader is at', () => {
     }
     expect(await settled(reader)).toEqual(home)
 
+    // A new size of window, in the order epub.js can take it: it lays the page out for the width
+    // the page had before the window's margins followed the window, and places it at the plate
+    // there; it then tells where the page is laid out for the width it has, and the page's own
+    // resize comes after that.
+    await reader.evaluate(async () => {
+      const engine = (window as any).__folioReader.getEngine()
+      const room: HTMLElement = engine.opts.container
+      room.style.width = `${room.clientWidth + 150}px`
+      engine.rendition.manager.resize()
+      room.style.width = ''
+      await new Promise((done) => engine.rendition.once('relocated', done))
+      engine.lastSize = ''
+      engine.resize()
+    })
+    expect((await settled(reader)).place, 'the place').toBe(home.place)
+    expect(await plateIn(reader), 'the plate in view after a new size of window').toBe(true)
+
     // and the book opens on it again, not on the page after it
     await reader.close()
     const again = await openReader(ctx.app, ctx.library, 'Alice with a Plate')
