@@ -17,6 +17,13 @@ export interface StoreItem {
   epubUrl?: string
   durationText?: string
   tracks?: AudioTrack[]
+  /** sources the book was offered under before (鏡花緣's other edition): a copy taken then is this one */
+  formerSources?: string[]
+}
+
+/** The copy of a free book the library has, taken under its source now or one it had before. */
+export function ownedCopy<B extends { source?: string }>(item: StoreItem, books: B[]): B | undefined {
+  return books.find((b) => !!b.source && (b.source === item.source || !!item.formerSources?.includes(b.source)))
 }
 
 interface GutendexBook {

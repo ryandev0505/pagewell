@@ -198,8 +198,15 @@ export function gutenbergNumber(identifier: string | undefined): number | undefi
 }
 
 export function classicByGutenberg(id: number | undefined): Classic | undefined {
-  return id === undefined ? undefined : CHINESE_CLASSICS.find((book) => book.gutenberg === id)
+  const now = id === undefined ? undefined : (FORMER[id] ?? id)
+  return now === undefined ? undefined : CHINESE_CLASSICS.find((book) => book.gutenberg === now)
 }
+
+/**
+ * Ebook numbers a classic was on the shelf under before, and the one it is now: a copy taken
+ * then (鏡花緣 as 23818, until 1.11) is still that classic, and the shelf opens it.
+ */
+const FORMER: Record<number, number> = { 23818: 25377 }
 
 /** A name with its parts in a fixed order and no punctuation: 'Wu, Cheng'en' and 'Cheng'en Wu' match. */
 function nameKey(name: string): string {
@@ -237,6 +244,9 @@ export function classicStoreItems(script: ChineseScript): StoreItem[] {
     description: book.about[script],
     subjects: [],
     language: 'zh',
-    epubUrl: `https://www.gutenberg.org/ebooks/${book.gutenberg}.epub3.images`
+    epubUrl: `https://www.gutenberg.org/ebooks/${book.gutenberg}.epub3.images`,
+    formerSources: Object.keys(FORMER)
+      .filter((id) => FORMER[Number(id)] === book.gutenberg)
+      .map((id) => `gutenberg:${id}`)
   }))
 }
