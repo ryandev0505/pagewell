@@ -252,3 +252,68 @@ describe('copies a cloud client kept of files two PCs changed at once', () => {
     write.mockRestore()
   })
 })
+
+describe('two PCs taking in each other’s library.json', () => {
+  it('settle on one file after books added on both at once, and write no more', async () => {
+    const { a, b } = await twoPCs()
+    vi.useFakeTimers()
+    const common = readFileSync(libraryFile(), 'utf8')
+    writeFileSync(join(src, 'A1.epub'), 'a1')
+    writeFileSync(join(src, 'A2.epub'), 'a2')
+    writeFileSync(join(src, 'B1.epub'), 'b1')
+    await a.importFiles([join(src, 'A1.epub'), join(src, 'A2.epub')])
+    a.createCollection('A shelf')
+    a.flushLibrary()
+    // B adds its own before A's save reaches it
+    writeFileSync(libraryFile(), common)
+    await b.importFiles([join(src, 'B1.epub')])
+    b.createCollection('B shelf')
+    b.flushLibrary()
+    const writes: string[] = []
+    let last = readFileSync(libraryFile(), 'utf8')
+    for (let round = 0; round < 5; round++) {
+      for (const store of [a, b]) {
+        store.reloadLibrary()
+        vi.advanceTimersByTime(1000)
+        const now = readFileSync(libraryFile(), 'utf8')
+        if (now !== last) writes.push(`round ${round}`)
+        last = now
+      }
+    }
+    // they settle within the first round or two, and then the file stays as it is
+    expect(writes.filter((w) => w >= 'round 2')).toEqual([])
+    for (const store of [a, b]) {
+      expect(store.getState().books).toHaveLength(5)
+      expect(store.getState().collections.map((c) => c.name).sort()).toEqual(['A shelf', 'B shelf'])
+    }
+  })
+})
+
+describe('copies cloud clients kept, listing books in other orders', () => {
+  it('are merged to one library that both PCs then leave as it is', async () => {
+    const { a, b } = await twoPCs()
+    vi.useFakeTimers()
+    const file = JSON.parse(readFileSync(libraryFile(), 'utf8'))
+    const extra = (id: string, order: number): object => ({ ...file.books[0], id, fileName: `${id}.epub`, hash: id, order, title: id })
+    // two copies, each with a book of its own, listing the books in another order
+    writeFileSync(join(root, 'library-PC-X.json'), JSON.stringify({ ...file, books: [extra('x0000000-0000-4000-8000-000000000001', -5), ...file.books].reverse() }))
+    writeFileSync(join(root, 'library (1).json'), JSON.stringify({ ...file, books: [...file.books, extra('y0000000-0000-4000-8000-000000000002', -6)] }))
+    const withBackups = new LibraryStore(root, 'en', { versionsDir: versions[0], backupDir: join(versions[0], 'backups') })
+    withBackups.watchExternalChanges(() => undefined)
+    withBackups.stopWatching()
+    expect(withBackups.mergeConflictCopies()).toBe(2)
+    let last = readFileSync(libraryFile(), 'utf8')
+    const writes: number[] = []
+    for (let round = 0; round < 4; round++) {
+      for (const store of [b, withBackups, a]) {
+        store.reloadLibrary()
+        vi.advanceTimersByTime(1000)
+        const now = readFileSync(libraryFile(), 'utf8')
+        if (now !== last) writes.push(round)
+        last = now
+      }
+    }
+    expect(writes.filter((round) => round > 0)).toEqual([])
+    for (const store of [a, b, withBackups]) expect(store.getState().books).toHaveLength(4)
+  })
+})

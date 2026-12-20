@@ -157,13 +157,21 @@ function mergeBook(base: BookRecord | undefined, ours: BookRecord, theirs: BookR
   return merged
 }
 
-/** A collection's books: added on either PC kept, removed on either PC gone. */
+/**
+ * A collection's books: added on either PC kept, removed on either PC gone. Where both changed
+ * it, those it had stay in their order and those added follow, by id: the same on every PC.
+ */
 function mergeIds(base: string[], ours: string[], theirs: string[]): string[] {
   if (same(ours, base)) return theirs
   if (same(theirs, base)) return ours
-  const removed = new Set(base.filter((id) => !ours.includes(id) || !theirs.includes(id)))
-  return [...new Set([...ours, ...theirs])].filter((id) => !removed.has(id))
+  const kept = base.filter((id) => ours.includes(id) && theirs.includes(id))
+  const added = [...new Set([...ours, ...theirs])].filter((id) => !base.includes(id)).sort()
+  return [...kept, ...added]
 }
+
+/** Records in an order that is the same on every PC: books by their order, collections by when they were made, then by id. */
+const byOrder = (a: BookRecord, b: BookRecord): number => a.order - b.order || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+const byMaking = (a: Collection, b: Collection): number => a.createdAt - b.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
 
 /** A library without the books and collections removed (since the last restore), nor them in collections. */
 export function withoutRemoved(file: LibraryFile, tombstones: Tombstones): LibraryFile {
@@ -177,11 +185,14 @@ export function withoutRemoved(file: LibraryFile, tombstones: Tombstones): Libra
   return { ...file, books, collections }
 }
 
-/** Whether two copies of library.json say the same: their lineage aside. */
+/** Whether two copies of library.json say the same: their lineage, and the order books and collections are listed in, aside. */
 export function sameLibrary(a: LibraryFile, b: LibraryFile): boolean {
-  const { sync: _a, ...restA } = a
-  const { sync: _b, ...restB } = b
-  return same(restA, restB)
+  const comparable = ({ sync: _sync, ...file }: LibraryFile): object => ({
+    ...file,
+    books: [...file.books].sort(byOrder),
+    collections: [...file.collections].sort(byMaking)
+  })
+  return same(comparable(a), comparable(b))
 }
 
 /**
@@ -230,8 +241,8 @@ export function mergeLibraries(base: LibraryFile, ours: LibraryFile, theirs: Lib
 
   return live({
     version: 1,
-    books,
-    collections,
+    books: books.sort(byOrder),
+    collections: collections.sort(byMaking),
     settings: mergeFields(base.settings, ours.settings, theirs.settings),
     stats: theirs.stats,
     // (the files' own restore: tombstones.json can come before the library.json of its restore)
