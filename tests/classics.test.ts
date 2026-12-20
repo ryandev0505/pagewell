@@ -42,7 +42,7 @@ describe('Chinese classics on Project Gutenberg', () => {
   it('come in the order of the shelf: the four novels, then what a first minute and a student go to', () => {
     expect(CHINESE_CLASSICS.map((b) => b.title.hant)).toEqual([
       '西遊記', '紅樓夢', '三國志演義', '水滸傳', '論語', '聊齋志異', '孟子', '古文觀止', '世說新語', '浮生六記', '儒林外史', '老殘遊記',
-      '朝花夕拾', '三俠五義', '東周列國志', '道德經', '孫子兵法', '鏡花緣', '史記', '詩經', '山海經', '封神演義'
+      '朝花夕拾', '三俠五義', '東周列國志', '封神演義', '道德經', '孫子兵法', '鏡花緣', '史記', '詩經', '山海經'
     ])
     // the edition of 鏡花緣 without missing characters
     expect(classicByGutenberg(25377)?.title.hant).toBe('鏡花緣')
