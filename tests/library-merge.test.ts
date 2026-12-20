@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  conflictCopyOf,
   LibraryFile,
   mergeLibraries,
   mergeTombstones,
@@ -146,5 +147,48 @@ describe('lineage and the versions kept', () => {
     const big = [{ key: 'old', bytes: 1 }, { key: 'huge', bytes: 20 * 1024 * 1024 }, { key: 'mid', bytes: 4 * 1024 * 1024 }, { key: 'new', bytes: 2 * 1024 * 1024 }]
     // (the old small one goes too: once one doesn't fit, all before it do)
     expect(versionsToForget(big)).toEqual(['huge', 'old'])
+  })
+})
+
+describe('the copies cloud clients keep of a file two PCs changed at once', () => {
+  const id = '0b6a6d1e-3c2f-4a5b-9e8d-7c6b5a4f3e2d'
+  it('are found by the names OneDrive, Dropbox and Google Drive give them, and names like them', () => {
+    for (const name of [
+      // OneDrive: "-<computer name>" before the extension (its case can change)
+      'library-DESKTOP-1A2B3C4.json',
+      'library-KenLap10.JSON',
+      'library-DESKTOP-1A2B3C4-2.json',
+      // Dropbox: "(<user>'s conflicted copy <date>)"
+      "library (PC-B's conflicted copy 2026-12-20).json",
+      "library (PC-B's conflicted copy 2026-12-20 (1)).json",
+      // Google Drive: a number
+      'library (1).json',
+      // others: a separator, then anything
+      'library_conflict-20261220.json',
+      'library.sync-conflict-20261220-101010-ABCDEFG.json'
+    ]) {
+      expect(conflictCopyOf(name), name).toEqual({ file: 'library' })
+    }
+    expect(conflictCopyOf('tombstones-DESKTOP-1A2B3C4.json')).toEqual({ file: 'tombstones' })
+    expect(conflictCopyOf(`${id}-DESKTOP-1A2B3C4.json`)).toEqual({ file: 'data', id })
+    expect(conflictCopyOf(`${id.toUpperCase()} (1).json`)).toEqual({ file: 'data', id })
+    expect(conflictCopyOf(`${id} (PC-B's conflicted copy 2026-12-20).json`)).toEqual({ file: 'data', id })
+  })
+
+  it("never are the library's own files, nor its .bak, temp or set-aside ones", () => {
+    for (const name of [
+      'library.json',
+      'library.json.bak',
+      'library.json.1234-ab12cd34.tmp',
+      'library.json.corrupt-1766000000000',
+      'librarything.json',
+      'tombstones.json',
+      `${id}.json`,
+      `${id}.json.bak`,
+      `${id}.json.1234-ab12cd34.tmp`,
+      'notes-DESKTOP.json'
+    ]) {
+      expect(conflictCopyOf(name), name).toBeNull()
+    }
   })
 })

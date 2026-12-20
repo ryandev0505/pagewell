@@ -33,6 +33,20 @@ export interface Tombstones {
   collections: Record<string, number>
 }
 
+/**
+ * A copy a cloud client kept beside one of the library's files that two PCs changed at once:
+ * OneDrive adds "-<computer name>" (library-DESKTOP-1A2B.json), Dropbox " (<user>'s conflicted
+ * copy <date>)", Google Drive " (1)". Their names vary, so any name made of the file's own name,
+ * then a space, -, _, . or (, then anything, ending in .json, is taken for one; what it holds
+ * is checked before it is merged. The files themselves, .bak, temp and set-aside files never are.
+ */
+export function conflictCopyOf(name: string): { file: 'library' } | { file: 'tombstones' } | { file: 'data'; id: string } | null {
+  if (/^library[\s\-_.(].*\.json$/i.test(name)) return { file: 'library' }
+  if (/^tombstones[\s\-_.(].*\.json$/i.test(name)) return { file: 'tombstones' }
+  const data = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})[\s\-_.(].*\.json$/i.exec(name)
+  return data ? { file: 'data', id: data[1].toLowerCase() } : null
+}
+
 /** The most ancestors a copy of library.json lists. */
 const MAX_LINEAGE = 64
 

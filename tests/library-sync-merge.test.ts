@@ -194,3 +194,61 @@ describe('books and collections removed on one PC', () => {
     expect(b.getState().books.map((x) => x.id).sort()).toEqual([...ids].sort())
   })
 })
+
+describe('copies a cloud client kept of files two PCs changed at once', () => {
+  const backups = (): string => join(versions[0], '..', `${versions[0].split(/[\\/]/).pop()}-backups`)
+
+  /** PC A with two books and a highlight; PC B's versions of the files, as OneDrive keeps them beside A's. */
+  async function withCopies(): Promise<{ a: LibraryStore; ids: string[] }> {
+    const { a, b, ids } = await twoPCs()
+    a.changeNotes(ids[0], [{ list: 'annotations', op: 'put', item: { id: 'on A', color: 'yellow', text: 'A', createdAt: 1, updatedAt: 1 } }])
+    a.flushAll()
+    const fromA = { library: readFileSync(libraryFile(), 'utf8'), data: readFileSync(join(root, 'data', `${ids[0]}.json`), 'utf8') }
+    // B, offline, saved changes of its own from before A's
+    b.updateBook(ids[1], { author: 'Written on B' })
+    b.createCollection('Made on B')
+    b.changeNotes(ids[0], [{ list: 'annotations', op: 'put', item: { id: 'on B', color: 'blue', text: 'B', createdAt: 2, updatedAt: 2 } }])
+    b.flushAll()
+    // the cloud client keeps A's under the names, B's beside them
+    writeFileSync(join(root, 'library-DESKTOP-PCB.json'), readFileSync(libraryFile()))
+    writeFileSync(join(root, 'data', `${ids[0]}-DESKTOP-PCB.json`), readFileSync(join(root, 'data', `${ids[0]}.json`)))
+    writeFileSync(libraryFile(), fromA.library)
+    writeFileSync(join(root, 'data', `${ids[0]}.json`), fromA.data)
+    // A starts again, in a synced folder, with its backups
+    const again = new LibraryStore(root, 'en', { versionsDir: versions[0], backupDir: backups() })
+    again.watchExternalChanges(() => undefined)
+    again.stopWatching()
+    return { a: again, ids }
+  }
+
+  it('are merged in, written, and moved to the backups, never deleted', async () => {
+    const { a, ids } = await withCopies()
+    expect(a.mergeConflictCopies()).toBe(2)
+    expect(a.getBook(ids[1])?.author).toBe('Written on B')
+    expect(a.getState().collections.map((c) => c.name)).toEqual(['Made on B'])
+    expect(a.getBookData(ids[0]).annotations.map((n) => n.id).sort()).toEqual(['on A', 'on B'])
+    expect(onDisk().collections.map((c) => c.name)).toEqual(['Made on B'])
+    expect(readdirSync(root).filter((name) => name.includes('DESKTOP'))).toEqual([])
+    expect(readdirSync(join(root, 'data')).filter((name) => name.includes('DESKTOP'))).toEqual([])
+    expect(readdirSync(join(backups(), 'conflicts')).map((name) => name.replace(/^\d+-/, '')).sort()).toEqual([`${ids[0]}-DESKTOP-PCB.json`, 'library-DESKTOP-PCB.json'])
+    expect(a.syncCounts.conflictCopies).toBe(2)
+  })
+
+  it("leave a copy that isn't one where it is, and a copy for a book not there yet", async () => {
+    const { a } = await withCopies()
+    writeFileSync(join(root, 'library (1).json'), 'not a library')
+    writeFileSync(join(root, 'data', '0b6a6d1e-3c2f-4a5b-9e8d-7c6b5a4f3e2d (1).json'), JSON.stringify({ annotations: [], bookmarks: [] }))
+    expect(a.mergeConflictCopies()).toBe(2)
+    expect(readdirSync(root)).toContain('library (1).json')
+    expect(readdirSync(join(root, 'data'))).toContain('0b6a6d1e-3c2f-4a5b-9e8d-7c6b5a4f3e2d (1).json')
+  })
+
+  it("aren't moved while what they hold can't be written", async () => {
+    const { a } = await withCopies()
+    const write = vi.spyOn(a as unknown as { writeJson(path: string, data: unknown): boolean }, 'writeJson').mockReturnValue(false)
+    ;(a as unknown as { health: { saveFailure?: string } }).health.saveFailure = 'diskFull'
+    a.mergeConflictCopies()
+    expect(readdirSync(root)).toContain('library-DESKTOP-PCB.json')
+    write.mockRestore()
+  })
+})

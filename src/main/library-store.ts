@@ -40,6 +40,7 @@ import {
 } from './library-files'
 import { booksInFolder, copyWhole, firstLine, MAX_FOLDER_FILES, SAVE_EVERY_FILES } from './import-files'
 import {
+  conflictCopyOf,
   emptyTombstones,
   LibraryFile,
   lineageIds,
@@ -793,8 +794,8 @@ export class LibraryStore {
   /** versions of library.json read or written here, by write id, the oldest first: packed, or as text until they are */
   private versions = new Map<string, Buffer | string>()
   private versionsWork: Promise<void> = Promise.resolve()
-  /** merges for which no common ancestor was known (C2) */
-  readonly syncCounts = { noAncestor: 0 }
+  /** merges for which no common ancestor was known, and conflicted copies merged (C2) */
+  readonly syncCounts = { noAncestor: 0, conflictCopies: 0 }
 
   /**
    * Keeps a version of library.json for later merges, packed (gzip) away from this thread,
@@ -845,6 +846,82 @@ export class LibraryStore {
       return typeof kept === 'string' ? kept : kept ? gunzipSync(kept).toString('utf8') : undefined
     } catch {
       return undefined
+    }
+  }
+
+  // ---- copies a cloud client kept of files two PCs changed at once (C2) -------------------
+
+  /**
+   * Merges the copies a cloud client kept beside library.json, tombstones.json and the books'
+   * data files when two PCs changed one at once (conflictCopyOf), then, once what they hold
+   * is written, moves them to this PC's backups: never deletes them. Returns how many merged.
+   */
+  mergeConflictCopies(): number {
+    if (!this.onExternalChange || this.readOnly || this.closed) return 0
+    const list = (dir: string): string[] => {
+      try {
+        return readdirSync(dir)
+      } catch {
+        return []
+      }
+    }
+    const read = (path: string): unknown => {
+      const text = readTextFile(path)
+      return text.kind === 'ok' ? parseJson(text.text) : undefined
+    }
+    const merged: string[] = []
+    const copies = list(this.root).map((name) => ({ name, copy: conflictCopyOf(name) }))
+    for (const { name, copy } of copies) {
+      if (copy?.file !== 'tombstones') continue
+      const value = read(join(this.root, name))
+      if (!value || typeof value !== 'object') continue
+      this.tombstones = mergeTombstones(this.tombstones, parseTombstones(value))
+      this.state = withoutRemoved(this.state, this.tombstones)
+      merged.push(join(this.root, name))
+    }
+    for (const { name, copy } of copies) {
+      if (copy?.file !== 'library') continue
+      const text = readTextFile(join(this.root, name))
+      const file = text.kind === 'ok' ? this.libraryFromText(text.text) : null
+      if (!file || text.kind !== 'ok') continue
+      this.mergeIn(text.text, file)
+      merged.push(join(this.root, name))
+    }
+    for (const name of list(this.dataDir)) {
+      const copy = conflictCopyOf(name)
+      if (copy?.file !== 'data') continue
+      const path = join(this.dataDir, name)
+      // (a removed book's is only kept, in the backups; one whose book hasn't come yet waits)
+      if (!this.getBook(copy.id)) {
+        if (this.tombstones.books[copy.id] !== undefined) merged.push(path)
+        continue
+      }
+      const value = read(path)
+      if (!isBookDataShape(value) || this.bookDataIssues.has(copy.id)) continue
+      this.bookData.set(copy.id, mergeBookData(this.getBookData(copy.id), bookDataFrom(value), 'ours'))
+      this.flushBookData(copy.id)
+      this.onExternalChange?.({ library: false, bookId: copy.id })
+      merged.push(path)
+    }
+    if (!merged.length) return 0
+    this.flushLibrary()
+    this.onExternalChange?.({ library: true })
+    if (!this.health.saveFailure) for (const path of merged) this.keepInBackups(path)
+    this.syncCounts.conflictCopies += merged.length
+    return merged.length
+  }
+
+  /** Moves a file out of the synced folder to this PC's backups (conflicts/): it is copied, and only then taken away. */
+  private keepInBackups(path: string): void {
+    if (!this.backupDir) return
+    const dir = join(this.backupDir, 'conflicts')
+    const to = join(dir, `${Date.now()}-${basename(path)}`)
+    try {
+      mkdirSync(dir, { recursive: true })
+      copyFileSync(path, to)
+      if (statSync(to).size === statSync(path).size) rmSync(path)
+    } catch (err) {
+      console.warn('Could not move a conflicted copy to the backups', err)
     }
   }
 
@@ -930,6 +1007,20 @@ export class LibraryStore {
       this.watcher = watch(this.root, { recursive: true }, (_event, name) => {
         if (!name) return
         const rel = String(name).replace(/\\/g, '/')
+        // a copy a cloud client kept of a file two PCs changed at once: merged a moment later
+        const inFolder = rel.startsWith('data/') ? rel.slice('data/'.length) : rel
+        if (!inFolder.includes('/') && conflictCopyOf(inFolder)) {
+          const prev = this.watchTimers.get('conflicts')
+          if (prev) clearTimeout(prev)
+          this.watchTimers.set(
+            'conflicts',
+            setTimeout(() => {
+              this.watchTimers.delete('conflicts')
+              this.mergeConflictCopies()
+            }, 1000)
+          )
+          return
+        }
         const bookData = /^data\/([\w-]+)\.json$/.exec(rel)
         if (rel !== 'library.json' && rel !== 'tombstones.json' && !bookData) return
         const prev = this.watchTimers.get(rel)

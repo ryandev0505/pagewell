@@ -1109,6 +1109,8 @@ function watchSyncedLibrary(): void {
     if (change.library) broadcastLibrary()
     if (change.bookId) broadcastBookData(change.bookId, store.getBookData(change.bookId))
   })
+  // copies a cloud client kept while this PC was away (two PCs changed a file at once)
+  store.mergeConflictCopies()
 }
 
 /** The library was restored from a backup this session (shown once, in the library). */
