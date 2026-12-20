@@ -1,4 +1,7 @@
 import { expect, Page, test } from '@playwright/test'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
 import { importFixtures, launchApp, openReader } from './launch'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -74,5 +77,50 @@ test('a highlight and a bookmark deleted in the reader stay deleted, and what th
     await again.close()
   } finally {
     await app.close()
+  }
+})
+
+test('two PCs on one synced folder: changes made at the same moment are all kept, and a removal stays', async () => {
+  const cloud = mkdtempSync(join(tmpdir(), 'pagewell-e2e-cloud-'))
+  const shared = join(cloud, 'Pagewell Library')
+  mkdirSync(shared)
+  const profile = (name: string): string => {
+    const dir = mkdtempSync(join(tmpdir(), `pagewell-e2e-sync-${name}-`))
+    writeFileSync(join(dir, 'library-location.json'), JSON.stringify({ path: shared }))
+    return dir
+  }
+  const a = await launchApp(profile('a'))
+  let b: Awaited<ReturnType<typeof launchApp>> | undefined
+  try {
+    await importFixtures(a.library, ['alice.epub', 'xiyouji.epub'])
+    await a.library.waitForTimeout(1000)
+    b = await launchApp(profile('b'))
+    const second = b
+    await expect.poll(async () => (await second.library.evaluate(() => window.folio.getLibrary())).books.length).toBe(2)
+    const state = async (page: Page): Promise<{ books: string[]; collections: string[] }> =>
+      page.evaluate(async () => {
+        const s = await window.folio.getLibrary()
+        return { books: s.books.map((x) => x.title).sort(), collections: s.collections.map((c) => c.name).sort() }
+      })
+    // each PC makes a collection, the second this many ms after the first
+    for (const delay of [0, 150, 300]) {
+      await a.library.evaluate((n) => window.folio.createCollection(n, []), `A ${delay}`)
+      await a.library.waitForTimeout(delay)
+      await second.library.evaluate((n) => window.folio.createCollection(n, []), `B ${delay}`)
+    }
+    const all = ['A 0', 'A 150', 'A 300', 'B 0', 'B 150', 'B 300']
+    for (const page of [a.library, second.library]) await expect.poll(async () => (await state(page)).collections, { timeout: 15_000 }).toEqual(all)
+    // a book removed on A while B saves a change: it stays removed on both
+    await a.library.evaluate(async () => window.folio.removeBooks([(await window.folio.getLibrary()).books.find((x) => /alice/i.test(x.title))!.id]))
+    await second.library.evaluate(() => window.folio.createCollection('B after', []))
+    for (const page of [a.library, second.library]) {
+      await expect.poll(async () => (await state(page)).books, { timeout: 15_000 }).toEqual(['西遊記'])
+      await expect.poll(async () => (await state(page)).collections, { timeout: 15_000 }).toContain('B after')
+    }
+    await a.library.waitForTimeout(2000)
+    expect((await state(second.library)).books).toEqual(['西遊記'])
+  } finally {
+    await a.app.close()
+    await b?.app.close()
   }
 })
