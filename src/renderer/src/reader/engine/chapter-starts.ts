@@ -100,11 +100,19 @@ export function firstDrawn(start: Node, from = 0, drawnAt: DrawnAt = drawnOnPage
  */
 export function chapterStartAt(doc: Document, target: string, vertical: boolean, drawnAt: DrawnAt = drawnOnPage): number | undefined {
   const el = targetIn(doc, target)
-  if (!el) return undefined
+  return el ? chapterStartFrom(el, 0, vertical, drawnAt) : undefined
+}
+
+/**
+ * Where a chapter starts that starts at a node (in a text, at its letter `from`: a heading
+ * found in the text, text-headings.ts), as chapterStartAt measures it.
+ */
+export function chapterStartFrom(node: Node, from: number, vertical: boolean, drawnAt: DrawnAt = drawnOnPage): number | undefined {
   const across = (box: Drawn): number => (vertical ? box.top : box.left)
-  const first = firstDrawn(el, 0, drawnAt)
+  const first = firstDrawn(node, from, drawnAt)
   if (first) return across(first.box)
-  const own = drawnAt(el)
+  if (node.nodeType !== 1) return undefined
+  const own = drawnAt(node)
   return isDrawn(own) ? across(own) : undefined
 }
 

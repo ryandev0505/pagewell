@@ -39,7 +39,7 @@ import { holdDocumentDashes } from './dashes'
 import { Hyphenator, hyphenateDocument, loadHyphenator, stripSoftHyphens } from './hyphenation'
 import { FixedPageManager } from './fixed-pages'
 import { InkPictures } from './ink-pictures'
-import { chapterStartAt, DrawnThing, firstDrawn, PICTURES, sectionPage, targetIn } from './chapter-starts'
+import { chapterStartAt, chapterStartFrom, DrawnThing, firstDrawn, PICTURES, sectionPage, targetIn } from './chapter-starts'
 import { linkKind, markedLine, markNoteLinks, noteContent, noteElement, NoteNode } from './notes'
 import { cfiOfLetter, placeOfCfi, rangeOf } from './reader-place'
 import { ShownText } from './search-text'
@@ -62,6 +62,7 @@ import {
   withMoreLetters
 } from '../themes'
 import { CREDIT_ATTR, HEADING_ATTR, markUnindented, prepareChineseChapter } from '../chinese-paragraphs'
+import { type Headings, pickHeadings, type TextHeading, textHeadings } from '../text-headings'
 import { markPage } from '../page-marks'
 import { PG_LICENCE_TITLE } from '../../lib/txt'
 import type {
@@ -116,6 +117,7 @@ interface LaidOutView {
 /** A chapter heading found in the text of a book whose contents don't list its chapters. */
 interface FoundChapter {
   label: string
+  /** where its contents entry goes: the heading's id (a marked paragraph), or the CFI of its first letter */
   href: string
   spineIndex: number
   cfi: string
@@ -555,12 +557,18 @@ export class EpubEngine implements ReaderEngine {
   }
 
   /**
-   * Chapter headings in the text (marked when their chapter loads, see
-   * chinese-paragraphs.ts), for a book whose contents don't list its chapters.
+   * Chapter headings in the text, for a book whose contents don't list its chapters: the
+   * paragraphs marked as headings when their chapter loads (chinese-paragraphs.ts), with the
+   * numbered headings text-headings.ts finds where no marked paragraph is (a heading run on
+   * in a paragraph: 三國志演義's 第九十回); or for a book with fewer than two marked, the
+   * headings that finds in the text (in markup, numbered, or by their look). Those change
+   * nothing on the page: their entries go to their first letters.
    */
   private async findChapters(): Promise<void> {
     const sections = ((this.book.spine as any).spineItems ?? []) as Section[]
-    const found: FoundChapter[] = []
+    const marked: FoundChapter[] = []
+    const unmarked: FoundChapter[] = []
+    const inText: Headings<FoundChapter> = { markup: [], numbered: [], alone: [] }
     for (const section of sections) {
       if (this.destroyed) return
       try {
@@ -570,21 +578,38 @@ export class EpubEngine implements ReaderEngine {
       }
       const doc = (section as unknown as { document?: Document }).document
       if (!doc) continue
-      for (const heading of Array.from(doc.querySelectorAll(`[${HEADING_ATTR}]`))) {
+      const markedHere = Array.from(doc.querySelectorAll(`[${HEADING_ATTR}]`))
+      for (const heading of markedHere) {
         const id = heading.getAttribute('id')
         const label = singleLine(heading.textContent ?? '')
         if (!id || !label) continue
         try {
-          found.push({ label, href: `${section.href}#${id}`, spineIndex: section.index, cfi: section.cfiFromElement(heading) })
+          marked.push({ label, href: `${section.href}#${id}`, spineIndex: section.index, cfi: section.cfiFromElement(heading) })
         } catch {
           // a heading without a CFI can't be found again; leave it out
         }
+      }
+      const headings = textHeadings(doc, this.metadata.title ?? '')
+      for (const kind of ['markup', 'numbered', 'alone'] as const) {
+        for (const heading of headings[kind]) {
+          const found = this.foundChapter(section, heading)
+          if (found) inText[kind].push(found)
+        }
+      }
+      // (one a marked paragraph holds, or names again, as some heading at the foot of the chapter before does)
+      const words = (text: string): string => text.replace(/\s+/g, '')
+      const markedWords = new Set(markedHere.map((el) => words(el.textContent ?? '')))
+      for (const heading of headings.numbered) {
+        if (markedHere.some((el) => el.contains(heading.node)) || markedWords.has(words(heading.label))) continue
+        const found = this.foundChapter(section, heading)
+        if (found) unmarked.push(found)
       }
       // (a chapter held in memory costs megabytes in a long Chinese book; the page shown has its own copy)
       section.unload()
     }
     if (this.destroyed) return
     this.chaptersSought = false
+    const found = marked.length >= 2 ? [...marked, ...unmarked] : pickHeadings(inText)
     if (found.length < 2) {
       this.emitRelocation()
       return
@@ -594,6 +619,19 @@ export class EpubEngine implements ReaderEngine {
     this.updateTocPages()
     this.opts.events.onTocChanged?.(this.toc)
     this.emitRelocation()
+  }
+
+  /** A heading found in a section's text as a chapter: its contents entry goes to its first letter. */
+  private foundChapter(section: Section, heading: TextHeading): FoundChapter | undefined {
+    try {
+      const range = heading.node.ownerDocument.createRange()
+      range.setStart(heading.node, heading.offset)
+      const cfi = section.cfiFromRange(range)
+      return { label: heading.label, href: cfi, spineIndex: section.index, cfi }
+    } catch {
+      // a heading without a CFI can't be found again; leave it out
+      return undefined
+    }
   }
 
   /**
@@ -1333,7 +1371,9 @@ export class EpubEngine implements ReaderEngine {
     for (const entry of this.flatToc) {
       if (entry.spineIndex !== index || !entry.cfi || this.unmeasuredStarts.has(entry.cfi)) continue
       if (!again && this.chapterStarts.has(entry.cfi)) continue
-      const at = chapterStartAt(doc, entry.item.target, vertical)
+      // (a chapter found in the text starts at a letter, which its CFI names)
+      const range = this.cfiHelper.isCfiString(entry.item.target) ? rangeOf(view.contents!, entry.item.target) : null
+      const at = range ? chapterStartFrom(range.startContainer, range.startOffset, vertical) : chapterStartAt(doc, entry.item.target, vertical)
       const page = at !== undefined && at >= 0 ? sectionPage(at, size) : undefined
       if (page === undefined) this.unmeasuredStarts.add(entry.cfi)
       if (page === this.chapterStarts.get(entry.cfi)) continue
