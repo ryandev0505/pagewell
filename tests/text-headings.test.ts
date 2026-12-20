@@ -121,6 +121,23 @@ describe('headings found in a text', () => {
   })
 })
 
+describe('reading a long text for its headings', () => {
+  // a web novel in one file: a million and a half characters in one paragraph, a line to a <br>,
+  // with a heading every 2000 lines. The reader makes nothing for each character (it made an
+  // object for every one, 64 MB for 紅樓夢 in one file), only where a heading is
+  it('makes nothing for each character', () => {
+    const line = '話說那人走到門前，看了一看，便回身去了。眾人都不知他的來歷，只得各自散。'
+    const lines: string[] = []
+    for (let i = 0; i < 37_500; i++) lines.push(i % 2000 === 0 ? `第${'一二三四五六七八九十'[(i / 2000) % 10]}章 起` : line)
+    const doc = chapter(`<p>${lines.join('<br/>')}</p>`)
+    const before = process.memoryUsage().heapUsed
+    const found = textHeadings(doc)
+    const grown = process.memoryUsage().heapUsed - before
+    expect(found.numbered.length).toBe(19)
+    expect(grown).toBeLessThan(60e6)
+  })
+})
+
 describe('the headings a book takes', () => {
   const h = (...names: string[]): { label: string }[] => names.map((label) => ({ label }))
 
