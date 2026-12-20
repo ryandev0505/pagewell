@@ -41,7 +41,7 @@ import { FixedPageManager } from './fixed-pages'
 import { InkPictures } from './ink-pictures'
 import { chapterStartAt, DrawnThing, firstDrawn, PICTURES, sectionPage, targetIn } from './chapter-starts'
 import { linkKind, markedLine, markNoteLinks, noteContent, noteElement, NoteNode } from './notes'
-import { cfiOfLetter, rangeOf } from './reader-place'
+import { cfiOfLetter, placeOfCfi, rangeOf } from './reader-place'
 import { ShownText } from './search-text'
 import {
   bookFontCss,
@@ -347,7 +347,7 @@ export class EpubEngine implements ReaderEngine {
 
     // a Chinese book converted from plain text lists no chapters: find them in the text
     this.chaptersSought = this.chinese && this.flatToc.length <= 2
-    await this.createRendition(this.opts.initialLocation ?? (await this.startOfText()))
+    await this.createRendition(this.placeFor(this.opts.initialLocation) ?? (await this.startOfText()))
     void this.locateAnchors()
     void this.locateStoryEnd()
     if (this.chaptersSought) void this.findChapters()
@@ -1047,7 +1047,20 @@ export class EpubEngine implements ReaderEngine {
   }
 
   /** Goes to a place in the book: the reader's from now on, though the page begins before it. */
-  private async goToPlace(target: string): Promise<void> {
+  /**
+   * A place from outside, as epub.js can show it (placeOfCfi): a CFI naming only a chapter is
+   * that chapter's start; one naming none is no place (undefined).
+   */
+  private placeFor(target: string | undefined): string | undefined {
+    if (!target || !this.cfiHelper.isCfiString(target)) return target
+    const place = placeOfCfi(target)
+    if (typeof place === 'number') return ((this.book.spine as any).get(place) as Section | null)?.href
+    return place ?? undefined
+  }
+
+  private async goToPlace(to: string): Promise<void> {
+    const target = this.placeFor(to)
+    if (!target) throw new Error(`No such place in this book: ${to}`)
     const from = this.place
     this.place = target
     this.moved = false

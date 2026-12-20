@@ -240,3 +240,37 @@ test('chapters read past in the scrolling view are there again on the way back u
     await ctx.library.evaluate(() => window.folio.updateSettings({ reader: { scrollMode: 'paged' } } as never))
   }
 })
+
+// A place that names only its chapter (epubcfi(/6/10)), as other readers and old saves have it:
+// epub.js could not read it, and the book stayed on its loading ring for good.
+test('a place that names only its chapter opens at that chapter, and one that names none at the beginning', async () => {
+  const id = await idOf('alice.epub')
+  const opens = async (place: string | undefined, scrollMode = 'paged', then?: (page: Page) => Promise<void>): Promise<number> => {
+    await ctx.library.evaluate((mode) => window.folio.updateSettings({ reader: { scrollMode: mode } } as never), scrollMode)
+    await ctx.library.evaluate(({ id, place }) => window.folio.saveBookData(id, { location: place }), { id, place })
+    const page = await open(id)
+    try {
+      await shown(page)
+      await then?.(page)
+      return await page.evaluate(() => (window as any).__folioReader.getEngine().location.start.index)
+    } finally {
+      await close(page)
+    }
+  }
+  try {
+    for (const place of ['epubcfi(/6/10)', 'epubcfi(/6/10!)', 'epubcfi(/6/10[chapter])']) expect(await opens(place), place).toBe(4)
+    expect(await opens('epubcfi(/6/10)', 'vertical'), 'scrolling').toBe(4)
+    // ...and gone to from within the book
+    const goneTo = async (page: Page): Promise<void> => {
+      await page.evaluate(() => (window as any).__folioReader.getEngine().goTo('epubcfi(/6/12)'))
+      await expect.poll(() => page.evaluate(() => (window as any).__folioReader.getEngine().location.start.index)).toBe(5)
+    }
+    expect(await opens('epubcfi(/6/10)', 'paged', goneTo)).toBe(5)
+    // one that names no chapter: the beginning, where a book opened for the first time opens
+    const beginning = await opens(undefined)
+    for (const place of ['epubcfi(/6)', 'epubcfi(/6/999)']) expect(await opens(place), place).toBe(beginning)
+  } finally {
+    await ctx.library.evaluate(() => window.folio.updateSettings({ reader: { scrollMode: 'paged' } } as never))
+    await ctx.library.evaluate((bookId) => window.folio.saveBookData(bookId, { location: undefined }), id)
+  }
+})
