@@ -330,9 +330,16 @@ const PUNCTUATION: Record<keyof typeof CHINESE, Record<ChineseScript, string>> =
 // apostrophes keeps the fonts it had: buildEpubCss). Vertical lines keep their marks.
 const SERIF_PUNCTUATION_SC = "'Folio Noto Serif SC Punctuation'"
 
-const latin = (key: string, name: string, family: string, chinese: keyof typeof CHINESE): FontChoice => {
+/**
+ * Windows' fonts for the signs the bundled Latin fonts don't have (‡ ≤ ≥ ≠ √ ∞ → ⅓ ‰): without
+ * them a page in Latin letters took them from its Chinese face, thin and a character wide.
+ * (A Chinese book keeps that face's: they are its own.)
+ */
+const SIGNS = { serif: 'Cambria', sans: "'Segoe UI'" }
+
+const latin = (key: string, name: string, family: string, chinese: keyof typeof CHINESE, signs?: keyof typeof SIGNS): FontChoice => {
   const stacks = (group: keyof typeof CHINESE, script: ChineseScript): Stacks => ({
-    css: `${family}, ${CHINESE[group][script]}`,
+    css: `${family}, ${signs ? `${SIGNS[signs]}, ` : ''}${CHINESE[group][script]}`,
     chineseCss: `${PUNCTUATION[group][script]}, ${family}, ${CHINESE[group][script]}`,
     ...(group === 'serif' && script === 'hans' && { horizontalCss: `${SERIF_PUNCTUATION_SC}, ${family}, ${CHINESE[group][script]}` })
   })
@@ -353,11 +360,11 @@ export const FONT_CHOICES: FontChoice[] = [
   latin('palatino', 'Palatino Linotype', "'Palatino Linotype', 'Book Antiqua'", 'kai'),
   latin('times', 'Times New Roman', "'Times New Roman'", 'serif'),
   latin('segoe', 'Segoe UI', "'Segoe UI'", 'sans'),
-  latin('charis', 'Charis SIL', "'Folio Charis'", 'serif'),
-  latin('crimson', 'Crimson Pro', "'Folio Crimson'", 'serif'),
-  latin('sourceserif', 'Source Serif 4', "'Folio Source Serif'", 'serif'),
-  latin('inter', 'Inter', "'Folio Inter'", 'sans'),
-  latin('fira', 'Fira Sans', "'Folio Fira Sans'", 'sans'),
+  latin('charis', 'Charis SIL', "'Folio Charis'", 'serif', 'serif'),
+  latin('crimson', 'Crimson Pro', "'Folio Crimson'", 'serif', 'serif'),
+  latin('sourceserif', 'Source Serif 4', "'Folio Source Serif'", 'serif', 'serif'),
+  latin('inter', 'Inter', "'Folio Inter'", 'sans', 'sans'),
+  latin('fira', 'Fira Sans', "'Folio Fira Sans'", 'sans', 'sans'),
   {
     key: 'jhenghei',
     hant: { label: names('微軟正黑體', '微软正黑体', 'Microsoft JhengHei'), css: SANS.hant },

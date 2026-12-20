@@ -57,13 +57,28 @@ describe('reading fonts', () => {
   })
 
   it('builds font stacks with a CJK fallback', () => {
-    // Chinese in a Latin serif falls back to the bundled 思源宋體 first
-    expect(fontCss('charis')).toBe("'Folio Charis', 'Folio Noto Serif TC', PMingLiU, MingLiU, serif")
+    // Chinese in a Latin serif falls back to the bundled 思源宋體, after Windows' face for the signs
+    expect(fontCss('charis')).toBe("'Folio Charis', Cambria, 'Folio Noto Serif TC', PMingLiU, MingLiU, serif")
     expect(fontCss('notoserif')).toBe("'Folio Noto Serif TC', PMingLiU, MingLiU, serif")
     expect(fontCss('mingliu')).toBe('PMingLiU, MingLiU, serif')
-    expect(fontCss('inter')).toBe("'Folio Inter', 'Microsoft JhengHei', 'Microsoft JhengHei UI', sans-serif")
+    expect(fontCss('inter')).toBe("'Folio Inter', 'Segoe UI', 'Microsoft JhengHei', 'Microsoft JhengHei UI', sans-serif")
     expect(fontCss('kai')).toBe('DFKai-SB, KaiTi, serif')
     expect(fontCss('original')).toBe('')
+  })
+
+  it('takes the signs the bundled Latin fonts lack (‡ ≤ ≥ ≠ √ ∞ → ⅓ ‰) from Windows, not from the Chinese face', () => {
+    // (Cambria and Segoe UI have them all; the bundled fonts none: scripts/copy-fonts.mjs)
+    for (const [key, signs] of [['charis', 'Cambria'], ['crimson', 'Cambria'], ['sourceserif', 'Cambria'], ['inter', "'Segoe UI'"], ['fira', "'Segoe UI'"]]) {
+      for (const script of ['hant', 'hans'] as const) {
+        const stack = fontCss(key, script).split(', ')
+        expect(stack.indexOf(signs), `${key} ${script}`).toBeGreaterThan(0)
+        expect(stack.indexOf(signs), `${key} ${script}`).toBeLessThan(stack.findIndex((family) => /Noto|Microsoft/.test(family)))
+        // a Chinese book keeps its Chinese face's, which are its own
+        expect(fontCss(key, script, true).split(', '), `${key} ${script}, a Chinese book`).not.toContain(signs)
+      }
+    }
+    // Windows' fonts keep their stacks
+    expect(fontCss('georgia')).toBe("Georgia, PMingLiU, MingLiU, 'Folio Noto Serif TC', serif")
   })
 
   it('sets Chinese in Palatino (典雅) in 楷書 where Windows has it, else in 思源宋體', () => {
@@ -159,7 +174,7 @@ describe('reading fonts', () => {
     expect(fontCss('inter', 'hant', true)).toMatch(/^'Folio Punctuation Sans TC', 'Folio Inter'/)
     expect(fontCss('segoe', 'hans', true)).toMatch(/^'Folio Punctuation Sans SC', 'Segoe UI'/)
     // an English book keeps the Latin font's; a Chinese font already has its own
-    expect(fontCss('charis', 'hant', false)).toBe("'Folio Charis', 'Folio Noto Serif TC', PMingLiU, MingLiU, serif")
+    expect(fontCss('charis', 'hant', false)).toBe("'Folio Charis', Cambria, 'Folio Noto Serif TC', PMingLiU, MingLiU, serif")
     for (const key of ['original', 'notoserif', 'notosans', 'mingliu', 'kai', 'jhenghei', 'huninn']) {
       expect(fontCss(key, 'hant', true)).toBe(fontCss(key, 'hant'))
     }
@@ -286,7 +301,7 @@ describe('reading fonts', () => {
 
   it('sets Simplified text in the Simplified faces, and names the face it uses', () => {
     expect(fontCss('notoserif', 'hans')).toBe("'Folio Noto Serif SC', SimSun, serif")
-    expect(fontCss('charis', 'hans')).toBe("'Folio Charis', 'Folio Noto Serif SC', SimSun, serif")
+    expect(fontCss('charis', 'hans')).toBe("'Folio Charis', Cambria, 'Folio Noto Serif SC', SimSun, serif")
     expect(fontCss('jhenghei', 'hans')).toBe("'Microsoft YaHei', 'Microsoft YaHei UI', sans-serif")
     expect(fontCss('notosans', 'hans')).toBe("'Folio Noto Sans SC', 'Microsoft YaHei', 'Microsoft YaHei UI', sans-serif")
     expect(fontCss('mingliu', 'hans')).toBe('SimSun, NSimSun, serif')
