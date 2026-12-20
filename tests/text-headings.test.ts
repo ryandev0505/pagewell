@@ -1,5 +1,6 @@
 import { DOMParser } from '@xmldom/xmldom'
 import { describe, expect, it } from 'vitest'
+import { markParagraphs } from '../src/renderer/src/reader/chinese-paragraphs'
 import { pickHeadings, textHeadings } from '../src/renderer/src/reader/text-headings'
 
 function chapter(body: string): Document {
@@ -28,6 +29,15 @@ describe('headings found in a text', () => {
       '卷之一梁惠王上',
       '卷一‧周鄭交質 左傳‧隱公三年'
     ])
+  })
+
+  it('reads a circle as a zero in a chapter number (第一○○回), where the page marks no heading', () => {
+    const doc = chapter(`<p>第九十九回：諸葛亮大破魏兵</p><p>${PROSE}</p><p>第一○○回：漢兵劫寨破曹真</p><p>${PROSE}</p><p>第一○一回：出隴上諸葛妝神</p><p>${PROSE}</p>`)
+    markParagraphs(doc)
+    const found = textHeadings(doc).numbered
+    expect(labels(found)).toEqual(['第九十九回：諸葛亮大破魏兵', '第一○○回：漢兵劫寨破曹真', '第一○一回：出隴上諸葛妝神'])
+    // (its own words, not the zero read for the circle)
+    expect(found[1].node.data.slice(found[1].offset, found[1].offset + 5)).toBe('第一○○回')
   })
 
   it('finds a heading run on after the end of the chapter before, never inside a sentence', () => {
