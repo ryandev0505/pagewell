@@ -1,5 +1,5 @@
 // What a file is to the library: by its name, and for a zip by what is in it.
-import { open } from 'fs/promises'
+import { open, stat } from 'fs/promises'
 import { basename } from 'path'
 import type { ImportRejectReason } from '../shared/data-safety'
 import { bookExtension, formatOfFile, isOtherComic, type BookFormat } from '../shared/types'
@@ -49,7 +49,7 @@ export async function bookKind(path: string): Promise<BookKind> {
   if (!format) {
     if (!isOtherComic(name)) return { refused: 'unsupported' }
     // a CBR (or CB7...) that is a zip, as many are: the comic it is; a real RAR must be converted
-    if (!(await startsAs(path, ZIPS))) return { refused: 'comicArchive' }
+    if (!(await startsAs(path, ZIPS))) return { refused: (await stat(path)).size ? 'comicArchive' : 'unreadable' }
     return (await isComic(path)) ? { format: 'comic', extension: '.cbz' } : { refused: await cbzRefusal(path) }
   }
   const zipped = format === 'comic' || extension === '.fb2.zip'

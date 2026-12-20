@@ -377,7 +377,8 @@ describe('adding zips to the library', () => {
     const words = await zipOf('words.cbr', { 'readme.txt': 'hello' })
     const rar = write('real.cbr', Buffer.from('Rar!\x1a\x07\x01\x00 and the rest', 'latin1'))
     const tar = write('real.cbt', Buffer.from('a tar of pictures'))
-    const result = await store.importFiles([zipped, shouting, words, rar, tar])
+    const empty = write('empty.cbr', Buffer.alloc(0))
+    const result = await store.importFiles([zipped, shouting, words, rar, tar, empty])
     expect(result.added.map((b) => [b.title, b.format])).toEqual([
       ['zipped', 'comic'],
       ['SHOUTING', 'comic']
@@ -386,7 +387,8 @@ describe('adding zips to the library', () => {
     const [comic] = result.added
     expect(comic.fileName).toBe(`${comic.id}.cbz`)
     expect((await store.comicContents(comic.id)).pages).toHaveLength(2)
-    expect(result.reasons).toEqual({ [words]: 'noPictures', [rar]: 'comicArchive', [tar]: 'comicArchive' })
+    // (an empty file is no archive to convert, as an empty CBZ is no comic: it can't be read)
+    expect(result.reasons).toEqual({ [words]: 'noPictures', [rar]: 'comicArchive', [tar]: 'comicArchive', [empty]: 'unreadable' })
     // from a folder too
     const folder = join(dir, 'cbr-folder')
     mkdirSync(folder)
