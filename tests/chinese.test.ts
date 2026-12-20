@@ -86,7 +86,67 @@ describe('Simplified books shown in Traditional', () => {
       ['做线性回归分析', '做線性迴歸分析'],
       ['演奏准备工作', '演奏準備工作'],
       ['对其征进出口税', '對其徵進出口稅'],
-      ['听从征召', '聽從徵召']
+      ['听从征召', '聽從徵召'],
+      // ...and the phrases kept for a Traditional book with Simplified characters mixed in (里克,
+      // 申后, 夏后商周, 十里之, 余大先生, 回心, 判云：): OpenCC's own phrase before them takes the
+      // first character (這里, 重申, 引申, 申请, 入夏, 迂回), or what follows isn't theirs
+      ['这里克服困难', '這裡克服困難'],
+      ['心里克制不住', '心裡剋制不住'],
+      ['重申后再说', '重申後再說'],
+      ['引申后的意义', '引申後的意義'],
+      ['提交申请后', '提交申請後'],
+      ['入夏后商场人多', '入夏後商場人多'],
+      ['放入生姜后', '放入生薑後'],
+      ['在这十里之内', '在這十里之內'],
+      ['其余大先生们', '其餘大先生們'],
+      ['迂回心理战术', '迂迴心理戰術'],
+      ['来回心跳加速', '來回心跳加速'],
+      ['审判云', '審判雲'],
+      // ...where they put modern prose right as well
+      ['埃里克说', '埃里克說'],
+      ['他回明了情况', '他回明了情況'],
+      ['凶吉难料', '凶吉難料']
+    ]
+    const wrong = cases.filter(([s, t]) => toTraditional(s) !== t).map(([s, t]) => `${s} → ${toTraditional(s)}, not ${t}`)
+    expect(wrong).toEqual([])
+  })
+
+  it('keeps a classical word right in a Traditional book with Simplified characters mixed in', async () => {
+    const toTraditional = await loadTraditional(false)
+    // [as the book writes it, shown all in Traditional]: Project Gutenberg's 紅樓夢, 儒林外史 and
+    // 東周列國志 write Traditional characters with Simplified ones among them, and a Traditional
+    // one beside a Simplified one kept OpenCC's phrases from matching (詩云 became 詩雲)
+    const cases: [string, string][] = [
+      ['後人有詩云：犬彘', '後人有詩云：犬彘'],
+      ['其判云：喜榮華', '其判云：喜榮華'],
+      ['無可云證，是立足境', '無可云證，是立足境'],
+      ['功名夏后商周', '功名夏后商周'],
+      ['夜宿于十里之外', '夜宿於十里之外'],
+      ['行不數里，忽見', '行不數里，忽見'],
+      ['大夫里克曰', '大夫里克曰'],
+      ['州吁曰', '州吁曰'],
+      ['申后得知', '申后得知'],
+      ['寡人欲并滅之', '寡人欲並滅之'],
+      ['余大先生道', '余大先生道'],
+      ['回明了王夫人', '回明了王夫人'],
+      ['我回明了我父親', '我回明了我父親'],
+      ['不如死了干淨', '不如死了乾淨'],
+      ['這里不干淨', '這裡不乾淨'],
+      ['与我無干', '與我無干'],
+      ['筍干、大頭菜', '筍乾、大頭菜'],
+      ['學里門斗', '學裡門斗'],
+      ['長吁短歎', '長吁短歎'],
+      ['無精打采的', '無精打采的'],
+      ['白淨面皮', '白淨面皮'],
+      ['未知凶吉', '未知凶吉'],
+      // ...while its Simplified characters are put right as they were
+      ['這里鳳姐', '這裡鳳姐'],
+      ['此是后話', '此是後話'],
+      ['湘云笑道', '湘雲笑道'],
+      ['這几件舊衣', '這幾件舊衣'],
+      ['小儿', '小兒'],
+      ['諫不听', '諫不聽'],
+      ['于是賈母', '於是賈母']
     ]
     const wrong = cases.filter(([s, t]) => toTraditional(s) !== t).map(([s, t]) => `${s} → ${toTraditional(s)}, not ${t}`)
     expect(wrong).toEqual([])
