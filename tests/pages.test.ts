@@ -14,6 +14,7 @@ import {
   savedPageCounts,
   type PaginationLayout
 } from '../src/renderer/src/reader/pages'
+import { useInstalledFonts } from '../src/renderer/src/reader/installed-fonts'
 import { engineSettings } from '../src/renderer/src/reader/themes'
 
 describe('estimateCharsPerPage', () => {
@@ -186,6 +187,21 @@ describe('page counts kept with the book', () => {
       // pages are counted only when they turn: how a scrolled book scrolls moves no page break
       if (name === 'scrollMode' || name === 'scrolled') expect(key, name).toBe(before)
       else expect(key, name).not.toBe(before)
+    }
+  })
+
+  it("doesn't take the counts of a PC that has the reader's installed font for one that hasn't", () => {
+    const reader = { ...DEFAULT_READER_SETTINGS, typeStyle: 'ming' as const, customizations: { ming: { fontFamily: 'local:DFLiSong' } } }
+    const key = (): string => paginationKey({ ...layout(), settings: engineSettings(reader, 'epub', undefined, 'hant', 1.5) })
+    const without = key()
+    // the pages it shows are the type style's own, and count as those
+    expect(without).toBe(paginationKey({ ...layout(), settings: engineSettings({ ...reader, customizations: {} }, 'epub', undefined, 'hant', 1.5) }))
+    const font = { family: 'DFLiSong', names: {}, hant: true, hans: false, han: true, vertical: true, bitmaps: [], ownMarks: { hant: true, hans: true } }
+    useInstalledFonts.setState({ looked: new Map([['DFLiSong', font]]) })
+    try {
+      expect(key()).not.toBe(without)
+    } finally {
+      useInstalledFonts.setState({ looked: new Map() })
     }
   })
 

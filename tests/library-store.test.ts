@@ -3,6 +3,7 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LibraryStore, READING_SAVE_MS } from '../src/main/library-store'
+import { DEFAULT_READER_SETTINGS } from '../src/shared/types'
 
 let dir: string
 let src: string
@@ -56,6 +57,14 @@ describe('LibraryStore', () => {
     // what isn't text, or is taken away, is kept as it was
     store.updateBook(added[0].id, { description: undefined, duration: 12 })
     expect(store.getBook(added[0].id)).toMatchObject({ title: 'x'.repeat(300), description: undefined, duration: 12 })
+  })
+
+  it('keeps an installed font chosen here or on another PC, as it was chosen', () => {
+    const customizations = { ming: { fontFamily: 'local:DFLiSong' }, book: { fontFamily: 'local:Courier New', bold: true } }
+    const store = new LibraryStore(dir)
+    store.updateSettings({ reader: { ...DEFAULT_READER_SETTINGS, customizations } })
+    store.flushAll()
+    expect(new LibraryStore(dir).getState().settings.reader.customizations).toEqual(customizations)
   })
 
   it('persists books, settings, collections and book data across instances', async () => {
