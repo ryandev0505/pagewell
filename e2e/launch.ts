@@ -193,3 +193,47 @@ export async function selectWords<Arg = void>(page: Page, find: (arg: Arg) => Ra
   await expect(page.locator('.selection-menu')).toBeVisible()
   return told!
 }
+
+/** The book's text, line by line, under an element of the reader window (in view, on the page). */
+export async function textUnder(page: Page, selector: string): Promise<string[]> {
+  return page.evaluate((sel) => {
+    const el = document.querySelector(sel)
+    if (!el) return ['(no element)']
+    const box = el.getBoundingClientRect()
+    // only what shows: the viewport clips the pages before and after this one, and a line at its edge
+    const stage = (document.querySelector('.reader-viewport .epub-container') ?? document.querySelector('.reader-viewport')!).getBoundingClientRect()
+    const under: string[] = []
+    for (const frame of document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')) {
+      const doc = frame.contentDocument
+      if (!doc?.body) continue
+      const at = frame.getBoundingClientRect()
+      const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT)
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const range = doc.createRange()
+        range.selectNodeContents(n)
+        for (const q of range.getClientRects()) {
+          const left = at.left + q.left
+          const top = at.top + q.top
+          if (q.width === 0 || left + q.width <= stage.left || left >= stage.right || top + q.height <= stage.top || top >= stage.bottom) continue
+          if (left < box.right && left + q.width > box.left && top < box.bottom && Math.min(top + q.height, stage.bottom) > box.top) {
+            under.push((n.textContent ?? '').trim().slice(0, 12))
+          }
+        }
+      }
+    }
+    return [...new Set(under)]
+  }, selector)
+}
+
+/** Whether two elements of a page overlap. */
+export async function overlap(page: Page, a: string, b: string): Promise<boolean> {
+  return page.evaluate(
+    ([sa, sb]) => {
+      const ra = document.querySelector(sa)?.getBoundingClientRect()
+      const rb = document.querySelector(sb)?.getBoundingClientRect()
+      if (!ra || !rb) return false
+      return ra.left < rb.right && rb.left < ra.right && ra.top < rb.bottom && rb.top < ra.bottom
+    },
+    [a, b]
+  )
+}

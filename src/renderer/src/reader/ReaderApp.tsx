@@ -44,6 +44,7 @@ import {
   visibleBookmark
 } from './reader-store'
 import { SearchPanel } from './SearchPanel'
+import { LostNotice, useLostNotice } from './LostNotice'
 import { StoryEnd } from './StoryEnd'
 import { BookNotePopover } from './BookNotePopover'
 import { DictionarySlip } from './DictionarySlip'
@@ -458,7 +459,7 @@ function bookmarkInView(s: ReturnType<typeof useReader.getState>): boolean {
  * A running footer: the chapter under the left page, the page number under the
  * right one. Pointing at the page number spells out the page count and how much
  * of the chapter is left. A question about the book's characters takes the
- * chapter's place until it is answered.
+ * chapter's place until it is answered; so does word of highlights not found in this copy.
  */
 function Footer(): React.JSX.Element | null {
   const t = useT()
@@ -466,10 +467,13 @@ function Footer(): React.JSX.Element | null {
   const scrolled = useAppStore((s) => s.settings.reader.scrollMode !== 'paged')
   const kind = useReader((s) => s.engineKind)
   const ask = useReader((s) => s.conversionPrompt)
+  const lost = useLostNotice()
   if (!r) return null
   const pct = Math.round(r.progress * 100)
   const chapter = ask ? (
     <ConversionPrompt to={ask} />
+  ) : lost ? (
+    <LostNotice {...lost} />
   ) : r.storyEnded ? (
     <StoryEnd />
   ) : (
