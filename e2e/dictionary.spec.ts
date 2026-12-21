@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readdirSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { buildFixture, type Release, serveRelease, writeReleaseFile } from './dictionary-fixture'
-import { importFixtures, launchApp, Launched, openReader } from './launch'
+import { importFixtures, launchApp, Launched, openReader, selectWords } from './launch'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -33,52 +33,31 @@ async function select(page: Page, phrase: string, part = phrase): Promise<void> 
     if (!found.length) throw new Error(`not in the book: ${phrase}`)
     await getEngine().goTo(found[0].location)
   }, phrase)
-  // (a selection made while the page is set again is lost with the old one: select until it holds)
-  await expect
-    .poll(
-      () =>
-        page.evaluate(
-          ({ phrase, part }) => {
-            const { useReader } = (window as any).__folioReader
-            // the page holds soft hyphens and joiners the reader put in
-            const pattern = (s: string): RegExp => new RegExp([...s].join('[\\u00ad\\u200b\\u2060]*'))
-            for (const frame of document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')) {
-              const doc = frame.contentDocument!
-              const at = frame.getBoundingClientRect()
-              const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT)
-              for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-                const whole = pattern(phrase).exec(node.nodeValue!)
-                if (!whole) continue
-                const inner = pattern(part).exec(whole[0])!
-                const range = doc.createRange()
-                range.setStart(node, whole.index + inner.index)
-                range.setEnd(node, whole.index + inner.index + inner[0].length)
-                const r = range.getBoundingClientRect()
-                if (at.left + r.left < 0 || at.left + r.right > innerWidth) continue
-                // epub.js tells of a selection 250 ms after its last change, on a busy PC much
-                // later. Wait for that, by this page's own clock: selecting again sooner has it
-                // told of twice, and the second time puts away what the test has opened since.
-                return new Promise<string | null>((resolve) => {
-                  const done = (text: string | null): void => {
-                    stop()
-                    clearTimeout(lost)
-                    resolve(text)
-                  }
-                  const stop = useReader.subscribe((s: any) => s.selection && done(s.selection.text))
-                  const lost = setTimeout(() => done(null), 1000)
-                  doc.getSelection()!.removeAllRanges()
-                  doc.getSelection()!.addRange(range)
-                })
-              }
-            }
-            return null
-          },
-          { phrase, part }
-        ),
-      { timeout: 30_000 }
-    )
-    .toBe(part)
-  await expect(page.locator('.selection-menu')).toBeVisible()
+  const told = await selectWords(
+    page,
+    ({ phrase, part }) => {
+      // the page holds soft hyphens and joiners the reader put in
+      const pattern = (s: string): RegExp => new RegExp([...s].join('[\\u00ad\\u200b\\u2060]*'))
+      for (const frame of document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')) {
+        const doc = frame.contentDocument!
+        const at = frame.getBoundingClientRect()
+        const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT)
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          const whole = pattern(phrase).exec(node.nodeValue!)
+          if (!whole) continue
+          const inner = pattern(part).exec(whole[0])!
+          const range = doc.createRange()
+          range.setStart(node, whole.index + inner.index)
+          range.setEnd(node, whole.index + inner.index + inner[0].length)
+          const r = range.getBoundingClientRect()
+          if (at.left + r.left >= 0 && at.left + r.right <= innerWidth) return range
+        }
+      }
+      return null
+    },
+    { phrase, part }
+  )
+  expect(told).toBe(part)
 }
 
 const command = (page: Page) => page.locator('.sel-actions button', { hasText: /^(查字典|查词典|Look up)$/ })

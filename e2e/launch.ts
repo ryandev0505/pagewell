@@ -1,8 +1,10 @@
-import { _electron as electron, ElectronApplication, Page, test } from '@playwright/test'
+import { _electron as electron, ElectronApplication, expect, Page, test } from '@playwright/test'
 import { mkdtempSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join, resolve } from 'path'
 import { Profile, profilesToDelete, TestLike } from './profiles'
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
 
 export const ROOT = resolve(__dirname, '..')
 export const FIXTURES = join(ROOT, 'e2e', 'fixtures')
@@ -145,4 +147,47 @@ export async function openReader(app: ElectronApplication, library: Page, titleP
   ])
   await page.waitForLoadState('domcontentloaded')
   return page
+}
+
+/**
+ * Selects words on the page shown and waits until the reader has been told of them, with its
+ * selection menu up; the text it was told. `find` runs in the page and gives the words' range,
+ * or null while they aren't there.
+ *
+ * epub.js tells of a selection 250 ms after its last change, on a busy PC much later. A test
+ * that looks after a fixed time and selects again if it hasn't been told is told of twice, and
+ * the second time undoes what it did since (a word being looked up is put away). So each try
+ * waits, by the page's own clock, for its own telling, and selects again only when none came
+ * within a second: the page was set again and took the selection with it.
+ */
+export async function selectWords<Arg = void>(page: Page, find: (arg: Arg) => Range | null, arg?: Arg): Promise<string> {
+  let told: string | null = null
+  await expect
+    .poll(
+      async () => {
+        const range = await page.evaluateHandle(find as (arg: unknown) => Range | null, arg)
+        told = await page.evaluate((range) => {
+          if (!range) return null
+          const { useReader } = (window as any).__folioReader
+          return new Promise<string | null>((resolve) => {
+            const done = (text: string | null): void => {
+              stop()
+              clearTimeout(lost)
+              resolve(text)
+            }
+            const stop = useReader.subscribe((s: any, was: any) => s.selection && s.selection !== was.selection && done(s.selection.text))
+            const lost = setTimeout(() => done(null), 1000)
+            const selection = range.startContainer.ownerDocument!.getSelection()
+            selection?.removeAllRanges()
+            selection?.addRange(range)
+          })
+        }, range)
+        await range.dispose()
+        return told
+      },
+      { timeout: 30_000 }
+    )
+    .not.toBeNull()
+  await expect(page.locator('.selection-menu')).toBeVisible()
+  return told!
 }
