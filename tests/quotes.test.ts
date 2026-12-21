@@ -2,7 +2,9 @@ import { DOMParser } from '@xmldom/xmldom'
 import { describe, expect, it } from 'vitest'
 import {
   chapterText,
+  findQuote,
   fold,
+  foldWithPlaces,
   pageQuoteAt,
   PAGE_QUOTE,
   QUOTE_CONTEXT,
@@ -97,5 +99,112 @@ describe('fold, sameWords and sameStart', () => {
     expect(sameStart('It was the worst of times', 'It was the best of times')).toBe(false)
     // (too little to tell)
     expect(sameStart('It', 'It')).toBe(false)
+  })
+})
+
+describe('foldWithPlaces', () => {
+  it('folds as fold() does, and knows where each letter came from', () => {
+    const text = 'A “Quote”— ＡＢ…\u00adend'
+    const folded = foldWithPlaces(text)
+    expect(folded.text).toBe(fold(text))
+    const at = folded.text.indexOf('ab')
+    expect(text.slice(folded.from[at], folded.to[at + 1])).toBe('ＡＢ')
+    // (one letter folded into three: the ellipsis)
+    const dots = folded.text.indexOf('...')
+    expect(text.slice(folded.from[dots], folded.to[dots + 2])).toBe('…')
+  })
+})
+
+describe('findQuote', () => {
+  // sentences unlike one another, as a book's are (a seeded choice of words)
+  const WORDS = 'harbor lantern violet quietly marched beneath copper river after seven winters the old keeper spoke of salt and thunder while gulls circled over grey stones near a broken mast'.split(' ')
+  const sentence = (n: number): string => {
+    let s = n * 7919 + 13
+    const next = (): number => ((s = (s * 1103515245 + 12345) & 0x7fffffff) % WORDS.length)
+    const words = Array.from({ length: 9 + (n % 5) }, next).map((i) => WORDS[i])
+    return `${words.join(' ')} ${n}. `.replace(/^./, (c) => c.toUpperCase())
+  }
+  const chapter = (from: number, to: number, extra: Record<number, string> = {}): string =>
+    Array.from({ length: to - from }, (_, i) => extra[from + i] ?? sentence(from + i)).join('')
+  const quoteOf = (text: string, exact: string): { exact: string; prefix: string; suffix: string } => {
+    const at = text.indexOf(exact)
+    return { exact, prefix: text.slice(Math.max(0, at - 32), at), suffix: text.slice(at + exact.length, at + exact.length + 32) }
+  }
+  const old = chapter(0, 40)
+  const words = sentence(17).trim()
+
+  it('finds words moved by text put in before them', () => {
+    const quote = quoteOf(old, words)
+    const now = chapter(0, 5) + 'A new paragraph, put in by the new edition. '.repeat(3) + chapter(5, 40)
+    const found = findQuote(quote, [foldWithPlaces(now)], [undefined], { fuzzy: true })
+    expect(found && now.slice(found.start, found.end)).toBe(words)
+    expect(found?.fuzzy).toBe(false)
+  })
+
+  it('finds words with a letter or two changed, where the text around them agrees', () => {
+    const quote = quoteOf(old, words)
+    const changed = words.replace(/[a-z]{5,}/, (w) => w.slice(0, -1))
+    const now = chapter(0, 40, { 17: `${changed} ` })
+    const found = findQuote(quote, [foldWithPlaces(now)], [undefined], { fuzzy: true })
+    expect(found && now.slice(found.start, found.end).trim()).toBe(changed)
+    expect(found?.fuzzy).toBe(true)
+  })
+
+  it('does not find words that are gone, even where words like them are', () => {
+    const quote = quoteOf(old, words)
+    const now = chapter(0, 40, { 17: 'Something else entirely is said here, about the land. ' })
+    expect(findQuote(quote, [foldWithPlaces(now)], [undefined], { fuzzy: true })).toBeNull()
+  })
+
+  it('does not take words like them in another place for words that are gone', () => {
+    // the passage itself is gone; the same words stand elsewhere, among other text
+    const quote = quoteOf(old, words)
+    const now = chapter(0, 40, { 17: 'Something else entirely is said here, about the land. ', 33: `${words} ` })
+    expect(findQuote(quote, [foldWithPlaces(now)], [undefined], { fuzzy: true })).toBeNull()
+  })
+
+  it('tells the same words apart by the text around them, or by where they were', () => {
+    const refrain = 'And the wind blew, and the wind blew. '
+    const text = chapter(0, 10) + refrain + chapter(10, 20) + refrain + chapter(20, 30)
+    const second = text.lastIndexOf(refrain)
+    const quote = { exact: refrain.trim(), prefix: text.slice(second - 32, second), suffix: text.slice(second + refrain.length - 1, second + refrain.length + 31) }
+    const folded = foldWithPlaces(text)
+    expect(findQuote(quote, [folded], [undefined], { fuzzy: true })?.start).toBe(second)
+    // the same words in the same words: told by where they were, if clearly nearer one of them
+    const bare = { exact: refrain.trim(), prefix: '', suffix: '' }
+    expect(findQuote(bare, [folded], [second + 5], { fuzzy: true })?.start).toBe(second)
+    expect(findQuote(bare, [folded], [undefined], { fuzzy: true })).toBeNull()
+  })
+
+  it('finds a quote without the text around it only if it is there once (strict)', () => {
+    const text = chapter(0, 30)
+    expect(findQuote({ exact: words, prefix: '', suffix: '' }, [foldWithPlaces(text)], [undefined], { fuzzy: false, strict: true })).not.toBeNull()
+    const twice = chapter(0, 10) + 'Twice over, these words. ' + chapter(10, 20) + 'Twice over, these words. '
+    expect(findQuote({ exact: 'Twice over, these words.', prefix: '', suffix: '' }, [foldWithPlaces(twice)], [undefined], { fuzzy: false, strict: true })).toBeNull()
+  })
+
+  it('finds a word or two of Chinese only where the text around them agrees', () => {
+    const text = '話說天下大勢，分久必合，合久必分。周末七國分爭，并入於秦。及秦滅之後，楚、漢分爭，又并入於漢。'
+    const at = text.indexOf('七國')
+    const quote = { exact: '七國', prefix: text.slice(at - 10, at), suffix: text.slice(at + 2, at + 12) }
+    const now = '前言。' + text
+    const found = findQuote(quote, [foldWithPlaces(now)], [undefined], { fuzzy: true })
+    expect(found && now.slice(found.start, found.end)).toBe('七國')
+    const elsewhere = '他說七國的事，與此無關。' + text.replace('七國', '六國')
+    expect(findQuote(quote, [foldWithPlaces(elsewhere)], [undefined], { fuzzy: true })).toBeNull()
+  })
+
+  it('looks through a long book quickly', () => {
+    const book = Array.from({ length: 60 }, (_, c) => chapter(c * 100, c * 100 + 100))
+    const folded = book.map(foldWithPlaces)
+    const t0 = performance.now()
+    let found = 0
+    for (let i = 0; i < 200; i++) {
+      const c = (i * 7) % 60
+      const exact = sentence(c * 100 + (i % 100)).trim()
+      if (findQuote(quoteOf(book[c], exact), folded.slice(Math.max(0, c - 2), c + 3), [], { fuzzy: true })) found++
+    }
+    expect(found).toBe(200)
+    expect(performance.now() - t0).toBeLessThan(5000)
   })
 })

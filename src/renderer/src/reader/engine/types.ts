@@ -155,6 +155,25 @@ export interface QuoteRequest {
   page?: boolean
 }
 
+/** A highlight or a bookmark whose words are to be found in this copy of the book (C1 step 2). */
+export interface PlaceRequest {
+  id: string
+  cfi: string
+  quote: TextQuote
+  /** how far into the book it was (0 to 1): where to look when its chapter is gone */
+  progress?: number
+  /** a bookmark: the start of a page */
+  page?: boolean
+  /** a quote without the text around it (a highlight made before quotes were kept): only as it was, and only once in the book */
+  strict?: boolean
+}
+
+/** Where a highlight's or a bookmark's words are in this copy of the book. */
+export type Placed =
+  | { state: 'same' }
+  | { state: 'moved'; cfi: string; fuzzy: boolean; chapter?: string; progress?: number }
+  | { state: 'lost' }
+
 export interface BookmarkSnapshot {
   cfi?: string
   page?: number
@@ -189,6 +208,8 @@ export interface ReaderEngine {
   currentBookmark(): Promise<BookmarkSnapshot | null>
   /** the quotes of highlights and bookmarks whose CFIs still hold their words (a book that reflows) */
   quotesOf?(items: QuoteRequest[]): Promise<Map<string, TextQuote>>
+  /** where the words of highlights and bookmarks are in this copy of the book */
+  placeQuotes?(items: PlaceRequest[]): Promise<Map<string, Placed>>
   isBookmarkVisible(bookmark: Bookmark): boolean
   clearSelection(): void
   /** Re-computes the layout after the container changed size. */
