@@ -4,6 +4,7 @@ import { isDarkPage, PageColors, PAPER_COLORS, PAPERS, TYPE_STYLE_TYPOGRAPHY, TY
 import type { I18nKey } from '../lib/i18n'
 import { chineseHeadingCss, chineseParagraphCss, CREDIT_ATTR, HEADING_ATTR, SOFT_BREAK_ATTR } from './chinese-paragraphs'
 import { CHINESE_LEADING, INITIAL_ATTR, JUSTIFIED_ATTR, LATIN_QUOTES_ATTR, LEADING_ATTR, MEASURE_ATTR, PLAIN_ATTR } from './page-marks'
+import { cssFamily, installedFamily, installedFont, installedKey, type PageFont } from './installed-fonts'
 import { INK_ATTR, INK_VAR } from './engine/ink-pictures'
 import { NOTE_MARK_ATTR } from './engine/notes'
 
@@ -81,7 +82,7 @@ export function textStyle(settings: ReaderSettings, style: TypeStyleId = setting
   for (const [k, v] of Object.entries(settings.customizations?.[style] ?? {})) {
     if (v !== undefined) (out as Record<string, unknown>)[k] = v
   }
-  out.fontFamily = normalizeFontKey(out.fontFamily)
+  out.fontFamily = shownFontKey(out.fontFamily, style)
   return out
 }
 
@@ -96,6 +97,7 @@ export interface EngineSettings {
    * font's Chinese face would be drawn from bitmaps (see MING_BITMAPS)
    */
   fontSize: number
+  /** the key of the font the page is set in on this PC: the type style's own where the reader's choice isn't installed */
   fontFamily: string
   bold: boolean
   lineSpacing: number
@@ -149,10 +151,11 @@ export function engineSettings(
   const scrollMode: ScrollMode =
     vertical || fixedLayout ? 'paged' : settings.scrollMode === 'horizontal' && kind !== 'pdf' ? 'vertical' : settings.scrollMode
   const size: ScreenSize = { fontSize: settings.fontSize, pixelRatio }
-  const fit = screenFit(style.fontFamily, script, size)
+  const fontFamily = vertical && !setsVerticalLines(style.fontFamily) ? defaultFontKey(settings.typeStyle) : style.fontFamily
+  const fit = screenFit(fontFamily, script, size)
   return {
     fontSize: fit.px === screenPx(size) ? settings.fontSize : (100 * fit.px) / (16 * TEXT_SCALE * pixelRatio),
-    fontFamily: style.fontFamily,
+    fontFamily,
     bold: style.bold,
     lineSpacing: vertical ? Math.max(style.lineSpacing || 0, VERTICAL_LINE_SPACING) : style.lineSpacing,
     characterSpacing: style.characterSpacing,
@@ -202,8 +205,8 @@ type Stacks = { css: string; chineseCss: string; horizontalCss?: string }
 interface Bitmaps {
   /** sizes in whole screen pixels at which the Chinese face is drawn from bitmaps */
   px: number[]
-  /** the stacks without the face, where no size close enough is drawn from outlines */
-  without: Stacks
+  /** the stacks without the face, where no size close enough is drawn from outlines; a font the reader chose by name is kept, bitmaps and all */
+  without?: Stacks
 }
 
 /**
@@ -305,7 +308,7 @@ export function screenFit(key: string | undefined, script: ChineseScript, size: 
   const px = screenPx(size)
   const bitmaps = fontChoice(key)[script].bitmaps
   const nudge = bitmaps ? bitmapNudge(size, bitmaps.px) : 1
-  return nudge === null ? { px, bitmapFree: true } : { px: px * nudge, bitmapFree: false }
+  return nudge === null ? { px, bitmapFree: !!bitmaps?.without } : { px: px * nudge, bitmapFree: false }
 }
 
 // A Latin font sets the punctuation Chinese text shares with Latin text as Latin: the
@@ -414,7 +417,69 @@ export function normalizeFontKey(key: string | undefined): string {
   return FONT_CHOICES.some((f) => f.key === k) ? k : 'original'
 }
 
+/** The font a type style is set in unless the reader chooses another. */
+export function defaultFontKey(style: TypeStyleId): string {
+  return (TYPE_STYLE_TYPOGRAPHY[style] ?? TYPE_STYLE_TYPOGRAPHY.book).fontFamily
+}
+
+/**
+ * The key of the font a type style is shown in, for the one the settings keep. An installed
+ * font's (local:標楷體) is shown as ming/local:標楷體: what it can't draw comes from the type
+ * style's own font, so the style is part of what the page is set in. Where this PC hasn't got
+ * the font, or hasn't looked yet, it is the style's own; the settings keep the choice.
+ */
+function shownFontKey(key: string | undefined, style: TypeStyleId): string {
+  const family = installedFamily(key)
+  if (family === null) return normalizeFontKey(key)
+  return installedFont(family) ? `${style}/${key}` : defaultFontKey(style)
+}
+
+/** The installed font and the type style of a key shownFontKey gave, if it is one. */
+function shownInstalledFont(key: string | undefined): { font: PageFont; style: TypeStyleId } | null {
+  const slash = key?.indexOf('/') ?? -1
+  const style = key?.slice(0, slash) as TypeStyleId
+  const family = slash > 0 && TYPE_STYLES.includes(style) ? installedFamily(key!.slice(slash + 1)) : null
+  const font = family !== null && installedFont(family)
+  return font ? { font, style } : null
+}
+
+/** Whether vertical lines can be set in a font: not in an installed Chinese one without the shapes punctuation takes there. */
+export function setsVerticalLines(key: string | undefined): boolean {
+  const font = shownInstalledFont(key)?.font
+  return !font || !font.han || font.vertical
+}
+
+/** The Chinese fonts behind each type style's own font. */
+const BEHIND: Record<TypeStyleId, keyof typeof CHINESE> = { book: 'serif', classic: 'ming', elegant: 'kai', clear: 'sans', ming: 'serif', hei: 'sans' }
+
+/** An installed font as a reading font of a type style: before the style's own, which draws what it hasn't got. */
+function installedChoice(font: PageFont, style: TypeStyleId): FontChoice {
+  const family = cssFamily(font.family)
+  const own = fontChoice(style === 'book' ? BOOK_FONT : defaultFontKey(style))
+  const face = (script: ChineseScript): FontFace => {
+    const stacks = (css: string, group: keyof typeof CHINESE): Stacks => ({
+      css: `${family}, ${css}`,
+      // the marks Chinese text shares with Latin text, as for a font of our own; a Chinese font
+      // that draws them as Chinese ones keeps all its punctuation: marks close up, and sit
+      // right, only within one font
+      chineseCss: font.ownMarks[script] ? `${family}, ${css}` : `${PUNCTUATION[group][script]}, ${family}, ${css}`,
+      ...(!font.han && group === 'serif' && script === 'hans' && { horizontalCss: `${SERIF_PUNCTUATION_SC}, ${family}, ${css}` })
+    })
+    const { css, bitmaps } = own[script]
+    return {
+      label: font.family,
+      ...stacks(css, BEHIND[style]),
+      ...(font.han
+        ? font.bitmaps.length && { bitmaps: { px: font.bitmaps } }
+        : bitmaps?.without && { bitmaps: { px: bitmaps.px, without: stacks(bitmaps.without.css, 'serif') } })
+    }
+  }
+  return { key: installedKey(font.family), hant: face('hant'), hans: face('hans') }
+}
+
 export function fontChoice(key: string | undefined): FontChoice {
+  const installed = shownInstalledFont(key)
+  if (installed) return installedChoice(installed.font, installed.style)
   const k = normalizeFontKey(key)
   return FONT_CHOICES.find((f) => f.key === k) ?? FONT_CHOICES[0]
 }
@@ -427,7 +492,7 @@ export function fontChoice(key: string | undefined): FontChoice {
  */
 export function fontCss(key: string | undefined, script: ChineseScript = 'hant', chinese = false, bitmapFree = false, horizontal = false): string {
   const choice = fontChoice(key)[script]
-  const face = bitmapFree && choice.bitmaps ? choice.bitmaps.without : choice
+  const face = (bitmapFree && choice.bitmaps?.without) || choice
   return (chinese && ((horizontal && face.horizontalCss) || face.chineseCss)) || face.css
 }
 

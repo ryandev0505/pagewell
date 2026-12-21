@@ -1,0 +1,108 @@
+import { create } from 'zustand'
+import type { ChineseScript } from '@shared/language'
+import type { InstalledFont, ReaderSettings } from '@shared/types'
+
+/**
+ * The fonts installed on this PC that a page can be set in. The main process reads them from
+ * Windows' font folders; whether CSS finds one by its name is asked here, which drops the
+ * files Windows hasn't registered. A chosen font is kept in the settings by its name
+ * (installedKey), and a PC that hasn't got it shows the type style's own (themes.ts).
+ */
+
+/** An installed font that CSS finds. */
+export interface PageFont extends InstalledFont {
+  /** for text in each script, its own ellipsis and dash (and “ in Simplified) are a Chinese font's: a character wide, the dots in the middle */
+  ownMarks: Record<ChineseScript, boolean>
+}
+
+const PREFIX = 'local:'
+
+/** The font key the settings keep for an installed font. */
+export const installedKey = (family: string): string => PREFIX + family
+
+/** The family a font key names, for an installed font's; null for any other key. */
+export function installedFamily(key: unknown): string | null {
+  return typeof key === 'string' && key.startsWith(PREFIX) && key.length > PREFIX.length ? key.slice(PREFIX.length) : null
+}
+
+interface InstalledFonts {
+  /** the families looked for so far: null for one this PC hasn't got */
+  looked: ReadonlyMap<string, PageFont | null>
+  /** every font of the folders has been looked for */
+  complete: boolean
+}
+
+export const useInstalledFonts = create<InstalledFonts>(() => ({ looked: new Map(), complete: false }))
+
+/** An installed font by its family; null when this PC hasn't got it, undefined until it has been looked for. */
+export function installedFont(family: string): PageFont | null | undefined {
+  return useInstalledFonts.getState().looked.get(family)
+}
+
+/** A font family's name as CSS writes it: anything but letters, digits, spaces, - and _ escaped. */
+export function cssFamily(family: string): string {
+  return `"${family.replace(/[^\p{L}\p{N} _-]/gu, (c) => `\\${c.codePointAt(0)!.toString(16)} `)}"`
+}
+
+/** Text is measured at this size, in px, large enough that hinting doesn't matter. */
+const MEASURED = 100
+const LATIN = 'mmmmmwwwiil 0123 WAVE'
+/**
+ * Three, not two: a font that is itself the browser's default for one of them (Times New Roman,
+ * Consolas) measures the same as that one whether it is found or not.
+ */
+const GENERIC = ['monospace', 'serif', 'sans-serif']
+
+let canvas: CanvasRenderingContext2D | null = null
+
+/** Asks CSS for a font, and how it draws the marks Chinese text shares with Latin text; null if it isn't found. */
+function measured(font: InstalledFont): PageFont | null {
+  canvas ??= document.createElement('canvas').getContext('2d')
+  const context = canvas
+  if (!context) return null
+  const name = cssFamily(font.family)
+  const widths = GENERIC.map((generic) => {
+    context.font = `${MEASURED}px ${name}, ${generic}`
+    return context.measureText(LATIN).width
+  })
+  if (widths.some((w) => w !== widths[0])) return null
+  // (a character wide: 思源宋體's dash is 0.89, a Latin font's or a Japanese one's two thirds at most)
+  const wide = (mark: string): boolean => context.measureText(mark).width >= 0.85 * MEASURED
+  // (dots on the baseline rise to about a tenth of the size; in the middle of the line, to 0.38 or more)
+  const hant = font.han && wide('…') && wide('—') && context.measureText('…').actualBoundingBoxAscent > 0.25 * MEASURED
+  return { ...font, ownMarks: { hant, hans: hant && wide('“') } }
+}
+
+let listed: Promise<InstalledFont[]> | null = null
+
+/** How long fonts are measured at a stretch, in ms, while the window goes on answering. */
+const STRETCH = 8
+
+/**
+ * Looks for installed fonts by their families, or for every one there is, and keeps what is
+ * found (useInstalledFonts). No error reaches the page: a list that can't be read is empty.
+ */
+export async function lookForFonts(families?: readonly string[]): Promise<void> {
+  const { looked, complete } = useInstalledFonts.getState()
+  const wanted = families?.filter((f) => !looked.has(f))
+  if (wanted ? !wanted.length : complete) return
+  listed ??= window.folio.installedFonts().catch(() => [])
+  const fonts = new Map((await listed).map((f) => [f.family, f]))
+  const found = new Map<string, PageFont | null>()
+  let since = performance.now()
+  for (const family of wanted ?? fonts.keys()) {
+    if (looked.has(family)) continue
+    const font = fonts.get(family)
+    found.set(family, font ? measured(font) : null)
+    if (performance.now() - since > STRETCH) {
+      await new Promise((resolve) => setTimeout(resolve))
+      since = performance.now()
+    }
+  }
+  useInstalledFonts.setState((s) => ({ looked: new Map([...s.looked, ...found]), complete: s.complete || !families }))
+}
+
+/** The installed fonts the reader has chosen for any type style. */
+export function chosenFamilies(settings: Pick<ReaderSettings, 'customizations'>): string[] {
+  return Object.values(settings.customizations ?? {}).flatMap((typography) => installedFamily(typography?.fontFamily) ?? [])
+}

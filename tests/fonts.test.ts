@@ -1,6 +1,6 @@
 import { readFileSync } from 'fs'
 import { join } from 'path'
-import { describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   bitmapNudge,
   buildEpubCss,
@@ -9,6 +9,7 @@ import {
   bundledFamilySlug,
   bundledFontImports,
   engineSettings,
+  fontChoice,
   fontCss,
   FONT_CHOICES,
   FONT_SIZES,
@@ -18,9 +19,11 @@ import {
   screenFit,
   ScreenSize,
   screenPx,
-  TEXT_SCALE
+  TEXT_SCALE,
+  textStyle
 } from '../src/renderer/src/reader/themes'
-import { DEFAULT_READER_SETTINGS } from '../src/shared/types'
+import { chosenFamilies, cssFamily, installedFamily, installedKey, type PageFont, useInstalledFonts } from '../src/renderer/src/reader/installed-fonts'
+import { DEFAULT_READER_SETTINGS, type ReaderSettings, type TypeStyleId } from '../src/shared/types'
 import { LATIN } from '../scripts/latin-faces.mjs'
 import { notoSerifScFaces } from '../scripts/noto-serif-sc-faces.mjs'
 
@@ -483,5 +486,102 @@ describe("a chapter's spacing", () => {
       // (the measure of a Chinese paragraph, in whole characters without spacing)
       expect(css).toContain('round(down, 100%, 1em)')
     }
+  })
+})
+
+describe('an installed font', () => {
+  const font = (family: string, facts: Partial<PageFont> = {}): PageFont => ({
+    family,
+    names: {},
+    hant: false,
+    hans: false,
+    han: false,
+    vertical: false,
+    bitmaps: [],
+    ownMarks: { hant: false, hans: false },
+    ...facts
+  })
+  const chinese = { han: true, hant: true, vertical: true, ownMarks: { hant: true, hans: true } }
+  const FONTS = [
+    font('Courier New'),
+    font('DFLiSong', chinese),
+    font('DFLiHei', { ...chinese, ownMarks: { hant: false, hans: false } }),
+    font('MingLiU', { ...chinese, bitmaps: [11, 12, 13, 15, 16, 20] }),
+    font('No Vertical', { ...chinese, vertical: false })
+  ]
+  beforeAll(() => useInstalledFonts.setState({ looked: new Map([...FONTS.map((f) => [f.family, f] as const), ['Not Here', null] as const]) }))
+  afterAll(() => useInstalledFonts.setState({ looked: new Map(), complete: false }))
+
+  const choose = (family: string, typeStyle: TypeStyleId): ReaderSettings => ({
+    ...DEFAULT_READER_SETTINGS,
+    typeStyle,
+    customizations: { [typeStyle]: { fontFamily: installedKey(family) } }
+  })
+  const shown = (family: string, style: TypeStyleId): string => textStyle(choose(family, style), style).fontFamily
+
+  it("is kept by its name, and stands before the type style's own font", () => {
+    expect(installedKey('標楷體')).toBe('local:標楷體')
+    expect(installedFamily('local:標楷體')).toBe('標楷體')
+    for (const key of ['notoserif', 'local:', '', undefined, 7]) expect(installedFamily(key)).toBeNull()
+    expect(chosenFamilies({ customizations: { ming: { fontFamily: 'local:DFLiSong' }, hei: { bold: true }, clear: { fontFamily: 'inter' } } })).toEqual(['DFLiSong'])
+
+    expect(fontCss(shown('DFLiSong', 'ming'))).toBe(`"DFLiSong", ${fontCss('notoserif')}`)
+    expect(fontCss(shown('DFLiSong', 'hei'), 'hans')).toBe(`"DFLiSong", ${fontCss('notosans', 'hans')}`)
+    expect(fontCss(shown('Courier New', 'classic'))).toBe(`"Courier New", ${fontCss('georgia')}`)
+    // As published names no font of its own: the book face
+    expect(fontCss(shown('Courier New', 'book'))).toBe(`"Courier New", ${fontCss('charis')}`)
+  })
+
+  it("takes a Chinese book's … and —— from a Chinese face, unless its own are drawn as Chinese ones", () => {
+    expect(fontCss(shown('Courier New', 'ming'), 'hant', true)).toBe(`'Folio Punctuation Serif TC', "Courier New", ${fontCss('notoserif')}`)
+    expect(fontCss(shown('Courier New', 'hei'), 'hans', true)).toBe(`'Folio Punctuation Sans SC', "Courier New", ${fontCss('notosans', 'hans')}`)
+    expect(fontCss(shown('DFLiHei', 'hei'), 'hant', true)).toBe(`'Folio Punctuation Sans TC', "DFLiHei", ${fontCss('notosans')}`)
+    // its punctuation all from one font: marks close up only within one
+    expect(fontCss(shown('DFLiSong', 'ming'), 'hant', true)).toBe(`"DFLiSong", ${fontCss('notoserif')}`)
+    // Simplified text in 思源宋体 behind a Latin font keeps the face of every mark; a Chinese font its own
+    expect(fontCss(shown('Courier New', 'ming'), 'hans', true, false, true)).toMatch(/^'Folio Noto Serif SC Punctuation', "Courier New", /)
+    expect(fontCss(shown('DFLiSong', 'ming'), 'hans', true, false, true)).toMatch(/^"DFLiSong", /)
+  })
+
+  it('is set off its bitmap sizes where a size near is drawn from outlines, and stays itself where none is', () => {
+    const at = (fontSize: number): ScreenSize => ({ fontSize, pixelRatio: 1 })
+    const ming = shown('MingLiU', 'ming')
+    expect(screenFit(ming, 'hant', at(70))).toEqual({ px: 14, bitmapFree: false })
+    expect(screenFit(ming, 'hant', at(80)).px).toBeCloseTo(17, 9)
+    expect(engineSettings(choose('MingLiU', 'ming'), 'epub').fontSize).toBe(100)
+    useInstalledFonts.setState((s) => ({ looked: new Map([...s.looked, ['SimSun', font('SimSun', { ...chinese, bitmaps: [12, 13, 14, 15, 16, 17] })]]) }))
+    expect(screenFit(shown('SimSun', 'ming'), 'hant', at(80))).toEqual({ px: 15.36, bitmapFree: false })
+    // a Latin font before 書卷's 新細明體: the Chinese is kept off its bitmaps, as with Georgia
+    expect(screenFit(shown('Courier New', 'classic'), 'hans', at(80))).toEqual(screenFit('georgia', 'hans', at(80)))
+    expect(fontCss(shown('Courier New', 'classic'), 'hans', false, true)).toBe(`"Courier New", ${fontCss('georgia', 'hans', false, true)}`)
+  })
+
+  it('sets vertical lines only with the shapes punctuation takes there', () => {
+    const page = (family: string, vertical: boolean): string => engineSettings(choose(family, 'ming'), 'epub', { vertical }).fontFamily
+    expect(page('No Vertical', false)).toBe('ming/local:No Vertical')
+    expect(page('No Vertical', true)).toBe('notoserif')
+    expect(page('DFLiSong', true)).toBe('ming/local:DFLiSong')
+    // a Latin font's Chinese is the type style's
+    expect(page('Courier New', true)).toBe('ming/local:Courier New')
+  })
+
+  it("shows the type style's own where this PC hasn't got it, and keeps the choice", () => {
+    for (const family of ['Not Here', 'Not Looked For Yet']) {
+      const settings = choose(family, 'hei')
+      expect(textStyle(settings, 'hei').fontFamily).toBe('notosans')
+      expect(engineSettings(settings, 'epub').fontFamily).toBe('notosans')
+      expect(settings.customizations.hei).toEqual({ fontFamily: installedKey(family) })
+      expect(textStyle(choose(family, 'book'), 'book').fontFamily).toBe('original')
+    }
+    // a key as the settings keep it, given for a font as it is, is no font
+    expect(fontChoice('local:Not Here').key).toBe('original')
+  })
+
+  it("writes a font's name into the page's CSS as a name, whatever is in it", () => {
+    expect(cssFamily('標楷體')).toBe('"標楷體"')
+    expect(cssFamily('AniMe Vision - MB_EN')).toBe('"AniMe Vision - MB_EN"')
+    const name = `x"; } </style><script>\\`
+    expect(cssFamily(name)).not.toMatch(/[<>;{}/]|[^\\]"./)
+    expect(cssFamily('A&B')).toBe('"A\\26 B"')
   })
 })

@@ -46,6 +46,7 @@ import { StoryEnd } from './StoryEnd'
 import { BookNotePopover } from './BookNotePopover'
 import { DictionarySlip } from './DictionarySlip'
 import { NoteEditor, SelectionMenu } from './SelectionMenu'
+import { chosenFamilies, lookForFonts, useInstalledFonts } from './installed-fonts'
 import { publishedLayout, REFLOWABLE } from './published-layout'
 import { engineSettings, FIXED_PAGE_MARGIN, marginPx, readerThemeColors, readingMarginPx, singleLine, stepFontSize, textStyle, verticalPageBox } from './themes'
 import { TocPanel } from './TocPanel'
@@ -578,6 +579,9 @@ async function readBook(record: BookRecord, data: BookData): Promise<{ file: Arr
   return { file }
 }
 
+/** How long opening a book waits, in ms, for the reader's installed font to be found (it takes about 100). */
+const LONGEST_FONT_WAIT = 2000
+
 export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Element {
   const t = useT()
   const storedSettings = useAppStore((s) => s.settings.reader)
@@ -593,9 +597,11 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
   const fixedLayout = useReader((s) => s.fixedLayout)
   const rtlBook = useReader((s) => s.rtlBook)
   const openings = useReader((s) => s.openings)
+  // (an installed font is shown once it has been looked for on this PC)
+  const fontKey = useInstalledFonts(() => textStyle(settings).fontFamily)
   const engSettings = useMemo(
     () => engineSettings(settings, kindForSettings, chinese, script, ratio, fixedLayout),
-    [settings, kindForSettings, chinese, script, ratio, fixedLayout]
+    [settings, kindForSettings, chinese, script, ratio, fixedLayout, fontKey]
   )
   // vertical lines, and a book whose pages turn right to left: the left side goes on
   const leftGoesOn = engSettings.vertical || rtlBook
@@ -651,6 +657,9 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
   const searchRef = useRef<HTMLButtonElement>(null)
   const [, setHover] = useState(false)
 
+  // an installed font chosen here, in another window or on another PC
+  useEffect(() => void lookForFonts(chosenFamilies(storedSettings)), [storedSettings])
+
   // Load the book and create the reading engine.
   useEffect(() => {
     let disposed = false
@@ -659,6 +668,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
     const load = async (): Promise<void> => {
       const lib = await window.folio.getLibrary()
       useAppStore.getState().setSettings(lib.settings)
+      const fonts = lookForFonts(chosenFamilies(lib.settings.reader))
       const record = lib.books.find((b) => b.id === bookId)
       if (!record) throw new Error(`Book ${bookId} not found`)
       // until the text is read, the metadata says whether the book is Simplified (its
@@ -675,6 +685,8 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
       const rightToLeft = layout.fixed ? (data.rightToLeft ?? layout.rightToLeft) : layout.rightToLeft
       if (layout.vertical && data.chinese?.vertical === undefined) data = { ...data, chinese: { ...data.chinese, vertical: true } }
       useReader.setState({ data, verticalBook: layout.vertical, fixedLayout: layout.fixed, onePage: !!layout.onePage, rtlBook: rightToLeft })
+      // the first page is laid out in the reader's installed font, not again once it is found
+      await Promise.race([fonts, new Promise((resolve) => setTimeout(resolve, LONGEST_FONT_WAIT))])
       if (disposed || !viewportRef.current) return
       const app = useAppStore.getState()
       const kind = record.format === 'pdf' ? 'pdf' : 'epub'
