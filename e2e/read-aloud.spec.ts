@@ -1,5 +1,5 @@
 import { expect, Page, test } from '@playwright/test'
-import { importFixtures, launchApp, Launched, openReader } from './launch'
+import { importFixtures, launchApp, Launched, openReader, selectWords } from './launch'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -520,48 +520,32 @@ test.describe.serial('Pagewell read aloud', () => {
     const reader = await openBook('Wonderland', { msPerChar: 40 })
     await goToChapter(reader, 'CHAPTER I.')
     // select the start of the last paragraph that begins on the page
-    const select = (): Promise<string | null> =>
-      reader.evaluate(() => {
-        const view = document.querySelector('.reader-viewport')!.getBoundingClientRect()
-        for (const iframe of document.querySelectorAll('.reader-viewport iframe')) {
-          const doc = (iframe as HTMLIFrameElement).contentDocument
-          const win = (iframe as HTMLIFrameElement).contentWindow
-          if (!doc || !win) continue
-          const fr = iframe.getBoundingClientRect()
-          const paragraphs = [...doc.querySelectorAll('p')].filter((el) => {
-            const r = el.getBoundingClientRect()
-            return (el.textContent ?? '').length > 60 && fr.left + r.left >= view.left && fr.left + r.left < view.right && fr.top + r.top < view.bottom - 40
-          })
-          const p = paragraphs[paragraphs.length - 1]
-          const node = p && document.createTreeWalker(p, NodeFilter.SHOW_TEXT).nextNode()
-          if (!node) continue
-          const range = doc.createRange()
-          range.setStart(node, 0)
-          range.setEnd(node, Math.min(24, node.textContent!.length))
-          win.getSelection()!.removeAllRanges()
-          win.getSelection()!.addRange(range)
-          doc.dispatchEvent(new Event('selectionchange'))
-          return range.toString()
-        }
-        return null
-      })
-    let selected: string | null = null
-    await expect
-      .poll(
-        async () => {
-          selected = await select()
-          if (!selected) return false
-          await reader.waitForTimeout(500)
-          return reader.locator('.selection-menu').isVisible()
-        },
-        { timeout: 30_000 }
-      )
-      .toBe(true)
+    const selected = await selectWords(reader, () => {
+      const view = document.querySelector('.reader-viewport')!.getBoundingClientRect()
+      for (const iframe of document.querySelectorAll('.reader-viewport iframe')) {
+        const doc = (iframe as HTMLIFrameElement).contentDocument
+        const win = (iframe as HTMLIFrameElement).contentWindow
+        if (!doc || !win) continue
+        const fr = iframe.getBoundingClientRect()
+        const paragraphs = [...doc.querySelectorAll('p')].filter((el) => {
+          const r = el.getBoundingClientRect()
+          return (el.textContent ?? '').length > 60 && fr.left + r.left >= view.left && fr.left + r.left < view.right && fr.top + r.top < view.bottom - 40
+        })
+        const p = paragraphs[paragraphs.length - 1]
+        const node = p && document.createTreeWalker(p, NodeFilter.SHOW_TEXT).nextNode()
+        if (!node) continue
+        const range = doc.createRange()
+        range.setStart(node, 0)
+        range.setEnd(node, Math.min(24, node.textContent!.length))
+        return range
+      }
+      return null
+    })
     await reader.click('.selection-menu button:has-text("從這裡朗讀")')
     await expect.poll(async () => (await aloud(reader)).phase).toBe('playing')
     await expect(reader.locator('.selection-menu')).toHaveCount(0)
     const state = await aloud(reader)
-    expect(squeeze(state.spoken[0].text).slice(0, squeeze(selected!).length)).toBe(squeeze(selected!))
+    expect(squeeze(state.spoken[0].text).slice(0, squeeze(selected).length)).toBe(squeeze(selected))
     await expect.poll(() => markInView(reader)).toBe(true)
     await reader.close()
   })

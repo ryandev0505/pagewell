@@ -5,7 +5,7 @@ import type { AddressInfo } from 'net'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import JSZip from 'jszip'
-import { FIXTURES, importFixtures, launchApp, Launched, openReader, ROOT } from './launch'
+import { FIXTURES, importFixtures, launchApp, Launched, openReader, ROOT, selectWords } from './launch'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -402,8 +402,7 @@ test.describe.serial('Pagewell', () => {
       .toBe(true)
 
     // highlight the first paragraph of the visible page
-    // The content re-renders after the font change; retry until a paragraph is selectable.
-    const selectFirstParagraph = (): Promise<boolean> => reader.evaluate(() => {
+    const selectFirstParagraph = (): Promise<string> => selectWords(reader, () => {
       // (words on the page in view: not in a frame still hidden, nor on a page beside it)
       const view = document.querySelector('.reader-viewport')!.getBoundingClientRect()
       for (const iframe of document.querySelectorAll('.reader-viewport iframe')) {
@@ -420,25 +419,11 @@ test.describe.serial('Pagewell', () => {
         const range = doc.createRange()
         range.setStart(node, 0)
         range.setEnd(node, Math.min(30, node.textContent!.length))
-        win.getSelection()!.removeAllRanges()
-        win.getSelection()!.addRange(range)
-        doc.dispatchEvent(new Event('selectionchange'))
-        return true
+        return range
       }
-      return false
+      return null
     })
-    // (a selection made while the page is being re-laid out is lost with the old
-    // frame, so select again until the selection menu appears)
-    await expect
-      .poll(
-        async () => {
-          if (!(await selectFirstParagraph())) return false
-          await reader.waitForTimeout(500)
-          return reader.locator('.selection-menu').isVisible()
-        },
-        { timeout: 30_000 }
-      )
-      .toBe(true)
+    await selectFirstParagraph()
     await reader.click('.sel-color >> nth=2')
     await expect.poll(async () => (await readerState(reader)).data.annotations.length).toBe(1)
     await expect(reader.locator('svg g.folio-hl, g[ref="folio-hl"]').first()).toBeAttached()
@@ -456,8 +441,7 @@ test.describe.serial('Pagewell', () => {
     expect((await readerState(reader)).relocation.location).toBe(pageBeforeNote)
 
     // re-highlighting the same words recolours instead of stacking a second mark
-    await expect.poll(selectFirstParagraph, { timeout: 20_000 }).toBe(true)
-    await expect(reader.locator('.selection-menu')).toBeVisible()
+    await selectFirstParagraph()
     await reader.click('.sel-color >> nth=3')
     await expect.poll(async () => (await readerState(reader)).data.annotations.map((a: any) => a.color)).toEqual(['blue'])
     await expect.poll(() => reader.locator('g[ref="folio-hl"]').count()).toBe(1)
@@ -1201,9 +1185,8 @@ test.describe.serial('Pagewell', () => {
     await expect.poll(pageText, { timeout: 15_000 }).toContain('東勝神洲')
     expect(await pageText()).not.toContain('东胜神洲')
 
-    // a highlight made on the Traditional page stays on the same words in Simplified (the
-    // page is placed once its fonts are in: select again until the words are on it)
-    const select = (): Promise<boolean> => reader.evaluate(() => {
+    // a highlight made on the Traditional page stays on the same words in Simplified
+    await selectWords(reader, () => {
       for (const iframe of document.querySelectorAll('.reader-viewport iframe')) {
         const doc = (iframe as HTMLIFrameElement).contentDocument
         const win = (iframe as HTMLIFrameElement).contentWindow
@@ -1220,15 +1203,10 @@ test.describe.serial('Pagewell', () => {
         const range = doc.createRange()
         range.setStart(node, start)
         range.setEnd(node, start + 4)
-        win.getSelection()!.removeAllRanges()
-        win.getSelection()!.addRange(range)
-        doc.dispatchEvent(new Event('selectionchange'))
-        return true
+        return range
       }
-      return false
+      return null
     })
-    await expect.poll(select, { timeout: 15_000 }).toBe(true)
-    await expect(reader.locator('.selection-menu')).toBeVisible()
     await reader.click('.sel-color >> nth=0')
     await expect.poll(async () => (await readerState(reader)).data.annotations.map((a: any) => a.text)).toEqual(['東勝神洲'])
     await reader.click('button[aria-label="閱讀設定"]')
@@ -1316,7 +1294,7 @@ test.describe.serial('Pagewell', () => {
     const { app, library } = ctx
     const reader = await openReader(app, library, 'Alice')
     await waitReady(reader)
-    const selected = await reader.evaluate(() => {
+    await selectWords(reader, () => {
       for (const iframe of document.querySelectorAll('.reader-viewport iframe')) {
         const doc = (iframe as HTMLIFrameElement).contentDocument
         const win = (iframe as HTMLIFrameElement).contentWindow
@@ -1331,15 +1309,10 @@ test.describe.serial('Pagewell', () => {
         const range = doc.createRange()
         range.setStart(node, 0)
         range.setEnd(node, Math.min(60, node.textContent!.length))
-        win.getSelection()!.removeAllRanges()
-        win.getSelection()!.addRange(range)
-        doc.dispatchEvent(new Event('selectionchange'))
-        return true
+        return range
       }
-      return false
+      return null
     })
-    expect(selected).toBe(true)
-    await expect(reader.locator('.selection-menu')).toBeVisible()
     await reader.click('.sel-actions button:has-text("做成卡片")')
     const dialog = reader.locator('.card-dialog')
     await expect(dialog).toBeVisible()
@@ -3207,39 +3180,25 @@ test.describe.serial('Pagewell Kindle books', () => {
     await reader.click('button[aria-label="目錄"]')
     await reader.click('.toc-row:has-text("CHAPTER II")')
     await expect.poll(async () => (await readerState(reader)).relocation.chapterLabel ?? '').toMatch(/^CHAPTER II\./)
-    const selectFirstParagraph = (): Promise<boolean> =>
-      reader.evaluate(() => {
-        for (const iframe of document.querySelectorAll('.reader-viewport iframe')) {
-          const doc = (iframe as HTMLIFrameElement).contentDocument
-          const win = (iframe as HTMLIFrameElement).contentWindow
-          if (!doc || !win) continue
-          const p = [...doc.querySelectorAll('p')].find((el) => {
-            const r = el.getBoundingClientRect()
-            const fr = iframe.getBoundingClientRect()
-            return (el.textContent ?? '').length > 60 && fr.left + r.left >= 0 && fr.left + r.left < window.innerWidth
-          })
-          const node = p && document.createTreeWalker(p, NodeFilter.SHOW_TEXT).nextNode()
-          if (!node) continue
-          const range = doc.createRange()
-          range.setStart(node, 0)
-          range.setEnd(node, Math.min(30, node.textContent!.length))
-          win.getSelection()!.removeAllRanges()
-          win.getSelection()!.addRange(range)
-          doc.dispatchEvent(new Event('selectionchange'))
-          return true
-        }
-        return false
-      })
-    await expect
-      .poll(
-        async () => {
-          if (!(await selectFirstParagraph())) return false
-          await reader.waitForTimeout(500)
-          return reader.locator('.selection-menu').isVisible()
-        },
-        { timeout: 30_000 }
-      )
-      .toBe(true)
+    await selectWords(reader, () => {
+      for (const iframe of document.querySelectorAll('.reader-viewport iframe')) {
+        const doc = (iframe as HTMLIFrameElement).contentDocument
+        const win = (iframe as HTMLIFrameElement).contentWindow
+        if (!doc || !win) continue
+        const p = [...doc.querySelectorAll('p')].find((el) => {
+          const r = el.getBoundingClientRect()
+          const fr = iframe.getBoundingClientRect()
+          return (el.textContent ?? '').length > 60 && fr.left + r.left >= 0 && fr.left + r.left < window.innerWidth
+        })
+        const node = p && document.createTreeWalker(p, NodeFilter.SHOW_TEXT).nextNode()
+        if (!node) continue
+        const range = doc.createRange()
+        range.setStart(node, 0)
+        range.setEnd(node, Math.min(30, node.textContent!.length))
+        return range
+      }
+      return null
+    })
     await reader.click('.sel-color >> nth=2')
     await expect.poll(async () => (await readerState(reader)).data.annotations.length).toBe(1)
     const marked = (await readerState(reader)).data.annotations[0].cfi
@@ -3454,42 +3413,35 @@ test.describe.serial('Pagewell in the Microsoft Store', () => {
 
   /** Selects a passage on the page shown and makes a quote card of it, copied. */
   async function makeCard(reader: Page): Promise<void> {
-    await expect
-      .poll(() =>
-        reader.evaluate(() => {
-          for (const iframe of document.querySelectorAll('.reader-viewport iframe')) {
-            const doc = (iframe as HTMLIFrameElement).contentDocument
-            const win = (iframe as HTMLIFrameElement).contentWindow
-            if (!doc || !win) continue
-            const fr = iframe.getBoundingClientRect()
-            const view = document.querySelector('.reader-viewport')!.getBoundingClientRect()
-            // a text of some length that starts on the page shown
-            const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT)
-            let node: Node | null = null
-            for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-              if ((n.textContent ?? '').trim().length < 40) continue
-              const probe = doc.createRange()
-              probe.setStart(n, 0)
-              probe.setEnd(n, 1)
-              const r = probe.getBoundingClientRect()
-              if (fr.left + r.left >= view.left && fr.left + r.left < view.right - 60 && fr.top + r.top >= view.top && fr.top + r.top < view.bottom - 60) {
-                node = n
-                break
-              }
-            }
-            if (!node) continue
-            const range = doc.createRange()
-            range.setStart(node, 0)
-            range.setEnd(node, Math.min(40, node.textContent!.length))
-            win.getSelection()!.removeAllRanges()
-            win.getSelection()!.addRange(range)
-            doc.dispatchEvent(new Event('selectionchange'))
-            return true
+    await selectWords(reader, () => {
+      for (const iframe of document.querySelectorAll('.reader-viewport iframe')) {
+        const doc = (iframe as HTMLIFrameElement).contentDocument
+        const win = (iframe as HTMLIFrameElement).contentWindow
+        if (!doc || !win) continue
+        const fr = iframe.getBoundingClientRect()
+        const view = document.querySelector('.reader-viewport')!.getBoundingClientRect()
+        // a text of some length that starts on the page shown
+        const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT)
+        let node: Node | null = null
+        for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+          if ((n.textContent ?? '').trim().length < 40) continue
+          const probe = doc.createRange()
+          probe.setStart(n, 0)
+          probe.setEnd(n, 1)
+          const r = probe.getBoundingClientRect()
+          if (fr.left + r.left >= view.left && fr.left + r.left < view.right - 60 && fr.top + r.top >= view.top && fr.top + r.top < view.bottom - 60) {
+            node = n
+            break
           }
-          return false
-        })
-      )
-      .toBe(true)
+        }
+        if (!node) continue
+        const range = doc.createRange()
+        range.setStart(node, 0)
+        range.setEnd(node, Math.min(40, node.textContent!.length))
+        return range
+      }
+      return null
+    })
     await reader.click('.sel-actions button:has-text("做成卡片")')
     const dialog = reader.locator('.card-dialog')
     await dialog.locator('button:has-text("複製圖片")').click()
@@ -4114,20 +4066,18 @@ test.describe.serial('Pagewell typesetting', () => {
       }, cfi)
     await expect.poll(words, { timeout: 20_000 }).toEqual({ text: 'fond—of—of dogs', held: true, again: cfi })
     // a selection of them gives their text as the book has it, without the joiners
-    await expect
-      .poll(async () => {
-        await reader.evaluate((c) => {
-          for (const contents of (window as any).__folioReader.getEngine().rendition.getContents()) {
-            const r = contents.range(c)
-            if (!r) continue
-            const selection = contents.window.getSelection()
-            selection.removeAllRanges()
-            selection.addRange(r)
-          }
-        }, cfi)
-        return reader.evaluate(() => (window as any).__folioReader.useReader.getState().selection?.text ?? '')
-      })
-      .toBe('fond—of—of dogs')
+    const selected = await selectWords(
+      reader,
+      (c) => {
+        for (const contents of (window as any).__folioReader.getEngine().rendition.getContents()) {
+          const r = contents.range(c)
+          if (r) return r as Range
+        }
+        return null
+      },
+      cfi
+    )
+    expect(selected).toBe('fond—of—of dogs')
     await reader.evaluate(() => (window as any).__folioReader.getEngine().clearSelection())
 
     // No line of the chapter starts with a dash, at widths where 1.9 started two or three
