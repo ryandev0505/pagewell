@@ -31,10 +31,11 @@ async function seedAlice(userData: string): Promise<string> {
       await window.folio.saveBookData(id, {
         location: 'epubcfi(/6/8!/4/2/1:0)',
         progress: 0.2,
+        // (on their words: a highlight whose CFI holds other words is looked for elsewhere)
         annotations: [
-          { id: 'h1', color: 'yellow', cfi: 'epubcfi(/6/8!/4/2,/1:0,/1:20)', text: 'Down, down, down.', chapter: 'Down the Rabbit-Hole', progress: 0.1, createdAt: day, updatedAt: day },
-          { id: 'h2', color: 'blue', cfi: 'epubcfi(/6/8!/4/4,/1:0,/1:20)', text: 'Would the fall never come to an end?', note: '她一直往下掉', chapter: 'Down the Rabbit-Hole', progress: 0.11, createdAt: day, updatedAt: day },
-          { id: 'h3', color: 'underline', cfi: 'epubcfi(/6/10!/4/2,/1:0,/1:20)', text: 'Curiouser and curiouser!', chapter: 'The Pool of Tears', progress: 0.2, createdAt: day, updatedAt: day }
+          { id: 'h1', color: 'yellow', cfi: 'epubcfi(/6/6!/4/2[pgepubid00003]/18,/1:1,/1:18)', text: 'Down, down, down.', chapter: 'Down the Rabbit-Hole', progress: 0.1, createdAt: day, updatedAt: day },
+          { id: 'h2', color: 'blue', cfi: 'epubcfi(/6/6!/4/2[pgepubid00003]/18,/1:19,/3:16)', text: 'Would the fall never come to an end?', note: '她一直往下掉', chapter: 'Down the Rabbit-Hole', progress: 0.11, createdAt: day, updatedAt: day },
+          { id: 'h3', color: 'underline', cfi: 'epubcfi(/6/8!/4/2[pgepubid00004]/4,/1:2,/1:26)', text: 'Curiouser and curiouser!', chapter: 'The Pool of Tears', progress: 0.2, createdAt: day, updatedAt: day }
         ],
         bookmarks: [{ id: 'b1', cfi: 'epubcfi(/6/8!/4/2/1:0)', createdAt: day }]
       })

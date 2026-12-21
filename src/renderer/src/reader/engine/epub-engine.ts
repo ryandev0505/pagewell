@@ -44,7 +44,7 @@ import { chapterStartAt, chapterStartFrom, DrawnThing, firstDrawn, PICTURES, sec
 import { linkKind, markedLine, markNoteLinks, noteContent, noteElement, NoteNode } from './notes'
 import { cfiOfLetter, placeOfCfi, rangeOf } from './reader-place'
 import { ShownText } from './search-text'
-import { chapterText, pageQuoteAt, quoteAt, sameStart, sameWords, textOffset } from './quotes'
+import { ChapterText, chapterText, FIND, findQuote, fold, FoldedText, foldWithPlaces, pageQuoteAt, quoteAt, sameStart, sameWords, textOffset } from './quotes'
 import {
   bookFontCss,
   buildEpubCss,
@@ -73,6 +73,8 @@ import type {
   BookMetadata,
   BookmarkSnapshot,
   EngineEvents,
+  Placed,
+  PlaceRequest,
   QuoteRequest,
   ReaderEngine,
   Relocation,
@@ -84,6 +86,8 @@ import type {
 applyEpubPatches()
 
 const CHARS_PER_LOCATION = 1024
+/** Chapters kept read at once while the words of highlights are looked for (placeQuotes). */
+const CHAPTERS_KEPT = 12
 /** The background page count waits this long after the pages in view move (a turn, a jump). */
 const PAUSE_AFTER_TURN_MS = 1000
 /** How often what is counted so far is saved, so a window closed halfway resumes from it. */
@@ -2345,6 +2349,179 @@ export class EpubEngine implements ReaderEngine {
       await new Promise((resolve) => setTimeout(resolve, 0))
     }
     return quotes
+  }
+
+  /**
+   * Where the words of highlights and bookmarks are in this copy of the book (C1 step 2): at
+   * their CFI still (`same`); elsewhere, found by their quote (`moved`, with the CFI there, its
+   * chapter and how far into the book it is); or nowhere it can be sure of (`lost`). Looked for
+   * in the chapter of the CFI and the two on each side of it, and of where the book was that far
+   * in; then in the whole book, only as they were, and only where they are once.
+   */
+  async placeQuotes(items: PlaceRequest[]): Promise<Map<string, Placed>> {
+    const placed = new Map<string, Placed>()
+    if (this.opts.fixedLayout || !items.length) return placed
+    const spine = this.book.spine as unknown as { get(index: number): Section | null; spineItems: Section[] }
+    const count = spine.spineItems.length
+    type Read = { item: Section; doc: Document; chapter: ChapterText; folded: FoldedText }
+    const read = new Map<number, Promise<Read | null>>()
+    const textOf = (index: number): Promise<Read | null> => {
+      let text = read.get(index)
+      if (!text) {
+        text = (async () => {
+          const item = spine.get(index)
+          if (!item) return null
+          try {
+            const doc = await this.ownDocument(item)
+            if (!doc.body) return null
+            const chapter = chapterText(doc.body)
+            return { item, doc, chapter, folded: foldWithPlaces(chapter.text) }
+          } catch {
+            return null
+          }
+        })()
+        read.set(index, text)
+        // (the chapters of a long book aren't all kept at once: those looked in longest ago go)
+        if (read.size > CHAPTERS_KEPT) read.delete(read.keys().next().value!)
+      }
+      return text
+    }
+    const rangeIn = (doc: Document, cfi: string): Range | null => {
+      try {
+        return new EpubCFI(cfi).toRange(doc)
+      } catch {
+        return null
+      }
+    }
+    const place = async (request: PlaceRequest, index: number, start: number, end: number, fuzzy: boolean): Promise<void> => {
+      const text = await textOf(index)
+      const cfi = text && this.cfiAt(text.item, text.chapter, start, request.page ? undefined : end)
+      if (!cfi) return void placed.set(request.id, { state: 'lost' })
+      const progress = this.locationsReady ? this.book.locations.percentageFromCfi(cfi) : undefined
+      placed.set(request.id, { state: 'moved', cfi, fuzzy, chapter: this.chapterFor(index, cfi)?.item.label, progress: progress ?? undefined })
+    }
+
+    const rest: PlaceRequest[] = []
+    // (in the order of the book: the chapters looked in for one are near those for the next)
+    const ordered = [...items].sort((x, y) => this.sectionOf(x.cfi) - this.sectionOf(y.cfi))
+    for (const request of ordered) {
+      if (this.destroyed) return placed
+      const { cfi, quote, page } = request
+      const at = this.sectionOf(cfi)
+      // still at its CFI?
+      let expected: number | undefined
+      const own = at >= 0 && at < count ? await textOf(at) : null
+      const there = own && rangeIn(own.doc, cfi)
+      if (own && there) {
+        const start = textOffset(own.chapter, there.startContainer, there.startOffset)
+        expected = start
+        const same = page
+          ? fold(pageQuoteAt(own.chapter, start).exact).startsWith(fold(quote.exact))
+          : fold(quoteAt(own.chapter, start, textOffset(own.chapter, there.endContainer, there.endOffset)).exact) === fold(quote.exact)
+        if (same) {
+          placed.set(request.id, { state: 'same' })
+          continue
+        }
+      }
+      // the chapters near it, and near where the book was that far in
+      const near = new Set<number>()
+      const around = (index: number): void => {
+        for (let i = index - 2; i <= index + 2; i++) if (i >= 0 && i < count) near.add(i)
+      }
+      if (at >= 0 && at < count) around(at)
+      if (request.progress !== undefined) around(this.sectionAtProgress(request.progress))
+      const indexes: number[] = []
+      const chapters: FoldedText[] = []
+      for (const index of near) {
+        const text = await textOf(index)
+        if (!text) continue
+        indexes.push(index)
+        chapters.push(text.folded)
+      }
+      const found = findQuote(quote, chapters, indexes.map((index) => (index === at ? expected : undefined)), { fuzzy: !request.strict, strict: request.strict })
+      if (found) await place(request, indexes[found.chapter], found.start, found.end, found.fuzzy)
+      else rest.push(request)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    }
+
+    // the rest in the whole book, a chapter at a time: only as they were, and only where they
+    // are once (a few letters are found in too many places to tell)
+    if (rest.length && !this.destroyed) {
+      const looked = rest
+        .map((request) => ({ request, exact: fold(request.quote.exact), hits: 0, index: -1, at: -1 }))
+        .filter((x) => x.exact.length >= FIND.alone)
+      for (let index = 0; index < count && looked.some((x) => x.hits < 2); index++) {
+        if (this.destroyed) return placed
+        const item = spine.get(index)
+        let text: string
+        try {
+          const doc = item && (await this.ownDocument(item))
+          text = doc?.body ? fold(chapterText(doc.body).text) : ''
+        } catch {
+          text = ''
+        }
+        for (const x of looked) {
+          if (x.hits >= 2) continue
+          const k = text.indexOf(x.exact)
+          if (k < 0) continue
+          x.hits += text.indexOf(x.exact, k + 1) >= 0 ? 2 : 1
+          x.index = index
+          x.at = k
+        }
+        await new Promise((resolve) => setTimeout(resolve, 0))
+      }
+      for (const x of looked) {
+        if (x.hits !== 1) continue
+        const text = await textOf(x.index)
+        if (!text) continue
+        // (the text around it agrees, where there is some to agree)
+        const found = findQuote(x.request.quote, [text.folded], [undefined], { fuzzy: false, strict: x.request.strict })
+        if (found) await place(x.request, x.index, found.start, found.end, false)
+      }
+      for (const request of rest) if (!placed.has(request.id)) placed.set(request.id, { state: 'lost' })
+    }
+    read.clear()
+    return placed
+  }
+
+  /** The spine index of the chapter a share of the book (0 to 1) falls in. */
+  private sectionAtProgress(progress: number): number {
+    const items = (this.book.spine as unknown as { spineItems: Section[] }).spineItems
+    if (this.locationsReady) {
+      const cfi = this.book.locations.cfiFromPercentage(Math.max(0, Math.min(1, progress)))
+      const index = cfi ? this.sectionOf(cfi) : -1
+      if (index >= 0) return index
+    }
+    return Math.max(0, Math.min(items.length - 1, Math.round(progress * (items.length - 1))))
+  }
+
+  /** The CFI of the chapter's text from `start` to `end` (a point at `start` when no end). */
+  private cfiAt(item: Section, chapter: ChapterText, start: number, end?: number): string | null {
+    const point = (offset: number, ending: boolean): [Node, number] | null => {
+      const { starts, nodes } = chapter
+      if (!nodes.length) return null
+      // the text node holding the offset (an end at a node's end stays in that node)
+      let lo = 0
+      let hi = starts.length - 1
+      while (lo < hi) {
+        const mid = (lo + hi + 1) >> 1
+        if (starts[mid] < offset || (!ending && starts[mid] === offset)) lo = mid
+        else hi = mid - 1
+      }
+      const node = nodes[lo]
+      return [node, Math.max(0, Math.min(offset - starts[lo], (node.nodeValue ?? '').length))]
+    }
+    const from = point(start, false)
+    const to = point(end ?? start, end !== undefined)
+    if (!from || !to) return null
+    try {
+      const range = from[0].ownerDocument!.createRange()
+      range.setStart(from[0], from[1])
+      range.setEnd(to[0], to[1])
+      return (item as unknown as { cfiFromRange(r: Range): string }).cfiFromRange(range)
+    } catch {
+      return null
+    }
   }
 
   /**

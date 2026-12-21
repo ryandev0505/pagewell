@@ -5,7 +5,7 @@ import type { Annotation, BookData, BookDataSave, Bookmark, BookRecord, ChineseD
 import { useAppStore } from '../lib/app-store'
 import { getLanguage } from '../lib/i18n'
 import { shownScript } from './chinese'
-import type { BookNote, QuoteRequest, ReaderEngine, Relocation, SearchResult, SelectionInfo, TocItem } from './engine/types'
+import type { BookNote, Placed, PlaceRequest, QuoteRequest, ReaderEngine, Relocation, SearchResult, SelectionInfo, TocItem } from './engine/types'
 import type { EpubEngine } from './engine/epub-engine'
 import type { PdfEngine } from './engine/pdf-engine'
 import { dictionaryFor } from './lookup'
@@ -303,7 +303,7 @@ export function setRightToLeft(rightToLeft: boolean): void {
 
 function setAnnotations(annotations: Annotation[]): void {
   useReader.setState((s) => ({ data: { ...s.data, annotations } }))
-  engine?.setAnnotations(annotations)
+  engine?.setAnnotations(drawable(annotations))
   persist({ annotations })
 }
 
@@ -324,7 +324,7 @@ function setAnchors(annotations: Annotation[] | null, bookmarks: Bookmark[] | nu
   if (bookmarks) patch.bookmarks = bookmarks
   if (!annotations && !bookmarks) return
   useReader.setState((s) => ({ data: { ...s.data, ...patch } }))
-  if (annotations) engine?.setAnnotations(annotations)
+  if (annotations) engine?.setAnnotations(drawable(annotations))
   persist(patch, { derived: true })
 }
 
@@ -418,31 +418,69 @@ export async function toggleBookmark(): Promise<void> {
 // ------------------------------------------------------------- quotes (C1)
 
 /** The book file, and our version of its chapters' markup, the CFIs of this book are made in now. */
-function fileKey(): string | undefined {
+export function fileKey(): string | undefined {
   const hash = useReader.getState().book?.hash
   return hash ? `${hash}/${LOCATIONS_VERSION}` : undefined
 }
 
-let taking: Promise<void> | null = null
-let takeAgain = false
+/**
+ * The highlights the page draws: not one whose words aren't in this copy of the book, nor one
+ * whose quote isn't seen to be at its CFI in it yet (a moment after the book opens).
+ */
+export function drawable(list: Annotation[]): Annotation[] {
+  const key = fileKey()
+  return key ? list.filter((a) => a.lostIn !== key && (!a.quote || a.anchoredIn === key)) : list
+}
+
+/** Whether a highlight's or a bookmark's words are known not to be in this copy of the book. */
+export function isLost(x: { lostIn?: string }): boolean {
+  return !!x.lostIn && x.lostIn === fileKey()
+}
+
+/** The spine index of the chapter a CFI is in (epubcfi(/6/N!...)), or -1. */
+function sectionOfCfi(cfi: string | undefined): number {
+  const m = cfi && /^epubcfi\(\/6\/(\d+)/.exec(cfi)
+  return m ? Number(m[1]) / 2 - 1 : -1
+}
+
+let anchoring: Promise<void> | null = null
+let anchorAgain = false
+/** chapters whose highlights are looked at once this session, as they are shown (anchorMarks) */
+const shownChapters = new Set<number>()
+const checkedChapters = new Set<number>()
+let checkedFor: ReaderEngine | null = null
 
 /**
- * Takes the quote of every highlight and bookmark that has none yet, where its CFI still holds
- * the words it was made on: a new one, and once each of those made before quotes were kept.
- * Not an edit of them: updatedAt stays. They are saved the way every change to them is.
+ * Takes the quotes of highlights and bookmarks that have none yet, and finds the words of those
+ * whose CFI was made in another copy of the book (or before our conversion of it changed):
+ * where they are now, or that they are nowhere it can be sure of. `chapter`: a chapter being
+ * shown, whose highlights are looked at once this session whatever copy they were made in.
+ * Nothing here is an edit of them: updatedAt stays (setAnchors).
  */
-export function takeQuotes(): Promise<void> {
-  if (taking) {
-    takeAgain = true
-    return taking
+export function anchorMarks(chapter?: number): Promise<void> {
+  if (checkedFor !== engine) {
+    checkedFor = engine
+    shownChapters.clear()
+    checkedChapters.clear()
   }
-  taking = (async () => {
+  if (chapter !== undefined && chapter >= 0) shownChapters.add(chapter)
+  if (anchoring) {
+    anchorAgain = true
+    return anchoring
+  }
+  anchoring = (async () => {
     do {
-      takeAgain = false
+      anchorAgain = false
       await takeQuotesOnce()
-    } while (takeAgain)
-  })().finally(() => (taking = null))
-  return taking
+      if (await placeMarksOnce()) await takeQuotesOnce()
+    } while (anchorAgain)
+  })().finally(() => (anchoring = null))
+  return anchoring
+}
+
+/** The quotes of a new highlight or bookmark (and of any other without one). */
+export function takeQuotes(): Promise<void> {
+  return anchorMarks()
 }
 
 async function takeQuotesOnce(): Promise<void> {
@@ -471,6 +509,72 @@ async function takeQuotesOnce(): Promise<void> {
   }
   const data = useReader.getState().data
   setAnchors(quoted(data.annotations), quoted(data.bookmarks))
+}
+
+/** Letters of a bookmark's excerpt looked for, when it has no quote (the excerpt runs into the next paragraph). */
+const EXCERPT_LOOKED_FOR = 40
+
+/**
+ * Finds the words of highlights and bookmarks where their CFIs may no longer hold them (C1 step
+ * 2). Whether any that had no quote was found elsewhere (its quote is to be taken there).
+ */
+async function placeMarksOnce(): Promise<boolean> {
+  const e = engine
+  const key = fileKey()
+  if (!e?.placeQuotes || !key) return false
+  const chapters = [...shownChapters].filter((c) => !checkedChapters.has(c))
+  for (const c of chapters) checkedChapters.add(c)
+  const { annotations, bookmarks } = useReader.getState().data
+  type Mark = { id: string; cfi?: string; quote?: TextQuote; anchoredIn?: string; lostIn?: string; progress?: number }
+  const request = (x: Mark, page: boolean, text: string | undefined): PlaceRequest | null => {
+    if (!x.cfi || x.lostIn === key) return null
+    if (x.quote) {
+      // (made in this copy: looked at only as its chapter is shown, once)
+      if (x.anchoredIn === key && !chapters.includes(sectionOfCfi(x.cfi))) return null
+      return { id: x.id, cfi: x.cfi, quote: x.quote, progress: x.progress, page }
+    }
+    // made before quotes were kept, and its CFI doesn't hold its words: only as they were, once in the book
+    const exact = page ? (text ?? '').slice(0, EXCERPT_LOOKED_FOR) : text
+    return exact ? { id: x.id, cfi: x.cfi, quote: { exact, prefix: '', suffix: '' }, progress: x.progress, page, strict: true } : null
+  }
+  const items = [
+    ...annotations.map((a) => request(a, false, a.text)),
+    ...bookmarks.map((b) => request(b, true, b.excerpt))
+  ].filter((x): x is PlaceRequest => !!x)
+  if (!items.length) return false
+  const placed = await e.placeQuotes(items)
+  if (engine !== e || fileKey() !== key || !placed.size) return false
+  const asked = new Map(items.map((item) => [item.id, item.cfi]))
+  let foundUnquoted = false
+  const anchored = <T extends Mark & { chapter?: string }>(list: T[]): T[] | null => {
+    let changed = false
+    const next = list.map((x) => {
+      const where: Placed | undefined = placed.get(x.id)
+      if (!where || x.cfi !== asked.get(x.id)) return x
+      const { lostIn: _lost, ...rest } = x
+      let out: T
+      if (where.state === 'lost') out = { ...x, lostIn: key }
+      else if (where.state === 'same') out = (x.quote ? { ...rest, anchoredIn: key } : rest) as T
+      else {
+        if (!x.quote) foundUnquoted = true
+        out = {
+          ...rest,
+          cfi: where.cfi,
+          earlierCfi: x.cfi,
+          ...(x.quote ? { anchoredIn: key } : {}),
+          ...(where.chapter ? { chapter: where.chapter } : {}),
+          ...(where.progress !== undefined ? { progress: where.progress } : {})
+        } as unknown as T
+      }
+      if (JSON.stringify(out) === JSON.stringify(x)) return x
+      changed = true
+      return out
+    })
+    return changed ? next : null
+  }
+  const data = useReader.getState().data
+  setAnchors(anchored(data.annotations), anchored(data.bookmarks))
+  return foundUnquoted
 }
 
 export function removeBookmark(id: string): void {
