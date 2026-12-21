@@ -18,7 +18,7 @@ const REACH = QUOTE_CONTEXT * 8
 const LEFT_OUT: ReadonlySet<string> = new Set(['rt', 'rp', 'script', 'style', 'noscript', 'template'])
 
 /** Characters a page or a book file can put in a word without it being another word. */
-const INVISIBLE = /[­​‌‍⁠﻿]/g
+const INVISIBLE = /[\u00ad\u200b\u200c\u200d\u2060\ufeff]/g
 
 /** A chapter's text, as quotes are taken from it and looked for in it. */
 export interface ChapterText {
