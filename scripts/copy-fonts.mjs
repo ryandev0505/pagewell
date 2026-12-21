@@ -90,6 +90,21 @@ for (const [family, dir, local] of [
   css.push(`@font-face { font-family: '${family}'; font-style: normal; font-weight: 200 900; font-display: swap; src: ${src}; unicode-range: ${range}; }`)
 }
 
+// The apostrophe of an English word in Chinese text, which the page shows as ʼ (U+02BC,
+// apostrophes.ts): Source Serif 4's, whose letters 思源宋體 has, and Inter's.
+for (const [family, pkg] of [
+  ['Folio Apostrophe Serif', 'source-serif-4'],
+  ['Folio Apostrophe Sans', 'inter']
+]) {
+  for (const weight of [400, 700]) {
+    for (const style of ['normal', 'italic']) {
+      const file = `${pkg}-latin-${weight}-${style}.woff2`
+      copyFileSync(join(pkgDir(pkg), 'files', file), join(dest, file))
+      css.push(`@font-face { font-family: '${family}'; font-style: ${style}; font-weight: ${weight}; font-display: swap; src: url(${file}) format('woff2'); unicode-range: U+02BC; }`)
+    }
+  }
+}
+
 // 思源宋体's punctuation in a face of its own, and its rare characters, cut from Google
 // Fonts' own file of the font to go with the package's slices (noto-serif-sc-faces.mjs)
 const extras = JSON.parse(readFileSync(join(root, 'build', 'fonts', 'noto-serif-sc.json'), 'utf8'))

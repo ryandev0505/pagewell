@@ -30,10 +30,10 @@ export const LOCATIONS_VERSION = 4
 /**
  * The version of the way a chapter's pages are counted. Raise it when counts saved before
  * are wrong (2: the hidden chapter is prepared as the page shows it; 3: note marks are set
- * smaller and raised, and the starts of chapters inside a section are counted too), so they
- * are counted again.
+ * smaller and raised, and the starts of chapters inside a section are counted too; 4: the
+ * apostrophes of English words in Chinese text are narrow), so they are counted again.
  */
-export const PAGE_COUNTS_VERSION = 3
+export const PAGE_COUNTS_VERSION = 4
 
 export interface LayoutGeometry {
   textWidth: number

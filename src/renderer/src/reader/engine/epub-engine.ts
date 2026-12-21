@@ -37,6 +37,7 @@ import { isLockedEpub, LOCKED_BOOK } from './drm'
 import { aroundRange, selectCjkWordAt, snapSelectionToWords } from './text-ranges'
 import { holdDocumentDashes } from './dashes'
 import { Hyphenator, hyphenateDocument, loadHyphenator, stripSoftHyphens } from './hyphenation'
+import { apostropheFont, bookApostrophes, copyBookText, showApostrophes, wideInPublishedFonts } from '../apostrophes'
 import { FixedPageManager } from './fixed-pages'
 import { InkPictures } from './ink-pictures'
 import { chapterStartAt, DrawnThing, firstDrawn, PICTURES, sectionPage, targetIn } from './chapter-starts'
@@ -48,6 +49,7 @@ import {
   buildEpubCss,
   buildFixedCss,
   EngineSettings,
+  fontChoice,
   fontCss,
   hasCaption,
   IMAGE_PAGE_CLASS,
@@ -59,6 +61,7 @@ import {
   PICTURE_CAPTION_CLASS,
   singleLine,
   ThemeColors,
+  withApostrophes,
   withMoreLetters
 } from '../themes'
 import { CREDIT_ATTR, HEADING_ATTR, markUnindented, prepareChineseChapter } from '../chinese-paragraphs'
@@ -778,7 +781,10 @@ export class EpubEngine implements ReaderEngine {
    * letters, † and № are its own face's, a character wide.
    */
   private chapterCss(doc: Document, css: string): string {
-    return this.cjk || this.opts.fixedLayout ? css : withMoreLetters(css, doc.body?.textContent ?? '')
+    if (this.opts.fixedLayout) return css
+    const text = doc.body?.textContent ?? ''
+    if (this.chinese) return withApostrophes(css, text)
+    return this.cjk ? css : withMoreLetters(css, text)
   }
 
   private prepareContents(contents: Contents): void {
@@ -817,6 +823,8 @@ export class EpubEngine implements ReaderEngine {
     this.markPage(doc)
     markNoteLinks(doc)
     if (this.chineseParagraphs()) markUnindented(doc)
+    // (before the quotation marks change: the boys’ book is no quotation)
+    const apostrophes = this.chinese ? showApostrophes(doc) : []
     if (this.converter) {
       convertDocument(doc, this.converter)
       // ...with the quotation marks of the region whose characters it shows: “” in mainland
@@ -827,11 +835,38 @@ export class EpubEngine implements ReaderEngine {
       doc.documentElement.setAttribute('lang', lang)
       doc.documentElement.setAttributeNS(XML_NS, 'xml:lang', lang)
     }
+    this.setApostrophes(doc, apostrophes)
     if (this.cjk) tidyDocumentSpaces(doc)
     if (this.settings.hyphenate && this.hyphenator) hyphenateDocument(doc, this.hyphenator)
     // a dash keeps to the word before it, as text in Latin letters is set (after the soft
     // hyphens go in: the word joiners it puts in are counted where they end up)
     if (!this.cjk) holdDocumentDashes(doc)
+  }
+
+  /**
+   * The face for the apostrophes shown as ʼ (showApostrophes), put before the fonts of the
+   * elements they are in and of no others. In horizontal lines a font that draws ’ narrow keeps
+   * its own: a Latin font, or one the publisher names.
+   */
+  private setApostrophes(doc: Document, nodes: Text[]): void {
+    const view = doc.defaultView
+    if (!nodes.length || !view) return
+    const { fontFamily, vertical } = this.settings
+    const published = !fontCss(fontFamily)
+    const wide = wideInPublishedFonts(doc)
+    const set = new Map<HTMLElement, boolean>()
+    for (const node of nodes) {
+      const el = node.parentElement
+      if (!el) continue
+      let shown = set.get(el)
+      if (shown === undefined) {
+        const fonts = view.getComputedStyle(el).fontFamily
+        shown = vertical || (published ? wide(fonts) : !!fontChoice(fontFamily).wideApostrophe)
+        set.set(el, shown)
+        if (shown) el.style.setProperty('font-family', apostropheFont(fonts), 'important')
+      }
+      if (!shown) node.data = bookApostrophes(node.data)
+    }
   }
 
   /** What the reader's CSS can't tell of a chapter by itself, marked once it is laid out (page-marks.ts). */
@@ -883,6 +918,7 @@ export class EpubEngine implements ReaderEngine {
       { passive: false }
     )
     doc.addEventListener('contextmenu', (e) => this.handleContextMenu(e, contents))
+    if (this.chinese) doc.addEventListener('copy', copyBookText)
     // a selection made with the mouse keeps whole words ("sit|ting" → "sitting")
     let pressed: MouseEvent | undefined
     doc.addEventListener('mousedown', (e) => (pressed = e.detail === 2 ? e : undefined))
@@ -976,7 +1012,7 @@ export class EpubEngine implements ReaderEngine {
       // on the page's own chapter, whose text is already as it is shown
       const el = find(contents.document)
       const note = el && noteElement(el, sure)
-      return note ? noteContent(note, refId) : null
+      return note ? noteContent(note, refId, (text) => this.bookText(text)) : null
     }
     try {
       const doc = ((await section.load(this.book.load.bind(this.book))) as unknown as Element).ownerDocument
@@ -1754,7 +1790,7 @@ export class EpubEngine implements ReaderEngine {
         }
       }
     }
-    return stripSoftHyphens(parts.join(' ')).replace(/\s+/g, ' ').trim()
+    return this.bookText(parts.join(' ')).replace(/\s+/g, ' ').trim()
   }
 
   /** In a chapter, from where the pages in view start to where they end; null when that isn't known. */
@@ -2043,6 +2079,12 @@ export class EpubEngine implements ReaderEngine {
 
   // -------------------------------------------------------------- selection
 
+  /** Text taken from the page, without what the reader put into it (stripSoftHyphens) and with the book's own ’. */
+  private bookText(text: string): string {
+    const own = stripSoftHyphens(text)
+    return this.chinese ? bookApostrophes(own) : own
+  }
+
   private handleSelected(cfiRange: string, contents: Contents): void {
     const info = this.selectionInfo(cfiRange, contents)
     if (info) this.opts.events.onSelection(info)
@@ -2052,7 +2094,7 @@ export class EpubEngine implements ReaderEngine {
     const selection = contents.window.getSelection()
     if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return null
     const range = selection.getRangeAt(0)
-    const text = stripSoftHyphens(selection.toString()).trim()
+    const text = this.bookText(selection.toString()).trim()
     if (!text) return null
     const r = range.getBoundingClientRect()
     const frame = contents.window.frameElement as HTMLElement | null
@@ -2083,8 +2125,8 @@ export class EpubEngine implements ReaderEngine {
       cfi: cfiRange,
       clientRect,
       around: {
-        before: stripSoftHyphens(around.before),
-        after: stripSoftHyphens(around.after),
+        before: this.bookText(around.before),
+        after: this.bookText(around.after),
         rect: inWindow(around.rect),
         line: inWindow(around.line),
         flow: around.flow

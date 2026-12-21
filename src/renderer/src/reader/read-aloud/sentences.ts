@@ -3,6 +3,8 @@
  * Pure functions, so the rules can be tested without a page.
  */
 
+import { bookApostrophes } from '../apostrophes'
+
 /** A stretch of a block's text: from `start` up to (not including) `end`. */
 export interface Span {
   start: number
@@ -62,7 +64,7 @@ export function joinPieces(pieces: readonly string[]): JoinedText {
         }
         pending = null
       }
-      chars.push(c)
+      chars.push(bookApostrophes(c))
       piece[n] = i
       offset[n] = j
       n++
