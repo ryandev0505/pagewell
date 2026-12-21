@@ -6,7 +6,7 @@ import { IconExport, IconNotes, IconX } from '../components/Icons'
 import { openMenu, openMenuBelow } from '../components/Menu'
 import { exportMenuItems } from './export-notes'
 import { useAppStore, useT } from '../lib/app-store'
-import { getEngine, openCard, recordJump, removeAnnotation, updateAnnotation, useReader } from './reader-store'
+import { getEngine, isLost, openCard, recordJump, removeAnnotation, updateAnnotation, useReader } from './reader-store'
 import { BookmarkList } from './TocPanel'
 import { HIGHLIGHT_COLORS, HIGHLIGHT_LABELS, MARK_STYLES } from './themes'
 
@@ -140,7 +140,7 @@ export function NotesSidebar(): React.JSX.Element {
             {g.items.map((a) => (
               <div
                 key={a.id}
-                className="note-card"
+                className={isLost(a) ? 'note-card lost' : 'note-card'}
                 role="button"
                 tabIndex={0}
                 onClick={() => go(a)}
@@ -150,6 +150,7 @@ export function NotesSidebar(): React.JSX.Element {
                 <div className="note-card-meta">
                   <span>{formatDate(a.createdAt, lang)}</span>
                   {a.page ? <span>{t('pageN', { n: a.page })}</span> : null}
+                  {isLost(a) && <span className="note-card-lost">{t('wordsNotFound')}</span>}
                 </div>
                 <div
                   className={`note-card-text${a.color === 'underline' ? ' underline' : ''}`}
@@ -158,6 +159,29 @@ export function NotesSidebar(): React.JSX.Element {
                   {a.text}
                 </div>
                 {a.note && <div className="note-card-note">{a.note}</div>}
+                {isLost(a) && (
+                  // (its words aren't in this copy of the book: not drawn anywhere, and kept until removed)
+                  <div className="note-card-actions">
+                    <button
+                      className="btn"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        go(a)
+                      }}
+                    >
+                      {t('goToItsChapter')}
+                    </button>
+                    <button
+                      className="btn"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        removeAnnotation(a.id)
+                      }}
+                    >
+                      {t('removeHighlight')}
+                    </button>
+                  </div>
+                )}
                 <button
                   className="note-card-delete"
                   title={t('removeHighlight')}

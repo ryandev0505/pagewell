@@ -32,10 +32,14 @@ export function exportDate(ts: number, lang: Language): string {
   return new Date(ts).toLocaleDateString(languageLocale(lang), { year: 'numeric', month: 'long', day: 'numeric' })
 }
 
-/** The line under a quote: its colour, its date and, in a PDF, its page. */
+/**
+ * The line under a quote: its colour, its date and, in a PDF, its page; and, when its words were
+ * not found in the copy of the book they were last looked for in, that they weren't.
+ */
 function details(a: Annotation, lang: Language): string {
   const parts = [translate(lang, COLOR_LABELS[a.color] ?? 'colorYellow'), exportDate(a.createdAt, lang)]
   if (a.page) parts.push(translate(lang, 'pageN', { n: a.page }))
+  if (a.lostIn) parts.push(translate(lang, 'wordsNotFound'))
   return parts.join(' · ')
 }
 

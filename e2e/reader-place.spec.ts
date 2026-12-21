@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import JSZip from 'jszip'
-import { FIXTURES, importFixtures, launchApp, Launched, openReader } from './launch'
+import { FIXTURES, importFixtures, launchApp, Launched, openReader, overlap, textUnder } from './launch'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -567,6 +567,198 @@ test.describe.serial('The place a reader is at', () => {
     expect(byId[made.id].quote).toEqual(made.quote)
     await reader.close()
     await ctx.library.evaluate((id) => window.folio.saveBookData(id, { annotations: [], bookmarks: [] } as never), book.id)
+  })
+
+  test('in another copy of the book, highlights are found on their words, or said to be lost', async () => {
+    // Edition A, and B: an edited copy of it (paragraphs put in before, a word changed in one
+    // highlighted passage, another highlighted passage taken out). A's highlights reach B as a
+    // sync between PCs with different files of the book brings them.
+    const original = await JSZip.loadAsync(readFileSync(join(FIXTURES, 'alice-one-file.epub')))
+    const xhtml = await original.file('OEBPS/chapters.xhtml')!.async('string')
+    const opf = await original.file('OEBPS/content.opf')!.async('string')
+    const edition = async (name: string, chapters: string): Promise<string> => {
+      const zip = await JSZip.loadAsync(readFileSync(join(FIXTURES, 'alice-one-file.epub')))
+      zip.file('OEBPS/chapters.xhtml', chapters)
+      zip.file('OEBPS/content.opf', opf.replaceAll('Alice in One File', name).replace(/(<dc:identifier[^>]*>)/, `$1${name}-`))
+      const path = join(mkdtempSync(join(tmpdir(), 'pagewell-edition-')), `${name}.epub`)
+      writeFileSync(path, await zip.generateAsync({ type: 'nodebuffer' }))
+      return path
+    }
+    const importBook = async (path: string, title: string): Promise<string> => {
+      await ctx.library.evaluate((p) => window.folio.importFiles([p]), path)
+      await expect.poll(() => ctx.library.evaluate(async (t) => (await window.folio.getLibrary()).books.find((b) => b.title === t && b.metadataReady)?.id ?? null, title), { timeout: 30_000 }).not.toBeNull()
+      return ctx.library.evaluate(async (t) => (await window.folio.getLibrary()).books.find((b) => b.title === t)!.id, title)
+    }
+    const a = await importBook(await edition('Edition A', xhtml), 'Edition A')
+    const data = (id: string): Promise<any> => ctx.library.evaluate((b) => window.folio.getBookData(b), id)
+
+    // four highlights in A, the first words of long paragraphs through the book
+    let reader = await openReader(ctx.app, ctx.library, 'Edition A')
+    await waitReady(reader)
+    await settled(reader)
+    const marks: { index: number; cfi: string; text: string }[] = await reader.evaluate(() => {
+      const contents = (window as any).__folioReader.getEngine().rendition.getContents()[0]
+      const all = [...contents.document.querySelectorAll('p')] as HTMLParagraphElement[]
+      const long = all.map((p, index) => ({ p, index })).filter(({ p }) => (p.textContent ?? '').length > 120)
+      return [10, 20, 30, 40].map((n) => {
+        const { p, index } = long[n]
+        const node = contents.document.createTreeWalker(p, NodeFilter.SHOW_TEXT).nextNode()!
+        const range = contents.document.createRange()
+        range.setStart(node, 0)
+        range.setEnd(node, Math.min(node.textContent!.length, 60))
+        return { index, cfi: contents.cfiFromRange(range), text: range.toString().replace(/[\u00ad\u200b\u2060]/g, '').trim() }
+      })
+    })
+    await reader.close()
+    await ctx.library.evaluate(
+      ([id, list]) =>
+        window.folio.saveBookData(id, { annotations: list.map((m, i) => ({ id: `ed-${i}`, color: 'yellow', cfi: m.cfi, text: m.text, createdAt: 1, updatedAt: 1 })) } as never),
+      [a, marks] as const
+    )
+    // opened again, A takes their quotes
+    reader = await openReader(ctx.app, ctx.library, 'Edition A')
+    await waitReady(reader)
+    await expect.poll(async () => (await data(a)).annotations.filter((x: any) => x.quote).length, { timeout: 20_000 }).toBe(4)
+    await reader.close()
+
+    // B: the paragraphs of A, split as they end ('</p>': the n-th is the n-th <p>)
+    const parts = xhtml.split('</p>')
+    const [same1, same2, changed, gone] = marks
+    /** where the n-th part's paragraph starts (its <p>) */
+    const opening = (part: string): number => Math.max(...[...part.matchAll(/<p[\s>]/g)].map((m) => m.index!))
+    const at0 = opening(parts[changed.index])
+    let changedOne = false
+    // (the first long word of its text, not of its markup, one letter changed)
+    parts[changed.index] =
+      parts[changed.index].slice(0, at0) +
+      parts[changed.index].slice(at0).replace(/>([^<]*)/g, (all, text: string) =>
+        changedOne ? all : `>${text.replace(/[A-Za-z]{5,}/, (w) => ((changedOne = true), `${w.slice(0, -1)}${w.endsWith('e') ? 'a' : 'e'}`))}`
+      )
+    const at1 = opening(parts[gone.index])
+    const tag = parts[gone.index].slice(at1, parts[gone.index].indexOf('>', at1) + 1)
+    parts[gone.index] = `${parts[gone.index].slice(0, at1)}${tag}A paragraph the new edition has instead, about something else altogether`
+    // (a paragraph put in just before each of the first two: their place among their chapter's paragraphs moves)
+    for (const m of [same1, same2]) parts[m.index - 1] += '</p><p>A paragraph the new edition puts in, long enough to move the words after it on.'
+    const b = await importBook(await edition('Edition B', parts.join('</p>')), 'Edition B')
+    await ctx.library.evaluate(([id, list]) => window.folio.saveBookData(id, { annotations: list } as never), [b, (await data(a)).annotations] as const)
+
+    reader = await openReader(ctx.app, ctx.library, 'Edition B')
+    await waitReady(reader)
+    // (each one looked for in B: seen in B's file, or said to be lost in it)
+    const inB = (await ctx.library.evaluate(async (id) => (await window.folio.getLibrary()).books.find((x) => x.id === id)!.hash, b)) + '/'
+    const lookedFor = (x: any): boolean => (x.anchoredIn ?? '').startsWith(inB) || (x.lostIn ?? '').startsWith(inB)
+    await expect.poll(async () => (await data(b)).annotations.filter(lookedFor).length, { timeout: 30_000 }).toBe(4)
+    const placed = Object.fromEntries((await data(b)).annotations.map((x: any) => [x.id, x]))
+    // the words at each one's CFI in B now
+    const at = (cfi: string): Promise<string> =>
+      reader.evaluate((c) => {
+        const contents = (window as any).__folioReader.getEngine().rendition.getContents()[0]
+        return (contents.range(c)?.toString() ?? '').replace(/[\s\u00ad\u200b\u2060]+/g, ' ').trim()
+      }, cfi)
+    const fold = (s: string): string => s.replace(/[\s\u00ad\u200b\u2060]+/g, '')
+    for (const [id, m] of [['ed-0', same1], ['ed-1', same2]] as const) {
+      expect(placed[id].earlierCfi, `${id} moved`).toBe(m.cfi)
+      expect(fold(await at(placed[id].cfi)), `${id} on its words`).toBe(fold(m.text))
+    }
+    // (B's paragraph there: two more paragraphs are put in before it)
+    const changedNow: string = await reader.evaluate((n) => {
+      const contents = (window as any).__folioReader.getEngine().rendition.getContents()[0]
+      return contents.document.querySelectorAll('p')[n].textContent ?? ''
+    }, changed.index + 2)
+    expect(placed['ed-2'].anchoredIn, 'a word changed: found').toBeTruthy()
+    expect(fold(await at(placed['ed-2'].cfi)).slice(0, 25), 'a word changed: on the changed words').toBe(fold(changedNow).slice(0, 25))
+    expect(placed['ed-3'].lostIn, 'a passage taken out: lost').toBeTruthy()
+    expect(placed['ed-3'].cfi).toBe(gone.cfi)
+    for (const x of Object.values(placed) as any[]) expect(x.updatedAt, 'no edit of them').toBe(1)
+    // three drawn, the lost one not; the footer says so, once, and it can be removed
+    await expect.poll(() => reader.locator('g[ref="folio-hl"]').count()).toBe(3)
+    const notice = reader.locator('.lost-notice')
+    await expect(notice.locator('.zh-prompt-text')).toHaveText('有 1 則畫線找不到原文，已保留在筆記裡')
+    await notice.locator('button', { hasText: '查看' }).click()
+    await expect(notice).toHaveCount(0)
+    const lost = reader.locator('.note-card.lost')
+    await expect(lost).toHaveCount(1)
+    await expect(lost.locator('.note-card-lost')).toHaveText('找不到原文')
+    await lost.locator('.note-card-actions .btn', { hasText: '移除畫線' }).click()
+    await expect.poll(async () => (await data(b)).annotations.length).toBe(3)
+    await reader.close()
+    for (const id of [a, b]) await ctx.library.evaluate((x) => window.folio.removeBooks([x]), id)
+  })
+
+  test('word of a highlight not found in this copy stands below the page, over no line of it', async () => {
+    const idOf = (title: string): Promise<string> =>
+      ctx.library.evaluate(async (t) => (await window.folio.getLibrary()).books.find((b) => b.title.includes(t))!.id, title)
+    const lose = (id: string): Promise<unknown> =>
+      ctx.library.evaluate(
+        (book) => window.folio.saveBookData(book, { annotations: [{ id: 'not-here', color: 'yellow', cfi: 'epubcfi(/6/4!/4/2,/1:0,/1:4)', text: '這本書裡沒有這一句話', createdAt: 1, updatedAt: 1 }] } as never),
+        id
+      )
+    const clear = async (reader: Page, where: string): Promise<void> => {
+      for (const [w, h] of [[1280, 800], [1000, 700], [560, 440]]) {
+        await resize(w, h)
+        await settled(reader)
+        await expect(reader.locator('.lost-notice'), `${where}, ${w}x${h}`).toBeVisible()
+        await expect.poll(() => textUnder(reader, '.lost-notice'), { message: `lines under it, ${where}, ${w}x${h}`, timeout: 10_000 }).toEqual([])
+        expect(await overlap(reader, '.lost-notice', '.footer-count'), `${where}, ${w}x${h}`).toBe(false)
+        for (const button of await reader.locator('.lost-notice button').all()) await expect(button).toBeInViewport({ ratio: 1 })
+      }
+      await resize(1000, 700)
+      await settled(reader)
+    }
+
+    const upright = await idOf('直排本')
+    await lose(upright)
+    let reader = await openReader(ctx.app, ctx.library, '直排本')
+    await waitReady(reader)
+    await clear(reader, 'vertical lines')
+    await reader.close()
+
+    const book = await idOf('西遊記')
+    await lose(book)
+    reader = (await openAt('西遊記', 3, 1)).reader
+    await clear(reader, 'pages')
+    await reader.close()
+    // (found missing again, so that the notice comes once the book is laid out, as the first time)
+    await lose(book)
+    await ctx.library.evaluate(() => window.folio.updateSettings({ reader: { scrollMode: 'vertical' } } as never))
+    try {
+      reader = await openReader(ctx.app, ctx.library, '西遊記')
+      await waitReady(reader)
+      await expect(reader.locator('.lost-notice')).toBeVisible()
+      // a page key goes on by what shows above it: no line is passed over. (Nothing is asked of
+      // the engine first, as settled() does: it would measure the page again. The book was laid
+      // out before the notice came, and the first key went on by all the room there was.)
+      await reader.waitForTimeout(800)
+      await reader.evaluate(() => {
+        const box = document.querySelector('.reader-viewport')!.getBoundingClientRect()
+        ;(window as any).__chapter = document.elementFromPoint(box.left + box.width / 2, box.top + 40)
+      })
+      const scroll = (): Promise<{ top: number; height: number; room: number }> =>
+        reader.evaluate(() => ({
+          top: -(window as any).__chapter.getBoundingClientRect().top,
+          height: document.querySelector('.reader-viewport .epub-container')!.clientHeight,
+          room: document.querySelector('.reader-viewport')!.clientHeight
+        }))
+      const before = await scroll()
+      expect(before.height).toBe(before.room - 40)
+      await reader.keyboard.press('PageDown')
+      await expect.poll(async () => Math.round((await scroll()).top - before.top), { message: 'on by a page' }).toBe(before.height)
+      await clear(reader, 'scrolling')
+      // closed, it is said no more, and the page has its room back
+      await reader.locator('.lost-notice-close').click()
+      await expect(reader.locator('.lost-notice')).toHaveCount(0)
+      const after = await scroll()
+      expect(after.height).toBe(after.room)
+    } finally {
+      await ctx.library.evaluate(() => window.folio.updateSettings({ reader: { scrollMode: 'paged' } } as never))
+    }
+    await reader.close()
+    reader = await openReader(ctx.app, ctx.library, '西遊記')
+    await waitReady(reader)
+    await settled(reader)
+    await expect(reader.locator('.lost-notice')).toHaveCount(0)
+    await reader.close()
+    for (const id of [upright, book]) await ctx.library.evaluate((x) => window.folio.saveBookData(x, { annotations: [] } as never), id)
   })
 
   test('a page turned while the page is set again for a new window size stays turned', async () => {

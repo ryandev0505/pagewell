@@ -643,6 +643,35 @@ function patchLocationsGenerate(): void {
   }
 }
 
+interface ScrolledPages {
+  isPaginated: boolean
+  settings: { axis?: string }
+  views: { length: number }
+  container: HTMLElement
+  q: { enqueue(task: () => unknown): unknown }
+  check(): unknown
+  scrollBy(x: number, y: number, silent: boolean): void
+  next(): unknown
+  prev(): unknown
+}
+
+/**
+ * A page key in a scrolled book goes on by what the page shows. ContinuousViewManager goes on by
+ * the height the book was laid out for, which is more while something stands below the page
+ * (LostNotice.tsx): the lines it had made room for were passed over unread.
+ */
+function patchScrolledPage(): void {
+  const proto = (ContinuousViewManager as unknown as { prototype: ScrolledPages }).prototype
+  for (const [way, sign] of [['next', 1], ['prev', -1]] as const) {
+    const original = proto[way]
+    proto[way] = function (this: ScrolledPages) {
+      if (this.isPaginated || this.settings.axis !== 'vertical' || !this.views.length) return original.call(this)
+      this.scrollBy(0, sign * this.container.getBoundingClientRect().height, true)
+      return void this.q.enqueue(() => this.check())
+    }
+  }
+}
+
 let applied = false
 
 export function applyEpubPatches(): void {
@@ -658,6 +687,7 @@ export function applyEpubPatches(): void {
   patchTakenAwayChapter()
   patchChaptersAbove()
   patchScrollToPlace()
+  patchScrolledPage()
   ;(Mapping as unknown as { prototype: { splitTextNodeIntoRanges: typeof splitTextNodeIntoRanges } }).prototype.splitTextNodeIntoRanges =
     splitTextNodeIntoRanges
 }

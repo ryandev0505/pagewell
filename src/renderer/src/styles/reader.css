@@ -1799,6 +1799,24 @@
 .note-card:hover .note-card-meta {
   padding-right: 24px;
 }
+/* a highlight whose words aren't in this copy of the book: said, and kept until removed */
+.note-card.lost .note-card-text {
+  border-left-style: dashed;
+  color: var(--r-secondary);
+}
+.note-card-lost,
+.bm-lost {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  color: var(--r-secondary);
+}
+.note-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
 
 /* -------------------------------------------------------------------- pdf */
 
@@ -1978,6 +1996,42 @@
 /* a way back after a jump has the place for a while */
 .reader-stage:has(.jump-history) .zh-prompt {
   visibility: hidden;
+}
+/* word of highlights not found in this copy (LostNotice.tsx) has the question's place and look */
+.lost-notice-close {
+  width: 28px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.lost-notice-close svg {
+  width: 16px;
+  height: 16px;
+}
+/* ...but a scrolled page ends above it, and doesn't run under it: it hides no line. (A page key
+   goes on by what the page shows, patchScrolledPage, so none is passed over either.) */
+.is-scrolled .reader-stage:has(.lost-notice):not(:has(.read-aloud-bar)) .epub-container {
+  height: calc(100% - 40px) !important;
+}
+.reader-stage:not(:has(.read-aloud-bar)) .reader-footer.scrolled:has(.lost-notice) {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 40px;
+  padding: 0 22px;
+  border-top: 1px solid var(--r-separator);
+}
+.reader-footer.scrolled .lost-notice {
+  top: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  box-shadow: none;
+}
+.is-scrolled .reader-stage:has(.jump-history):not(:has(.read-aloud-bar)) .lost-notice {
+  visibility: visible;
 }
 
 /* ------------------------------------------------------------- quote cards */
