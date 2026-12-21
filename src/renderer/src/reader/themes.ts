@@ -203,7 +203,7 @@ export interface FontFace {
 type Stacks = { css: string; chineseCss: string; horizontalCss?: string }
 
 interface Bitmaps {
-  /** sizes in whole screen pixels at which the Chinese face is drawn from bitmaps */
+  /** sizes in whole screen pixels at which the Chinese face is drawn from bitmaps (an installed font's: PageFont.avoid) */
   px: number[]
   /** the stacks without the face, where no size close enough is drawn from outlines; a font the reader chose by name is kept, bitmaps and all */
   without?: Stacks
@@ -470,7 +470,7 @@ function installedChoice(font: PageFont, style: TypeStyleId): FontChoice {
       label: font.family,
       ...stacks(css, BEHIND[style]),
       ...(font.han
-        ? font.bitmaps.length && { bitmaps: { px: font.bitmaps } }
+        ? font.avoid.length && { bitmaps: { px: font.avoid } }
         : bitmaps?.without && { bitmaps: { px: bitmaps.px, without: stacks(bitmaps.without.css, 'serif') } })
     }
   }

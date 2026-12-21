@@ -196,7 +196,7 @@ describe('page counts kept with the book', () => {
     const without = key()
     // the pages it shows are the type style's own, and count as those
     expect(without).toBe(paginationKey({ ...layout(), settings: engineSettings({ ...reader, customizations: {} }, 'epub', undefined, 'hant', 1.5) }))
-    const font = { family: 'DFLiSong', names: {}, hant: true, hans: false, han: true, vertical: true, bitmaps: [], ownMarks: { hant: true, hans: true } }
+    const font = { family: 'DFLiSong', names: {}, hant: true, hans: false, han: true, vertical: true, bitmaps: [], ownMarks: { hant: true, hans: true }, avoid: [] }
     useInstalledFonts.setState({ looked: new Map([['DFLiSong', font]]) })
     try {
       expect(key()).not.toBe(without)
