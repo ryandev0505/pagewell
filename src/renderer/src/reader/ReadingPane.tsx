@@ -8,20 +8,26 @@ import { resetTypeStyle, updateReaderSettings, updateTypeStyle, useAppStore, use
 import type { PdfEngine } from './engine/pdf-engine'
 import { getEngine, isChineseStyled, isPdf, setPanel, setRightToLeft, updateChineseDisplay, usePageScript, useReader } from './reader-store'
 import {
+  defaultFontKey,
   FONT_CHOICES,
   FONT_SIZES,
+  fontChoice,
   fontCss,
   fontLabel,
+  installedChoices,
+  installedLabel,
   isCustomized,
   PAPER_LABELS,
   PAPER_ORDER,
   paperColors,
   screenFit,
+  setsVerticalLines,
   textStyle,
   TYPE_STYLE_LABELS,
   sampleTitle
 } from './themes'
 import { readsAsSimplified } from './chinese'
+import { cssFamily, installedFamily, installedKey, lookForFonts, useInstalledFonts } from './installed-fonts'
 import { usePixelRatio } from './pixel-ratio'
 
 /** The type styles' samples are set at this size, in px (reader.css .type-sample). */
@@ -172,6 +178,83 @@ export function PaperSwatches({
   )
 }
 
+/** The font list: ours, then those installed on this PC, once they have been found. */
+function FontList({
+  chosenKey,
+  shownKey,
+  chinese,
+  onChoose
+}: {
+  /** the font the settings keep, and the one shown: another where this PC hasn't got it */
+  chosenKey: string | undefined
+  shownKey: string
+  chinese: boolean
+  onChoose(key: string): void
+}): React.JSX.Element {
+  const t = useT()
+  const language = useAppStore((s) => s.settings.language)
+  const script = usePageScript()
+  const { looked, complete } = useInstalledFonts()
+  const boxRef = useRef<HTMLDivElement>(null)
+  const chosen = installedFamily(chosenKey)
+  const installed = complete ? installedChoices(looked, { chinese, script, language, chosen }) : []
+  const selected = chosen !== null && looked.get(chosen) ? installedKey(chosen) : shownKey
+  const fonts = [
+    ...FONT_CHOICES.map((f) => ({ key: f.key, css: fontCss(f.key, script), label: f.key === 'original' ? t('fontOriginal') : fontLabel(f, language, script) })),
+    ...installed.map((f) => ({ key: installedKey(f.family), css: cssFamily(f.family), label: f.label }))
+  ]
+  // the list is one stop for the Tab key, at the font in use
+  const stop = fonts.some((f) => f.key === selected) ? selected : 'original'
+
+  useEffect(() => void lookForFonts(), [])
+  // the font in use is in sight when the list opens, and when the installed ones come in
+  useEffect(() => {
+    const box = boxRef.current
+    const row = box?.querySelector<HTMLElement>('.rp-font.selected')
+    if (!box || !row) return
+    const top = row.getBoundingClientRect().top - box.getBoundingClientRect().top
+    if (top < 0 || top + row.offsetHeight > box.clientHeight) box.scrollTop += top - (box.clientHeight - row.offsetHeight) / 2
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- not when another is chosen: that one is under the pointer
+  }, [complete])
+
+  const onKeyDown = (e: React.KeyboardEvent<HTMLElement>): void => {
+    const options = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="option"]')]
+    const here = options.indexOf(document.activeElement as HTMLElement)
+    const next = { ArrowDown: here + 1, ArrowUp: here - 1, Home: 0, End: options.length - 1 }[e.key]
+    if (next === undefined || e.ctrlKey || e.altKey || e.metaKey) return
+    e.preventDefault()
+    options[Math.max(0, Math.min(options.length - 1, next))]?.focus()
+  }
+  const row = (f: (typeof fonts)[number]): React.JSX.Element => (
+    <button
+      key={f.key}
+      className={`rp-font${f.key === selected ? ' selected' : ''}`}
+      data-font={f.key}
+      role="option"
+      aria-selected={f.key === selected}
+      tabIndex={f.key === stop ? 0 : -1}
+      style={{ fontFamily: f.css || undefined }}
+      onClick={() => onChoose(f.key)}
+    >
+      <span>{f.label}</span>
+      {f.key === selected && <IconCheck />}
+    </button>
+  )
+  return (
+    <div className="rp-fonts" role="listbox" aria-label={t('font')} ref={boxRef} onKeyDown={onKeyDown}>
+      {fonts.slice(0, FONT_CHOICES.length).map(row)}
+      {installed.length > 0 && (
+        <div className="rp-fonts-installed" role="group" aria-labelledby="rp-fonts-installed">
+          <div className="rp-fonts-head" id="rp-fonts-installed">
+            {t('fontsOnThisPc')}
+          </div>
+          {fonts.slice(FONT_CHOICES.length).map(row)}
+        </div>
+      )}
+    </div>
+  )
+}
+
 /**
  * Reading settings, docked at the right edge: text size, the paper (and a light,
  * dark or automatic page), the type style with its layout, and page turning.
@@ -208,6 +291,11 @@ export function ReadingPane(): React.JSX.Element {
   const style = textStyle(reader, typeStyle)
   const styleName = t(TYPE_STYLE_LABELS[typeStyle])
   const set = (patch: Partial<Typography>): void => void updateTypeStyle(typeStyle, patch)
+  // an installed font the reader chose that this book can't be shown in here
+  const chosenKey = reader.customizations?.[typeStyle]?.fontFamily
+  const chosenFont = installedFamily(chosenKey)
+  const found = useInstalledFonts((s) => (chosenFont === null ? undefined : s.looked.get(chosenFont)))
+  const fontNote = found === null ? 'fontMissing' : found && chinese?.vertical && !setsVerticalLines(style.fontFamily) ? 'fontNotVertical' : null
 
   // Esc or a click on the page closes the pane
   useEffect(() => {
@@ -372,6 +460,14 @@ export function ReadingPane(): React.JSX.Element {
                 )
               })}
             </div>
+            {fontNote && (
+              <p className="rp-hint rp-font-note" role="status">
+                {t(fontNote, {
+                  font: found ? installedLabel(found, language) : chosenFont!,
+                  shown: typeStyle === 'book' ? t('fontOriginal') : fontLabel(fontChoice(defaultFontKey(typeStyle)), language, script)
+                })}
+              </p>
+            )}
           </section>
         )}
 
@@ -463,22 +559,7 @@ export function ReadingPane(): React.JSX.Element {
             </button>
             {moreOpen && (
               <div className="rp-more-body">
-                <div className="rp-fonts" role="listbox" aria-label={t('font')}>
-                  {FONT_CHOICES.map((f) => (
-                    <button
-                      key={f.key}
-                      className={`rp-font${style.fontFamily === f.key ? ' selected' : ''}`}
-                      data-font={f.key}
-                      role="option"
-                      aria-selected={style.fontFamily === f.key}
-                      style={{ fontFamily: fontCss(f.key, script) || undefined }}
-                      onClick={() => set({ fontFamily: f.key })}
-                    >
-                      <span>{f.key === 'original' ? t('fontOriginal') : fontLabel(f, language, script)}</span>
-                      {style.fontFamily === f.key && <IconCheck />}
-                    </button>
-                  ))}
-                </div>
+                <FontList chosenKey={chosenKey} shownKey={style.fontFamily} chinese={chineseStyled} onChoose={(key) => set({ fontFamily: key })} />
                 <Toggle label={t('boldText')} on={style.bold} onChange={(v) => set({ bold: v })} />
                 <Slider
                   label={t('characterSpacing')}

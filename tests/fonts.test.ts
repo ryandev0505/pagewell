@@ -14,6 +14,7 @@ import {
   FONT_CHOICES,
   FONT_SIZES,
   fontLabel,
+  installedChoices,
   normalizeFontKey,
   paperColors,
   screenFit,
@@ -575,6 +576,30 @@ describe('an installed font', () => {
     }
     // a key as the settings keep it, given for a font as it is, is no font
     expect(fontChoice('local:Not Here').key).toBe('original')
+  })
+
+  it("is listed after our own by its name, a Chinese book's fonts first, and not twice", () => {
+    const fonts = [
+      font('Verdana'),
+      font('Georgia'),
+      font('Arial'),
+      font('MS Gothic', { han: true }),
+      font('DFKai-SB', { ...chinese, names: { 'zh-TW': '標楷體' } }),
+      font('MingLiU', { ...chinese, names: { 'zh-TW': '細明體' } }),
+      font('SimSun', { ...chinese, hant: false, hans: true, names: { 'zh-CN': '宋体' } })
+    ]
+    const looked = new Map([...fonts.map((f) => [f.family, f] as const), ['Not Here', null] as const])
+    const list = (patch: Partial<Parameters<typeof installedChoices>[1]>): string[] =>
+      installedChoices(looked, { chinese: false, script: 'hant', language: 'zh-TW', chosen: null, ...patch }).map((f) => f.label)
+    // 標楷體 and Georgia are in our own list
+    expect(list({ language: 'en' })).toEqual(['Arial', 'MingLiU', 'MS Gothic', 'SimSun', 'Verdana'])
+    expect(list({ chinese: true })[0]).toBe('細明體')
+    expect(list({ chinese: true })).toHaveLength(5)
+    // ...where a Simplified book is offered 宋体 and 楷体, not 標楷體
+    expect(list({ chinese: true, script: 'hans', language: 'zh-CN' })).toEqual(expect.arrayContaining(['細明體', '標楷體']))
+    expect(list({ chinese: true, script: 'hans', language: 'zh-CN' })).not.toContain('宋体')
+    // the reader's choice is there whatever book it was made for
+    expect(list({ chinese: true, script: 'hans', language: 'zh-CN', chosen: 'SimSun' })[0]).toBe('宋体')
   })
 
   it("writes a font's name into the page's CSS as a name, whatever is in it", () => {

@@ -1073,9 +1073,33 @@
   background: var(--tb-active);
 }
 .rp-font svg {
+  flex: none;
   width: 16px;
   height: 16px;
   color: var(--r-accent);
+}
+.rp-fonts-installed {
+  display: flex;
+  flex-direction: column;
+}
+.rp-fonts-head {
+  margin: 10px 10px 2px;
+  padding-top: 12px;
+  border-top: 1px solid var(--r-separator);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--r-secondary);
+}
+/* a font is loaded when its name comes into view; the name of one that draws tall lines keeps to its row */
+.rp-fonts-installed .rp-font {
+  content-visibility: auto;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.rp-fonts-installed .rp-font span {
+  overflow: hidden;
+  line-height: 36px;
+  text-overflow: ellipsis;
 }
 .rp-foot {
   padding-top: 16px;
