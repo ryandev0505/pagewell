@@ -186,6 +186,23 @@ export interface Typography {
   multipleColumns?: boolean
 }
 
+/** A font family installed on this PC, as its files describe it. */
+export interface InstalledFont {
+  /** its English name, or the only one it has: what the settings keep and CSS finds it by */
+  family: string
+  /** its Chinese names, for the font list */
+  names: Partial<Record<Language, string>>
+  /** it is drawn for Traditional and for Simplified text */
+  hant: boolean
+  hans: boolean
+  /** it has Chinese characters at all (a Japanese font does, in its own shapes) */
+  han: boolean
+  /** it has the shapes punctuation takes in vertical lines */
+  vertical: boolean
+  /** the sizes, in screen pixels, that Windows draws it at from bitmaps instead of its outlines */
+  bitmaps: number[]
+}
+
 export interface ReaderSettings {
   paper: PaperId
   /** the type style of books in Latin letters (and of Chinese ones, until chineseTypeStyle is set) */
@@ -444,6 +461,8 @@ export interface FolioApi {
   openDefaultApps(): Promise<void>
   /** whether this copy can be the default app (the portable copy, which moves, can't) */
   canBeDefault(): Promise<boolean>
+  /** the fonts in Windows' font folders; none if they can't be read */
+  installedFonts(): Promise<InstalledFont[]>
   getUpdateStatus(): Promise<UpdateStatus>
   /** ask GitHub now; resolves with the new status */
   checkForUpdates(): Promise<UpdateStatus>
@@ -560,6 +579,7 @@ export const IPC = {
   openStoreReview: 'shell:open-store-review',
   openDefaultApps: 'shell:open-default-apps',
   canBeDefault: 'app:can-be-default',
+  installedFonts: 'app:installed-fonts',
   updateStatus: 'updates:status',
   checkForUpdates: 'updates:check',
   updateStatusChanged: 'event:update-status',

@@ -1,0 +1,182 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
+import { afterAll, describe, expect, it } from 'vitest'
+import { fontFolders, installedFonts, readFontFile } from '../src/main/installed-fonts'
+
+// Font files made here, with the few tables that are read: nothing depends on this PC's fonts.
+
+const u16 = (...values: number[]): Buffer => Buffer.concat(values.map((v) => Buffer.from([(v >> 8) & 255, v & 255])))
+const u32 = (...values: number[]): Buffer => Buffer.concat(values.map((v) => u16(Math.floor(v / 65536), v % 65536)))
+const utf16 = (text: string): Buffer => Buffer.from(text, 'utf16le').swap16()
+
+interface Name {
+  language: number
+  text: string | Buffer
+  id?: number
+  encoding?: number
+  platform?: number
+}
+
+function nameTable(names: Name[]): Buffer {
+  const strings = names.map((n) => (typeof n.text === 'string' ? utf16(n.text) : n.text))
+  let at = 0
+  const records = names.map((n, i) => {
+    const record = u16(n.platform ?? 3, n.encoding ?? 1, n.language, n.id ?? 1, strings[i].length, at)
+    at += strings[i].length
+    return record
+  })
+  return Buffer.concat([u16(0, names.length, 6 + 12 * names.length), ...records, ...strings])
+}
+
+/** A cmap with these characters: format 4, every other segment by glyph index, or format 12. */
+function cmapTable(text: string, format: 4 | 12 = 4, encoding = format === 12 ? 10 : 1): Buffer {
+  const codes = [...new Set([...text].map((c) => c.codePointAt(0)!))].sort((a, b) => a - b)
+  const head = Buffer.concat([u16(0, 1, 3, encoding), u32(12)])
+  if (format === 12) return Buffer.concat([head, u16(12, 0), u32(16 + 12 * codes.length, 0, codes.length), ...codes.map((c, i) => u32(c, c, i + 1))])
+  const n = codes.length + 1
+  const all = [...codes, 0xffff]
+  const byIndex = (i: number): boolean => i % 2 === 1 && i < codes.length
+  const offsets = all.map((_, i) => (byIndex(i) ? 2 * (n - i) + 2 * i : 0))
+  const deltas = all.map((c, i) => (i === codes.length ? 1 : byIndex(i) ? 0 : (i + 1 - c) & 0xffff))
+  const body = [u16(2 * n, 0, 0, 0), u16(...all), u16(0), u16(...all), u16(...deltas), u16(...offsets), u16(...all.map((_, i) => i + 1))]
+  const size = 6 + body.reduce((sum, b) => sum + b.length, 0)
+  return Buffer.concat([head, u16(4, size, 0), ...body])
+}
+
+const os2Table = (pages: number): Buffer => Buffer.concat([u16(1), Buffer.alloc(76), u32(pages), u32(0)])
+const gsubTable = (...features: string[]): Buffer =>
+  Buffer.concat([u16(1, 0, 10, 10, 10), u16(features.length), ...features.map((f) => Buffer.concat([Buffer.from(f, 'latin1'), u16(0)]))])
+const eblcTable = (...sizes: number[]): Buffer =>
+  Buffer.concat([u32(0x20000, sizes.length), ...sizes.map((px) => Buffer.concat([Buffer.alloc(44), Buffer.from([px, px, 1, 1])]))])
+
+type Tables = Record<string, Buffer>
+/** A font file, or with several fonts a collection of them. */
+function fontFile(...fonts: Tables[]): Buffer {
+  const lead = fonts.length > 1 ? 12 + 4 * fonts.length : 0
+  let at = lead + fonts.reduce((sum, t) => sum + 12 + 16 * Object.keys(t).length, 0)
+  const directories: Buffer[] = []
+  const bodies: Buffer[] = []
+  const starts: number[] = []
+  let start = lead
+  for (const tables of fonts) {
+    const names = Object.keys(tables)
+    starts.push(start)
+    start += 12 + 16 * names.length
+    directories.push(u32(0x00010000), u16(names.length, 0, 0, 0))
+    for (const name of names) {
+      directories.push(Buffer.from(name, 'latin1'), u32(0, at, tables[name].length))
+      bodies.push(tables[name])
+      at += tables[name].length
+    }
+  }
+  return Buffer.concat([...(lead ? [Buffer.from('ttcf', 'latin1'), u32(0x10000, fonts.length, ...starts)] : []), ...directories, ...bodies])
+}
+
+const LATIN = 'aeinostAEINOST'
+const HANT = '一人之大這個們說還沒來對時會過讓' + LATIN
+const HANS = '一人之大这个们说还没来对时会过让' + LATIN
+const BIG5 = 1 << 20
+const GBK = 1 << 18
+const SHIFT_JIS = 1 << 17
+const read = (file: Buffer) => readFontFile(async (at, length) => file.subarray(at, at + length))
+
+describe('the fonts installed on this PC', () => {
+  it("reads a font's names, scripts, vertical shapes and bitmap sizes from its file", async () => {
+    const ming = {
+      name: nameTable([
+        { language: 0x409, text: 'DFLiSong' },
+        { language: 0x404, text: '華康儷中宋' },
+        { language: 0x409, text: 'DFLiSong Bold', id: 4 },
+        { language: 0, text: Buffer.from('Mac name'), platform: 1, encoding: 0 }
+      ]),
+      cmap: cmapTable(HANT),
+      'OS/2': os2Table(BIG5),
+      GSUB: gsubTable('ccmp', 'vert'),
+      EBLC: eblcTable(16, 12, 13)
+    }
+    expect(await read(fontFile(ming))).toEqual([
+      { family: 'DFLiSong', names: { 'zh-TW': '華康儷中宋' }, hant: true, hans: false, han: true, vertical: true, bitmaps: [12, 13, 16] }
+    ])
+    // (the other kind of character table)
+    expect(await read(fontFile({ ...ming, cmap: cmapTable(HANT, 12) }))).toMatchObject([{ family: 'DFLiSong', hant: true }])
+  })
+
+  it('tells what a font can set from its characters, not only from what it says', async () => {
+    const font = async (text: string, pages?: number) =>
+      (await read(fontFile({ name: nameTable([{ language: 0x409, text: 'X' }]), cmap: cmapTable(text), ...(pages !== undefined && { 'OS/2': os2Table(pages) }) })))[0]
+    // an old font doesn't say which scripts it is for
+    expect(await font(HANT)).toMatchObject({ hant: true, hans: false, han: true, vertical: false, bitmaps: [] })
+    expect(await font(HANS, 0)).toMatchObject({ hant: false, hans: true, han: true })
+    // one that says so and has none of the characters
+    expect(await font(LATIN, BIG5 | GBK)).toMatchObject({ hant: false, hans: false, han: false })
+    // a Japanese font has the characters, in Japan's shapes
+    expect(await font(HANT, SHIFT_JIS)).toMatchObject({ hant: false, hans: false, han: true })
+    expect(await font(HANT + HANS, BIG5 | GBK)).toMatchObject({ hant: true, hans: true })
+  })
+
+  it("reads an old Chinese font's names, in Big5 or GBK, and goes by the only name a font has", async () => {
+    const names = (list: Name[]) => read(fontFile({ name: nameTable(list), cmap: cmapTable(HANT) }))
+    // 標楷 in Big5, with the letters of its English name as two bytes each
+    const big5 = Buffer.from([0xbc, 0xd0, 0xb7, 0xa2])
+    expect(await names([{ language: 0x404, encoding: 4, text: big5 }, { language: 0x409, encoding: 4, text: utf16('DFKai') }])).toMatchObject([
+      { family: 'DFKai', names: { 'zh-TW': '標楷' } }
+    ])
+    expect(await names([{ language: 0x804, encoding: 3, text: Buffer.from([0xcb, 0xce, 0xcc, 0xe5]) }])).toMatchObject([{ family: '宋体', names: { 'zh-CN': '宋体' } }])
+    expect(await names([{ language: 0x409, text: ' ' }])).toEqual([])
+  })
+
+  it('leaves out fonts of symbols, and those of the rarest characters alone', async () => {
+    const font = (cmap: Buffer) => read(fontFile({ name: nameTable([{ language: 0x409, text: 'X' }]), cmap }))
+    expect(await font(cmapTable('★☆', 4))).toEqual([])
+    expect(await font(cmapTable(LATIN, 4, 0))).toEqual([])
+    expect(await font(cmapTable(LATIN + '\u{20000}', 12))).toEqual([])
+  })
+
+  it('keeps the bitmap sizes of fonts for Chinese or Japanese only: Chromium draws no others from them', async () => {
+    const cambria = { name: nameTable([{ language: 0x409, text: 'Cambria' }]), cmap: cmapTable(LATIN), EBLC: eblcTable(12, 13) }
+    expect(await read(fontFile(cambria))).toMatchObject([{ family: 'Cambria', bitmaps: [] }])
+  })
+
+  it('reads every font of a collection', async () => {
+    const face = (family: string): Tables => ({ name: nameTable([{ language: 0x409, text: family }]), cmap: cmapTable(HANT), GSUB: gsubTable('vrt2') })
+    expect((await read(fontFile(face('MingLiU'), face('PMingLiU')))).map((f) => [f.family, f.vertical])).toEqual([
+      ['MingLiU', true],
+      ['PMingLiU', true]
+    ])
+  })
+
+  const root = mkdtempSync(join(tmpdir(), 'pagewell-fonts-'))
+  afterAll(() => rmSync(root, { recursive: true, force: true }))
+
+  it('lists the families of the folders, and passes over what it cannot read', async () => {
+    const [machine, user] = [join(root, 'machine'), join(root, 'user')]
+    mkdirSync(machine)
+    mkdirSync(join(user, 'a folder.ttf'), { recursive: true })
+    const font = (family: string, extra: Tables = {}): Buffer => fontFile({ name: nameTable([{ language: 0x409, text: family }]), cmap: cmapTable(HANT), ...extra })
+    writeFileSync(join(machine, 'regular.ttf'), font('Two Weights', { GSUB: gsubTable('vert') }))
+    writeFileSync(join(machine, 'bold.TTF'), font('Two Weights'))
+    writeFileSync(join(machine, 'cut.otf'), font('Cut Short').subarray(0, 120))
+    writeFileSync(join(machine, 'empty.ttf'), '')
+    writeFileSync(join(machine, 'text.ttf'), 'not a font at all, but text')
+    writeFileSync(join(machine, 'old.fon'), font('Not Looked At'))
+    // a table that claims 4 GB
+    const huge = font('Huge')
+    huge.writeUInt32BE(0xfffffff0, 12 + 12)
+    writeFileSync(join(machine, 'huge.ttf'), huge)
+    writeFileSync(join(user, 'mine.ttf'), font('Mine'))
+    const fonts = await installedFonts([machine, join(root, 'missing'), user])
+    expect(fonts.map((f) => f.family).sort()).toEqual(['Mine', 'Two Weights'])
+    // its bold has no shapes for vertical lines
+    expect(fonts.find((f) => f.family === 'Two Weights')!.vertical).toBe(false)
+    expect(await installedFonts([join(root, 'missing')])).toEqual([])
+  })
+
+  it("looks in Windows' folder and in the user's own", () => {
+    expect(fontFolders({ WINDIR: 'C:\\Windows', LOCALAPPDATA: 'C:\\Users\\me\\AppData\\Local' })).toEqual([
+      join('C:\\Windows', 'Fonts'),
+      join('C:\\Users\\me\\AppData\\Local', 'Microsoft', 'Windows', 'Fonts')
+    ])
+    expect(fontFolders({})).toEqual([])
+  })
+})

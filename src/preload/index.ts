@@ -49,6 +49,7 @@ const api: FolioApi = {
   openStoreReview: () => ipcRenderer.invoke(IPC.openStoreReview),
   openDefaultApps: () => ipcRenderer.invoke(IPC.openDefaultApps),
   canBeDefault: () => ipcRenderer.invoke(IPC.canBeDefault),
+  installedFonts: () => ipcRenderer.invoke(IPC.installedFonts),
   getUpdateStatus: () => ipcRenderer.invoke(IPC.updateStatus),
   checkForUpdates: () => ipcRenderer.invoke(IPC.checkForUpdates),
   onUpdateStatus: (cb) => subscribe<[UpdateStatus]>(IPC.updateStatusChanged, cb),

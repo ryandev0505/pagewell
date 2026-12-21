@@ -53,6 +53,7 @@ import { pageColors } from '../shared/reader-themes'
 import { feedbackUrl } from '../shared/feedback'
 import { STORE_REVIEW_URI } from '../shared/store-app'
 import { defaultAppsUri, installedFor, packageFamilyFromPath } from './default-apps'
+import { installedFonts } from './installed-fonts'
 import { SPEECH_SETTINGS_URI } from '../shared/speech'
 import { LATEST_RELEASE_API } from '../shared/updates'
 import { UpdateChecker } from './updates'
@@ -1031,6 +1032,7 @@ function registerIpc(): void {
   // the portable copy runs from wherever it was put, and registers nothing with Windows
   // (electron-builder's portable launcher sets PORTABLE_EXECUTABLE_DIR; tests stand in for it)
   ipcMain.handle(IPC.canBeDefault, () => !process.env.PORTABLE_EXECUTABLE_DIR && !(isTest && process.env.PAGEWELL_PORTABLE === '1'))
+  ipcMain.handle(IPC.installedFonts, () => installedFonts())
   ipcMain.handle(IPC.openFeedback, async (_e, kind: unknown) => {
     await shell.openExternal(feedbackUrl(kind === 'idea' ? 'idea' : 'bug', app.getVersion(), release()))
   })
