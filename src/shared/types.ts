@@ -303,6 +303,10 @@ export interface Annotation {
   quote?: TextQuote
   /** the book file, and our version of its chapters' markup, `cfi` was last seen to hold `quote` in */
   anchoredIn?: string
+  /** the book file (as anchoredIn) in which its words were looked for and not found */
+  lostIn?: string
+  /** the CFI it had before its words were found elsewhere (the last one): to tell, or undo, a move */
+  earlierCfi?: string
   /** PDF: 1-based page number */
   page?: number
   /** PDF: rectangles normalised to the page box: [left, top, width, height] in 0..1 */
@@ -323,6 +327,8 @@ export interface Bookmark {
   /** EPUB: the words the page starts with (see Annotation) */
   quote?: TextQuote
   anchoredIn?: string
+  lostIn?: string
+  earlierCfi?: string
   /** PDF, and a book of fixed pages (a comic): 1-based page number */
   page?: number
   chapter?: string

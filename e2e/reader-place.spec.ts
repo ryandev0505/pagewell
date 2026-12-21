@@ -436,11 +436,21 @@ test.describe.serial('The place a reader is at', () => {
     // saved in another edition of the book can be)
     const chapter = 'epubcfi(/6/10!/4/2[pgepubid00005]'
     const good = [`${chapter}/34,/1:0,/1:20)`, `${chapter}/40,/1:0,/1:30)`]
+    // (the words each good one is on, as a highlight keeps them: one on other words is looked for)
+    await ctx.library.evaluate(([book, location]) => window.folio.saveBookData(book, { annotations: [], location } as never), [id, `${chapter}/34/1:0)`] as const)
+    let reader = await openReader(ctx.app, ctx.library, 'Wonderland')
+    await waitReady(reader)
+    await settled(reader)
+    const texts: string[] = await reader.evaluate((cfis) => {
+      const contents = (window as any).__folioReader.getEngine().rendition.getContents().find((c: any) => c.sectionIndex === 4)
+      return cfis.map((cfi) => contents.range(cfi).toString().replace(/\u00ad/g, ''))
+    }, good)
+    await reader.close()
     const now = Date.now()
-    const mark = (n: number, cfi: string): Record<string, unknown> => ({ id: `place-test-${n}`, color: 'yellow', cfi, text: 'x', createdAt: now, updatedAt: now })
-    const annotations = [mark(1, good[0]), mark(2, `${chapter}/34,/1:99990,/1:99999)`), mark(3, good[1])]
+    const mark = (n: number, cfi: string, text: string): Record<string, unknown> => ({ id: `place-test-${n}`, color: 'yellow', cfi, text, createdAt: now, updatedAt: now })
+    const annotations = [mark(1, good[0], texts[0]), mark(2, `${chapter}/34,/1:99990,/1:99999)`, 'x'), mark(3, good[1], texts[1])]
     await ctx.library.evaluate(([book, list, location]) => window.folio.saveBookData(book as string, { annotations: list, location } as never), [id, annotations, `${chapter}/34/1:0)`] as const)
-    const reader = await openReader(ctx.app, ctx.library, 'Wonderland')
+    reader = await openReader(ctx.app, ctx.library, 'Wonderland')
     await waitReady(reader)
     await resize(1000, 700)
     await settled(reader)

@@ -32,8 +32,9 @@ import {
   pageScript,
   recordJump,
   saveLocation,
+  anchorMarks,
+  drawable,
   setEngine,
-  takeQuotes,
   toggleBookmark,
   toggleNotes,
   togglePanel,
@@ -65,8 +66,6 @@ const CHROME_IDLE_MS = 2600
 
 /** The error a reader window fails with when a file of the app's own (an engine) won't load. */
 const APP_FILES_DAMAGED = 'app-files-damaged'
-/** How long after a book opens the quotes of its older highlights are taken (the first page comes first). */
-const TAKE_QUOTES_AFTER_MS = 2000
 
 /**
  * The engine for a book, loaded with it. When it won't load, the app's own files are missing
@@ -616,6 +615,14 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
   const atEnd = useReader((s) => s.relocation?.atEnd ?? false)
   const bookmarked = useReader(bookmarkInView)
   const kind = useReader((s) => s.engineKind)
+  // the chapter in view (epubcfi(/6/N!...)): its highlights' words are looked at as it is shown
+  const shownChapter = useReader((s) => {
+    const m = /^epubcfi\(\/6\/(\d+)/.exec(s.relocation?.location ?? '')
+    return m ? Number(m[1]) / 2 - 1 : -1
+  })
+  useEffect(() => {
+    if (status === 'ready' && shownChapter >= 0) void anchorMarks(shownChapter)
+  }, [status, shownChapter])
   const viewportRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
   const [stageWidth, setStageWidth] = useState(0)
@@ -658,7 +665,6 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
   useEffect(() => {
     let disposed = false
     let created: ReaderEngine | null = null
-    let quoting: ReturnType<typeof setTimeout> | undefined
     useReader.setState({ bookId })
     const load = async (): Promise<void> => {
       const lib = await window.folio.getLibrary()
@@ -747,10 +753,8 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
       useReader.setState({ engineKind: created.kind })
       await created.open()
       if (disposed) return
-      created.setAnnotations(data.annotations)
+      created.setAnnotations(drawable(data.annotations))
       useReader.setState({ status: 'ready', toc: created.getToc() })
-      // the quotes of highlights and bookmarks made before they were kept, once the page is read
-      quoting = setTimeout(() => void takeQuotes(), TAKE_QUOTES_AFTER_MS)
       void detectChinese(created, data.chinese)
       if (isPdf(created)) useReader.setState({ pdfZoom: created.scalePercent })
       if (!record.metadataReady) {
@@ -770,7 +774,6 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
     })
     return () => {
       disposed = true
-      clearTimeout(quoting)
       stopReadAloud()
       created?.destroy()
       stopSpeaking()
@@ -784,7 +787,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
     const offData = window.folio.onBookDataChanged((id, data) => {
       if (id !== bookId) return
       useReader.setState((s) => ({ data: { ...s.data, annotations: data.annotations, bookmarks: data.bookmarks } }))
-      getEngine()?.setAnnotations(data.annotations)
+      getEngine()?.setAnnotations(drawable(data.annotations))
     })
     const offLibrary = window.folio.onLibraryChanged((state) => {
       useAppStore.getState().setSettings(state.settings)
