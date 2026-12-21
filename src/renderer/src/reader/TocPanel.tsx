@@ -4,7 +4,7 @@ import { Popover } from '../components/Popover'
 import { IconBookmark, IconX } from '../components/Icons'
 import { useT } from '../lib/app-store'
 import type { TocItem } from './engine/types'
-import { getEngine, isPdf, recordJump, removeBookmark, setPanel, useReader } from './reader-store'
+import { getEngine, isLost, isPdf, recordJump, removeBookmark, setPanel, useReader } from './reader-store'
 
 type Tab = 'toc' | 'thumbs'
 
@@ -116,6 +116,7 @@ export function BookmarkList(): React.JSX.Element {
             <span className="bm-text">
               <span className="bm-chapter">{b.chapter || pageOf(b) || t('untitled')}</span>
               {under(b) && <span className="bm-excerpt">{under(b)}</span>}
+              {isLost(b) && <span className="bm-lost">{t('wordsNotFound')}</span>}
             </span>
             <span className="bm-page">
               {kind === 'pdf' && b.chapter ? b.page : `${Math.round((b.progress ?? 0) * 100)}%`}
