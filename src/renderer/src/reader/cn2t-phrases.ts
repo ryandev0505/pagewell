@@ -16,8 +16,15 @@
  * Simplified one keeps them from matching (詩云 isn't 诗云): 詩云 became 詩雲, 干淨 幹淨, 州吁
  * 州籲. Each is one that recurs in those three books (of some 880 wrong changes, from 44,000
  * changes made), keyed as they write it; where OpenCC gets the Simplified word wrong as well
- * (判云, 里克, 寡人欲), that is put right too.
+ * (判云, 寡人欲, 挨打), that is put right too. A key in characters that Simplified text has as
+ * well must not be the end of one modern word and the start of the next: 里克 is in 队里克服 and
+ * 房间里克莱尔, 申后 in 三令五申后, 州吁 in 广州吁市民. Those names are kept only after what the
+ * book writes before them (named).
  */
+
+/** A name kept as it is after each of these characters, and nowhere else. */
+const named = (name: string, before: string): string[] => [...before].map((c) => `${c}${name} ${c}${name}`)
+
 export const PHRASES = [
   // 乾, dry
   '舌干 舌乾',
@@ -151,17 +158,27 @@ export const PHRASES = [
   '無可云證 無可云證',
   '无可云证 無可云證',
   // ...names: of a man (里克, 州吁, 余大先生), of a queen (申后), of a dynasty (夏后)
-  '里克 里克',
-  '州吁 州吁',
-  '申后 申后',
-  '重申后 重申後',
-  '引申后 引申後',
+  ...named('里克', '。，”“　拜迎敵惟圍聞謂許推'),
+  '大夫里克曰 大夫里克曰',
+  '大夫里克為 大夫里克為',
+  '在里克之 在里克之',
+  '于里克 於里克',
+  '与里克 與里克',
+  '斗里克 鬥里克',
+  '埃里克 埃里克',
+  ...named('州吁', '。”“！　衛將殺愛謂則說賊惡誤聞遇擒敬送住弟'),
+  '公子州吁 公子州吁',
+  '生子州吁 生子州吁',
+  '于州吁 於州吁',
+  '与州吁 與州吁',
+  ...named('申后', '。”說廢將進知恐伺得出'),
+  '不通申后 不通申后',
+  '搜出申后 搜出申后',
   '夏后商周 夏后商周',
   '余大先生 余大先生',
   '余二先生 余二先生',
   '余殷道 余殷道',
   '余有達 余有達',
-  '余有达 余有達',
   '余夔 余夔',
   '余敷道 余敷道',
   '余生員 余生員',
@@ -171,6 +188,7 @@ export const PHRASES = [
   '數里 數里',
   // ...了 after 明, not 明瞭 (我回 is OpenCC's, and would take the 回)
   '回明了 回明了',
+  '这回明了 這回明瞭',
   '我回明了 我回明了',
   '說明了 說明了',
   '問明了 問明了',
@@ -188,10 +206,9 @@ export const PHRASES = [
   '長吁 長吁',
   '寡人欲 寡人欲',
   '淨面皮 淨面皮',
-  '精打采 精打采',
-  '名表章 名表章',
+  '無精打采 無精打采',
+  '連名表章 連名表章',
   '凶報 凶報',
-  '凶报 凶報',
   '凶吉 凶吉',
   '回心 回心',
   '挨打 挨打',
