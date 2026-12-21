@@ -207,15 +207,16 @@ function FontList({
   const stop = fonts.some((f) => f.key === selected) ? selected : 'original'
 
   useEffect(() => void lookForFonts(), [])
-  // the font in use is in sight when the list opens, and when the installed ones come in
+  // the font in use is in sight when the list opens, or once it comes in with the installed ones
+  // (a list the reader has scrolled meanwhile stays where it is, if theirs is one of ours)
+  const listed = chosen === null || complete
   useEffect(() => {
     const box = boxRef.current
     const row = box?.querySelector<HTMLElement>('.rp-font.selected')
     if (!box || !row) return
     const top = row.getBoundingClientRect().top - box.getBoundingClientRect().top
     if (top < 0 || top + row.offsetHeight > box.clientHeight) box.scrollTop += top - (box.clientHeight - row.offsetHeight) / 2
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- not when another is chosen: that one is under the pointer
-  }, [complete])
+  }, [listed])
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLElement>): void => {
     const options = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="option"]')]
