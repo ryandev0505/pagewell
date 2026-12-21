@@ -502,6 +502,30 @@ export function fontLabel(choice: FontChoice, language: Language, script: Chines
   return typeof label === 'string' ? label : label[language]
 }
 
+/** An installed font's name in the font list. */
+export function installedLabel(font: PageFont, language: Language): string {
+  if (language === 'en') return font.family
+  return font.names[language] ?? font.names[language === 'zh-TW' ? 'zh-CN' : 'zh-TW'] ?? font.family
+}
+
+/**
+ * The installed fonts the font list offers after our own, by name: those for the book's
+ * characters first, for a Chinese book. Not the ones in the list already (新細明體, Georgia),
+ * unless one of them is the reader's choice, made for a book in the other characters.
+ */
+export function installedChoices(
+  looked: ReadonlyMap<string, PageFont | null>,
+  { chinese, script, language, chosen }: { chinese: boolean; script: ChineseScript; language: Language; chosen: string | null }
+): { family: string; label: string }[] {
+  const listed = new Set(FONT_CHOICES.map((f) => fontLabel(f, 'en', script)))
+  const collator = new Intl.Collator(language)
+  return [...looked.values()]
+    .filter((f) => f !== null && (f.family === chosen || !listed.has(f.family)))
+    .map((f) => ({ family: f!.family, label: installedLabel(f!, language), first: chinese && f![script] }))
+    .sort((a, b) => Number(b.first) - Number(a.first) || collator.compare(a.label, b.label))
+    .map(({ family, label }) => ({ family, label }))
+}
+
 /** The font families that come with Pagewell: scripts/copy-fonts.mjs writes a stylesheet for each. */
 export const BUNDLED_FAMILIES: readonly string[] = [
   'Folio Charis',

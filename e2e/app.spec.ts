@@ -859,7 +859,8 @@ test.describe.serial('Pagewell', () => {
     await waitReady(reader)
     await reader.click('button[aria-label="閱讀設定"]')
     await reader.click('.rp-expander')
-    const keys = await reader.locator('.rp-font').evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.font))
+    // (those installed on this PC follow: installed-fonts.spec.ts)
+    const keys = await reader.locator('.rp-font:not([data-font^="local:"])').evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.font))
     expect(keys).toEqual([
       'original',
       'georgia',
