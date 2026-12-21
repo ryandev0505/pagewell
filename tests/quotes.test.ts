@@ -46,7 +46,7 @@ describe('textOffset', () => {
 
 describe('quoteAt and pageQuoteAt', () => {
   const words = Array.from({ length: 30 }, (_, i) => `word${i}`).join(' ')
-  const b = body(`<p>${words}</p><p>The   highlighted\n  wo­rds here.</p><p>${words}</p>`)
+  const b = body(`<p>${words}</p><p>The   highlighted\n  wo\u00adrds here.</p><p>${words}</p>`)
   const chapter = chapterText(b as unknown as Node)
   const start = chapter.text.indexOf('The')
   const end = chapter.text.indexOf('here.') + 'here.'.length
@@ -88,7 +88,7 @@ describe('fold, sameWords and sameStart', () => {
     expect(fold('“Don’t—go,” she said.')).toBe(fold('"Don\'t-go," she\nsaid.'))
     expect(sameWords('ＡＢＣ，１２３', 'abc,123')).toBe(true)
     expect(sameWords('「你好」——他說', '“你好”──他說')).toBe(true)
-    expect(sameWords('be­gin​ning', 'beginning')).toBe(true)
+    expect(sameWords('be\u00adgin\u200bning', 'beginning')).toBe(true)
     expect(sameWords('the cat', 'the hat')).toBe(false)
   })
 
