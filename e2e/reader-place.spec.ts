@@ -478,7 +478,7 @@ test.describe.serial('The place a reader is at', () => {
   test('highlights and bookmarks keep the words they are on, as the book file has them', async () => {
     const book = await ctx.library.evaluate(async () => (await window.folio.getLibrary()).books.find((b) => b.title.includes('Wonderland'))!)
     const data = (): Promise<any> => ctx.library.evaluate((id) => window.folio.getBookData(id), book.id)
-    const fold = (text: string): string => text.replace(/[\s­​⁠]+/g, '')
+    const fold = (text: string): string => text.replace(/[\s\u00ad\u200b\u2060]+/g, '')
     await ctx.library.evaluate((id) => window.folio.saveBookData(id, { annotations: [], bookmarks: [] } as never), book.id)
     let { reader } = await openAt('Wonderland', 3, 1)
     /** The n-th paragraph of the page in view: a range of its first words, its CFI and its words as shown. */
@@ -506,7 +506,7 @@ test.describe.serial('The place a reader is at', () => {
               contents.window.getSelection().addRange(range)
               doc.dispatchEvent(new Event('selectionchange'))
             }
-            return { cfi: contents.cfiFromRange(range), text: range.toString().replace(/[­​⁠]/g, '').trim() }
+            return { cfi: contents.cfiFromRange(range), text: range.toString().replace(/[\u00ad\u200b\u2060]/g, '').trim() }
           }
           return null
         },
