@@ -28,24 +28,29 @@ async function waitReady(page: Page): Promise<void> {
 }
 
 /**
- * Waits until the page has been still for a while: the reading area's size and the place shown
- * the same at two looks 400 ms apart. A page set again for a new size of window or type moves
- * meanwhile, and a click on it or a turn of it can go with it, as a reader would see; a reader
- * waits for the page, and so does a test.
+ * Waits until the page has been still for a while, and says where it is: the reading area's size
+ * and the place shown the same at two looks 400 ms apart, with nothing left for epub.js to do. A
+ * page set again for a new size of window or type moves meanwhile, and a click on it or a turn of
+ * it can go with it, as a reader would see; a reader waits for the page, and so does a test.
+ * (Until the page set again is drawn, the place is still the one the page before it was at.)
  */
-async function pageStill(page: Page): Promise<void> {
-  const look = (): Promise<string> =>
+async function pageStill(page: Page): Promise<string> {
+  const look = (): Promise<{ place: string; page: string; busy: boolean }> =>
     page.evaluate(() => {
       const stage = document.querySelector('.reader-viewport')!
-      return `${stage.clientWidth}×${stage.clientHeight}×${(window as any).__folioReader.useReader.getState().relocation?.location}`
+      const { useReader, getEngine } = (window as any).__folioReader
+      const place = useReader.getState().relocation?.location ?? ''
+      return { place, page: `${stage.clientWidth}×${stage.clientHeight}×${place}`, busy: !!getEngine()?.rendition?.q?.running }
     })
-  let last = ''
+  let last = { place: '', page: '', busy: true }
   await expect
     .poll(async () => {
-      const [was, now] = [last, (last = await look())]
-      return was === now
+      const was = last
+      last = await look()
+      return !was.busy && !last.busy && !!last.place && was.page === last.page
     }, { intervals: [400] })
     .toBe(true)
+  return last.place
 }
 
 const typeSize = (page: Page): Promise<number> => page.evaluate(() => (window as any).__folioReader.getEngine().settings.fontSize)
@@ -1273,21 +1278,10 @@ test.describe.serial('Pagewell', () => {
     await expect(pane.locator('.segmented-pivot[aria-label="捲動方式"]')).toHaveCount(0)
     await expect.poll(marked, { timeout: 15_000 }).toBe('东胜神洲')
     await reader.keyboard.press('Escape')
-    // the page settles after the switch: the same place twice in a row
-    const settled = async (): Promise<string> => {
-      let last = ''
-      for (let i = 0; i < 30; i++) {
-        const now = (await readerState(reader)).relocation?.location ?? ''
-        if (now && now === last) return now
-        last = now
-        await reader.waitForTimeout(300)
-      }
-      return last
-    }
-    const before = await settled()
+    const before = await pageStill(reader)
     await reader.keyboard.press('ArrowLeft')
     await expect.poll(async () => (await readerState(reader)).relocation.location).not.toBe(before)
-    const after = await settled()
+    const after = await pageStill(reader)
     // the left arrow went forward (page numbers can be refined meanwhile, so compare places)
     expect(await reader.evaluate(([a, b]) => (window as any).__folioReader.getEngine().cfiHelper.compare(a, b), [after, before])).toBe(1)
     await reader.keyboard.press('ArrowRight')
@@ -1302,11 +1296,11 @@ test.describe.serial('Pagewell', () => {
       win.setBounds({ ...bounds, width: bounds.width - 80 })
     })
     await reader.waitForTimeout(1500)
-    const resized = await settled()
+    const resized = await pageStill(reader)
     await reader.click('button[aria-label="目錄"]')
     await reader.click('.toc-row >> nth=1')
     await expect.poll(async () => (await readerState(reader)).relocation.location).not.toBe(resized)
-    await settled()
+    await pageStill(reader)
     const page = await reader.evaluate(() => {
       const manager = (window as any).__folioReader.getEngine().rendition.manager
       return { top: manager.container.scrollTop as number, height: manager.layout.height as number }
@@ -2292,17 +2286,6 @@ test.describe.serial('Pagewell books as publishers make them', () => {
           const root = (document.querySelector('.reader-viewport iframe') as HTMLIFrameElement | null)?.contentDocument?.documentElement
           return root ? getComputedStyle(root).writingMode : ''
         })
-      // the page settles: the same place twice in a row
-      const settled = async (): Promise<string> => {
-        let last = ''
-        for (let i = 0; i < 30; i++) {
-          const now = (await readerState(reader)).relocation?.location ?? ''
-          if (now && now === last) return now
-          last = now
-          await reader.waitForTimeout(300)
-        }
-        return last
-      }
       const compare = (a: string, b: string): Promise<number> =>
         reader.evaluate(([x, y]) => (window as any).__folioReader.getEngine().cfiHelper.compare(x, y), [a, b])
 
@@ -2311,13 +2294,13 @@ test.describe.serial('Pagewell books as publishers make them', () => {
       await expect(reader.locator('.reader-root.is-vertical')).toHaveCount(1)
       await expect.poll(shown).toContain('蓋聞天地之數')
       // the left arrow goes on, to a page with text on it
-      const first = await settled()
+      const first = await pageStill(reader)
       const firstPage = await shown()
       // ...the first page's text ends where the page does: its long first paragraph runs on
       expect(firstPage.length).toBeLessThan(1500)
       await reader.keyboard.press('ArrowLeft')
       await expect.poll(async () => (await readerState(reader)).relocation.location).not.toBe(first)
-      const second = await settled()
+      const second = await pageStill(reader)
       expect(await compare(second, first)).toBe(1)
       await expect.poll(async () => (await shown()).length).toBeGreaterThan(200)
       // ...and the second page's starts where it does, not at the start of that paragraph
@@ -2337,10 +2320,10 @@ test.describe.serial('Pagewell books as publishers make them', () => {
       await expect(reader.locator('.reader-root.is-vertical')).toHaveCount(0)
       await reader.keyboard.press('Escape')
       await expect.poll(shown).toContain('蓋聞天地之數')
-      const start = await settled()
+      const start = await pageStill(reader)
       await reader.keyboard.press('ArrowRight')
       await expect.poll(async () => (await readerState(reader)).relocation.location).not.toBe(start)
-      expect(await compare(await settled(), start)).toBe(1)
+      expect(await compare(await pageStill(reader), start)).toBe(1)
       await expect.poll(async () => (await shown()).length).toBeGreaterThan(200)
       await reader.close()
 
