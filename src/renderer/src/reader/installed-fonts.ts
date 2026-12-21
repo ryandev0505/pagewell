@@ -13,6 +13,8 @@ import type { InstalledFont, ReaderSettings } from '@shared/types'
 export interface PageFont extends InstalledFont {
   /** for text in each script, its own ellipsis and dash (and “ in Simplified) are a Chinese font's: a character wide, the dots in the middle */
   ownMarks: Record<ChineseScript, boolean>
+  /** a Chinese font's whole sizes, in screen pixels, to keep off where another is near: those drawn from bitmaps, or a character wider than the size (oddSizes) */
+  avoid: number[]
 }
 
 const PREFIX = 'local:'
@@ -53,6 +55,18 @@ const LATIN = 'mmmmmwwwiil 0123 WAVE'
  */
 const GENERIC = ['monospace', 'serif', 'sans-serif']
 
+/**
+ * The sizes at which a Chinese font draws a character wider than its size. One made to a fixed
+ * pitch, two Latin letters to a Chinese character, has whole pixels for each letter: 細明體 draws
+ * 17 px text 18 px wide, as it does 18 px text, so two text sizes had the same lines.
+ */
+export function oddSizes(widthAt: (px: number) => number): number[] {
+  const odd = (px: number): boolean => widthAt(px) !== px
+  // (two sizes tell: a font that isn't so made is the usual one)
+  if (!odd(17) && !odd(21)) return []
+  return Array.from({ length: 53 }, (_, i) => 12 + i).filter(odd)
+}
+
 let canvas: CanvasRenderingContext2D | null = null
 
 /** Asks CSS for a font, and how it draws the marks Chinese text shares with Latin text; null if it isn't found. */
@@ -70,7 +84,14 @@ function measured(font: InstalledFont): PageFont | null {
   const wide = (mark: string): boolean => context.measureText(mark).width >= 0.85 * MEASURED
   // (dots on the baseline rise to about a tenth of the size; in the middle of the line, to 0.38 or more)
   const hant = font.han && wide('…') && wide('—') && context.measureText('…').actualBoundingBoxAscent > 0.25 * MEASURED
-  return { ...font, ownMarks: { hant, hans: hant && wide('“') } }
+  const ownMarks = { hant, hans: hant && wide('“') }
+  const odd = !font.han
+    ? []
+    : oddSizes((px) => {
+        context.font = `${px}px ${name}`
+        return Math.round(context.measureText('國').width * 100) / 100
+      })
+  return { ...font, ownMarks, avoid: [...new Set([...font.bitmaps, ...odd])].sort((a, b) => a - b) }
 }
 
 let listed: Promise<InstalledFont[]> | null = null

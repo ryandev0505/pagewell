@@ -23,7 +23,7 @@ import {
   TEXT_SCALE,
   textStyle
 } from '../src/renderer/src/reader/themes'
-import { chosenFamilies, cssFamily, installedFamily, installedKey, type PageFont, useInstalledFonts } from '../src/renderer/src/reader/installed-fonts'
+import { chosenFamilies, cssFamily, installedFamily, installedKey, oddSizes, type PageFont, useInstalledFonts } from '../src/renderer/src/reader/installed-fonts'
 import { DEFAULT_READER_SETTINGS, type ReaderSettings, type TypeStyleId } from '../src/shared/types'
 import { LATIN } from '../scripts/latin-faces.mjs'
 import { notoSerifScFaces } from '../scripts/noto-serif-sc-faces.mjs'
@@ -500,6 +500,7 @@ describe('an installed font', () => {
     vertical: false,
     bitmaps: [],
     ownMarks: { hant: false, hans: false },
+    avoid: facts.bitmaps ?? [],
     ...facts
   })
   const chinese = { han: true, hant: true, vertical: true, ownMarks: { hant: true, hans: true } }
@@ -552,6 +553,16 @@ describe('an installed font', () => {
     expect(engineSettings(choose('MingLiU', 'ming'), 'epub').fontSize).toBe(100)
     useInstalledFonts.setState((s) => ({ looked: new Map([...s.looked, ['SimSun', font('SimSun', { ...chinese, bitmaps: [12, 13, 14, 15, 16, 17] })]]) }))
     expect(screenFit(shown('SimSun', 'ming'), 'hant', at(80))).toEqual({ px: 15.36, bitmapFree: false })
+    // 細明體 sets 17 px text as wide as 18: 80% keeps its own size, and lines of its own
+    const even = [14, 16, 18, 20, 22, 24, 26]
+    const odd = oddSizes((px) => (px % 2 ? px + 1 : px))
+    useInstalledFonts.setState((s) => ({ looked: new Map([...s.looked, ['MingLiU', font('MingLiU', { ...chinese, avoid: [...[12, 13, 15, 16, 20], ...odd] })]]) }))
+    const drawn = [70, 80, 90, 100, 110, 120, 135].map((size) => {
+      const px = Math.round(screenFit(ming, 'hant', at(size)).px)
+      return px % 2 ? px + 1 : px
+    })
+    expect(drawn).toEqual(even)
+    expect(oddSizes((px) => px)).toEqual([])
     // a Latin font before 書卷's 新細明體: the Chinese is kept off its bitmaps, as with Georgia
     expect(screenFit(shown('Courier New', 'classic'), 'hans', at(80))).toEqual(screenFit('georgia', 'hans', at(80)))
     expect(fontCss(shown('Courier New', 'classic'), 'hans', false, true)).toBe(`"Courier New", ${fontCss('georgia', 'hans', false, true)}`)
