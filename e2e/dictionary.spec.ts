@@ -36,9 +36,10 @@ async function select(page: Page, phrase: string, part = phrase): Promise<void> 
   // (a selection made while the page is set again is lost with the old one: select until it holds)
   await expect
     .poll(
-      async () => {
-        await page.evaluate(
+      () =>
+        page.evaluate(
           ({ phrase, part }) => {
+            const { useReader } = (window as any).__folioReader
             // the page holds soft hyphens and joiners the reader put in
             const pattern = (s: string): RegExp => new RegExp([...s].join('[\\u00ad\\u200b\\u2060]*'))
             for (const frame of document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')) {
@@ -54,18 +55,26 @@ async function select(page: Page, phrase: string, part = phrase): Promise<void> 
                 range.setEnd(node, whole.index + inner.index + inner[0].length)
                 const r = range.getBoundingClientRect()
                 if (at.left + r.left < 0 || at.left + r.right > innerWidth) continue
-                doc.getSelection()!.removeAllRanges()
-                doc.getSelection()!.addRange(range)
-                doc.dispatchEvent(new Event('selectionchange'))
-                return
+                // epub.js tells of a selection 250 ms after its last change, on a busy PC much
+                // later. Wait for that, by this page's own clock: selecting again sooner has it
+                // told of twice, and the second time puts away what the test has opened since.
+                return new Promise<string | null>((resolve) => {
+                  const done = (text: string | null): void => {
+                    stop()
+                    clearTimeout(lost)
+                    resolve(text)
+                  }
+                  const stop = useReader.subscribe((s: any) => s.selection && done(s.selection.text))
+                  const lost = setTimeout(() => done(null), 1000)
+                  doc.getSelection()!.removeAllRanges()
+                  doc.getSelection()!.addRange(range)
+                })
               }
             }
+            return null
           },
           { phrase, part }
-        )
-        await page.waitForTimeout(500)
-        return page.evaluate(() => (window as any).__folioReader.useReader.getState().selection?.text ?? null)
-      },
+        ),
       { timeout: 30_000 }
     )
     .toBe(part)
