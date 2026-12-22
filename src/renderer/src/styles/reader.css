@@ -1930,6 +1930,24 @@
 .pdfViewer .textLayer ::selection {
   background: rgba(0, 110, 255, 0.22);
 }
+/* What a search found, in the marker yellow it has in any other book (epub-engine.ts), and the
+   other places faintly: pdf.js's own purple for those stood out more than the one gone to. */
+@media not (forced-colors: active) {
+  .pdfViewer .textLayer .highlight {
+    --highlight-bg-color: rgba(242, 194, 48, 0.28);
+    --highlight-selected-bg-color: rgba(242, 194, 48, 0.75);
+  }
+  .pdfViewer .textLayer:has(.highlight) {
+    mix-blend-mode: multiply;
+  }
+  .pdf-tint-dark .pdfViewer .textLayer .highlight {
+    --highlight-bg-color: rgba(227, 181, 36, 0.24);
+    --highlight-selected-bg-color: rgba(227, 181, 36, 0.55);
+  }
+  .pdf-tint-dark .pdfViewer .textLayer:has(.highlight) {
+    mix-blend-mode: normal;
+  }
+}
 
 /* Rice paper: a subtle fibre texture behind the (transparent) pages */
 .reader-root.textured {
