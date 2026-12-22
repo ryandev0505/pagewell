@@ -227,6 +227,8 @@ describe('turning sync on where both libraries have the book', () => {
     await library(pcA, { annotations: [mark('2')] }, 2)
     const store = new LibraryStore(pcB, 'en', { backupDir: src })
     store.snapshot()
+    // (Windows' clock moves on every 16 ms: within one step nothing tells which file came first)
+    await new Promise((resolve) => setTimeout(resolve, 50))
     turnOn()
     store.snapshot()
     const [day] = readdirSync(src).filter((n) => /^\d{4}-/.test(n))
