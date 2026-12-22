@@ -689,9 +689,9 @@ export class LibraryStore {
     this.readingTimer = setTimeout(() => this.flushLibrary(), READING_SAVE_MS)
   }
 
-  /** Writes library.json now if a change waits for it (a reader window closed: its place, its size). */
+  /** Writes library.json now if a change waits for it (a reader window closed: its place, its size), or couldn't be written. */
   flushReading(): void {
-    if (this.readingTimer || this.saveTimer) this.flushLibrary()
+    if (this.readingTimer || this.saveTimer || this.saveFailures.has(this.libraryFile)) this.flushLibrary()
   }
 
   flushLibrary(): void {
@@ -712,27 +712,32 @@ export class LibraryStore {
   /** Tries the saves again (after the reader freed space, say); true when everything was saved. */
   retrySave(): boolean {
     this.flushAll()
-    // a book's data that failed to save and hasn't changed since is written again too
-    for (const path of [...this.saveFailures.keys()]) {
-      if (path === this.libraryFile) continue
-      const id = basename(path, '.json')
-      const data = this.bookData.get(id)
-      if (data && this.getBook(id) && !this.bookDataIssues.has(id)) this.writeJson(path, data)
-      else this.setSaveFailure(path, null)
+    // (one that can't be written this session, or was removed since, is no failure to show)
+    for (const id of this.unsavedBooks()) {
+      if (!this.bookData.has(id) || !this.getBook(id) || this.bookDataIssues.has(id)) this.setSaveFailure(join(this.dataDir, `${id}.json`), null)
     }
     return !this.health.saveFailure
   }
 
-  /** JSON this process last wrote to each file, so the sync watcher can skip its own writes. */
+  /** The books whose data couldn't be saved the last time. */
+  private unsavedBooks(): string[] {
+    return [...this.saveFailures.keys()].filter((path) => path !== this.libraryFile).map((path) => basename(path, '.json'))
+  }
+
+  /** JSON this process last wrote to each file, or read in a book's, so the sync watcher tells another PC's. */
   private written = new Map<string, string>()
   private watcher: FSWatcher | null = null
+  private onExternalChange: ((change: { library: boolean; bookId?: string }) => void) | undefined
   private watchTimers = new Map<string, NodeJS.Timeout>()
 
   private writeJson(path: string, data: unknown): boolean {
     if (this.closed) return false
     const json = JSON.stringify(data)
+    const before = this.written.get(path)
     this.written.set(path, json)
     const failure = writeJsonSafe(path, json)
+    if (failure && before === undefined) this.written.delete(path)
+    else if (failure) this.written.set(path, before!)
     this.setSaveFailure(path, failure)
     if (!failure && Date.now() - this.snapshotAt > SNAPSHOT_EVERY_MS) this.snapshot()
     return !failure
@@ -745,6 +750,7 @@ export class LibraryStore {
    */
   watchExternalChanges(onChange: (change: { library: boolean; bookId?: string }) => void): void {
     if (this.watcher) return
+    this.onExternalChange = onChange
     try {
       this.watcher = watch(this.root, { recursive: true }, (_event, name) => {
         if (!name) return
@@ -795,7 +801,7 @@ export class LibraryStore {
     // read as far as that says (another PC's library.json can be older than it)
     for (const book of next.books) {
       const progress = this.pendingProgress.get(book.id) ?? this.bookData.get(book.id)?.progress
-      if (typeof progress === 'number') book.progress = progress
+      if (typeof progress === 'number') book.progress = Math.min(1, Math.max(0, progress))
     }
     this.state = next
     this.written.set(this.libraryFile, json)
@@ -808,23 +814,54 @@ export class LibraryStore {
     return true
   }
 
-  /** Drops the cached data of a book changed by another PC; false when nothing changed. */
+  /** Takes the data of a book changed by another PC; false when nothing changed. */
   reloadBookData(id: string): boolean {
     const book = this.getBook(id)
     const file = join(this.dataDir, `${id}.json`)
-    // (a change made here waits to be written, or to be tried again)
-    if (!book || this.dataTimers.has(id) || this.saveFailures.has(file)) return false
-    let json: string
-    try {
-      json = readFileSync(file, 'utf8')
-    } catch {
-      return false
+    // (a change made here waits to be written)
+    if (!book || this.dataTimers.has(id)) return false
+    if (this.saveFailures.has(file) && this.bookData.has(id)) {
+      if (!this.mergeUnsaved(id)) return false
+      this.scheduleDataSave(id)
+    } else {
+      let json: string
+      try {
+        json = readFileSync(file, 'utf8')
+      } catch {
+        return false
+      }
+      if (json === this.written.get(file)) return false
+      this.written.set(file, json)
+      this.bookData.delete(id)
     }
-    if (json === this.written.get(file)) return false
-    this.written.set(file, json)
-    this.bookData.delete(id)
     const { progress } = this.getBookData(id)
-    if (typeof progress === 'number') book.progress = progress
+    if (typeof progress === 'number') book.progress = Math.min(1, Math.max(0, progress))
+    return true
+  }
+
+  /** When each book's data was last changed here. */
+  private dataChangedAt = new Map<string, number>()
+
+  /**
+   * A book's data that couldn't be saved, with what another PC has written to its file since:
+   * the highlights of both. Written whole over the file, it took away what the other PC had
+   * made, for as long as the save had been waiting. False when the file is as it was.
+   */
+  private mergeUnsaved(id: string): boolean {
+    const file = join(this.dataDir, `${id}.json`)
+    const read = readTextFile(file)
+    if (read.kind !== 'ok' || read.text === this.written.get(file)) return false
+    const theirs = parseJson(read.text)
+    // (half of a file on its way: the rest is told of too)
+    if (!isBookDataShape(theirs)) return false
+    let theirsNewer = false
+    try {
+      theirsNewer = statSync(file).mtimeMs > (this.dataChangedAt.get(id) ?? 0)
+    } catch {
+      // gone again
+    }
+    this.written.set(file, read.text)
+    this.bookData.set(id, mergeBookData(this.getBookData(id), bookDataFrom(theirs), theirsNewer, true))
     return true
   }
 
@@ -968,7 +1005,7 @@ export class LibraryStore {
 
   flushAll(): void {
     // book data first: it holds the most recent edits (position, highlights)
-    for (const id of [...this.dataTimers.keys()]) this.flushBookData(id)
+    for (const id of new Set([...this.dataTimers.keys(), ...this.unsavedBooks()])) this.flushBookData(id)
     this.flushLibrary()
     this.snapshot()
   }
@@ -1575,6 +1612,7 @@ export class LibraryStore {
       if (isBookDataShape(value)) {
         // the last good copy, for the day this one is damaged
         this.refreshCopy(`${file}.bak`, read.text, bookDataItemCount)
+        this.written.set(file, read.text)
         return bookDataFrom(value)
       }
     }
@@ -1655,24 +1693,31 @@ export class LibraryStore {
     if (!Object.keys(patch).length) return this.getBookData(id)
     const data = { ...this.getBookData(id), ...patch }
     this.bookData.set(id, data)
-    if (this.closed) return data
-    const timer = this.dataTimers.get(id)
-    if (timer) clearTimeout(timer)
+    this.dataChangedAt.set(id, Date.now())
+    this.scheduleDataSave(id)
+    return data
+  }
+
+  private scheduleDataSave(id: string): void {
+    if (this.closed) return
+    clearTimeout(this.dataTimers.get(id))
     this.dataTimers.set(
       id,
       setTimeout(() => this.flushBookData(id), 400)
     )
-    return data
   }
 
   /** Writes a book's data now if a change of it waits to be written, or couldn't be. */
   flushBookData(id: string): void {
     const file = join(this.dataDir, `${id}.json`)
     const timer = this.dataTimers.get(id)
+    const failed = this.saveFailures.has(file)
     // (written for nothing, it could replace what another PC has just written)
-    if (!timer && !this.saveFailures.has(file)) return
+    if (!timer && !failed) return
     clearTimeout(timer)
     this.dataTimers.delete(id)
+    // (what came while the save waited, if the watcher hasn't told of it: the window shows it too)
+    if (failed && this.bookData.has(id) && !this.bookDataIssues.has(id) && this.mergeUnsaved(id)) this.onExternalChange?.({ library: false, bookId: id })
     const data = this.bookData.get(id)
     // a data file that couldn't be read is never written over this session
     if (data && this.getBook(id) && !this.bookDataIssues.has(id)) this.writeJson(file, data)

@@ -576,6 +576,94 @@ describe('a reader window closes (saveBookDataSync, then the window is gone)', (
     })
   }
 
+  describe('while a save waits to be tried again, and another PC writes the file', () => {
+    /** The book at page 50 with three highlights; a fourth made here, and the save of it failed. */
+    const unsaved = async (): Promise<{ store: LibraryStore; id: string; data: string; theirs: (page: number, notes: number[], later?: boolean) => void }> => {
+      const { store, id, data } = await reading()
+      mkdirSync(`${data}.tmp`)
+      store.saveBookData(id, { annotations: [1, 2, 3, 4].map(highlight) })
+      store.flushAll()
+      expect(store.getHealth().saveFailure).toBeTruthy()
+      rmSync(`${data}.tmp`, { recursive: true })
+      const theirs = (page: number, notes: number[], later = true): void => {
+        writeFileSync(data, JSON.stringify({ ...onDisk(data), ...P(page), annotations: notes.map(highlight) }))
+        const at = Date.now() / 1000 + (later ? 5 : -3600)
+        utimesSync(data, at, at)
+      }
+      return { store, id, data, theirs }
+    }
+    const ids = (d: { annotations: Annotation[] }): string[] => d.annotations.map((a) => a.id).sort()
+    const all = ['hl1', 'hl2', 'hl3', 'hl4', 'hl5', 'hl6']
+
+    it('the highlights of both are kept, and shown, as the watcher tells of it', async () => {
+      const { store, id, data, theirs } = await unsaved()
+      theirs(90, [1, 2, 3, 5, 6])
+      expect(store.reloadBookData(id)).toBe(true)
+      expect(ids(store.getBookData(id))).toEqual(all)
+      expect(store.getBookData(id).location).toBe('page 90')
+      store.flushAll()
+      expect(ids(onDisk(data))).toEqual(all)
+      expect(store.getHealth().saveFailure).toBeUndefined()
+    })
+
+    for (const [how, save] of [
+      ['a window closes', close],
+      ['Retry is pressed', (store: LibraryStore): boolean => store.retrySave()],
+      ['the app quits', (store: LibraryStore): void => store.flushAll()]
+    ] as const) {
+      it(`so they are when ${how} before the watcher has told of it`, async () => {
+        const { store, id, data, theirs } = await unsaved()
+        theirs(90, [1, 2, 3, 5, 6])
+        save(store, id)
+        expect(ids(onDisk(data))).toEqual(all)
+        expect(onDisk(data).location).toBe('page 90')
+        expect(ids(store.getBookData(id))).toEqual(all)
+      })
+    }
+
+    it('the place read to last wins: an older file brings its highlights only', async () => {
+      const { store, id, theirs } = await unsaved()
+      theirs(20, [1, 5], false)
+      expect(store.reloadBookData(id)).toBe(true)
+      expect(store.getBookData(id).location).toBe('page 50')
+      expect(ids(store.getBookData(id))).toEqual(['hl1', 'hl2', 'hl3', 'hl4', 'hl5'])
+    })
+
+    it('half of a file on its way is not taken, nor written over by the watcher', async () => {
+      const { store, id, data } = await unsaved()
+      const half = readFileSync(data, 'utf8').slice(0, 40)
+      writeFileSync(data, half)
+      expect(store.reloadBookData(id)).toBe(false)
+      expect(readFileSync(data, 'utf8')).toBe(half)
+      expect(ids(store.getBookData(id))).toEqual(['hl1', 'hl2', 'hl3', 'hl4'])
+    })
+
+    it('one PC alone: a highlight deleted stays deleted when the save is tried again', async () => {
+      const { id } = await libraryWithNotes()
+      const store = open()
+      const path = join(dir, 'data', `${id}.json`)
+      expect(store.getBookData(id).annotations).toHaveLength(3)
+      mkdirSync(`${path}.tmp`)
+      store.saveBookData(id, { annotations: [1, 2].map(highlight) })
+      store.flushAll()
+      rmSync(`${path}.tmp`, { recursive: true })
+      expect(store.reloadBookData(id)).toBe(false)
+      store.flushAll()
+      expect(ids(onDisk(path))).toEqual(['hl1', 'hl2'])
+    })
+  })
+
+  it('a library.json that could not be written is written as a window closes', async () => {
+    const { store, id } = await reading()
+    const path = join(dir, 'library.json')
+    mkdirSync(`${path}.tmp`)
+    store.createCollection('Made', [id])
+    store.flushLibrary()
+    rmSync(`${path}.tmp`, { recursive: true })
+    close(store, id)
+    expect(readFileSync(path, 'utf8')).toContain('"Made"')
+  })
+
   it('the shelf says how far the book itself is read, whatever an older library.json says', async () => {
     const { store, id, data } = await reading()
     const path = join(dir, 'library.json')
