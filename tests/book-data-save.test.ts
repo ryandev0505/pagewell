@@ -44,7 +44,8 @@ describe('a derived save', () => {
       for (const d of [dir, src]) rmSync(d, { recursive: true, force: true })
     })
 
-    it('saves the change as any other, and leaves updatedAt as it is', async () => {
+    // (that a highlight's updatedAt stays is the reader's doing: reader-store.test.ts)
+    it('saves the change as any other', async () => {
       const { LibraryStore } = await import('../src/main/library-store')
       const store = new LibraryStore(dir, 'en')
       mkdirSync(src, { recursive: true })
