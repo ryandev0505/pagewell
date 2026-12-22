@@ -1,3 +1,4 @@
+import { crc32, deflateSync } from 'zlib'
 import { _electron as electron, ElectronApplication, expect, Page, test } from '@playwright/test'
 import { mkdtempSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
@@ -236,4 +237,24 @@ export async function overlap(page: Page, a: string, b: string): Promise<boolean
     },
     [a, b]
   )
+}
+
+/** A PNG of black, one bit a pixel: a few KB, however large it is. (Or eight bits a pixel, all of one grey, or one colour.) */
+export function blackPng(width: number, height = width, grey?: number, colour?: number[]): Buffer {
+  const chunk = (type: string, data: Buffer): Buffer => {
+    const out = Buffer.alloc(12 + data.length)
+    out.writeUInt32BE(data.length, 0)
+    out.write(type, 4, 'ascii')
+    data.copy(out, 8)
+    out.writeUInt32BE(crc32(out.subarray(4, 8 + data.length)) >>> 0, 8 + data.length)
+    return out
+  }
+  const header = Buffer.alloc(13)
+  header.writeUInt32BE(width, 0)
+  header.writeUInt32BE(height, 4)
+  header[8] = grey === undefined && !colour ? 1 : 8
+  header[9] = colour ? 2 : 0
+  const row = 1 + (colour ? width * 3 : grey === undefined ? Math.ceil(width / 8) : width)
+  const rows = deflateSync(Buffer.alloc(height * row).map((_, i) => (i % row ? (colour?.[((i % row) - 1) % 3] ?? grey ?? 0) : 0)))
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', header), chunk('IDAT', rows), chunk('IEND', Buffer.alloc(0))])
 }

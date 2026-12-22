@@ -8,6 +8,10 @@ declare module 'epubjs/src/book' {
   const Book: { prototype: Record<string, unknown> }
   export default Book
 }
+declare module 'epubjs/src/resources' {
+  const Resources: { prototype: Record<string, unknown> }
+  export default Resources
+}
 declare module 'epubjs/src/utils/path' {
   export default class Path {
     constructor(url: string)

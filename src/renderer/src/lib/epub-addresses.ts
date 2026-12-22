@@ -1,0 +1,96 @@
+// The addresses of a book's pictures, fonts and styles in its chapters and style sheets. The page
+// is shown outside the book, so epub.js gives each file an address of its own (blob:…) and puts
+// that in place of the one the book has. It did so letter by letter, wherever the name stood: with
+// a 1.jpg beside the chapter, 11.jpg became 1blob:… and wasn't shown, nor did a book about web
+// pages keep "style.css" in its text.
+
+/** The address to use for one that a chapter or a style sheet has, if it is a file of the book's. */
+export type Readdress = (address: string) => string | undefined
+
+/** A path as others may write it: no ./, no detour (a/../), its %20 a space. */
+function plain(path: string): string {
+  let name = path
+  try {
+    name = decodeURIComponent(path)
+  } catch {
+    // (a % that is only a %)
+  }
+  const parts: string[] = []
+  for (const part of name.split('/')) {
+    if (part === '.') continue
+    if (part === '..' && parts.length && parts.at(-1) !== '..' && parts.at(-1) !== '') parts.pop()
+    else parts.push(part)
+  }
+  return parts.join('/')
+}
+
+/**
+ * @param paths the book's files, from where the chapter or the style sheet is
+ * @param addresses the address each is at now
+ */
+export function readdress(paths: string[], addresses: (string | undefined)[]): Readdress {
+  const exact = new Map<string, string>()
+  // (a book made on Windows can write Pic1.JPG for pic1.jpg, the same file there)
+  const inAnyCase = new Map<string, string>()
+  paths.forEach((path, i) => {
+    const address = addresses[i]
+    if (!path || !address) return
+    const name = plain(path)
+    if (!exact.has(name)) exact.set(name, address)
+    if (!inAnyCase.has(name.toLowerCase())) inAnyCase.set(name.toLowerCase(), address)
+  })
+  return (address) => {
+    const [, path, part] = /^([^?#]*)(?:\?[^#]*)?(#.*)?$/s.exec(address.trim()) ?? []
+    if (!path) return undefined
+    const name = plain(path)
+    const found = exact.get(name) ?? inAnyCase.get(name.toLowerCase())
+    return found && found + (part ?? '')
+  }
+}
+
+/** A style sheet, or the styles of an element, with the addresses in it. */
+export function readdressStyles(css: string, to: Readdress): string {
+  return css
+    .replace(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^"'()\s]+))\s*\)/gi, (whole, a?: string, b?: string, c?: string) => {
+      const found = to(a ?? b ?? c ?? '')
+      return found ? `url("${found}")` : whole
+    })
+    .replace(/(@import\s+)(?:"([^"]*)"|'([^']*)')/gi, (whole, before: string, a?: string, b?: string) => {
+      const found = to(a ?? b ?? '')
+      return found ? `${before}"${found}"` : whole
+    })
+}
+
+const ENTITIES: Record<string, string> = { '&amp;': '&', '&quot;': '"', '&lt;': '<', '&gt;': '>', '&apos;': "'" }
+const unescape = (value: string): string => value.replace(/&(?:amp|quot|lt|gt|apos);/g, (entity) => ENTITIES[entity])
+const escape = (value: string): string => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+
+/** Attributes that are words, though they may be the name of a file. */
+const WORDS = /^(?:alt|title|id|class|name|content|lang|xml:lang|label|summary|aria-.*)$/i
+
+function readdressAttribute(name: string, value: string, to: Readdress): string {
+  if (WORDS.test(name)) return value
+  if (/^(?:imagesrcset|srcset)$/i.test(name)) {
+    // (each address up to a space; what follows it, to a comma, is the size it is for)
+    return value.replace(/(^|,)(\s*)([^\s,][^\s]*?)(?=\s|,\s|,?$)/g, (whole, comma: string, space: string, address: string) => {
+      const found = to(address)
+      return found ? comma + space + found : whole
+    })
+  }
+  return /url\(/i.test(value) ? readdressStyles(value, to) : (to(value) ?? value)
+}
+
+/**
+ * A chapter's markup, as XMLSerializer writes it, with the addresses in its tags and styles. (It
+ * has no < in a value or a text, which keeps each step to one tag, whatever the markup.)
+ */
+export function readdressMarkup(markup: string, to: Readdress): string {
+  return markup.replace(/(<style\b[^<>]*>)((?:[^<]|<!\[CDATA\[|<!--)*)(<\/style>)|<[a-z][^\s/<>]*(?:\s[^<>]*)?>/gi, (tag, open?: string, css?: string, close?: string) => {
+    if (open !== undefined) return open + readdressStyles(css ?? '', to) + close
+    return tag.replace(/(\s)([^\s=/>]+)="([^"]*)"/g, (whole, space: string, name: string, value: string) => {
+      const own = unescape(value)
+      const now = readdressAttribute(name, own, to)
+      return now === own ? whole : `${space}${name}="${escape(now)}"`
+    })
+  })
+}

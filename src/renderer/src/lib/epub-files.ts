@@ -3,8 +3,10 @@
 import ePub, { Book } from 'epubjs'
 import Archive from 'epubjs/src/archive'
 import EpubBook from 'epubjs/src/book'
+import Resources from 'epubjs/src/resources'
 import Path from 'epubjs/src/utils/path'
 import type JSZip from 'jszip'
+import { type Readdress, readdress, readdressMarkup, readdressStyles } from './epub-addresses'
 import { closeEmptyElements, escapeAmpersands, forgivingZip } from './epub-repair'
 import { svgAsPage } from './svg-page'
 
@@ -119,6 +121,45 @@ function patchReadingOrder(): void {
   }
 }
 
+interface ResourcesProto {
+  settings: { archive?: ArchiveProto; resolver(href: string): string }
+  urls: string[]
+  replacements(): Promise<(string | undefined)[]>
+  createUrl(url: string): Promise<string>
+  replacementUrls: (string | undefined)[]
+  relativeTo(absolute: string): string[]
+  substitute(markup: string, url: string): string
+  createCssFile(href: string): Promise<string | undefined>
+}
+
+/** Each file of a book in its own place (epub-addresses.ts), in the chapters and in the style sheets. */
+function patchAddresses(): void {
+  const proto = (Resources as unknown as { prototype: ResourcesProto }).prototype
+  const { createCssFile } = proto
+  // A file that the book lists and doesn't have has no address, and keeps its
+  // place in the list: left out of it, each file after it was shown as the next one.
+  proto.replacements = async function (this: ResourcesProto) {
+    const address = (url: string): Promise<string | undefined> =>
+      this.createUrl(this.settings.resolver(url)).catch((err: unknown) => {
+        console.warn('a file of the book could not be read', url, err)
+        return undefined
+      })
+    return (this.replacementUrls = await Promise.all(this.urls.map(address)))
+  }
+  const from = (resources: ResourcesProto, url: string): Readdress => readdress(resources.relativeTo(url), resources.replacementUrls)
+  proto.substitute = function (this: ResourcesProto, markup, url) {
+    return readdressMarkup(markup, from(this, url))
+  }
+  proto.createCssFile = async function (this: ResourcesProto, href) {
+    // (a sheet from the web is epub.js's to pass over)
+    if (/^(?:[a-z][a-z0-9+.-]*:|\/)/i.test(href) || !this.settings.archive) return createCssFile.call(this, href)
+    const absolute = this.settings.resolver(href)
+    const css = await this.settings.archive.getText(absolute)?.catch(() => undefined)
+    if (css === undefined) return undefined
+    return URL.createObjectURL(new Blob([readdressStyles(css, from(this, absolute))], { type: 'text/css' }))
+  }
+}
+
 let applied = false
 
 function applyFilePatches(): void {
@@ -127,4 +168,5 @@ function applyFilePatches(): void {
   patchArchive()
   patchContents()
   patchReadingOrder()
+  patchAddresses()
 }
