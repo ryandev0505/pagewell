@@ -32,8 +32,10 @@ function normalize(text: string): string {
  * in Chinese: 三體 finds 三体, and 红楼梦 紅樓夢.
  */
 export function matchesQuery(book: BookRecord, query: string, oneForm?: (text: string) => string): boolean {
+  if (!query.trim()) return true
   const q = normalize(query.trim())
-  if (!q) return true
+  // (nothing that shows was typed: a soft hyphen)
+  if (!q) return false
   const texts = [book.title, book.author, book.part].map((text) => normalize(text ?? ''))
   if (texts.some((text) => text.includes(q))) return true
   return !!oneForm && texts.some((text) => oneForm(text).includes(oneForm(q)))

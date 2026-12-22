@@ -20,6 +20,13 @@ async function asCatalogued(query: string): Promise<string[]> {
   }
 }
 
+/** What a catalogue has for any of the terms, each book once. */
+async function askedFor(terms: string[], ask: (term: string) => Promise<StoreItem[]>): Promise<StoreItem[]> {
+  const answers = await Promise.allSettled(terms.map((term) => ask(encodeURIComponent(term))))
+  const items = answers.flatMap((a) => (a.status === 'fulfilled' ? a.value : []))
+  return [...new Map(items.map((item) => [item.source, item])).values()]
+}
+
 /** Search results for the title-bar search box: the library, free books and free audiobooks. */
 export function SearchView(): React.JSX.Element {
   const t = useT()
@@ -47,11 +54,13 @@ export function SearchView(): React.JSX.Element {
     const timer = setTimeout(() => {
       setLoading(true)
       void asCatalogued(q).then(async (terms) => {
-        const [audio, ...found] = await Promise.allSettled([librivoxBooks(`limit=12&title=%5E${encodeURIComponent(terms[0])}`), ...terms.map((term) => gutenbergBooks(`search=${encodeURIComponent(term)}`))])
+        const [found, audio] = await Promise.all([
+          askedFor(terms, (term) => gutenbergBooks(`search=${term}`)),
+          askedFor(terms, (term) => librivoxBooks(`limit=12&title=%5E${term}`))
+        ])
         if (cancelled) return
-        const items = found.flatMap((f) => (f.status === 'fulfilled' ? f.value : []))
-        setStore([...new Map(items.map((item) => [item.source, item])).values()].slice(0, 18))
-        setAudio(audio.status === 'fulfilled' ? audio.value : [])
+        setStore(found.slice(0, 18))
+        setAudio(audio)
         setLoading(false)
       })
     }, 400)
