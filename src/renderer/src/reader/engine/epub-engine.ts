@@ -34,10 +34,10 @@ import {
 } from '../chinese'
 import { applyEpubPatches, READER_STYLE_ID as STYLE_ID } from './epub-patches'
 import { isLockedEpub, LOCKED_BOOK } from './drm'
-import { aroundRange, dropOuterApostrophes, selectCjkWordAt, selectedText, snapSelectionToWords } from './text-ranges'
+import { aroundRange, copyWords, dropOuterApostrophes, selectCjkWordAt, selectedText, snapSelectionToWords } from './text-ranges'
 import { holdDocumentDashes } from './dashes'
 import { Hyphenator, hyphenateDocument, loadHyphenator, stripSoftHyphens } from './hyphenation'
-import { apostropheFont, bookApostrophes, copyBookText, showApostrophes, showsApostrophes, takenText, wideInPublishedFonts } from '../apostrophes'
+import { apostropheFont, bookApostrophes, showApostrophes, takenText, wideInPublishedFonts } from '../apostrophes'
 import { FixedPageManager } from './fixed-pages'
 import { InkPictures } from './ink-pictures'
 import { chapterStartAt, chapterStartFrom, DrawnThing, firstDrawn, PICTURES, sectionPage, targetIn } from './chapter-starts'
@@ -975,7 +975,7 @@ export class EpubEngine implements ReaderEngine {
       { passive: false }
     )
     doc.addEventListener('contextmenu', (e) => this.handleContextMenu(e, contents))
-    if (this.chinese) doc.addEventListener('copy', (e) => showsApostrophes(doc) && copyBookText(e, doc))
+    doc.addEventListener('copy', (e) => copyWords(e, doc))
     // a selection made with the mouse keeps whole words ("sit|ting" → "sitting")
     let pressed: MouseEvent | undefined
     doc.addEventListener('mousedown', (e) => (pressed = e.detail === 2 ? e : undefined))

@@ -1,4 +1,5 @@
-import { showsApostrophes, takenText } from '../apostrophes'
+import { copyBookText, showsApostrophes, takenText } from '../apostrophes'
+import { stripSoftHyphens } from './hyphenation'
 import { lineFlow, type LineFlow } from './notes'
 
 // CJK ideographs, kana, hangul, full-width forms and CJK punctuation are
@@ -121,7 +122,7 @@ export function selectCjkWordAt(doc: Document, x: number, y: number): void {
 }
 
 /** The elements whose text is read as one paragraph. */
-const PARAGRAPH = 'p, li, dd, dt, td, th, blockquote, figcaption, h1, h2, h3, h4, h5, h6, div, section, body'
+const PARAGRAPH = 'p, li, dd, dt, td, th, blockquote, figcaption, pre, h1, h2, h3, h4, h5, h6, div, section, body'
 /** How much of the paragraph on each side of a selection is enough to tell its line by. */
 const AROUND = 40
 
@@ -165,35 +166,76 @@ export function pageParts(rects: readonly Rect[], flow: LineFlow): Rect[] {
  */
 export function selectedText(selection: Selection): string {
   const range = selection.getRangeAt(0)
-  return (nearRuby(range) && wordsOf(range, '\n')) || selection.toString()
+  return (nearRuby(range) && wordsOf(range, true)) || selection.toString()
 }
 
-/** Whether there is ruby in the paragraphs a range is in. */
+/** Copying from the keyboard, as the selection's menu copies: words with ruby without their glosses. */
+export function copyWords(e: ClipboardEvent, doc: Document): void {
+  const selection = doc.getSelection()
+  if (!e.clipboardData || !selection?.rangeCount) return
+  const range = selection.getRangeAt(0)
+  const words = nearRuby(range) && wordsOf(range, true)
+  if (!words) {
+    if (showsApostrophes(doc)) copyBookText(e, doc)
+    return
+  }
+  const copy = document.createElement('div')
+  copy.append(document.importNode(range.cloneContents(), true))
+  for (const gloss of copy.querySelectorAll('rt, rp')) gloss.remove()
+  e.clipboardData.setData('text/plain', takenText(doc, stripSoftHyphens(words)))
+  e.clipboardData.setData('text/html', takenText(doc, copy.innerHTML))
+  e.preventDefault()
+}
+
+/** Whether there is ruby in a range, or before it in the paragraph it starts in. */
 function nearRuby(range: Range): boolean {
-  const { commonAncestorContainer: node } = range
+  const { startContainer: node, commonAncestorContainer: root } = range
   const el = node.nodeType === 1 ? (node as Element) : node.parentElement
-  return !!(el?.closest(PARAGRAPH) ?? el)?.querySelector('ruby')
+  if ((el?.closest(PARAGRAPH) ?? el)?.querySelector('ruby')) return true
+  return root.nodeType === 1 && [...(root as Element).querySelectorAll('ruby')].some((ruby) => range.intersectsNode(ruby))
 }
 
-/** The text a range shows, without the glosses of its ruby (and what a browser without ruby puts round them). */
-function wordsOf(range: Range, between: string): string {
+/**
+ * The text a range shows, without the glosses of its ruby (and what a browser without ruby puts
+ * round them). `lines`: as the browser gives a selection, with an end of line after each line of a
+ * poem and each paragraph, and a tab between the cells of a row; or else all in one.
+ */
+function wordsOf(range: Range, lines: boolean): string {
   const root = range.commonAncestorContainer
-  const walker = (root.ownerDocument ?? (root as Document)).createTreeWalker(root, NodeFilter.SHOW_TEXT)
-  const parts: string[] = []
+  const doc = root.ownerDocument ?? (root as Document)
+  const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT)
+  let words = ''
   let block: Element | null | undefined
-  for (let node = root.nodeType === 3 ? root : walker.nextNode(); node; node = walker.nextNode()) {
+  /** (the white space at the end of a line isn't shown) */
+  const endLine = (end: string): void => {
+    while (words.endsWith(' ')) words = words.slice(0, -1)
+    words += end
+  }
+  for (let node: Node | null = root.nodeType === 3 ? root : walker.nextNode(); node; node = walker.nextNode()) {
+    if (!range.intersectsNode(node)) continue
+    if (node.nodeType === 1) {
+      if (lines && (node as Element).localName === 'br') endLine('\n')
+      continue
+    }
     const el = node.parentElement
-    if (!range.intersectsNode(node) || !el || el.closest('rt, rp') || !el.checkVisibility()) continue
+    if (!el || el.closest('rt, rp') || !el.checkVisibility({ visibilityProperty: true })) continue
+    const style = doc.defaultView!.getComputedStyle(el)
+    if (style.userSelect === 'none') continue
     const { data } = node as Text
-    const text = data.slice(node === range.startContainer ? range.startOffset : 0, node === range.endContainer ? range.endOffset : data.length)
+    let text = data.slice(node === range.startContainer ? range.startOffset : 0, node === range.endContainer ? range.endOffset : data.length)
     const own = el.closest(PARAGRAPH)
     // (the white space of the markup between two paragraphs)
     if (own !== block && !text.trim()) continue
-    if (parts.length && own !== block) parts.push(between)
+    if (words && own !== block && lines) endLine(own?.matches('td, th') && own.parentElement === block?.parentElement ? '\t' : '\n')
     block = own
-    parts.push(text.replace(/\s+/g, ' '))
+    // (a program's lines are kept as they are)
+    if (!lines || !/^(pre|break)/.test(style.whiteSpaceCollapse)) {
+      text = text.replace(/\s+/g, ' ')
+      if (/\s/.test(words.slice(-1))) text = text.trimStart()
+    }
+    words += text
   }
-  return parts.join('').trim()
+  return words.trim()
 }
 
 /**
@@ -215,7 +257,7 @@ export function aroundRange(
     const r = doc.createRange()
     r.setStart(...from)
     r.setEnd(...to)
-    return nearRuby(r) ? wordsOf(r, '') : r.toString()
+    return nearRuby(r) ? wordsOf(r, false) : r.toString()
   }
   const first = paragraph(range.startContainer)
   const last = paragraph(range.endContainer)
