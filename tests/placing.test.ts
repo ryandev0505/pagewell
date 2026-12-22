@@ -169,7 +169,11 @@ describe('a highlight made before quotes were kept, in the same file', () => {
       // Chrome gives a selection that starts just after a ruby from the start of its line on
       { id: 'after', cfi: book.at(0, '道昨'), text: '花ㄏㄨㄚ瓣，不ㄅㄨˋ知ㄓ道昨' },
       { id: 'base', cfi: book.at(0, own('知(ㄓ)道')), text: '花ㄏㄨㄚ瓣，不ㄅㄨˋ知ㄓ道' },
-      { id: 'gloss', cfi: book.at(0, 'ㄏㄨㄚ'), text: 'ㄏㄨㄚ' }
+      { id: 'gloss', cfi: book.at(0, 'ㄏㄨㄚ'), text: 'ㄏㄨㄚ' },
+      // ...and from 1.11 on, the words are taken without them
+      { id: 'clean', cfi: book.at(0, own('雨(ㄩˇ)聲(ㄕㄥ)漸漸停了')), text: '雨聲漸漸停了' },
+      { id: 'petal', cfi: book.at(0, own('花(ㄏㄨㄚ)瓣')), text: '花瓣' },
+      { id: 'elsewhere', cfi: book.at(0, own('不(ㄅㄨˋ)知(ㄓ)道')), text: '雨聲漸' }
     ])
     expect(placed.across).toMatchObject({ state: 'same', quote: { exact: '雨聲漸漸停了' } })
     expect(placed.one).toMatchObject({ state: 'same', quote: { exact: '知' } })
@@ -177,6 +181,9 @@ describe('a highlight made before quotes were kept, in the same file', () => {
     expect(placed.base).toMatchObject({ state: 'same', quote: { exact: '知道' } })
     // (nothing of the text itself: no quote to take)
     expect(placed.gloss).toEqual({ state: 'kept' })
+    expect(placed.clean).toMatchObject({ state: 'same', quote: { exact: '雨聲漸漸停了' } })
+    expect(placed.petal).toMatchObject({ state: 'same', quote: { exact: '花瓣' } })
+    expect(placed.elsewhere.state).not.toBe('same')
   })
 
   it('keeps its place where the page hides words, or shows them in capitals', async () => {
