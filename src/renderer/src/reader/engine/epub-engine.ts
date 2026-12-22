@@ -35,7 +35,7 @@ import {
 } from '../chinese'
 import { applyEpubPatches, READER_STYLE_ID as STYLE_ID } from './epub-patches'
 import { isLockedEpub, LOCKED_BOOK } from './drm'
-import { aroundRange, dropOuterApostrophes, selectCjkWordAt, snapSelectionToWords } from './text-ranges'
+import { aroundRange, dropOuterApostrophes, selectCjkWordAt, selectedText, snapSelectionToWords } from './text-ranges'
 import { holdDocumentDashes } from './dashes'
 import { Hyphenator, hyphenateDocument, loadHyphenator, stripSoftHyphens } from './hyphenation'
 import { apostropheFont, bookApostrophes, copyBookText, showApostrophes, showsApostrophes, takenText, wideInPublishedFonts } from '../apostrophes'
@@ -2151,7 +2151,7 @@ export class EpubEngine implements ReaderEngine {
     const range = selection.getRangeAt(0)
     // the book's own text, without what the reader put into it
     const bookText = (shown: string): string => takenText(contents.document, stripSoftHyphens(shown))
-    const text = bookText(selection.toString()).trim()
+    const text = bookText(selectedText(selection)).trim()
     if (!text) return null
     const r = range.getBoundingClientRect()
     const frame = contents.window.frameElement as HTMLElement | null

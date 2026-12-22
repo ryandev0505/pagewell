@@ -159,6 +159,44 @@ export function pageParts(rects: readonly Rect[], flow: LineFlow): Rect[] {
 }
 
 /**
+ * The words of a selection. Where there is ruby, the browser's text of it won't do: it has each
+ * gloss among the words (花ㄏㄨㄚ瓣 for 花瓣, which no dictionary has), and of a selection that
+ * starts just after a ruby all that stands before it on its line too.
+ */
+export function selectedText(selection: Selection): string {
+  const range = selection.getRangeAt(0)
+  return (nearRuby(range) && wordsOf(range, '\n')) || selection.toString()
+}
+
+/** Whether there is ruby in the paragraphs a range is in. */
+function nearRuby(range: Range): boolean {
+  const { commonAncestorContainer: node } = range
+  const el = node.nodeType === 1 ? (node as Element) : node.parentElement
+  return !!(el?.closest(PARAGRAPH) ?? el)?.querySelector('ruby')
+}
+
+/** The text a range shows, without the glosses of its ruby (and what a browser without ruby puts round them). */
+function wordsOf(range: Range, between: string): string {
+  const root = range.commonAncestorContainer
+  const walker = (root.ownerDocument ?? (root as Document)).createTreeWalker(root, NodeFilter.SHOW_TEXT)
+  const parts: string[] = []
+  let block: Element | null | undefined
+  for (let node = root.nodeType === 3 ? root : walker.nextNode(); node; node = walker.nextNode()) {
+    const el = node.parentElement
+    if (!range.intersectsNode(node) || !el || el.closest('rt, rp') || !el.checkVisibility()) continue
+    const { data } = node as Text
+    const text = data.slice(node === range.startContainer ? range.startOffset : 0, node === range.endContainer ? range.endOffset : data.length)
+    const own = el.closest(PARAGRAPH)
+    // (the white space of the markup between two paragraphs)
+    if (own !== block && !text.trim()) continue
+    if (parts.length && own !== block) parts.push(between)
+    block = own
+    parts.push(text.replace(/\s+/g, ' '))
+  }
+  return parts.join('').trim()
+}
+
+/**
  * The text of its paragraph on each side of a range, and where it is, in its frame's
  * coordinates: the words, on the page they begin on (the first one `inView`), and how far
  * their lines reach with their half of the spacing to the next ones, so that a slip beside
@@ -177,7 +215,7 @@ export function aroundRange(
     const r = doc.createRange()
     r.setStart(...from)
     r.setEnd(...to)
-    return r.toString()
+    return nearRuby(r) ? wordsOf(r, '') : r.toString()
   }
   const first = paragraph(range.startContainer)
   const last = paragraph(range.endContainer)
