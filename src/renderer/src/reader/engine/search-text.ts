@@ -2,7 +2,7 @@
 // file, its <title>, its styles and its scripts too, and offered places no page has; and in one
 // text node at a time, so that words with a tag among them (<i>, a gloss, a drop cap) weren't found.
 
-import { excerptOf, placesOf } from './search-match'
+import { excerptOf, placesOf } from '../../lib/search-match'
 
 /** A chapter to look through, in a document of its own. */
 export interface SearchedChapter {

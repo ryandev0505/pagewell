@@ -6,7 +6,19 @@ import { gutenbergBooks, librivoxBooks, StoreItem } from '../lib/catalog'
 import { BookGrid } from './BookViews'
 import { booksForSection } from './filter'
 import { useLibrary } from './library-store'
+import { useSimplify } from './simplified'
 import { StoreDetail, StoreTile } from './StoreView'
+
+/** What to ask the catalogues of free books for: their Chinese titles are in Traditional characters, few in Simplified. */
+async function asCatalogued(query: string): Promise<string[]> {
+  if (!/\p{Script=Han}/u.test(query)) return [query]
+  try {
+    const { loadTraditional } = await import('../reader/chinese')
+    return [...new Set([(await loadTraditional(false))(query), query])]
+  } catch {
+    return [query]
+  }
+}
 
 /** Search results for the title-bar search box: the library, free books and free audiobooks. */
 export function SearchView(): React.JSX.Element {
@@ -21,9 +33,10 @@ export function SearchView(): React.JSX.Element {
   const [selected, setSelected] = useState<StoreItem | null>(null)
 
   const q = query.trim()
+  const simplify = useSimplify(q)
   const local = useMemo(
-    () => (q ? booksForSection(books, collections, 'all', q, 'title', sortLocale(lang)) : []),
-    [books, collections, q, lang]
+    () => (q ? booksForSection(books, collections, 'all', q, 'title', sortLocale(lang), undefined, simplify) : []),
+    [books, collections, q, lang, simplify]
   )
 
   useEffect(() => {
@@ -33,11 +46,12 @@ export function SearchView(): React.JSX.Element {
     let cancelled = false
     const timer = setTimeout(() => {
       setLoading(true)
-      const term = encodeURIComponent(q)
-      Promise.allSettled([gutenbergBooks(`search=${term}`), librivoxBooks(`limit=12&title=%5E${term}`)]).then(([g, l]) => {
+      void asCatalogued(q).then(async (terms) => {
+        const [audio, ...found] = await Promise.allSettled([librivoxBooks(`limit=12&title=%5E${encodeURIComponent(terms[0])}`), ...terms.map((term) => gutenbergBooks(`search=${encodeURIComponent(term)}`))])
         if (cancelled) return
-        setStore(g.status === 'fulfilled' ? g.value.slice(0, 18) : [])
-        setAudio(l.status === 'fulfilled' ? l.value : [])
+        const items = found.flatMap((f) => (f.status === 'fulfilled' ? f.value : []))
+        setStore([...new Map(items.map((item) => [item.source, item])).values()].slice(0, 18))
+        setAudio(audio.status === 'fulfilled' ? audio.value : [])
         setLoading(false)
       })
     }, 400)

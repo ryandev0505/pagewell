@@ -1,6 +1,7 @@
 import type { BookRecord, Collection, LibrarySort } from '@shared/types'
 import { partsInDigits } from '@shared/natural-order'
 import { albumsTogether } from '../lib/albums'
+import { folded } from '../lib/search-match'
 
 export type SectionId = 'search' | 'settings' | 'store' | 'home' | 'all' | 'want' | 'finished' | `collection:${string}`
 
@@ -23,13 +24,19 @@ export function collectionIdOf(section: SectionId): string | null {
 }
 
 function normalize(text: string): string {
-  return text.normalize('NFKC').toLocaleLowerCase()
+  return folded(text.normalize('NFKC'))
 }
 
-export function matchesQuery(book: BookRecord, query: string): boolean {
+/**
+ * Whether a book's title, author or part has what is typed. `simplify`, for a query in Chinese:
+ * the same in Simplified characters, so that 三體 finds 三体, and 红楼梦 紅樓夢.
+ */
+export function matchesQuery(book: BookRecord, query: string, simplify?: (text: string) => string): boolean {
   const q = normalize(query.trim())
   if (!q) return true
-  return [book.title, book.author, book.part].some((text) => normalize(text ?? '').includes(q))
+  const texts = [book.title, book.author, book.part].map((text) => normalize(text ?? ''))
+  if (texts.some((text) => text.includes(q))) return true
+  return !!simplify && texts.some((text) => simplify(text).includes(simplify(q)))
 }
 
 export function recency(book: BookRecord): number {
@@ -62,7 +69,8 @@ export function booksForSection(
   query: string,
   sort: LibrarySort,
   locale?: string,
-  kind?: BookKind
+  kind?: BookKind,
+  simplify?: (text: string) => string
 ): BookRecord[] {
   let list: BookRecord[]
   const collectionId = collectionIdOf(section)
@@ -70,7 +78,7 @@ export function booksForSection(
     const collection = collections.find((c) => c.id === collectionId)
     const byId = new Map(books.map((b) => [b.id, b]))
     list = (collection?.bookIds ?? []).map((id) => byId.get(id)).filter((b): b is BookRecord => !!b)
-    if (sort === 'manual') return list.filter((b) => matchesQuery(b, query))
+    if (sort === 'manual') return list.filter((b) => matchesQuery(b, query, simplify))
   } else {
     switch (section) {
       case 'want':
@@ -87,7 +95,7 @@ export function booksForSection(
     }
   }
   return sortBooks(
-    list.filter((b) => matchesQuery(b, query)),
+    list.filter((b) => matchesQuery(b, query, simplify)),
     sort,
     locale
   )

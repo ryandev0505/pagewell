@@ -23,7 +23,7 @@ import type {
   SelectionInfo,
   TocItem
 } from './types'
-import { excerptOf, placesOf } from './search-match'
+import { excerptOf, placesOf } from '../../lib/search-match'
 import { PDF_PASSWORD_REFUSED } from './types'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
