@@ -37,6 +37,23 @@ describe('escapeAmpersands', () => {
 describe('forgivingZip', () => {
   const read = async (zip: JSZip, path: string): Promise<string | undefined> => zip.file(path)?.async('string')
 
+  it('fails to read a file whose data is damaged, and reads the others', async () => {
+    const made = new JSZip()
+    made.file('a.xhtml', 'The first chapter. '.repeat(50))
+    made.file('b.xhtml', 'The second chapter, one that is no use to anyone. '.repeat(50))
+    made.file('c.xhtml', 'The third chapter.')
+    const bytes = await made.generateAsync({ type: 'uint8array', compression: 'DEFLATE' })
+    const at = Buffer.from(bytes).indexOf('b.xhtml') + 'b.xhtml'.length
+    bytes.fill(0xff, at + 2, at + 30)
+    const zip = forgivingZip(await JSZip.loadAsync(bytes))
+    await expect(read(zip, 'b.xhtml')).rejects.toThrow('b.xhtml is damaged')
+    // (asked again, too)
+    await expect(zip.file('b.xhtml')!.async('uint8array')).rejects.toThrow('b.xhtml is damaged')
+    expect(await read(zip, 'a.xhtml')).toBe('The first chapter. '.repeat(50))
+    expect(await read(zip, 'c.xhtml')).toBe('The third chapter.')
+    expect(await read(zip, 'none.xhtml')).toBeUndefined()
+  })
+
   it('finds a file whose name is written in another case, the exact name first', async () => {
     const zip = forgivingZip(new JSZip().file('META-INF/container.xml', 'c').file('OEBPS/ch1.xhtml', 'lower').file('OEBPS/CH1.xhtml', 'upper'))
     expect(await read(zip, 'OEBPS/ch1.xhtml')).toBe('lower')

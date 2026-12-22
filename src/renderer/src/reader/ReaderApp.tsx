@@ -788,7 +788,8 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
           verticalBook: layout.vertical,
           fixedLayout: layout.fixed,
           rightToLeft,
-          onePage: layout.onePage
+          onePage: layout.onePage,
+          damaged: t('damagedChapter')
         })
       }
       setEngine(created, opened)

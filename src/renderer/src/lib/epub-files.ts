@@ -3,6 +3,7 @@
 import ePub, { Book } from 'epubjs'
 import Archive from 'epubjs/src/archive'
 import EpubBook from 'epubjs/src/book'
+import Path from 'epubjs/src/utils/path'
 import type JSZip from 'jszip'
 import { closeEmptyElements, escapeAmpersands, forgivingZip } from './epub-repair'
 import { svgAsPage } from './svg-page'
@@ -21,6 +22,9 @@ export function openEpub(data: ArrayBuffer): { book: Book; ready: Promise<unknow
 interface ArchiveProto {
   zip: JSZip
   open(input: unknown, isBase64?: boolean): Promise<JSZip>
+  request(url: string, type?: string): Promise<unknown>
+  getText(url: string): Promise<string> | undefined
+  getBlob(url: string): Promise<Blob> | undefined
   handleResponse(response: unknown, type: string): unknown
 }
 
@@ -31,11 +35,18 @@ const isFaulty = (doc: unknown): boolean => doc instanceof Document && doc.getEl
 
 function patchArchive(): void {
   const proto = (Archive as unknown as { prototype: ArchiveProto }).prototype
-  const { open, handleResponse } = proto
+  const { open, request, handleResponse } = proto
   proto.open = async function (this: ArchiveProto, input, isBase64) {
     const opened = await open.call(this, input, isBase64)
     this.zip = forgivingZip(this.zip)
     return opened
+  }
+  // epub.js waits for ever for a file that can't be read: it only hears of one that was. (Its own
+  // error for one the book doesn't have is as it was: such a chapter is passed over.)
+  proto.request = async function (this: ArchiveProto, url, type) {
+    const file = type === 'blob' ? this.getBlob(url) : this.getText(url)
+    if (!file) return request.call(this, url, type)
+    return this.handleResponse(await file, type || new Path(url).extension)
   }
   proto.handleResponse = function (this: ArchiveProto, response, extension) {
     // (a path's extension, as its file has it: CH1.XHTML)

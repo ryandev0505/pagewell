@@ -2944,25 +2944,48 @@ test.describe.serial('Pagewell home-made books', () => {
     for (const [title] of books) expect([title, whole(await readThrough(title))]).toEqual([title, WHOLE])
   })
 
-  test('a chapter the book lists but does not hold is passed over, both ways', async () => {
-    await importBooks([await writeBook('Two of three 書', { 'OEBPS/ch2.xhtml': null })])
-    const reader = await openReader(opened.app, opened.library, 'Two of three 書')
+  for (const [name, what] of [
+    ['Two of three 書', 'does not hold'],
+    ['Two and a half 書', 'holds damaged']
+  ]) test(`a chapter the book lists but ${what} holds nobody up, either way`, async () => {
+    const DAMAGED = '這本書的這一部分已經損壞，無法顯示。'
+    if (what === 'does not hold') await importBooks([await writeBook(name, { 'OEBPS/ch2.xhtml': null })])
+    else {
+      const file = await writeBook(name)
+      const bytes = await (await JSZip.loadAsync(readFileSync(file))).generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' })
+      const at = bytes.indexOf('OEBPS/ch2.xhtml') + 'OEBPS/ch2.xhtml'.length
+      writeFileSync(file, bytes.fill(0xff, at + 2, at + 40))
+      await importBooks([file])
+    }
+    const reader = await openReader(opened.app, opened.library, name)
     await waitReady(reader)
     const shown = (): Promise<string> => reader.evaluate(() => (window as any).__folioReader.getEngine().visibleText() as string)
+    /** Turns on to the next chapter that is there, or back: a damaged one has a page that says so. */
+    const turn = async (key: string, to: string): Promise<void> => {
+      if (what === 'holds damaged') {
+        await reader.keyboard.press(key)
+        await expect.poll(shown).toContain(DAMAGED)
+      }
+      await reader.keyboard.press(key)
+      await expect.poll(shown).toContain(to)
+    }
     await expect.poll(shown).toContain('終1')
-    await reader.keyboard.press('ArrowRight')
-    await expect.poll(shown).toContain('始3')
+    await turn('ArrowRight', '始3')
     // (a blank page stood where the chapter was to be)
-    await reader.keyboard.press('ArrowLeft')
-    await expect.poll(shown).toContain('終1')
-    // a click on it in the contents leaves the page as it is
+    await turn('ArrowLeft', '終1')
+    // a click on it in the contents leaves the page as it is, or shows what is wrong with it
     await reader.click('button[aria-label="目錄"]')
     await reader.click('.toc-row >> nth=1')
     await reader.waitForTimeout(800)
-    expect(await shown()).toContain('終1')
+    expect(await shown()).toContain(what === 'holds damaged' ? DAMAGED : '終1')
     await reader.keyboard.press('Escape')
     await reader.keyboard.press('ArrowRight')
     await expect.poll(shown).toContain('始3')
+    // the search goes through the others, and says when there was one it could not read
+    await reader.click('button[aria-label="搜尋"]')
+    await reader.fill('.search-panel input', '終')
+    await expect(reader.locator('.search-status:not(.search-unread)')).toHaveText('2 個結果')
+    await expect(reader.locator('.search-unread')).toHaveText(what === 'holds damaged' ? ['這本書有 1 個部分讀不到，沒有搜尋'] : [])
     await reader.close()
   })
 })
