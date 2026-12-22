@@ -2,9 +2,7 @@
 import { openPdfDocument, pdfjsLib } from '../../lib/pdfjs'
 import {
   EventBus,
-  FindState,
   LinkTarget,
-  PDFFindController,
   PDFLinkService,
   PDFViewer,
   ScrollMode,
@@ -24,7 +22,8 @@ import type {
   TocItem
 } from './types'
 import { excerptOf, placesOf } from '../../lib/search-match'
-import { bothSpellings } from '../chinese'
+import { formForSearch } from '../chinese'
+import { FoundInPdf, type PageText, pageTextOf, placesInPieces } from './pdf-found'
 import { PDF_PASSWORD_REFUSED } from './types'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -45,6 +44,9 @@ export interface PdfEngineOptions {
    */
   askPassword?(wrong: boolean): Promise<string | null>
 }
+
+/** A page's text to read: in one line, its ligatures and such as letters. */
+const readable = (page?: PageText): string => pdfjsLib.normalizeUnicode(page?.text ?? '').replace(/\s+/g, ' ')
 
 interface OutlineNode {
   title: string
@@ -67,7 +69,7 @@ export class PdfEngine implements ReaderEngine {
   private viewerEl!: HTMLDivElement
   private eventBus!: EventBus
   private linkService!: PDFLinkService
-  private findController!: PDFFindController
+  private found!: FoundInPdf
   private viewer!: PDFViewer
   private toc: TocItem[] = []
   private flatToc: TocItem[] = []
@@ -79,7 +81,7 @@ export class PdfEngine implements ReaderEngine {
   private destroyed = false
   private resizeObserver: ResizeObserver | null = null
   private scaleValue: string
-  private textCache = new Map<number, string>()
+  private texts = new Map<number, PageText>()
 
   constructor(opts: PdfEngineOptions) {
     this.opts = opts
@@ -101,13 +103,13 @@ export class PdfEngine implements ReaderEngine {
 
     this.eventBus = new EventBus()
     this.linkService = new PDFLinkService({ eventBus: this.eventBus, externalLinkTarget: LinkTarget.BLANK })
-    this.findController = new PDFFindController({ eventBus: this.eventBus, linkService: this.linkService })
+    this.found = new FoundInPdf(this.eventBus)
     this.viewer = new PDFViewer({
       container: this.scroller,
       viewer: this.viewerEl,
       eventBus: this.eventBus,
       linkService: this.linkService,
-      findController: this.findController,
+      findController: this.found,
       textLayerMode: 1,
       removePageBorders: false,
       annotationMode: pdfjsLib.AnnotationMode.ENABLE,
@@ -551,14 +553,14 @@ export class PdfEngine implements ReaderEngine {
   visibleText(): string {
     const pages = [this.currentPage]
     if (!this.settings.scrolled && this.viewer.spreadMode === SpreadMode.ODD) pages.push(this.currentPage + 1)
-    return pages.map((n) => this.textCache.get(n) ?? '').join(' ').trim()
+    return pages.map((n) => readable(this.texts.get(n))).join(' ').trim()
   }
 
   /** Make sure the text of the visible pages is cached (for visibleText). */
   async prepareVisibleText(): Promise<void> {
     if (!this.pdf) return
     const n = this.currentPage
-    for (const p of [n, n + 1]) if (p <= this.pdf.numPages) await this.pageText(p).catch(() => '')
+    for (const p of [n, n + 1]) if (p <= this.pdf.numPages) await this.pageText(p).catch(() => null)
   }
 
   async goToProgress(progress: number): Promise<void> {
@@ -639,16 +641,14 @@ export class PdfEngine implements ReaderEngine {
 
   // ----------------------------------------------------------------- search
 
-  private async pageText(n: number): Promise<string> {
-    const cached = this.textCache.get(n)
-    if (cached !== undefined) return cached
-    const page = await this.pdf!.getPage(n)
-    const content = await page.getTextContent()
-    const text = content.items
-      .map((it: any) => ('str' in it ? it.str + (it.hasEOL ? '\n' : '') : ''))
-      .join('')
-      .replace(/\s+/g, ' ')
-    this.textCache.set(n, text)
+  private async pageText(n: number): Promise<PageText> {
+    let text = this.texts.get(n)
+    if (!text) {
+      const page = await this.pdf!.getPage(n)
+      // (letter for letter as they are drawn, for the places found to be marked)
+      const { items } = await page.getTextContent({ disableNormalization: true })
+      this.texts.set(n, (text = pageTextOf(items as { str?: string; hasEOL?: boolean }[])))
+    }
     return text
   }
 
@@ -656,37 +656,33 @@ export class PdfEngine implements ReaderEngine {
     let unread = 0
     if (!query.trim() || !this.pdf) return unread
     const results: SearchResult[] = []
-    // (pdf.js marks the words on the page, and compares their characters as they are: Chinese is
-    // looked for in one set, then in the other)
-    const spellings = await bothSpellings(query)
+    const oneForm = await formForSearch(query)
+    if (signal.aborted || this.destroyed) return unread
+    this.found.begin()
     for (let n = 1; n <= this.pdf.numPages; n++) {
       if (signal.aborted || this.destroyed) return unread
-      let text: string
+      let page: PageText
       try {
-        text = await this.pageText(n)
+        page = await this.pageText(n)
       } catch (err) {
         console.warn('search: could not read page', n, err)
         unread++
         continue
       }
-      for (const words of spellings) {
-        let after = 0
-        let nth = 0
-        for (const [start, end] of placesOf(text, words)) {
-          // (as pdf.js counts them, which marks the nth: one within another is none)
-          if (start < after) continue
-          after = end
-          results.push({
-            id: words === query ? `${n}:${nth}` : `${n}:${nth}:${words}`,
-            location: String(n),
-            ...excerptOf(text, start, end),
-            words,
-            chapter: this.chapterFor(n)?.label,
-            page: n
-          })
-          nth++
-        }
-      }
+      if (signal.aborted || this.destroyed) return unread
+      const places: [number, number][] = []
+      // (one within another could not be marked beside it)
+      for (const place of placesOf(page.text, query, oneForm)) if (place[0] >= (places.at(-1)?.[1] ?? 0)) places.push(place)
+      if (places.length) this.found.add(n, placesInPieces(page, places))
+      places.forEach(([start, end], nth) =>
+        results.push({
+          id: `${n}:${nth}`,
+          location: String(n),
+          ...excerptOf(page.text, start, end),
+          chapter: this.chapterFor(n)?.label,
+          page: n
+        })
+      )
       if (n % 10 === 0 || n === this.pdf.numPages) onResults([...results])
       if (results.length >= 1000) break
     }
@@ -694,53 +690,14 @@ export class PdfEngine implements ReaderEngine {
     return unread
   }
 
-  async showSearchResult(result: SearchResult, query: string): Promise<void> {
-    const page = parseInt(result.location, 10)
-    const nth = Number(result.id.split(':')[1] ?? 0)
-    await this.goTo(String(page))
-    const token = ++this.findToken
-    const find = (type: '' | 'again'): Promise<void> => {
-      const settled = this.waitForFindUpdate()
-      this.eventBus.dispatch('find', {
-        source: this,
-        type,
-        query: result.words ?? query,
-        caseSensitive: false,
-        entireWord: false,
-        highlightAll: true,
-        findPrevious: false,
-        matchDiacritics: false
-      })
-      return settled
-    }
-    await find('')
-    // Step to the n-th match on that page, one find at a time (pdf.js
-    // only supports a single pending search step).
-    for (let i = 0; i < nth && token === this.findToken && !this.destroyed; i++) {
-      await find('again')
-    }
-  }
-
-  private findToken = 0
-
-  private waitForFindUpdate(): Promise<void> {
-    return new Promise((resolve) => {
-      const finish = (): void => {
-        clearTimeout(timer)
-        this.eventBus.off('updatefindcontrolstate', onState)
-        resolve()
-      }
-      // FindState.PENDING means pdf.js is still extracting page text.
-      const onState = (e: { state: number }): void => {
-        if (e.state !== FindState.PENDING) finish()
-      }
-      const timer = setTimeout(finish, 2000)
-      this.eventBus.on('updatefindcontrolstate', onState)
-    })
+  async showSearchResult(result: SearchResult): Promise<void> {
+    const [page, nth] = result.id.split(':').map(Number)
+    await this.goTo(result.location)
+    this.found.show(page, nth)
   }
 
   clearSearchHighlight(): void {
-    this.eventBus?.dispatch('findbarclose', { source: this })
+    this.found?.clear()
   }
 
   // -------------------------------------------------------------- bookmarks
@@ -750,7 +707,7 @@ export class PdfEngine implements ReaderEngine {
     const page = this.place
     let excerpt = ''
     try {
-      excerpt = (await this.pageText(page)).trim().slice(0, 140)
+      excerpt = readable(await this.pageText(page)).trim().slice(0, 140)
     } catch {
       excerpt = ''
     }

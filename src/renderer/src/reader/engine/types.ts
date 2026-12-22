@@ -86,8 +86,6 @@ export interface SearchResult {
   /** index of the match inside excerpt */
   matchIndex: number
   matchLength: number
-  /** what a PDF's page is asked for: Chinese may be typed in the other characters */
-  words?: string
   chapter?: string
   page?: number
 }
@@ -176,7 +174,7 @@ export interface ReaderEngine {
   setAnnotations(list: Annotation[]): void
   /** gives how many of the book's chapters (or pages) could not be read, and so were not searched */
   search(query: string, onResults: (results: SearchResult[]) => void, signal: AbortSignal): Promise<number>
-  showSearchResult(result: SearchResult, query: string): Promise<void>
+  showSearchResult(result: SearchResult): Promise<void>
   clearSearchHighlight(): void
   currentBookmark(): Promise<BookmarkSnapshot | null>
   isBookmarkVisible(bookmark: Bookmark): boolean
