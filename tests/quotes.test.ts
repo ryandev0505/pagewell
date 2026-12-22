@@ -184,6 +184,14 @@ describe('findQuote', () => {
     expect(findQuote(line, [song], [undefined], { fuzzy: true })).toBeNull()
   })
 
+  it('takes the place where the text on one side is the same, not one where both are half alike', () => {
+    // (an edition with a new paragraph before the words; and another verse of the song)
+    const quote = { exact: 'my rolling king', prefix: 'out in the harbour, heave away, ', suffix: ', the anchor is up and we are off' }
+    const verse = 'down in a parlour, he gave a day, my rolling king, the banker is up and we were on it. '
+    const now = `${chapter(0, 5)}${verse}${chapter(5, 10)}A line quite new my rolling king, the anchor is up and we are off again. `
+    expect(findQuote(quote, [foldWithPlaces(now)], [undefined], { fuzzy: true })?.start).toBe(now.lastIndexOf('my rolling king'))
+  })
+
   it('does not find a quote without the text around it: some chapters say nothing of the others', () => {
     const text = foldWithPlaces(chapter(0, 30))
     for (const [prefix, suffix] of [['', ''], ['It ', ' so.']]) expect(findQuote({ exact: words, prefix, suffix }, [text], [undefined], { fuzzy: true })).toBeNull()
@@ -207,9 +215,12 @@ describe('findQuote', () => {
     const at = text.indexOf('云道') + 1
     const quote = { exact: '道', prefix: text.slice(at - 12, at), suffix: text.slice(at + 1, at + 33) }
     expect(findQuote(quote, [foldWithPlaces(text)], [undefined], { fuzzy: true })?.start).toBe(at)
-    // too many like it: none, rather than one of those looked at
-    const many = { exact: '道', prefix: '好。他說道好。他說道好。他說', suffix: '好。他說道好。他說道好。他說道好。' }
-    expect(findQuote(many, [foldWithPlaces(text)], [undefined], { fuzzy: true })).toBeNull()
+    // too many like it: none, rather than the best of the first, where the text around is nearly the same
+    const own = { exact: '道', prefix: '寶玉聽了，忙上前笑說', suffix: '好姐姐，千萬別告訴人去。' }
+    const like = '寶玉聽了，連忙上前笑說道好姐姐，千萬別告訴人。'
+    const many = like + '他說道好。'.repeat(400) + '寶玉聽了，忙上前笑說道好姐姐，千萬別告訴人去。'
+    expect(findQuote(own, [foldWithPlaces(like)], [undefined], { fuzzy: true }), 'near enough by itself').not.toBeNull()
+    expect(findQuote(own, [foldWithPlaces(many)], [undefined], { fuzzy: true })).toBeNull()
   })
 
   it('does not take a part of another word for a word', () => {
