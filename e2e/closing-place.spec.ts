@@ -136,6 +136,28 @@ test.describe('The place saved as a window closes', () => {
     })
   }
 
+  test('files of the other PC that came the moment before a window closes are not written over', async () => {
+    const id = await bookId('Wonderland')
+    const reader = await open('Wonderland')
+    await turn(reader, 'ArrowRight')
+    const later = await turn(reader, 'ArrowRight')
+    const old = await turn(reader, 'ArrowLeft')
+    await expect.poll(() => onDisk(id).location).toBe(old.location)
+    // (library.json has how far the book is read within READING_SAVE_MS of the turns)
+    const libraryFile = join(folder, 'library.json')
+    await reader.waitForTimeout(11_000)
+    const mark = { id: 'theirs', color: 'yellow', cfi: 'epubcfi(/6/4!/4/2,/1:0,/1:4)', text: 'theirs', createdAt: 1, updatedAt: 1 }
+    const data = JSON.stringify({ ...onDisk(id), ...later, annotations: [mark] })
+    const library = readFileSync(libraryFile, 'utf8').replace('Lewis Carroll', 'Changed on the other PC')
+    expect(library).toContain('Changed on the other PC')
+    writeFileSync(join(folder, 'data', `${id}.json`), data)
+    writeFileSync(libraryFile, library)
+    await closeWindow(reader, id)
+    expect(readFileSync(join(folder, 'data', `${id}.json`), 'utf8')).toBe(data)
+    expect(readFileSync(libraryFile, 'utf8')).toBe(library)
+    expect(await kept(id)).toEqual(later)
+  })
+
   test('a highlight made as the window closes is kept, though the page was not turned', async () => {
     const id = await bookId('Wonderland')
     const reader = await open('Wonderland')

@@ -515,3 +515,64 @@ describe('a library closed for a restore', () => {
     expect(JSON.parse(readFileSync(join(dir, 'library.json'), 'utf8')).books).toHaveLength(30)
   })
 })
+
+describe('a reader window closes (saveBookDataSync, then the window is gone)', () => {
+  const P = (page: number): { location: string; progress: number } => ({ location: `page ${page}`, progress: page / 100 })
+  const onDisk = (path: string): { location: string; annotations: Annotation[] } => JSON.parse(readFileSync(path, 'utf8'))
+  /** index.ts: a page turned in the window */
+  const turn = (store: LibraryStore, id: string, page: number): void => {
+    store.saveBookData(id, P(page))
+    store.updateProgress(id, P(page).progress)
+  }
+  /** index.ts: the window sends nothing with it, its place being the one it sent last */
+  const close = (store: LibraryStore, id: string): void => {
+    store.saveBookData(id, {})
+    store.flushBookData(id)
+    store.flushBookData(id)
+    store.flushReading()
+  }
+  const reading = async (): Promise<{ store: LibraryStore; id: string; data: string }> => {
+    const { id, data } = await libraryWithNotes()
+    const store = open()
+    turn(store, id, 50)
+    store.flushAll()
+    return { store, id, data }
+  }
+
+  it('with nothing unsaved it writes nothing: another PC’s file that just came stays', async () => {
+    const { store, id, data } = await reading()
+    const theirs = JSON.stringify({ ...onDisk(data), ...P(90), annotations: [highlight(1), highlight(9)] })
+    const library = readFileSync(join(dir, 'library.json'), 'utf8').replace('"Alice"', '"Renamed on another PC"')
+    writeFileSync(data, theirs)
+    writeFileSync(join(dir, 'library.json'), library)
+    close(store, id)
+    expect(readFileSync(data, 'utf8')).toBe(theirs)
+    expect(readFileSync(join(dir, 'library.json'), 'utf8')).toBe(library)
+    // (and the watcher finds it, a moment later)
+    expect(store.reloadBookData(id)).toBe(true)
+    expect(store.getBookData(id).location).toBe('page 90')
+  })
+
+  it('a highlight sent right before it is written', async () => {
+    const { store, id, data } = await reading()
+    store.saveBookData(id, { annotations: [highlight(7)] })
+    close(store, id)
+    expect(onDisk(data)).toMatchObject({ location: 'page 50', annotations: [{ id: 'hl7' }] })
+  })
+
+  for (const watched of [false, true]) {
+    it(`a save that failed is tried again${watched ? ', though the watcher looked at the file since' : ''}`, async () => {
+      const { store, id, data } = await reading()
+      mkdirSync(`${data}.tmp`)
+      turn(store, id, 60)
+      store.saveBookData(id, { annotations: [highlight(7)] })
+      store.flushAll()
+      expect(store.getHealth().saveFailure).toBeTruthy()
+      rmSync(`${data}.tmp`, { recursive: true })
+      if (watched) expect(store.reloadBookData(id)).toBe(false)
+      close(store, id)
+      expect(onDisk(data)).toMatchObject({ location: 'page 60', annotations: [{ id: 'hl7' }] })
+      expect(store.getHealth().saveFailure).toBeUndefined()
+    })
+  }
+})

@@ -290,10 +290,18 @@ function hardenWebContents(win: BrowserWindow): void {
   win.on('leave-full-screen', () => contents.send(IPC.fullScreenChanged, false))
 }
 
-function saveBounds(win: BrowserWindow, key: 'libraryBounds' | 'readerBounds'): void {
-  if (win.isDestroyed() || win.isFullScreen()) return
-  const normal = win.getNormalBounds()
-  store.updateSettings({ [key]: { ...normal, maximized: win.isMaximized() } } as Partial<AppSettings>)
+/**
+ * Saves a window's place and size as it closes, if they changed while it was open: else
+ * library.json would be written for nothing, over what another PC has just written to it.
+ * (Not compared with those saved: Windows can give a window a pixel or two more than asked.)
+ */
+function keepBounds(win: BrowserWindow, key: 'libraryBounds' | 'readerBounds'): void {
+  const now = (): WindowBounds => ({ ...win.getNormalBounds(), maximized: win.isMaximized() })
+  const opened = JSON.stringify(now())
+  win.on('close', () => {
+    if (win.isDestroyed() || win.isFullScreen() || JSON.stringify(now()) === opened) return
+    store.updateSettings({ [key]: now() } as Partial<AppSettings>)
+  })
 }
 
 function createLibraryWindow(): BrowserWindow {
@@ -307,7 +315,7 @@ function createLibraryWindow(): BrowserWindow {
   hardenWebContents(win)
   if (bounds.maximized) win.maximize()
   win.once('ready-to-show', () => reveal(win))
-  win.on('close', () => saveBounds(win, 'libraryBounds'))
+  keepBounds(win, 'libraryBounds')
   win.on('closed', () => {
     if (libraryWindow === win) libraryWindow = null
   })
@@ -358,7 +366,7 @@ function openReader(bookId: string): void {
   if (bounds.maximized) win.maximize()
   readerWindows.set(bookId, win)
   win.once('ready-to-show', () => reveal(win))
-  if (!audio) win.on('close', () => saveBounds(win, 'readerBounds'))
+  if (!audio) keepBounds(win, 'readerBounds')
   win.on('closed', () => {
     readerWindows.delete(bookId)
     store.flushBookData(bookId)

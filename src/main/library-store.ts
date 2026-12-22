@@ -809,8 +809,9 @@ export class LibraryStore {
 
   /** Drops the cached data of a book changed by another PC; false when nothing changed. */
   reloadBookData(id: string): boolean {
-    if (this.dataTimers.has(id) || !this.getBook(id)) return false
     const file = join(this.dataDir, `${id}.json`)
+    // (a change made here waits to be written, or to be tried again)
+    if (!this.getBook(id) || this.dataTimers.has(id) || this.saveFailures.has(file)) return false
     let json: string
     try {
       json = readFileSync(file, 'utf8')
@@ -1646,6 +1647,8 @@ export class LibraryStore {
 
   saveBookData(id: string, patch: Partial<BookData>): BookData | undefined {
     if (!this.getBook(id)) return undefined
+    // (a window closing with nothing to save: nothing is changed, nor written)
+    if (!Object.keys(patch).length) return this.getBookData(id)
     const data = { ...this.getBookData(id), ...patch }
     this.bookData.set(id, data)
     if (this.closed) return data
@@ -1658,12 +1661,16 @@ export class LibraryStore {
     return data
   }
 
+  /** Writes a book's data now if a change of it waits to be written, or couldn't be. */
   flushBookData(id: string): void {
+    const file = join(this.dataDir, `${id}.json`)
     const timer = this.dataTimers.get(id)
-    if (timer) clearTimeout(timer)
+    // (written for nothing, it could replace what another PC has just written)
+    if (!timer && !this.saveFailures.has(file)) return
+    clearTimeout(timer)
     this.dataTimers.delete(id)
     const data = this.bookData.get(id)
     // a data file that couldn't be read is never written over this session
-    if (data && this.getBook(id) && !this.bookDataIssues.has(id)) this.writeJson(join(this.dataDir, `${id}.json`), data)
+    if (data && this.getBook(id) && !this.bookDataIssues.has(id)) this.writeJson(file, data)
   }
 }
