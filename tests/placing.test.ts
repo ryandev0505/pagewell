@@ -280,6 +280,10 @@ describe('a highlight made before quotes were kept, in a file that may have chan
     b.display = await loadDisplayConverter({ traditional: false, taiwanTerms: false, simplified: true, mainlandTerms: false })
     const [words, shown] = ['發現了一隻乾淨的杯子，裡面還有頭髮', '发现了一只干净的杯子，里面还有头发']
     expect(await wordsOf(b, [{ id: 'a', cfi: a.at(0, words), text: shown }])).toEqual({ a: words })
+    // (with the terms of there, only as it is shown now)
+    const [c, d] = [new Book(['<p>这个软件的信息安全做得很好，网络连接也很稳定。</p>']), new Book(['<p>〔注〕这个软件的信息安全做得很好，网络连接也很稳定。</p>'])]
+    d.display = await loadDisplayConverter({ traditional: true, taiwanTerms: true, simplified: false, mainlandTerms: false })
+    expect(await wordsOf(d, [{ id: 'a', cfi: c.at(0, '软件的信息安全做得很好'), text: '軟體的資訊安全做得很好' }])).toEqual({ a: '软件的信息安全做得很好' })
     // ...or in others than the book is shown in now
     b.display = null
     expect(await wordsOf(b, [{ id: 'a', cfi: a.at(0, words), text: shown }])).toEqual({ a: words })
@@ -296,6 +300,10 @@ describe('a highlight made before quotes were kept, in a file that may have chan
     // (a row of dashes is at every letter of it)
     const [c, d] = [new Book([`<p>${'—'.repeat(30)}</p>`]), new Book([`<p>One. ${'—'.repeat(30)}</p>`])]
     expect(await wordsOf(d, [{ id: 'a', cfi: c.cfi(0, 0, 12), text: '—'.repeat(12) }])).toEqual({ a: '—'.repeat(12) })
+    // beside its CFI, though the book has them again elsewhere
+    const [f, g] = ['', 'Of ships, and of the great and '].map((more) => new Book([`<p>${more}small boats at the quay, all day.</p>${prose(1)}<p>No small boats came.</p>`]))
+    const boats = await place(g, [{ id: 'a', cfi: f.at(0, 'small boats'), text: 'small boats', changed: 'maybe' }])
+    expect(boats.a).toMatchObject({ state: 'moved', cfi: g.at(0, 'small boats') })
     // neither clearly; and too few letters are anywhere
     const e = new Book([`<p>They sang it on the shore all night: ${refrain.repeat(2)}</p>${prose(1)}`])
     expect(await wordsOf(e, [{ id: 'a', cfi: e.cfi(0, 0, 130), text }, { id: 'few', cfi: e.cfi(0, 0, 5), text: 'night' }])).toEqual({ a: 'lost', few: 'lost' })
@@ -427,6 +435,9 @@ describe('a highlight with its quote, in another copy', () => {
     const placed = (await place(b, [mark])).h as { state: string; cfi: string }
     expect(placed.state).toBe('moved')
     expect(b.words(placed.cfi)).toBe('the lighthouse writes a letter')
+    // (not when it is looked for only as it was)
+    expect(await place(b, [{ ...mark, exact: true }])).toEqual({ h: { state: 'lost' } })
+    expect((await place(b, [{ ...b.quoted('h', 1, 'the lighthouse writes a letter'), cfi: mark.cfi, exact: true }])).h.state).toBe('moved')
     // looked at again in the same copy, as its chapter is shown: not looked for; and in one like it
     b.reads = []
     expect(await place(b, [{ ...mark, cfi: placed.cfi, here: true }])).toEqual({ h: { state: 'same' } })

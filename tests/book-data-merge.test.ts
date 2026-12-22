@@ -67,6 +67,9 @@ describe('one highlight in both libraries', () => {
     const added = mark('new', { cfi: 'one place', color: 'blue', anchoredIn: 'two/4', updatedAt: 9 })
     expect(notes([lost], [added])).toEqual([lost, added])
     expect(notes([added], [lost])).toEqual([added, lost])
+    // (one made before quotes were kept says only that it is lost)
+    const { anchoredIn: _anchored, ...old } = lost
+    expect(notes([old], [added])).toEqual([old, added])
     // nor are they one before it was looked for there
     const { lostIn: _lost, ...waiting } = lost
     expect(notes([waiting], [added])).toEqual([waiting, added])
