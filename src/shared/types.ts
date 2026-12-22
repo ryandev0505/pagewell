@@ -332,7 +332,7 @@ export interface Annotation {
   anchoredIn?: string
   /** the book file (as anchoredIn) in which its words were looked for and not found */
   lostIn?: string
-  /** the CFI it had before its words were found elsewhere (the last one): to tell, or undo, a move */
+  /** the CFI it was made at, once its words were found elsewhere: to tell, or undo, a move */
   earlierCfi?: string
   /** PDF: 1-based page number */
   page?: number

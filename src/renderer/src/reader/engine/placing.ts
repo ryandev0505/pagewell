@@ -225,6 +225,8 @@ export async function placeMarks(book: PlacingBook, requests: PlaceRequest[], on
     const cfi = book.cfiAt(index, chapter, start, request.page ? undefined : end)
     const quote = request.quote ? undefined : request.page ? pageQuoteAt(chapter, start) : quoteAt(chapter, start, end)
     if (!cfi) decide(mark, { state: 'unread' })
+    // (found where it was: a few letters are changed there, or its words are here only once)
+    else if (cfi === request.cfi) decide(mark, { state: 'same', quote })
     else decide(mark, { state: 'moved', cfi, quote, ...book.describe(index, cfi) })
   }
 
@@ -265,7 +267,7 @@ export async function placeMarks(book: PlacingBook, requests: PlaceRequest[], on
     const end = textOffset(own.chapter, points.endContainer, points.endOffset)
     mark.expected = start
     if (request.quote) {
-      if (isAt(request.quote, own.chapter, start, end, request.page)) decide(mark, { state: 'same' })
+      if (isAt(request.quote, own.chapter, start, end, { page: request.page, here: request.here })) decide(mark, { state: 'same' })
       return
     }
     mark.held = await held(mark, own, points, start)
