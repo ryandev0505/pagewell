@@ -639,6 +639,20 @@ function patchPlaceNowhere(): void {
     if (cfi.isCfiString(target)) return !!new Cfi(target).toRange(doc, ignoreClass)
     return target.indexOf('#') < 0
   }
+  // An empty anchor can be left at the foot of the page before the heading it is for: where that
+  // is, if it is on that page or the next. (A page number, or a heading for screen readers, can be
+  // set anywhere. A scrolled chapter has no pages: there the anchor is where the heading's
+  // own space begins.)
+  const nextPageOf = (anchor: Element, own: DOMRect): Position | undefined => {
+    const { columnWidth, columnGap, writingMode, direction } = anchor.ownerDocument.defaultView!.getComputedStyle(anchor.ownerDocument.body)
+    const first = columnWidth !== 'auto' && firstDrawn(anchor)
+    if (!first || anchor.contains(first.node)) return undefined
+    const along = writingMode.startsWith('vertical') ? 'top' : 'left'
+    const page = parseFloat(columnWidth) + (parseFloat(columnGap) || 0)
+    const pageOf = (box: Position): number => Math.floor((box[along] + 1) / page)
+    const on = (pageOf(first.box) - pageOf(own)) * (along === 'left' && direction === 'rtl' ? -1 : 1)
+    return on === 0 || on === 1 ? first.box : undefined
+  }
   proto.locationOf = function (target, ignoreClass) {
     const doc = this.document
     try {
@@ -648,10 +662,8 @@ function patchPlaceNowhere(): void {
       const named = cfi.isCfiString(target) ? null : targetIn(doc, target)
       // (one that isn't drawn, as with display: none, has no place either)
       if (named?.getClientRects().length) {
-        // An empty anchor can be left at the foot of the page before the heading it is for. (In
-        // a scrolled chapter, which has no pages, it is where the heading's own space begins.)
-        const first = doc.defaultView?.getComputedStyle(doc.body).columnWidth !== 'auto' && firstDrawn(named)
-        const { left, top } = first && !named.contains(first.node) ? first.box : named.getBoundingClientRect()
+        const own = named.getBoundingClientRect()
+        const { left, top } = (own.width && own.height ? undefined : nextPageOf(named, own)) ?? own
         return { left, top }
       }
     } catch {

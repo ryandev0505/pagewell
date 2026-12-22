@@ -18,8 +18,8 @@ const PLACES = [
   { words: '這是換了寫法的一節', mark: '<h3 id="第三節">第三節</h3>', href: `#${encodeURIComponent('第三節')}` },
   { words: '這是老網頁寫法的一節', mark: '<h3><a name="four"></a>第四節</h3>', href: '#four' },
   { words: '這是英文命名的一節', mark: '<h3 id="five">第五節</h3>', href: '#five' },
-  // (the anchor stays at the foot of one page, its heading goes to the next)
-  { words: '這是空錨點後的一節', mark: '<p><a id="six"></a></p><h3 style="break-before: column">第六節</h3>', href: '#six' },
+  // (the anchor stays at the foot of one page, its heading goes to the middle of the next)
+  { words: '這是空錨點後的一節', mark: '<p><a id="six"></a></p><h3 style="break-before: column; text-align: center">第六節</h3>', href: '#six' },
   // (the anchor is with its words, but what comes right after it is set off the page)
   { words: '這是標題藏起來的一節', mark: '<div style="break-before: column"><a id="seven"></a></div><h3 style="position: absolute; left: -999em">第七節</h3>', href: '#seven' },
   { words: '這是頁碼在旁邊的一節', mark: '<div style="break-before: column"><a id="eight"></a></div><span style="position: absolute; right: 0">8</span>', href: '#eight' }
