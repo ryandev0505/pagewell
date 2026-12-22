@@ -237,8 +237,10 @@ test.describe.serial('Looking a word up (1.10)', () => {
   })
 
   test('works by keyboard alone once something is selected', async () => {
-    await select(reader, '美猴王')
+    // (the page has the focus before its words are selected, as it has for a reader: given to it
+    // more than 300 ms after, it is a click on the page to the selection's menu, which goes)
     await reader.evaluate(() => document.querySelector<HTMLIFrameElement>('.reader-viewport iframe')!.contentWindow!.focus())
+    await select(reader, '美猴王')
     await reader.keyboard.press('d')
     await expect(reader.locator('.dict-choices')).toBeVisible()
     // the first of the words offered
