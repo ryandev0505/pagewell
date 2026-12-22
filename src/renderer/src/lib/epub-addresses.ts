@@ -44,7 +44,8 @@ export function readdress(paths: string[], addresses: (string | undefined)[]): R
     if (!path) return undefined
     const name = plain(path)
     const found = exact.get(name) ?? inAnyCase.get(name.toLowerCase())
-    return found && found + (part ?? '')
+    // (it is put between quotation marks)
+    return found && found + (part ?? '').replace(/["\\\s]/g, encodeURIComponent)
   }
 }
 
@@ -55,18 +56,50 @@ const readdressStrings = (part: string, to: Readdress): string =>
     return found ? `"${found}"` : whole
   })
 
+/** Where a parenthesis opened before `from` is closed, or -1. */
+function closing(css: string, from: number): number {
+  const mark = /["'()]/g
+  mark.lastIndex = from
+  let open = 1
+  for (let found = mark.exec(css); found; found = mark.exec(css)) {
+    if (found[0] === '(') open++
+    else if (found[0] === ')') {
+      if (!--open) return found.index
+    } else {
+      const end = css.indexOf(found[0], mark.lastIndex)
+      if (end < 0) return -1
+      mark.lastIndex = end + 1
+    }
+  }
+  return -1
+}
+
+/** The strings of each image-set(), which are addresses as those of url() are. */
+function readdressSets(css: string, to: Readdress): string {
+  const set = /image-set\(/gi
+  let out = ''
+  let at = 0
+  for (let found = set.exec(css); found; found = set.exec(css)) {
+    const from = set.lastIndex
+    const end = closing(css, from)
+    if (end < 0) break
+    out += css.slice(at, from) + readdressStrings(css.slice(from, end), to)
+    at = set.lastIndex = end
+  }
+  return out + css.slice(at)
+}
+
 /** A style sheet, or the styles of an element, with the addresses in it. */
 export function readdressStyles(css: string, to: Readdress): string {
-  return (
-    css
-      // (with no quotation marks a space or a parenthesis in the name is a fault, but one a book can have)
-      .replace(/url\((?:\s*"([^"]*)"\s*|\s*'([^']*)'\s*|([^"'()]+(?:\([^"'()]*\)[^"'()]*)*))\)/gi, (whole, a?: string, b?: string, c?: string) => {
-        const found = to(a ?? b ?? c ?? '')
-        return found ? `url("${found}")` : whole
-      })
-      .replace(/@import\s*(?:"[^"]*"|'[^']*')/gi, (whole) => readdressStrings(whole, to))
-      .replace(/image-set\((?:[^()"']|"[^"]*"|'[^']*'|\((?:[^()"']|"[^"]*"|'[^']*')*\))*\)/gi, (whole) => readdressStrings(whole, to))
-  )
+  const styles = css
+    // (with no quotation marks a space or a parenthesis in the name is a fault, but one a book can
+    // have; and the last ) may be left out at the end)
+    .replace(/url\((?:\s*"([^"]*)"\s*|\s*'([^']*)'\s*|([^"'()]+(?:\([^"'()]*\)[^"'()]*)*))(?:\)|$)/gi, (whole, a?: string, b?: string, c?: string) => {
+      const found = to(a ?? b ?? c ?? '')
+      return found ? `url("${found}")` : whole
+    })
+    .replace(/@import\s*(?:\/\*[^*]*\*\/\s*)*(?:"[^"]*"|'[^']*')/gi, (whole) => readdressStrings(whole, to))
+  return readdressSets(styles, to)
 }
 
 const ENTITIES: Record<string, string> = { amp: '&', quot: '"', lt: '<', gt: '>', apos: "'" }
@@ -123,29 +156,39 @@ const readdressTag = (tag: string, to: Readdress): string =>
     return now === own ? whole : `${space}${name}="${escape(now)}"`
   })
 
+/** What isn't markup though it can look like some, and how each ends. */
+const PASSED_OVER: Record<string, string> = { '<!--': '-->', '<![CDATA[': ']]>', '<?': '?>' }
+
 /**
  * A chapter's markup, as XMLSerializer writes it, for a page of HTML: with the addresses in its
  * tags and styles, and its styles as HTML has them. A comment and the text are left as they are.
  * (A value has no < or > in it. Gone through once from start to end, whatever the markup.)
  */
 export function readdressMarkup(markup: string, to: Readdress): string {
-  const next = /<!--|<[a-z][^\s/<>]*(?:\s[^<>]*)?\/?>/gi
+  const next = /<!--|<!\[CDATA\[|<\?|<[a-z][^\s/<>]*(?:\s[^<>]*)?\/?>/gi
+  // (looked for once: what isn't found after one place isn't after a later one)
+  const nowhere = new Set<string>()
+  const find = (end: string, from: number): number => {
+    const found = nowhere.has(end) ? -1 : markup.indexOf(end, from)
+    if (found < 0) nowhere.add(end)
+    return found
+  }
   let out = ''
   let at = 0
   for (let found = next.exec(markup); found; found = next.exec(markup)) {
     const [tag] = found
     const after = found.index + tag.length
-    if (tag === '<!--') {
-      const end = markup.indexOf('-->', after)
-      if (end < 0) break
-      next.lastIndex = end
+    const passed = PASSED_OVER[tag.toUpperCase()]
+    if (passed) {
+      const end = find(passed, after)
+      if (end >= 0) next.lastIndex = end + passed.length
       continue
     }
     out += markup.slice(at, found.index) + readdressTag(tag, to)
     at = after
-    if (!/^<style[\s>]/i.test(tag) || tag.endsWith('/>')) continue
-    const end = markup.indexOf('</style>', after)
-    if (end < 0) break
+    const [, name] = /^<(style)[\s>]/i.exec(tag) ?? []
+    const end = name && !tag.endsWith('/>') ? find(`</${name}>`, after) : -1
+    if (end < 0) continue
     out += readdressStyles(styleText(markup.slice(after, end)), to)
     at = next.lastIndex = end
   }

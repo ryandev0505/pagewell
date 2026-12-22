@@ -33,15 +33,19 @@ interface Run {
   nodes: Text[]
   /** where the text of each node starts */
   starts: number[]
+  /** which text of the chapter each node is, in its order */
+  order: number[]
 }
 
-/** A run with one more text, or the end of a line. */
-function add(run: Run, more: Text | string): void {
-  if (typeof more !== 'string') {
-    run.starts.push(run.text.length)
-    run.nodes.push(more)
-  }
-  run.text += typeof more === 'string' ? more : more.data
+const empty = (): Run => ({ text: '', nodes: [], starts: [], order: [] })
+
+/** Puts one more text of the chapter in a run. */
+function add(run: Run, node: Text, order: number): Run {
+  run.starts.push(run.text.length)
+  run.nodes.push(node)
+  run.order.push(order)
+  run.text += node.data
+  return run
 }
 
 /**
@@ -52,22 +56,22 @@ function add(run: Run, more: Text | string): void {
  */
 function* runsOf(root: Node): Generator<Run> {
   const walker = (root.ownerDocument ?? (root as Document)).createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT)
-  const none = (): Run => ({ text: '', nodes: [], starts: [] })
-  const glosses: Text[] = []
+  const glosses: Run[] = []
+  let count = 0
   let block: Element | null | undefined
-  let run = none()
-  let unmarked = none()
+  let run = empty()
+  let unmarked = empty()
   const ended = function* (): Generator<Run> {
     if (run.nodes.length) yield run
     if (unmarked.nodes.length && unmarked.nodes.length < run.nodes.length) yield unmarked
-    run = none()
-    unmarked = none()
+    run = empty()
+    unmarked = empty()
   }
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     if (node.nodeType === 1) {
       const name = (node as Element).localName
       // (a line of a poem ends, but the words go on)
-      if (name === 'br') for (const r of [run, unmarked]) add(r, '\n')
+      if (name === 'br') for (const r of [run, unmarked]) r.text += '\n'
       // (a rule stands between two paragraphs, though neither is marked as one)
       if (name === 'hr') block = undefined
       continue
@@ -75,17 +79,18 @@ function* runsOf(root: Node): Generator<Run> {
     const el = node.parentElement
     if (el?.closest(NEVER_SHOWN)) continue
     if (el?.closest('rt, rp')) {
-      glosses.push(node as Text)
+      glosses.push(add(empty(), node as Text, count++))
       continue
     }
     const own = el?.closest(BLOCK)
     if (own !== block) yield* ended()
     block = own
-    add(run, node as Text)
-    if (!el?.closest(`[${NOTE_MARK_ATTR}]`)) add(unmarked, node as Text)
+    add(run, node as Text, count)
+    if (!el?.closest(`[${NOTE_MARK_ATTR}]`)) add(unmarked, node as Text, count)
+    count++
   }
   yield* ended()
-  for (const gloss of glosses) yield { text: gloss.data, nodes: [gloss], starts: [0] }
+  yield* glosses
 }
 
 /** Marks the elements that hold what was found, in the copy they are asked about in. */
@@ -135,9 +140,10 @@ export class ShownText {
     const within = ({ run, first, last }: (typeof holding)[number]): Element[] => run.nodes.slice(first, last + 1).map((node) => node.parentElement!)
     const shown = await this.shown(chapter, [...new Set(holding.flatMap(within))])
     // (as they stand in the text: a paragraph without its notes' marks comes after it with them)
+    const inText = ({ run, start, first }: (typeof holding)[number]): [number, number] => [run.order[first], start - run.starts[first]]
     holding.sort((a, b) => {
-      const [x, y] = [a, b].map(({ run, start, first }) => ({ node: run.nodes[first], at: start - run.starts[first] }))
-      return x.node === y.node ? x.at - y.at : x.node.compareDocumentPosition(y.node) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1
+      const [x, y] = [inText(a), inText(b)]
+      return x[0] - y[0] || x[1] - y[1]
     })
     const found = new Map<string, Found>()
     for (const place of holding) {
