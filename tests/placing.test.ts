@@ -1,4 +1,6 @@
 import { DOMParser } from '@xmldom/xmldom'
+import { readFileSync } from 'fs'
+import JSZip from 'jszip'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { type Convert, loadDisplayConverter } from '../src/renderer/src/reader/chinese'
 import { placeMarks, type PlacingBook } from '../src/renderer/src/reader/engine/placing'
@@ -254,6 +256,62 @@ describe('a highlight made before quotes were kept, in the same file', () => {
       { id: 'nothing', cfi: book.cfi(0, 99990, 99999), text: 'nothing there at all', made: true }
     ])
     expect(placed).toEqual({ other: { state: 'kept' }, nothing: { state: 'kept' } })
+  })
+})
+
+describe('a highlight made before quotes were kept, in a file that may have changed', () => {
+  /** What each of the marks is on now, or how it was not placed. */
+  const wordsOf = async (book: Book, marks: PlaceRequest[]): Promise<Record<string, string>> => {
+    const placed = await place(book, marks.map((mark) => ({ ...mark, changed: 'maybe' })))
+    return Object.fromEntries(marks.map(({ id, cfi }) => [id, 'quote' in placed[id] ? book.words(placed[id].state === 'moved' ? placed[id].cfi : cfi) : placed[id].state]))
+  }
+
+  it.each(['x', '[12]', '“', 'the great and '])('goes with its words when %j is put in before them', async (more) => {
+    const line = 'It was a bright cold day in April, and the clocks were striking thirteen; nobody on the pier looked up from the nets.'
+    const [a, b] = [new Book([`<p>${line}</p>${prose(1)}`]), new Book([`<p>${more}${line}</p>${prose(1)}`])]
+    // (nearly the same words are at each one's CFI, but for the shortest)
+    const texts = ['cold day in', 'the clocks were striking', 'April, and the clocks were striking thirteen; nobody on the pier', line]
+    expect(await wordsOf(b, texts.map((text) => ({ id: text, cfi: a.at(0, text), text })))).toEqual(Object.fromEntries(texts.map((text) => [text, text])))
+  })
+
+  it('goes with them in the characters the page showed them in, and in ruby', async () => {
+    const line = '他們在後面發現了一隻乾淨的杯子，裡面還有頭髮，誰也沒有說話。'
+    const [a, b] = [new Book([`<p>${line}</p>${prose(1)}`]), new Book([`<p>〔註〕${line}</p>${prose(1)}`])]
+    b.display = await loadDisplayConverter({ traditional: false, taiwanTerms: false, simplified: true, mainlandTerms: false })
+    const [words, shown] = ['發現了一隻乾淨的杯子，裡面還有頭髮', '发现了一只干净的杯子，里面还有头发']
+    expect(await wordsOf(b, [{ id: 'a', cfi: a.at(0, words), text: shown }])).toEqual({ a: words })
+    // ...or in others than the book is shown in now
+    b.display = null
+    expect(await wordsOf(b, [{ id: 'a', cfi: a.at(0, words), text: shown }])).toEqual({ a: words })
+    const rain = (more: string): Book => new Book([`<p>${more}窗外的<ruby>雨<rt>ㄩˇ</rt></ruby><ruby>聲<rt>ㄕㄥ</rt></ruby>漸漸停了，孩子們還在夢裡數著花瓣。</p>${prose(1)}`])
+    expect(await wordsOf(rain('〔註〕'), [{ id: 'a', cfi: rain('').at(0, '雨ㄩˇ聲ㄕㄥ漸漸停了，孩子們'), text: '雨ㄩˇ聲ㄕㄥ漸漸停了，孩子們' }])).toEqual({ a: '雨聲漸漸停了，孩子們' })
+  })
+
+  it('goes to the nearest of the places its words are at, if one clearly is', async () => {
+    const refrain = 'Will you, won’t you, will you join the dance? '
+    const [a, b] = [new Book([`<p>${refrain.repeat(4)}</p>`]), new Book([`<p>So: ${refrain.repeat(4)}</p>`])]
+    const text = 'will you join the dance?'
+    const placed = await place(b, [{ id: 'a', cfi: a.at(0, text, 1), text, changed: 'maybe' }])
+    expect(placed.a).toMatchObject({ state: 'moved', cfi: b.at(0, text, 1) })
+    // (a row of dashes is at every letter of it)
+    const [c, d] = [new Book([`<p>${'—'.repeat(30)}</p>`]), new Book([`<p>One. ${'—'.repeat(30)}</p>`])]
+    expect(await wordsOf(d, [{ id: 'a', cfi: c.cfi(0, 0, 12), text: '—'.repeat(12) }])).toEqual({ a: '—'.repeat(12) })
+    // neither clearly; and too few letters are anywhere
+    const e = new Book([`<p>They sang it on the shore all night: ${refrain.repeat(2)}</p>${prose(1)}`])
+    expect(await wordsOf(e, [{ id: 'a', cfi: e.cfi(0, 0, 130), text }, { id: 'few', cfi: e.cfi(0, 0, 5), text: 'night' }])).toEqual({ a: 'lost', few: 'lost' })
+  })
+
+  it('is not taken for the pages that came to be at its CFI, however many it is over', async () => {
+    const zip = await JSZip.loadAsync(readFileSync('e2e/fixtures/alice.epub'))
+    const chapter = async (n: number): Promise<string> => /<body[^>]*>([\s\S]*)<\/body>/.exec(await zip.file(`OEBPS/4040227324556390537_11-h-${n}.htm.xhtml`)!.async('string'))![1]
+    const [one, two] = [await chapter(1), await chapter(2)]
+    const a = new Book([one])
+    const { text } = chapterText(a.bodies[0] as Node)
+    const marks = [500, 1500, 3000, 6000].map((letters) => ({ id: `${letters}`, cfi: a.cfi(0, 1000, 1000 + letters), text: text.slice(1000, 1000 + letters).trim() }))
+    // two pages of another chapter before it: over its CFI is prose of the same book, or of itself further back
+    const moved = await wordsOf(new Book([`${two.slice(0, two.indexOf('</p>', 6000) + 4)}${one}`]), marks)
+    for (const { id, text: words } of marks) expect(fold(moved[id]), id).toBe(fold(words))
+    expect(await wordsOf(new Book([two]), marks)).toEqual({ 500: 'lost', 1500: 'lost', 3000: 'lost', 6000: 'lost' })
   })
 })
 

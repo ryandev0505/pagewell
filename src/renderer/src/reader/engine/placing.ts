@@ -16,7 +16,9 @@ import {
   isAt,
   pageHeld,
   pageQuoteAt,
+  pointAt,
   quoteAt,
+  slidTo,
   textOffset,
   wordsHeld
 } from './quotes'
@@ -71,6 +73,8 @@ interface Read {
   folded: FoldedText
   /** its text with its glosses, once it is asked for */
   glossed?: ChapterText
+  /** ...folded, by the way it is shown (null: as it is) */
+  shown: Map<Convert | null, FoldedText>
 }
 
 interface Mark {
@@ -86,6 +90,15 @@ interface Mark {
   /** ...folded */
   exact: string
 }
+
+/** How sure it is, the surest first. */
+const SUREST: Held[] = ['same', 'nearly', 'alike', 'other']
+
+/**
+ * The words of a highlight made before quotes were kept are looked for this many letters beside
+ * its CFI: more than what is put in a line (a note's mark, a page's number), less than a line.
+ */
+const SLID = 40
 
 /** The other ways the page can have shown a Chinese book when the words of a highlight were taken from it. */
 const DISPLAYS: (() => Promise<Convert>)[] = [
@@ -175,7 +188,7 @@ export async function placeMarks(book: PlacingBook, requests: PlaceRequest[], on
           const body = await book.read(index)
           if (body) {
             const chapter = chapterText(body)
-            return { body, chapter, folded: foldWithPlaces(chapter.text) }
+            return { body, chapter, folded: foldWithPlaces(chapter.text), shown: new Map() }
           }
         } catch (err) {
           console.warn('highlights: could not read chapter', index, err)
@@ -241,7 +254,7 @@ export async function placeMarks(book: PlacingBook, requests: PlaceRequest[], on
     let best: Held = 'other'
     const look = (words: string, display?: Convert | null): boolean => {
       const now = wordsHeld(words, glossed, from, to, display ?? undefined)
-      if (now === 'same' || best === 'other') best = now
+      if (SUREST.indexOf(now) < SUREST.indexOf(best)) best = now
       return best === 'same'
     }
     if (look(text, book.display) || !hasHan(text) || (book.display && look(text))) return best
@@ -250,6 +263,29 @@ export async function placeMarks(book: PlacingBook, requests: PlaceRequest[], on
     const simplified = await loadSimplified()
     look(simplified(text), simplified)
     return best
+  }
+
+  /** Where in its chapter the words of a highlight without a quote are, letter for letter, if they are just beside its CFI. */
+  const slid = async ({ request, held }: Mark, own: Read, points: Points): Promise<ReturnType<typeof slidTo>> => {
+    const glossed = (own.glossed ??= chapterTextWithGlosses(own.body))
+    const from = textOffset(glossed, points.startContainer, points.startOffset)
+    const to = textOffset(glossed, points.endContainer, points.endOffset)
+    const look = (words: string, display: Convert | null): ReturnType<typeof slidTo> => {
+      let folded = own.shown.get(display)
+      if (!folded) {
+        const text = display ? display(glossed.text) : glossed.text
+        own.shown.set(display, (folded = foldWithPlaces(text.length === glossed.text.length ? text : glossed.text)))
+      }
+      // (nearly the same words are those, moved by less than they are long, or not at all)
+      const place = slidTo(words, folded, from, to, held === 'nearly' ? 0 : SLID)
+      if (!place || place === 'several') return place
+      return [textOffset(own.chapter, ...pointAt(glossed, place[0])!), textOffset(own.chapter, ...pointAt(glossed, place[1], true)!)]
+    }
+    const { text } = request
+    const as = look(text, null) ?? (book.display && look(text, book.display))
+    if (as || !hasHan(text)) return as
+    const simplified = await loadSimplifiedDisplay(false)
+    return look(simplified(text), simplified)
   }
 
   /** Whether a mark's words are at its CFI. */
@@ -272,9 +308,14 @@ export async function placeMarks(book: PlacingBook, requests: PlaceRequest[], on
       return
     }
     mark.held = await held(mark, own, points, start)
+    if (mark.held !== 'same' && request.changed && !request.made && !request.page) {
+      const place = await slid(mark, own, points)
+      if (Array.isArray(place) && place[0] < place[1]) return found(mark, at, own, ...place)
+      if (place === 'several' && mark.held === 'nearly') mark.held = 'other'
+    }
     const quote = request.page ? pageQuoteAt(own.chapter, start) : quoteAt(own.chapter, start, end)
     // (a few letters the same, in another file, may be anything there)
-    const same = mark.held === 'same' && (request.changed !== 'file' || fold(quote.exact).length >= FIND.alone)
+    const same = (mark.held === 'same' || mark.held === 'nearly') && (request.changed !== 'file' || fold(quote.exact).length >= FIND.alone)
     if ((same || (request.made && mark.held === 'alike')) && quote.exact) decide(mark, { state: 'same', quote })
     else if (same || request.made || (mark.held === 'alike' && !request.changed)) decide(mark, { state: 'kept' })
   }

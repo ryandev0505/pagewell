@@ -45,7 +45,7 @@ import { linkKind, markedLine, markNoteLinks, noteContent, noteElement, NoteNode
 import { cfiOfLetter, placeOfCfi, rangeOf } from './reader-place'
 import { ShownText } from './search-text'
 import { placeMarks } from './placing'
-import type { ChapterText } from './quotes'
+import { type ChapterText, pointAt } from './quotes'
 import {
   bookFontCss,
   buildEpubCss,
@@ -2363,22 +2363,8 @@ export class EpubEngine implements ReaderEngine {
 
   /** The CFI of the chapter's text from `start` to `end` (a point at `start` when no end). */
   private cfiAt(item: Section, chapter: ChapterText, start: number, end?: number): string | null {
-    const point = (offset: number, ending: boolean): [Node, number] | null => {
-      const { starts, nodes } = chapter
-      if (!nodes.length) return null
-      // the text node holding the offset (an end at a node's end stays in that node)
-      let lo = 0
-      let hi = starts.length - 1
-      while (lo < hi) {
-        const mid = (lo + hi + 1) >> 1
-        if (starts[mid] < offset || (!ending && starts[mid] === offset)) lo = mid
-        else hi = mid - 1
-      }
-      const node = nodes[lo]
-      return [node, Math.max(0, Math.min(offset - starts[lo], (node.nodeValue ?? '').length))]
-    }
-    const from = point(start, false)
-    const to = point(end ?? start, end !== undefined)
+    const from = pointAt(chapter, start)
+    const to = pointAt(chapter, end ?? start, end !== undefined)
     if (!from || !to) return null
     try {
       const range = from[0].ownerDocument!.createRange()
