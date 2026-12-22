@@ -15,9 +15,18 @@ export function fontFolders(env: Record<string, string | undefined> = process.en
 }
 
 const FONT_FILE = /\.(ttf|ttc|otf|otc)$/i
-/** No table read here is near this size, nor has a collection this many fonts: a damaged file might say so. */
-const LARGEST_TABLE = 16 * 1024 * 1024
+/**
+ * What is read at most, in bytes, of one file and of them all. Windows' own fonts need 0.7 MB at
+ * most, and 10 MB together; but the tables of a damaged file can overlap, each as long as the
+ * file, and there may be one for every font of a collection.
+ */
+const MOST_OF_A_FILE = 32 * 1024 * 1024
+const MOST_IN_ALL = 512 * 1024 * 1024
+/** No collection has this many fonts, nor a font this many family names: a damaged file might say so. */
 const MOST_FACES = 256
+const MOST_NAMES = 256
+/** A name is read this far, in bytes: more than any font's name takes. */
+const LONGEST_NAME = 512
 
 /** Characters that text in each script can't do without, and that a font for the other one lacks. */
 const SAMPLES = { hant: '這個們說還沒來對時會過讓', hans: '这个们说还没来对时会过让', han: '一人之大', latin: 'aeinostAEINOST' }
@@ -35,11 +44,12 @@ const OLD_ENCODINGS: Record<number, string> = { 3: 'gbk', 4: 'big5' }
 function familyOf(table: Buffer): { family: string; names: InstalledFont['names'] } | null {
   const strings = table.readUInt16BE(4)
   const found: { language: number; text: string }[] = []
-  for (let i = 0; i < table.readUInt16BE(2); i++) {
+  for (let i = 0, families = 0; i < table.readUInt16BE(2) && families < MOST_NAMES; i++) {
     const record = 6 + 12 * i
     if (table.readUInt16BE(record) !== 3 || table.readUInt16BE(record + 6) !== 1) continue
+    families++
     const at = strings + table.readUInt16BE(record + 10)
-    const bytes = table.subarray(at, at + table.readUInt16BE(record + 8))
+    const bytes = table.subarray(at, at + Math.min(table.readUInt16BE(record + 8), LONGEST_NAME))
     const old = OLD_ENCODINGS[table.readUInt16BE(record + 2)]
     // (in the old encodings a letter is two bytes too, the first of them 0)
     const text = old ? new TextDecoder(old).decode(bytes.filter((b) => b !== 0)) : new TextDecoder('utf-16be').decode(bytes)
@@ -53,6 +63,17 @@ function familyOf(table: Buffer): { family: string; names: InstalledFont['names'
     if (language) names[language] ??= n.text
   }
   return { family: (english ?? found[0]).text, names }
+}
+
+/** The first of `count` ranges of characters, in order, that ends at `code` or after it. */
+function rangeOf(code: number, count: number, end: (range: number) => number): number {
+  let first = 0
+  for (let after = count; first < after; ) {
+    const middle = Math.floor((first + after) / 2)
+    if (end(middle) < code) first = middle + 1
+    else after = middle
+  }
+  return first
 }
 
 /** Whether a font has a character, by its cmap table's Unicode subtable (formats 4 and 12); null if it has none. */
@@ -71,31 +92,32 @@ function characters(cmap: Buffer): ((code: number) => boolean) | null {
   if (format === 12) {
     const groups = cmap.readUInt32BE(at + 12)
     return (code) => {
-      for (let g = 0; g < groups; g++) {
-        const group = at + 16 + 12 * g
-        if (code <= cmap.readUInt32BE(group + 4)) return code >= cmap.readUInt32BE(group)
-      }
-      return false
+      const g = rangeOf(code, groups, (i) => cmap.readUInt32BE(at + 20 + 12 * i))
+      return g < groups && code >= cmap.readUInt32BE(at + 16 + 12 * g)
     }
   }
-  const twice = cmap.readUInt16BE(at + 6)
+  const segments = cmap.readUInt16BE(at + 6) >> 1
+  const twice = 2 * segments
   return (code) => {
-    for (let s = 0; s < twice; s += 2) {
-      if (code > cmap.readUInt16BE(at + 14 + s)) continue
-      const start = cmap.readUInt16BE(at + 16 + twice + s)
-      if (code < start) return false
-      const delta = cmap.readUInt16BE(at + 16 + 2 * twice + s)
-      const offsetAt = at + 16 + 3 * twice + s
-      const offset = cmap.readUInt16BE(offsetAt)
-      const glyph = offset === 0 ? code : cmap.readUInt16BE(offsetAt + offset + 2 * (code - start))
-      return glyph !== 0 && ((glyph + delta) & 0xffff) !== 0
-    }
-    return false
+    const s = 2 * rangeOf(code, segments, (i) => cmap.readUInt16BE(at + 14 + 2 * i))
+    if (s >= twice) return false
+    const start = cmap.readUInt16BE(at + 16 + twice + s)
+    if (code < start) return false
+    const delta = cmap.readUInt16BE(at + 16 + 2 * twice + s)
+    const offsetAt = at + 16 + 3 * twice + s
+    const offset = cmap.readUInt16BE(offsetAt)
+    const glyph = offset === 0 ? code : cmap.readUInt16BE(offsetAt + offset + 2 * (code - start))
+    return glyph !== 0 && ((glyph + delta) & 0xffff) !== 0
   }
 }
 
-/** The fonts in a file (one, or a collection's), from a few small tables of each. */
-export async function readFontFile(read: Read): Promise<InstalledFont[]> {
+/** The fonts in a file of this size (one, or a collection's), from a few small tables of each. */
+export async function readFontFile(file: Read, size: number): Promise<InstalledFont[]> {
+  // (memory is set aside for what is asked for, whether the file has it or not)
+  const read: Read = async (at, length) => {
+    if (at + length > size) throw new Error(`${length} bytes at ${at} of ${size}`)
+    return file(at, length)
+  }
   const head = await read(0, 12)
   const kind = head.readUInt32BE(0)
   let faces = [0]
@@ -106,19 +128,22 @@ export async function readFontFile(read: Read): Promise<InstalledFont[]> {
   } else if (kind !== 0x00010000 && kind !== 0x4f54544f && kind !== 0x74727565) return []
 
   // a collection's fonts share most of their tables
-  const tables = new Map<number, Promise<Buffer>>()
+  const tables = new Map<string, Promise<Buffer>>()
   const out: InstalledFont[] = []
   for (const face of faces) {
     const count = (await read(face + 4, 2)).readUInt16BE(0)
     const directory = await read(face + 12, 16 * count)
-    const table = (tag: string, most = LARGEST_TABLE): Promise<Buffer> | null => {
+    const table = (tag: string, most = Infinity): Promise<Buffer> | null => {
       for (let i = 0; i < count; i++) {
         if (directory.toString('latin1', 16 * i, 16 * i + 4) !== tag) continue
         const at = directory.readUInt32BE(16 * i + 8)
         const length = directory.readUInt32BE(16 * i + 12)
-        if (length > LARGEST_TABLE) throw new Error(`a ${tag} table of ${length} bytes`)
-        if (!tables.has(at)) tables.set(at, read(at, Math.min(length, most)))
-        return tables.get(at)!
+        // (a table that runs past the file's end isn't there)
+        if (at + length > size) return null
+        const wanted = Math.min(length, most)
+        const key = `${at} ${wanted}`
+        if (!tables.has(key)) tables.set(key, read(at, wanted))
+        return tables.get(key)!
       }
       return null
     }
@@ -150,7 +175,7 @@ export async function readFontFile(read: Read): Promise<InstalledFont[]> {
     }
     // the sizes it holds bitmaps for
     const bitmaps = new Set<number>()
-    const strikes = await table('EBLC')
+    const strikes = await table('EBLC', 64 * 1024)
     if (strikes) for (let i = 0; i < strikes.readUInt32BE(4); i++) bitmaps.add(strikes.readUInt8(8 + 48 * i + 45))
     out.push({
       ...family,
@@ -190,22 +215,26 @@ function mergeFamilies(faces: InstalledFont[]): InstalledFont[] {
  * The font families in Windows' font folders. A folder or a file that can't be read, or
  * isn't what it says, gives no fonts, and no error.
  */
-export async function installedFonts(folders = fontFolders()): Promise<InstalledFont[]> {
+export async function installedFonts(folders = fontFolders(), mostInAll = MOST_IN_ALL): Promise<InstalledFont[]> {
   const faces: InstalledFont[] = []
+  let leftInAll = mostInAll
   for (const folder of folders) {
     const files = await readdir(folder).catch(() => [] as string[])
     for (const file of files) {
       if (!FONT_FILE.test(file)) continue
       const handle = await open(join(folder, file), 'r').catch(() => null)
       if (!handle) continue
+      let left = MOST_OF_A_FILE
       try {
-        faces.push(
-          ...(await readFontFile(async (at, length) => {
-            const buffer = Buffer.alloc(length)
-            const { bytesRead } = await handle.read(buffer, 0, length, at)
-            return buffer.subarray(0, bytesRead)
-          }))
-        )
+        const read: Read = async (at, length) => {
+          if (length > Math.min(left, leftInAll)) throw new Error(`too much to read in ${file}`)
+          left -= length
+          leftInAll -= length
+          const buffer = Buffer.alloc(length)
+          const { bytesRead } = await handle.read(buffer, 0, length, at)
+          return buffer.subarray(0, bytesRead)
+        }
+        faces.push(...(await readFontFile(read, (await handle.stat()).size)))
       } catch {
         // (cut short or damaged: reading past its end throws)
       } finally {

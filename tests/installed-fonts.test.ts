@@ -1,8 +1,16 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { mkdirSync, mkdtempSync, rmSync, truncateSync, writeFileSync } from 'fs'
+import { open } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { afterAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 import { fontFolders, installedFonts, readFontFile } from '../src/main/installed-fonts'
+
+// (a file's reads are counted, or made to fail, by standing in for `open`)
+vi.mock('fs/promises', async (original) => {
+  const fs = await original<typeof import('fs/promises')>()
+  return { ...fs, open: vi.fn(fs.open) }
+})
+const { open: openFile } = await vi.importActual<typeof import('fs/promises')>('fs/promises')
 
 // Font files made here, with the few tables that are read: nothing depends on this PC's fonts.
 
@@ -73,13 +81,22 @@ function fontFile(...fonts: Tables[]): Buffer {
   return Buffer.concat([...(lead ? [Buffer.from('ttcf', 'latin1'), u32(0x10000, fonts.length, ...starts)] : []), ...directories, ...bodies])
 }
 
+/** Changes a table's entry in the file's nth font: where the table is, and how long it says it is. */
+function setEntry(file: Buffer, tag: string, font: number, { at, length }: { at?: number; length?: number }): void {
+  let entry = -1
+  for (let i = 0; i <= font; i++) entry = file.indexOf(tag, entry + 1, 'latin1')
+  if (at !== undefined) file.writeUInt32BE(at, entry + 8)
+  if (length !== undefined) file.writeUInt32BE(length, entry + 12)
+}
+
 const LATIN = 'aeinostAEINOST'
 const HANT = '一人之大這個們說還沒來對時會過讓' + LATIN
 const HANS = '一人之大这个们说还没来对时会过让' + LATIN
 const BIG5 = 1 << 20
 const GBK = 1 << 18
 const SHIFT_JIS = 1 << 17
-const read = (file: Buffer) => readFontFile(async (at, length) => file.subarray(at, at + length))
+const read = (file: Buffer) => readFontFile(async (at, length) => file.subarray(at, at + length), file.length)
+const MB = 1024 * 1024
 
 describe('the fonts installed on this PC', () => {
   it("reads a font's names, scripts, vertical shapes and bitmap sizes from its file", async () => {
@@ -148,6 +165,72 @@ describe('the fonts installed on this PC', () => {
 
   const root = mkdtempSync(join(tmpdir(), 'pagewell-fonts-'))
   afterAll(() => rmSync(root, { recursive: true, force: true }))
+  afterEach(() => {
+    vi.mocked(open).mockReset()
+    vi.restoreAllMocks()
+  })
+  const plain = (family: string, extra: Tables = {}): Tables => ({ name: nameTable([{ language: 0x409, text: family }]), cmap: cmapTable(HANT), ...extra })
+
+  it('asks for nothing a file has not got, whatever its tables claim', async () => {
+    const file = fontFile(...Array.from({ length: 8 }, (_, i) => plain(`Claims ${i}`)))
+    for (let i = 0; i < 8; i++) setEntry(file, 'cmap', i, { length: 16 * MB - 64 })
+    const asked: [number, number][] = []
+    await readFontFile(async (at, length) => {
+      asked.push([at, length])
+      return file.subarray(at, at + length)
+    }, file.length).catch(() => [])
+    expect(asked.filter(([at, length]) => at + length > file.length)).toEqual([])
+    expect(asked.reduce((sum, [, length]) => sum + length, 0)).toBeLessThan(file.length)
+  })
+
+  it('reads so much of a file and no more, though its tables overlap, and so much of them all', async () => {
+    let asked = 0
+    vi.mocked(open).mockImplementation(async (...args) => {
+      const handle = await openFile(...args)
+      const read = handle.read.bind(handle) as (...a: unknown[]) => Promise<never>
+      handle.read = ((...a: unknown[]) => {
+        asked += a[2] as number
+        return read(...a)
+      }) as typeof handle.read
+      return handle
+    })
+    const folder = join(root, 'budget')
+    mkdirSync(folder)
+    // 12 fonts in a file of 20 MB, each with a table of 16 MB of it, no two at the same place
+    const file = fontFile(...Array.from({ length: 12 }, (_, i) => plain(`Overlaps ${i}`)))
+    for (let i = 0; i < 12; i++) setEntry(file, 'cmap', i, { at: file.length + i, length: 16 * MB })
+    writeFileSync(join(folder, 'a.ttc'), file)
+    truncateSync(join(folder, 'a.ttc'), 20 * MB)
+    writeFileSync(join(folder, 'b.ttf'), fontFile(plain('Sound')))
+    expect((await installedFonts([folder])).map((f) => f.family)).toEqual(['Sound'])
+    expect(asked).toBeLessThan(33 * MB)
+
+    const many = join(root, 'many')
+    mkdirSync(many)
+    for (let i = 0; i < 9; i++) writeFileSync(join(many, `${i}.ttf`), fontFile(plain(`Font ${i}`)))
+    asked = 0
+    expect(await installedFonts([many])).toHaveLength(9)
+    const third = asked / 3
+    asked = 0
+    expect((await installedFonts([many], third)).map((f) => f.family)).toEqual(['Font 0', 'Font 1', 'Font 2'])
+    expect(asked).toBeLessThanOrEqual(third)
+  })
+
+  it('takes no longer over long lists of characters and of names', async () => {
+    const reads = vi.spyOn(Buffer.prototype, 'readUInt32BE')
+    // 100,000 ranges, one a character, up to 一 (U+4E00) and past it
+    const groups = Array.from({ length: 100_000 }, (_, i) => u32(i, i, 1))
+    const cmap = Buffer.concat([u16(0, 1, 3, 10), u32(12), u16(12, 0), u32(16 + 12 * groups.length, 0, groups.length), ...groups])
+    reads.mockClear()
+    expect(await read(fontFile({ ...plain('Many Ranges'), cmap }))).toMatchObject([{ family: 'Many Ranges', han: true }])
+    expect(reads.mock.calls.length).toBeLessThan(5000)
+
+    // the same 60,000 bytes for each of 2,000 names
+    const decode = vi.spyOn(TextDecoder.prototype, 'decode')
+    const name = Buffer.concat([u16(0, 2000, 6 + 12 * 2000), ...Array.from({ length: 2000 }, () => u16(3, 1, 0x409, 1, 60_000, 0)), Buffer.alloc(60_000, 'a')])
+    await read(fontFile({ ...plain(''), name }))
+    expect(decode.mock.calls.reduce((sum, [bytes]) => sum + (bytes as Buffer).length, 0)).toBeLessThan(MB)
+  })
 
   it('lists the families of the folders, and passes over what it cannot read', async () => {
     const [machine, user] = [join(root, 'machine'), join(root, 'user')]
