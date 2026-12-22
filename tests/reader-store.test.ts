@@ -241,6 +241,34 @@ describe('anchorMarks', () => {
     expect(saves).toEqual([])
   })
 
+  it('goes by the file the window has open, whatever file the book has by now', async () => {
+    const [here, there] = [mark('here', { quote, anchoredIn: KEY }), mark('there', { quote, anchoredIn: OTHER, cfi: cfi(5) })]
+    open({ annotations: [here] })
+    // another PC gave the book another file, and has found its highlights in that
+    useReader.setState({ book: { id: 'b', hash: 'file-a' } as BookRecord })
+    store.takeMarks({ annotations: [here, there], bookmarks: [] })
+    expect(engine.drawn).toEqual(['here'])
+    const done = store.anchorMarks()
+    expect(engine.asked[0]).toMatchObject([{ id: 'there', changed: 'file' }])
+    engine.answers[0].tell({ there: { state: 'moved', cfi: cfi(3) } })
+    engine.answers[0].end()
+    await done
+    // shown here, where it is in this file; the library keeps where it is in the book's
+    expect(engine.drawn).toEqual(['here', 'there'])
+    expect(annotations().there).toMatchObject({ cfi: cfi(3), anchoredIn: KEY })
+    expect(saves).toEqual([])
+    // one made in this file is known by it
+    const added = store.addHighlight({ cfi: cfi(2), text: 'new' } as SelectionInfo, 'pink')
+    engine.answers[1].tell({ [added.id]: { state: 'same', quote } })
+    expect(saves).toEqual([{ annotations: [{ id: added.id, was: cfi(2), set: { quote, anchoredIn: KEY, lostIn: null } }], bookmarks: [] }])
+    engine.answers[1].end()
+    await settle()
+    // the file read can be the one before that of the record, when that came first
+    const early = new Engine()
+    store.setEngine(early as unknown as ReaderEngine, 'file-b')
+    expect(store.fileKey()).toBe(KEY)
+  })
+
   it('remembers where the reader made it, however often it moves', async () => {
     open({ annotations: [mark('a', { quote, anchoredIn: OTHER, cfi: cfi(3), earlierCfi: cfi(1) })] })
     const done = store.anchorMarks()

@@ -590,6 +590,16 @@ async function readBook(record: BookRecord, data: BookData): Promise<{ file: Arr
   return { file }
 }
 
+/**
+ * What a book's file is known by (BookRecord.hash), of the bytes that were read of it: where its
+ * highlights are depends on it. (A PDF's don't, and of a comic's file only its pages are read.)
+ */
+async function hashOf(record: BookRecord, file: ArrayBuffer): Promise<string | undefined> {
+  if (record.format === 'pdf' || record.format === 'comic') return record.hash
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-1', file))
+  return Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
 /** How long opening a book waits, in ms, for the reader's installed font to be found (it takes about 100). */
 const LONGEST_FONT_WAIT = 2000
 
@@ -701,6 +711,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
       useReader.setState({ data })
       sentPlace = placeOf(data)
       const { file, made } = await readBook(record, data)
+      const hash = hashOf(record, file).catch(() => record.hash)
       // a book its publisher set in vertical lines opens in them, until the reader says otherwise
       const layout = record.format === 'epub' || made ? await publishedLayout(made ?? file).catch(() => REFLOWABLE) : REFLOWABLE
       // fixed pages turn the way the reader chose for this book, or else as the book says
@@ -715,6 +726,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
       }))
       // the first page is laid out in the reader's installed font, not again once it is found
       await Promise.race([fonts, new Promise((resolve) => setTimeout(resolve, LONGEST_FONT_WAIT))])
+      const opened = await hash
       if (disposed || !viewportRef.current) return
       const app = useAppStore.getState()
       const kind = record.format === 'pdf' ? 'pdf' : 'epub'
@@ -779,7 +791,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
           onePage: layout.onePage
         })
       }
-      setEngine(created)
+      setEngine(created, opened)
       useReader.setState({ engineKind: created.kind })
       await created.open()
       if (disposed) return
