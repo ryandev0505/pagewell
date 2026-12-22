@@ -14,6 +14,7 @@ import { BookGrid, BookList } from './BookViews'
 import { EmptyLibrary } from './EmptyLibrary'
 import { EmptyPage } from './EmptyPage'
 import { booksForSection, collectionIdOf, finishedTimeline, kindsIn } from './filter'
+import { useSimplify } from './simplified'
 import type { SectionId } from './filter'
 import { HomeView } from './HomeView'
 import { queueMetadataExtraction } from './importer'
@@ -159,9 +160,10 @@ export default function LibraryApp(): React.JSX.Element {
   // All can show one kind of book, when the library has more than one
   const kinds = useMemo(() => kindsIn(books), [books])
   const shownKind = section === 'all' && kind && kinds.includes(kind) ? kind : undefined
+  const simplify = useSimplify(query)
   const visible = useMemo(
-    () => booksForSection(books, collections, section, query, sort, sortLocale(settings.language), shownKind),
-    [books, collections, section, query, sort, settings.language, shownKind]
+    () => booksForSection(books, collections, section, query, sort, sortLocale(settings.language), shownKind, simplify),
+    [books, collections, section, query, sort, settings.language, shownKind, simplify]
   )
 
   const title = useMemo(() => {

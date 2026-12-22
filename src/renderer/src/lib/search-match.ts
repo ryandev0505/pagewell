@@ -1,5 +1,5 @@
-// How words typed in the search are matched with a book's text. Pure functions, so that they can
-// be tested without a page.
+// How words typed in a search are matched with a text: a book's, or a title in the library. Pure
+// functions, so that they can be tested without a page.
 
 /** What a reader neither sees nor types: soft hyphens, joiners. */
 const UNSEEN = /[\u00ad\u200b-\u200d\u2060\ufeff]/g

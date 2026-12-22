@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { excerptOf, folded, placesOf } from '../src/renderer/src/reader/engine/search-match'
+import { excerptOf, folded, placesOf } from '../src/renderer/src/lib/search-match'
 
 /** What of the text is found, at each place. */
 const found = (text: string, query: string): string[] => placesOf(text, query).map(([start, end]) => text.slice(start, end))
