@@ -806,7 +806,21 @@ test.describe.serial('Pagewell FB2 books', () => {
     expect(await bookFrom(opened, 'tale.fb2.zip')).toMatchObject({ title: 'Zipped Tale', format: 'fb2' })
     const reader = await openFile(opened, 'tale.fb2.zip')
     expect(await text(reader)).toContain('The whole tale.')
+    // a highlight made before 1.11 is given its words, as in any other book
+    const { id } = await bookFrom(opened, 'tale.fb2.zip')
+    const cfi = await reader.evaluate(() => {
+      const [contents] = (window as any).__folioReader.getEngine().rendition.getContents()
+      const node = [...contents.document.querySelectorAll('p')].find((p: Element) => p.textContent === 'The whole tale.').firstChild
+      const range = contents.document.createRange()
+      range.setStart(node, 4)
+      range.setEnd(node, 9)
+      return contents.cfiFromRange(range)
+    })
     await close(reader)
+    await opened.library.evaluate(([id, cfi]) => window.folio.saveBookData(id, { annotations: [{ id: 'whole', cfi, text: 'whole', color: 'yellow', createdAt: 1, updatedAt: 1 }] } as never), [id, cfi] as const)
+    const again = await openFile(opened, 'tale.fb2.zip')
+    await expect.poll(async () => ((await opened.library.evaluate((id) => window.folio.getBookData(id), id)) as any).annotations[0].quote?.exact).toBe('whole')
+    await close(again)
   })
 
   test('its chapters, pictures and notes are read as an EPUB’s are, and its place is kept', async () => {
