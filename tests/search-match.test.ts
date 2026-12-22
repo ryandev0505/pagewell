@@ -30,7 +30,8 @@ describe('words typed in the search', () => {
   })
 
   it('are placed right after letters that fold to more or fewer of them, or are of two halves', () => {
-    expect(found('İstanbul and İzmir', 'izmir')).toEqual([])
+    expect(found('İstanbul and İzmir', 'izmir')).toEqual(['İzmir'])
+    expect(found('ISPARTA', 'ısparta')).toEqual(['ISPARTA'])
     expect(found('İİ then Paris', 'paris')).toEqual(['Paris'])
     expect(found('𠮷野家的𠮷', '野家')).toEqual(['野家'])
     expect(found('𠮷野家的𠮷', '的𠮷')).toEqual(['的𠮷'])
@@ -63,10 +64,19 @@ describe('Chinese in lines of a set length in the file', () => {
     expect(found(text, '寶玉”，兩邊')).toEqual(['寶玉”，\n　　兩邊'])
     expect(found(text, '士 隱接')).toEqual(['士\n隱接'])
     expect(found('床前明月光　疑是地上霜', '光疑')).toEqual(['光　疑'])
+    // (a quotation mark at an end of what is typed, as in the text)
+    expect(found('「猫である』 『名前', 'である』 『')).toEqual(['である』 『'])
+    expect(found('孩子\u200b\n們', '孩子們')).toEqual(['孩子\u200b\n們'])
     // ...but words that have spaces keep them
     expect(found('서울에 갔다', '서울에갔다')).toEqual([])
     expect(found('read on\nthe page', 'onthe')).toEqual([])
     expect(found('用 Word 打字', '用Word')).toEqual([])
+  })
+
+  it('is found by characters that look like others, as a PDF can have them', () => {
+    expect(found('⼀天，⽼太太', '老太太')).toEqual(['⽼太太'])
+    expect(found('the ﬁrst oﬃce', 'office')).toEqual(['oﬃce'])
+    expect(found('the ﬁrst oﬃce', 'the first')).toEqual(['the ﬁrst'])
   })
 
   it('is quoted in one line, as the page has it', () => {
@@ -88,6 +98,10 @@ describe('what is quoted around words that were found', () => {
     expect(excerpt.length).toBeLessThan(160)
     // (at either end there is nothing more)
     expect(excerptOf(long, 0, 6).excerpt).toMatch(/^before /)
+  })
+
+  it('keeps what joins letters, and pictures', () => {
+    expect(excerptOf('او می\u200cخواهد 👨\u200d👩\u200d👧 so\u00adft', 0, 2).excerpt).toBe('او می\u200cخواهد 👨\u200d👩\u200d👧 soft')
   })
 
   it('halves no character, and no word', () => {

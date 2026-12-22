@@ -21,7 +21,10 @@ export interface Found {
 }
 
 /** The elements whose text is read on its own: words don't run from one into the next. */
-const BLOCK = 'p, div, li, dd, dt, td, th, blockquote, figcaption, caption, pre, section, article, h1, h2, h3, h4, h5, h6, body, html'
+const BLOCK =
+  'p, div, li, dd, dt, td, th, blockquote, figure, figcaption, caption, summary, details, pre, address, center, section, article, header, footer, aside, nav, main, h1, h2, h3, h4, h5, h6, body, html'
+/** Text that is no page's. */
+const NEVER_SHOWN = 'script, style, noscript, template'
 
 /** The text of a paragraph, and the nodes it is in. */
 interface Run {
@@ -43,11 +46,15 @@ function* runsOf(root: Node): Generator<Run> {
   const one = (node: Text): Run => ({ text: node.data, nodes: [node], starts: [0] })
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     if (node.nodeType === 1) {
+      const name = (node as Element).localName
       // (a line of a poem ends, but the words go on)
-      if ((node as Element).localName === 'br') run.text += '\n'
+      if (name === 'br') run.text += '\n'
+      // (a rule stands between two paragraphs, though neither is marked as one)
+      if (name === 'hr') block = undefined
       continue
     }
     const el = node.parentElement
+    if (el?.closest(NEVER_SHOWN)) continue
     if (el?.closest('rt, rp')) {
       glosses.push(node as Text)
       continue

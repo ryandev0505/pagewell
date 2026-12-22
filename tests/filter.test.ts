@@ -56,6 +56,8 @@ describe('booksForSection', () => {
     expect(find('劉慈欣')).toEqual(['三体'])
     expect(find('红楼梦')).toEqual(['紅樓夢'])
     expect(find('西遊記')).toEqual([])
+    // nothing that can be seen: no title
+    expect(find('\u00ad')).toEqual([])
     // (until the characters are loaded, as the title has it)
     expect(find('三体', false)).toEqual(['三体'])
     expect(find('三體', false)).toEqual([])
