@@ -28,6 +28,7 @@ import {
 } from './themes'
 import { readsAsSimplified } from './chinese'
 import { cssFamily, installedFamily, installedKey, lookForFonts, useInstalledFonts } from './installed-fonts'
+import { TYPING_PAUSE, typedOption } from './list-nav'
 import { usePixelRatio } from './pixel-ratio'
 
 /** The type styles' samples are set at this size, in px (reader.css .type-sample). */
@@ -200,8 +201,13 @@ function FontList({
   const installed = complete ? installedChoices(looked, { chinese, script, language, chosen }) : []
   const selected = chosen !== null && looked.get(chosen) ? installedKey(chosen) : shownKey
   const fonts = [
-    ...FONT_CHOICES.map((f) => ({ key: f.key, css: fontCss(f.key, script), label: f.key === 'original' ? t('fontOriginal') : fontLabel(f, language, script) })),
-    ...installed.map((f) => ({ key: installedKey(f.family), css: cssFamily(f.family), label: f.label }))
+    ...FONT_CHOICES.map((f) => ({
+      key: f.key,
+      css: fontCss(f.key, script),
+      label: f.key === 'original' ? t('fontOriginal') : fontLabel(f, language, script),
+      english: fontLabel(f, 'en', script)
+    })),
+    ...installed.map((f) => ({ key: installedKey(f.family), css: cssFamily(f.family), label: f.label, english: f.family }))
   ]
   // the list is one stop for the Tab key, at the font in use
   const stop = fonts.some((f) => f.key === selected) ? selected : 'original'
@@ -218,11 +224,25 @@ function FontList({
     if (top < 0 || top + row.offsetHeight > box.clientHeight) box.scrollTop += top - (box.clientHeight - row.offsetHeight) / 2
   }, [listed])
 
+  // what has been typed to go to a font, and when its last letter was
+  const word = useRef({ text: '', at: 0 })
   const onKeyDown = (e: React.KeyboardEvent<HTMLElement>): void => {
+    if (e.ctrlKey || e.altKey || e.metaKey) return
     const options = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="option"]')]
     const here = options.indexOf(document.activeElement as HTMLElement)
-    const next = { ArrowDown: here + 1, ArrowUp: here - 1, Home: 0, End: options.length - 1 }[e.key]
-    if (next === undefined || e.ctrlKey || e.altKey || e.metaKey) return
+    const page = Math.max(1, Math.floor(e.currentTarget.clientHeight / (options[0]?.offsetHeight || 1)))
+    let next = { ArrowDown: here + 1, ArrowUp: here - 1, PageDown: here + page, PageUp: here - page, Home: 0, End: options.length - 1 }[e.key]
+    let text = ''
+    if (next === undefined) {
+      if ([...e.key].length !== 1) return
+      text = (e.timeStamp - word.current.at < TYPING_PAUSE ? word.current.text : '') + e.key
+      // (a Chinese name's English one too: D for 標楷體, DFKai-SB)
+      next = typedOption(fonts.map((f) => [f.label, f.english]), here, text)
+      // Space goes on with a name that has one there; otherwise it chooses the font
+      if (next === undefined && e.key === ' ') text = ''
+    }
+    word.current = { text, at: e.timeStamp }
+    if (next === undefined) return
     e.preventDefault()
     options[Math.max(0, Math.min(options.length - 1, next))]?.focus()
   }
