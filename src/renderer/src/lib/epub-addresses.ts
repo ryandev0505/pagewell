@@ -65,6 +65,17 @@ const ENTITIES: Record<string, string> = { '&amp;': '&', '&quot;': '"', '&lt;': 
 const unescape = (value: string): string => value.replace(/&(?:amp|quot|lt|gt|apos);/g, (entity) => ENTITIES[entity])
 const escape = (value: string): string => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
+/**
+ * The text of a <style> as HTML has it. The chapter is written as XML and read as HTML, which
+ * takes a style's text letter by letter: the > of `div > p` came as &gt; and its rule was no rule,
+ * and nor was the first one after a <![CDATA[.
+ */
+function styleText(css: string): string {
+  const text = unescape(css.replace(/<!\[CDATA\[|\]\]>/g, ''))
+  // (what would end the style there is left as it is)
+  return /<\/style/i.test(text) ? css : text
+}
+
 /** Attributes that are words, though they may be the name of a file. */
 const WORDS = /^(?:alt|title|id|class|name|content|lang|xml:lang|label|summary|aria-.*)$/i
 
@@ -81,12 +92,13 @@ function readdressAttribute(name: string, value: string, to: Readdress): string 
 }
 
 /**
- * A chapter's markup, as XMLSerializer writes it, with the addresses in its tags and styles. (It
- * has no < in a value or a text, which keeps each step to one tag, whatever the markup.)
+ * A chapter's markup, as XMLSerializer writes it, for a page of HTML: with the addresses in its
+ * tags and styles, and its styles as HTML has them. (It has no < in a value or a text, which
+ * keeps each step to one tag, whatever the markup.)
  */
 export function readdressMarkup(markup: string, to: Readdress): string {
-  return markup.replace(/(<style\b[^<>]*>)((?:[^<]|<!\[CDATA\[|<!--)*)(<\/style>)|<[a-z][^\s/<>]*(?:\s[^<>]*)?>/gi, (tag, open?: string, css?: string, close?: string) => {
-    if (open !== undefined) return open + readdressStyles(css ?? '', to) + close
+  return markup.replace(/(<style\b[^<>]*>)([^<]*(?:<!(?:\[CDATA\[|--)[^<]*)*)(<\/style>)|<[a-z][^\s/<>]*(?:\s[^<>]*)?>/gi, (tag, open?: string, css?: string, close?: string) => {
+    if (open !== undefined) return open + readdressStyles(styleText(css ?? ''), to) + close
     return tag.replace(/(\s)([^\s=/>]+)="([^"]*)"/g, (whole, space: string, name: string, value: string) => {
       const own = unescape(value)
       const now = readdressAttribute(name, own, to)

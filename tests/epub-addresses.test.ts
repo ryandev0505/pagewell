@@ -47,6 +47,15 @@ describe('the addresses of a book’s files', () => {
     expect(readdressMarkup('<style type="text/css">p { background: url(11.png) }</style><p>url(11.png)</p>', to)).toBe('<style type="text/css">p { background: url("blob:2") }</style><p>url(11.png)</p>')
   })
 
+  it('leave a chapter’s own styles as HTML reads them', () => {
+    expect(readdressMarkup('<style type="text/css">div &gt; p { content: "R&amp;D &lt;3" }</style><p>1 &gt; 0</p>', to)).toBe('<style type="text/css">div > p { content: "R&D <3" }</style><p>1 &gt; 0</p>')
+    expect(readdressMarkup('<style><![CDATA[ div > p { background: url(1.png) } ]]></style>', to)).toBe('<style> div > p { background: url("blob:0") } </style>')
+    expect(readdressMarkup('<style>/*<![CDATA[*/ a > b { margin: 0 } /*]]>*/</style>', to)).toBe('<style>/**/ a > b { margin: 0 } /**/</style>')
+    // (never a way out of the style)
+    const out = '<style>a { content: "&lt;/style>&lt;img src=x>" }</style>'
+    expect(readdressMarkup(out, to)).toBe(out)
+  })
+
   it('are found in a style sheet', () => {
     expect(readdressStyles(`@import 'style.css'; @import url( style.css );\n@font-face { src: local("x"), url('../fonts/x.ttf') format("truetype"), url(1.png)format("x") }`, to)).toBe(
       `@import "blob:6"; @import url("blob:6");\n@font-face { src: local("x"), url("blob:5") format("truetype"), url("blob:0")format("x") }`
