@@ -23,8 +23,9 @@ const FONT_FILE = /\.(ttf|ttc|otf|otc)$/i
  */
 const MOST_OF_A_FILE = 32 * 1024 * 1024
 const MOST_IN_ALL = 512 * 1024 * 1024
-/** No collection has this many fonts, nor a font this many family names: a damaged file might say so. */
+/** No collection has this many fonts, nor a font this many tables or family names: a damaged file might say so. */
 const MOST_FACES = 256
+const MOST_TABLES = 256
 const MOST_NAMES = 256
 /** A name is read this far, in bytes: more than is kept of it (fontName). */
 const LONGEST_NAME = 512
@@ -190,7 +191,7 @@ export async function readFontFile(file: Read, size: number): Promise<InstalledF
   const out: InstalledFont[] = []
   for (const face of faces) {
     try {
-      const count = (await read(face + 4, 2)).readUInt16BE(0)
+      const count = Math.min((await read(face + 4, 2)).readUInt16BE(0), MOST_TABLES)
       const directory = await read(face + 12, 16 * count)
       const font = await readFont(async (tag, most = Infinity) => {
         for (let i = 0; i < count; i++) {

@@ -281,7 +281,17 @@ describe('the fonts installed on this PC', () => {
     expect(asked).toBeLessThanOrEqual(third)
   })
 
-  it('takes no longer over long lists of characters and of names', async () => {
+  it('takes no longer over long lists of tables, of characters and of names', async () => {
+    const tables = Buffer.concat([fontFile(plain('Many Tables')), Buffer.alloc(MB)])
+    tables.writeUInt16BE(0xffff, 4)
+    let asked = 0
+    const found = await readFontFile(async (at, length) => {
+      asked += length
+      return tables.subarray(at, at + length)
+    }, tables.length)
+    expect(found).toMatchObject([{ family: 'Many Tables' }])
+    expect(asked).toBeLessThan(10_000)
+
     const reads = vi.spyOn(Buffer.prototype, 'readUInt32BE')
     // 100,000 ranges, one a character, up to 一 (U+4E00) and past it
     const groups = Array.from({ length: 100_000 }, (_, i) => u32(i, i, 1))
