@@ -2996,7 +2996,7 @@ test.describe.serial('Pagewell home-made books', () => {
     /** Each picture is as wide as its place in the list says. */
     const width = (name: string): number => 20 + 7 * names.indexOf(name)
     const text = 'The picture is in the file 1.png, and its styles in book.css.'
-    const page = `<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>Pictures</title><link rel="stylesheet" type="text/css" href="book.css"/></head><body><p>${text}</p>${names.map((n) => `<p><img src="${n === 'Pic 3.png' ? './pic%203.PNG' : n}" alt="${n}"/></p>`).join('')}<p id="styled">Styled.</p></body></html>`
+    const page = `<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>Pictures</title><style type="text/css">body > p#styled { color: rgb(200, 0, 0) }</style><link rel="stylesheet" type="text/css" href="book.css"/></head><body><p>${text}</p>${names.map((n) => `<p><img src="${n === 'Pic 3.png' ? './pic%203.PNG' : n}" alt="${n}"/></p>`).join('')}<p id="styled">Styled.</p></body></html>`
     const file = await writeBook('Pictures by number 書', { 'OEBPS/ch1.xhtml': page })
     const zip = await JSZip.loadAsync(readFileSync(file))
     const opf = await zip.file('OEBPS/content.opf')!.async('string')
@@ -3010,7 +3010,7 @@ test.describe.serial('Pagewell home-made books', () => {
     await importBooks([file])
     const reader = await openReader(opened.app, opened.library, 'Pictures by number 書')
     await waitReady(reader)
-    const shown = (): Promise<{ text: string; widths: Record<string, number>; styled: number }> =>
+    const shown = (): Promise<{ text: string; widths: Record<string, number>; styled: number; colour: string }> =>
       reader.evaluate(async () => {
         const doc = document.querySelector<HTMLIFrameElement>('.reader-viewport iframe')!.contentDocument!
         const picture = new Image()
@@ -3019,11 +3019,13 @@ test.describe.serial('Pagewell home-made books', () => {
         return {
           text: doc.querySelector('p')!.textContent!.replace(/\u00ad/g, ''),
           widths: Object.fromEntries([...doc.images].map((img) => [img.alt, img.naturalWidth])),
-          styled: picture.naturalWidth
+          styled: picture.naturalWidth,
+          // (a rule of the chapter's own, whose > came as &gt;)
+          colour: doc.defaultView!.getComputedStyle(doc.getElementById('styled')!).color
         }
       })
     const whole = names.filter((n) => n !== 'none.png' && n !== 'damaged.png')
-    await expect.poll(shown).toEqual({ text, widths: { ...Object.fromEntries(whole.map((n) => [n, width(n)])), 'none.png': 0, 'damaged.png': 0 }, styled: width('11.png') })
+    await expect.poll(shown).toEqual({ text, widths: { ...Object.fromEntries(whole.map((n) => [n, width(n)])), 'none.png': 0, 'damaged.png': 0 }, styled: width('11.png'), colour: 'rgb(200, 0, 0)' })
     await reader.close()
   })
 })
