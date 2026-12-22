@@ -17,6 +17,7 @@ const BODY = `<p class="first"><span class="cap">O</span>nce more the <i>Pequod<
 <p><ruby>花<rp>(</rp><rt>ㄏㄨㄚ</rt><rp>)</rp></ruby><ruby>瓣<rp>(</rp><rt>ㄅㄢˋ</rt><rp>)</rp></ruby>落了。</p>
 <header>upper</header><footer>lower</footer><div>inward<hr/>bound</div><p>Fair<script>var fairweather = 1</script> weather.</p><noscript>No engine aboard.</noscript>
 <p id="notes">The whale<a href="#n1"><sup>12</sup></a> was seen, as page <a href="#n2">40</a> of the log has it.</p>
+<p>A gull was there, the gull<a href="#n3"><sup>3</sup></a> was seen, and the gull was gone.</p>
 <table><tr><td>Monday</td><td>calm seas</td></tr><tr><td>Tuesday</td><td>a gale</td></tr></table>`
 
 // As Project Gutenberg's 紅樓夢 has it, in both sets of characters; and as a Simplified book does
@@ -86,6 +87,10 @@ test('finds what is typed, whatever stands among the words in the file, and goes
     }
     // what the page doesn't show is not found, nor words of two paragraphs as one
     for (const typed of ['secret harbour', 'one paragraph', 'upperlower', 'inwardbound']) expect(await marked(typed), typed).toEqual([])
+    // (in the order they stand in, with a note's mark in the way or without)
+    expect(await marked('gull was')).toHaveLength(3)
+    const order = await reader.evaluate(() => (window as any).__folioReader.useReader.getState().searchResults.map((r: any) => r.excerpt.slice(r.matchIndex + r.matchLength).trim().split(/\W/)[0]))
+    expect(order).toEqual(['there', 'seen', 'gone'])
     // ...nor quoted beside what is
     expect(await marked('fair weather')).toEqual(['Fair weather'])
 

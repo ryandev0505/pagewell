@@ -134,6 +134,11 @@ export class ShownText {
     if (!holding.length) return []
     const within = ({ run, first, last }: (typeof holding)[number]): Element[] => run.nodes.slice(first, last + 1).map((node) => node.parentElement!)
     const shown = await this.shown(chapter, [...new Set(holding.flatMap(within))])
+    // (as they stand in the text: a paragraph without its notes' marks comes after it with them)
+    holding.sort((a, b) => {
+      const [x, y] = [a, b].map(({ run, start, first }) => ({ node: run.nodes[first], at: start - run.starts[first] }))
+      return x.node === y.node ? x.at - y.at : x.node.compareDocumentPosition(y.node) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1
+    })
     const found = new Map<string, Found>()
     for (const place of holding) {
       if (!within(place).every((el) => shown.has(el))) continue
