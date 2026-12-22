@@ -22,11 +22,13 @@ export function openEpub(data: ArrayBuffer): { book: Book; ready: Promise<unknow
 }
 
 interface ArchiveProto {
-  zip: JSZip
+  /** (none once the book is closed) */
+  zip?: JSZip
   open(input: unknown, isBase64?: boolean): Promise<JSZip>
   urlCache: Record<string, string>
   request(url: string, type?: string): Promise<unknown>
   createUrl(url: string, options?: { base64?: boolean }): Promise<string>
+  destroy(): void
   getText(url: string): Promise<string> | undefined
   getBlob(url: string): Promise<Blob> | undefined
   handleResponse(response: unknown, type: string): unknown
@@ -39,10 +41,10 @@ const isFaulty = (doc: unknown): boolean => doc instanceof Document && doc.getEl
 
 function patchArchive(): void {
   const proto = (Archive as unknown as { prototype: ArchiveProto }).prototype
-  const { open, request, createUrl, handleResponse } = proto
+  const { open, request, createUrl, destroy, handleResponse } = proto
   proto.open = async function (this: ArchiveProto, input, isBase64) {
     const opened = await open.call(this, input, isBase64)
-    this.zip = forgivingZip(this.zip)
+    if (this.zip) this.zip = forgivingZip(this.zip)
     return opened
   }
   // epub.js waits for ever for a file that can't be read: it only hears of one that was. (Its own
@@ -56,7 +58,17 @@ function patchArchive(): void {
   proto.createUrl = async function (this: ArchiveProto, url, options) {
     const file = !options?.base64 && !(url in this.urlCache) && this.getBlob(url)
     if (!file) return createUrl.call(this, url, options)
-    return (this.urlCache[url] = URL.createObjectURL(await file))
+    const blob = await file
+    // (read when the book was closed already)
+    if (!this.zip) throw new Error(`The book was closed: ${url}`)
+    // (a cover is asked for twice at once)
+    return (this.urlCache[url] ??= URL.createObjectURL(blob))
+  }
+  // epub.js lets go of the files' names, not of their addresses: the library held every file of
+  // every book added to it, until it was closed
+  proto.destroy = function (this: ArchiveProto) {
+    for (const address of Object.values(this.urlCache)) URL.revokeObjectURL(address)
+    destroy.call(this)
   }
   proto.handleResponse = function (this: ArchiveProto, response, extension) {
     // (a path's extension, as its file has it: CH1.XHTML)
@@ -159,12 +171,16 @@ function patchAddresses(): void {
     return readdressMarkup(markup, from(this, url))
   }
   proto.createCssFile = async function (this: ResourcesProto, href) {
+    const { archive, resolver } = this.settings
     // (a sheet from the web is epub.js's to pass over)
-    if (/^(?:[a-z][a-z0-9+.-]*:|\/)/i.test(href) || !this.settings.archive) return createCssFile.call(this, href)
-    const absolute = this.settings.resolver(href)
-    const css = await this.settings.archive.getText(absolute)?.catch(() => undefined)
-    if (css === undefined) return undefined
-    return URL.createObjectURL(new Blob([readdressStyles(css, from(this, absolute))], { type: 'text/css' }))
+    if (/^(?:[a-z][a-z0-9+.-]*:|\/)/i.test(href) || !archive) return createCssFile.call(this, href)
+    const absolute = resolver(href)
+    const css = await archive.getText(absolute)?.catch(() => undefined)
+    if (css === undefined || !archive.zip) return undefined
+    const address = URL.createObjectURL(new Blob([readdressStyles(css, from(this, absolute))], { type: 'text/css' }))
+    // (let go with the others, under a name that none of them has)
+    archive.urlCache[`${absolute}?`] = address
+    return address
   }
 }
 
