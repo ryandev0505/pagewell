@@ -798,9 +798,15 @@ function registerIpc(): void {
     const target = syncTarget(chosen)
     if (resolve(target).toLowerCase() === resolve(store.root).toLowerCase()) return false
     await settleForSwitch()
-    const dest = new LibraryStore(target, store.getSettings().language)
-    dest.mergeFrom(store.root, { takeSettings: dest.isEmpty })
-    dest.flushAll()
+    try {
+      const dest = new LibraryStore(target, store.getSettings().language)
+      dest.mergeFrom(store.root, { takeSettings: dest.isEmpty })
+      dest.flushAll()
+    } catch (err) {
+      // the library stays where it is (a sync folder being left is watched again)
+      if (syncState.enabled) watchSyncedLibrary()
+      throw err
+    }
     writeFileSync(locationFile(), JSON.stringify({ path: target }), 'utf8')
     relaunch()
     return true

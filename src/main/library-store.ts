@@ -820,12 +820,16 @@ export class LibraryStore {
    * sides (same id, file hash or store source) keeps the more recently opened
    * record and the highlights of both (mergeBookData). Collections are united and
    * daily reading time keeps the larger value. Returns the number of books added.
-   * Throws when a book's data can't be read or written: nothing was lost on either side,
-   * and it can be merged again.
+   * Throws when either library, or a book's data, can't be read or written: nothing was
+   * lost on either side, and it can be merged again.
    */
   mergeFrom(otherRoot: string, options: { takeSettings: boolean }): number {
-    const other = this.parseLibrary(join(otherRoot, 'library.json'))
-    if (!other) return 0
+    const otherFile = join(otherRoot, 'library.json')
+    const other = this.parseLibrary(otherFile)
+    if (!other) {
+      if (existsSync(otherFile)) throw new Error(`Cannot read ${otherFile}`)
+      return 0
+    }
     const changedAt = (path: string): number => {
       try {
         return statSync(path).mtimeMs
@@ -886,6 +890,7 @@ export class LibraryStore {
     mergeStats(this.state.stats, other.stats, (id) => idMap.get(id))
     if (options.takeSettings) this.state.settings = other.settings
     this.flushLibrary()
+    if (this.readOnly || this.health.saveFailure) throw new Error(`Cannot save ${this.libraryFile}`)
     return added
   }
 

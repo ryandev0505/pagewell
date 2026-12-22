@@ -310,6 +310,22 @@ describe('turning sync on where both libraries have the book', () => {
     })
   }
 
+  it('a library.json that can’t be read or saved: sync isn’t turned on without the books of either side', async () => {
+    const id = await library(pcB, { annotations: [mark('1')] }, 1)
+    const here = await library(pcA, { annotations: [mark('2')] }, 2, 'another file')
+    const whole = readFileSync(join(pcA, 'library.json'), 'utf8')
+    writeFileSync(join(pcA, 'library.json'), whole.slice(0, 40))
+    expect(() => turnOn()).toThrow()
+    writeFileSync(join(pcA, 'library.json'), whole)
+    // the folder's: neither read nor written
+    rmSync(join(pcB, 'library.json'))
+    mkdirSync(join(pcB, 'library.json'))
+    expect(() => new LibraryStore(pcB, 'en', { readRetryMs: 0 }).mergeFrom(pcA, { takeSettings: false })).toThrow()
+    expect([ids(onDisk(pcB, id).annotations), ids(onDisk(pcA, here).annotations)]).toEqual([['1'], ['2']])
+    // a PC without a library yet has nothing to merge
+    expect(new LibraryStore(pcA).mergeFrom(src, { takeSettings: false })).toBe(0)
+  })
+
   it('a data file that can’t be written: sync isn’t turned on, and both sides are as they were', async () => {
     const id = await library(pcB, { annotations: [mark('1')] }, 1)
     const here = await library(pcA, { annotations: [mark('2')] }, 2)

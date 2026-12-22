@@ -4,7 +4,7 @@ import { COPYRIGHT, SOURCE_CODE_URL } from '@shared/types'
 import type { AppearanceMode, Language, LegalDocument, SyncInfo } from '@shared/types'
 import { withAppName } from '../components/AppName'
 import { useDialogFocus } from '../components/dialog-focus'
-import { confirmDialog } from '../components/Dialogs'
+import { confirmDialog, showToast } from '../components/Dialogs'
 import {
   IconAppTheme,
   IconDefaultApp,
@@ -72,7 +72,7 @@ export function SettingsPage(): React.JSX.Element {
   const toggleSync = async (on: boolean): Promise<void> => {
     if (on) {
       const ok = await confirmDialog({ title: t('syncEnableTitle'), body: t('syncEnableBody'), okLabel: t('chooseFolder') })
-      if (ok) await window.folio.enableSync()
+      if (ok) await window.folio.enableSync().catch(() => showToast(t('saveFailedOther'), 6000))
     } else {
       const ok = await confirmDialog({ title: t('syncDisableTitle'), body: t('syncDisableBody'), okLabel: t('stopSync') })
       if (ok) await window.folio.disableSync()
