@@ -14,7 +14,8 @@ const BODY = `<p class="first"><span class="cap">O</span>nce more the <i>Pequod<
       the helm; “I don’t care,” said Ahab.</p>
 <p>A page <span class="pagenum">[Pg 12]</span>of the log, and a <span class="gone">secret harbour</span>.</p>
 <p>The Rhine sweats<br/>Oil and tar</p><p>The end of one</p><p>paragraph.</p>
-<p><ruby>花<rp>(</rp><rt>ㄏㄨㄚ</rt><rp>)</rp></ruby><ruby>瓣<rp>(</rp><rt>ㄅㄢˋ</rt><rp>)</rp></ruby>落了。</p>`
+<p><ruby>花<rp>(</rp><rt>ㄏㄨㄚ</rt><rp>)</rp></ruby><ruby>瓣<rp>(</rp><rt>ㄅㄢˋ</rt><rp>)</rp></ruby>落了。</p>
+<header>upper</header><footer>lower</footer><div>inward<hr/>bound</div><p>Fair<script>var fairweather = 1</script> weather.</p>`
 
 // As Project Gutenberg's 紅樓夢 has it, in both sets of characters; and as a Simplified book does
 const CHINESE = `<p>寶玉听了，忙笑道：「林妹妹來了。」眾人都笑起來，說這話說得有趣，不知是從那里學來的。</p>
@@ -78,7 +79,9 @@ test('finds what is typed, whatever stands among the words in the file, and goes
       expect(await marked(typed), typed).toEqual([found])
     }
     // what the page doesn't show is not found, nor words of two paragraphs as one
-    for (const typed of ['secret harbour', 'one paragraph']) expect(await marked(typed), typed).toEqual([])
+    for (const typed of ['secret harbour', 'one paragraph', 'upperlower', 'inwardbound']) expect(await marked(typed), typed).toEqual([])
+    // ...nor quoted beside what is
+    expect(await marked('fair weather')).toEqual(['Fair weather'])
 
     // gone to, and marked on the page: over all its words, whatever element each is in
     expect(await marked('the pequod sailed')).toHaveLength(1)
@@ -141,27 +144,62 @@ test('finds Chinese in either set of characters, however the page shows it', asy
   }
 })
 
-test('finds Chinese in a PDF in either set of characters, and marks it on the page', async () => {
+test('what is found in a PDF is marked where it is, on the page of its result', async () => {
   const { app, library } = await launchApp()
   try {
+    const pages = [
+      '<h1>結 論</h1><p>這是結論的開頭，結论很短。他說“好”，又說「好」。</p>',
+      '<p>第二頁沒有。</p>',
+      '<p style="text-align-last: justify; width: 9em">第三頁的結論</p><p>結論在這裡，他在网上下载了一个软件。</p>',
+      '<p>第四頁的結論。The first office, and the last.</p>'
+    ]
     const pdf = await app.evaluate(async ({ BrowserWindow }, page) => {
       const win = new BrowserWindow({ show: false, webPreferences: { javascript: false } })
       await win.loadURL(`data:text/html;charset=utf-8;base64,${Buffer.from(page).toString('base64')}`)
       const pdf = await win.webContents.printToPDF({})
       win.destroy()
       return pdf.toString('base64')
-    }, `<html lang="zh-CN"><head><title>网页</title></head><body><p>第一页</p><p style="break-before: page">他在网上下载了一个软件。</p></body></html>`)
+    }, `<html lang="zh-TW"><head><title>標題</title></head><body>${pages.map((p, i) => `<div style="${i ? 'break-before: page' : ''}">${p}</div>`).join('')}</body></html>`)
     const file = join(mkdtempSync(join(tmpdir(), 'pagewell-e2e-')), 'page.pdf')
     writeFileSync(file, Buffer.from(pdf, 'base64'))
     await library.evaluate((file) => window.folio.importFiles([file]), file)
     await expect.poll(() => library.evaluate(async () => (await window.folio.getLibrary()).books.filter((b) => b.metadataReady).length)).toBe(1)
     const title = await library.evaluate(async () => (await window.folio.getLibrary()).books[0].title)
-    const reader = await openReader(app, library, title)
-    await reader.click('button[aria-label="搜尋"]')
-    await reader.fill('.search-panel input', '網上下載')
-    await expect(reader.locator('.result-excerpt mark')).toHaveText(['网上下载'], { timeout: 30_000 })
-    await reader.locator('.result-row').click()
-    await expect(reader.locator('.textLayer .highlight.selected')).toHaveText('网上下载')
+    for (const two of [false, true]) {
+      await library.evaluate((multipleColumns) => window.folio.updateSettings({ reader: { multipleColumns } } as never), two)
+      const reader = await openReader(app, library, title)
+      await reader.waitForFunction(() => !!(window as any).__folioReader?.useReader.getState().relocation, null, { timeout: 60_000 })
+      await reader.click('button[aria-label="搜尋"]')
+      /** The page of the place marked as gone to, which of the page's marks it is, and its words. */
+      const gone = (): Promise<[number, number, string] | null> =>
+        reader.evaluate(() => {
+          const at = [...document.querySelectorAll<HTMLElement>('.textLayer .highlight.selected')]
+          const page = at[0]?.closest<HTMLElement>('.page')
+          if (!page) return null
+          // (words over two pieces of the page are marked in two)
+          const starts = [...page.querySelectorAll('.highlight')].filter((el) => !/\b(middle|end)\b/.test(el.className))
+          return [Number(page.dataset.pageNumber), starts.indexOf(at[0]), at.map((el) => el.textContent).join('')]
+        })
+      for (const [typed, pagesFound] of [
+        ['結論', [1, 1, 1, 3, 3, 4]],
+        ['“好”', [1, 1]],
+        ['網上下載', [3]],
+        ['the', [4, 4]]
+      ] as const) {
+        await reader.fill('.search-panel input', typed)
+        await expect(reader.locator('.result-page'), typed).toHaveText(pagesFound.map((n) => `第 ${n} 頁`))
+        for (const [i, page] of pagesFound.entries()) {
+          await reader.locator('.result-row').nth(i).click()
+          const nth = pagesFound.slice(0, i).filter((p) => p === page).length
+          const words = (await reader.locator('.result-excerpt mark').nth(i).textContent())!.replace(/ /g, '')
+          await expect.poll(async () => (await gone())?.map((x) => (typeof x === 'string' ? x.replace(/ /g, '') : x)), { message: `${typed}, ${i + 1}, ${two ? 'two pages' : 'one page'}` }).toEqual([page, nth, words])
+        }
+      }
+      // nothing is marked once the search is cleared
+      await reader.click('.search-panel .clear')
+      await expect(reader.locator('.textLayer .highlight')).toHaveCount(0)
+      await reader.close()
+    }
   } finally {
     await app.close()
   }

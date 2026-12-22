@@ -160,13 +160,6 @@ export async function formForSearch(query: string): Promise<Convert | undefined>
   return (query.match(HAN_EACH)?.length ?? 0) > 1 ? loadOneForm() : undefined
 }
 
-/** Words to look for as they are typed, and as each set of characters writes them. */
-export async function bothSpellings(query: string): Promise<string[]> {
-  if ((query.match(HAN_EACH)?.length ?? 0) < 2) return [query]
-  const [simplify, traditional] = await Promise.all([loadSimplified(), loadTraditional(false)])
-  return [...new Set([query, simplify(query), traditional(query)])]
-}
-
 /**
  * Traditional to Simplified, for showing a Traditional book in Simplified, optionally
  * with mainland terms (软件 for 軟體). The terms are changed while the text is still

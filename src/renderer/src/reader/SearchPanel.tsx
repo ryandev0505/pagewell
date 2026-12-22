@@ -91,7 +91,7 @@ export function SearchPanel({ anchorRef }: { anchorRef: RefObject<HTMLElement | 
   const open = (r: SearchResult): void => {
     recordJump()
     useReader.setState({ activeResultId: r.id })
-    void getEngine()?.showSearchResult(r, query.trim())
+    void getEngine()?.showSearchResult(r)
   }
 
   // The search field also accepts a page number, up to the book's pages once they are counted
