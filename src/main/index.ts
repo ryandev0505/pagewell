@@ -295,9 +295,10 @@ function hardenWebContents(win: BrowserWindow): void {
  * library.json would be written for nothing, over what another PC has just written to it.
  * (Not compared with those saved: Windows can give a window a pixel or two more than asked.)
  */
-function keepBounds(win: BrowserWindow, key: 'libraryBounds' | 'readerBounds'): void {
+function keepBounds(win: BrowserWindow, key: 'libraryBounds' | 'readerBounds', maximized: boolean): void {
   const now = (): WindowBounds => ({ ...win.getNormalBounds(), maximized: win.isMaximized() })
-  const opened = JSON.stringify(now())
+  // (a window asked to be maximised may not say it is yet)
+  const opened = JSON.stringify({ ...now(), maximized })
   win.on('close', () => {
     if (win.isDestroyed() || win.isFullScreen() || JSON.stringify(now()) === opened) return
     store.updateSettings({ [key]: now() } as Partial<AppSettings>)
@@ -315,7 +316,7 @@ function createLibraryWindow(): BrowserWindow {
   hardenWebContents(win)
   if (bounds.maximized) win.maximize()
   win.once('ready-to-show', () => reveal(win))
-  keepBounds(win, 'libraryBounds')
+  keepBounds(win, 'libraryBounds', !!bounds.maximized)
   win.on('closed', () => {
     if (libraryWindow === win) libraryWindow = null
   })
@@ -366,7 +367,7 @@ function openReader(bookId: string): void {
   if (bounds.maximized) win.maximize()
   readerWindows.set(bookId, win)
   win.once('ready-to-show', () => reveal(win))
-  if (!audio) keepBounds(win, 'readerBounds')
+  if (!audio) keepBounds(win, 'readerBounds', !!bounds.maximized)
   win.on('closed', () => {
     readerWindows.delete(bookId)
     store.flushBookData(bookId)
