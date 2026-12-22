@@ -44,6 +44,7 @@ describe('the addresses of a book’s files', () => {
     expect(readdressMarkup('<div style="background: url(&quot;11.png&quot;) no-repeat, url(1.png)">1.png</div>', to)).toBe(
       '<div style="background: url(&quot;blob:2&quot;) no-repeat, url(&quot;blob:0&quot;)">1.png</div>'
     )
+    expect(readdressMarkup('<p style="background: image-set(&quot;1.png&quot; 1x)"></p>', to)).toBe('<p style="background: image-set(&quot;blob:0&quot; 1x)"></p>')
     expect(readdressMarkup('<style type="text/css">p { background: url(11.png) }</style><p>url(11.png)</p>', to)).toBe('<style type="text/css">p { background: url("blob:2") }</style><p>url(11.png)</p>')
   })
 
@@ -101,6 +102,14 @@ describe('the addresses of a book’s files', () => {
     readdressStyles(`a { src: url(data:font/woff;base64,${'A'.repeat(5_000_000)}) }`, to)
     readdressMarkup(`<style>${'<p '.repeat(100_000)}`, to)
     readdressMarkup(`<style>${'<!-- '.repeat(100_000)}</style>`, to)
+    readdressMarkup(`<style>/*<style */${'<!-- '.repeat(100_000)}`, to)
+    readdressMarkup('<!-- '.repeat(100_000), to)
+    for (const many of [' ', '\n', 'a', '(', '"', "'", 'url(', '\\', ',', '<', '&#10;', '-->', '<![CDATA[', ']]>', '--> '])
+      for (const [before, end] of [['url(', '"'], ['url(', ''], ["url('", ''], ['image-set(', ''], ['image-set("', ''], ['@import', ''], ['@import "', '']]) {
+        readdressStyles(before + many.repeat(100_000) + end, to)
+        readdressMarkup(`<img srcset="${many.replace(/["<]/, '')}${before.replace('"', '')}${many.replace(/["<]/, '').repeat(100_000)}" src="1.png"/>`, to)
+        readdressMarkup(`<style>${before}${many.replace('<', '')}${many.replace('<', '').repeat(100_000)}${end}</style>`, to)
+      }
     expect(Date.now() - started).toBeLessThan(3000)
   })
 })
