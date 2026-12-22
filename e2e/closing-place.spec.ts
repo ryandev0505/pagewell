@@ -1,7 +1,7 @@
 import { expect, Page, test } from '@playwright/test'
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
-import { join } from 'path'
+import { dirname, join } from 'path'
 import { importFixtures, launchApp, Launched, openReader } from './launch'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -32,6 +32,7 @@ test.describe('The place saved as a window closes', () => {
 
   test.afterAll(async () => {
     await ctx?.app.close()
+    for (const dir of [ctx?.userData, folder && dirname(folder)]) if (dir) rmSync(dir, { recursive: true, force: true, maxRetries: 3 })
   })
 
   const bookId = (title: string): Promise<string> => ctx.library.evaluate(async (t) => (await window.folio.getLibrary()).books.find((b) => b.title.includes(t))!.id, title)
