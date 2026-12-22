@@ -45,7 +45,7 @@ import { linkKind, markedLine, markNoteLinks, noteContent, noteElement, NoteNode
 import { cfiOfLetter, placeOfCfi, rangeOf } from './reader-place'
 import { ShownText } from './search-text'
 import { placeMarks } from './placing'
-import type { ChapterText } from './quotes'
+import { type ChapterText, pageExcerpt } from './quotes'
 import {
   bookFontCss,
   buildEpubCss,
@@ -2327,6 +2327,7 @@ export class EpubEngine implements ReaderEngine {
           chapter: this.chapterFor(index, cfi)?.item.label,
           progress: this.locationsReady ? (this.book.locations.percentageFromCfi(cfi) ?? undefined) : undefined
         }),
+        display: this.converter,
         closed: () => this.destroyed
       },
       items,
@@ -2430,12 +2431,7 @@ export class EpubEngine implements ReaderEngine {
     let excerpt = ''
     try {
       const range = await this.book.getRange(cfi)
-      const node = range?.startContainer
-      if (node) {
-        const text = (node.textContent ?? '').slice(range.startOffset)
-        const next = (node.parentElement?.nextElementSibling?.textContent ?? '')
-        excerpt = `${text} ${next}`.replace(/\s+/g, ' ').trim().slice(0, 140)
-      }
+      if (range) excerpt = pageExcerpt(range.startContainer, range.startOffset)
     } catch {
       excerpt = ''
     }
