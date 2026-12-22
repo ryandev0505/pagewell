@@ -197,6 +197,15 @@ describe('a highlight made before quotes were kept, in the same file', () => {
     expect(await place(book, [{ id: 'a', cfi, text, changed: 'file' }])).toEqual({ a: { state: 'lost' } })
   })
 
+  it('is not taken to where its words are, of those partly alike at its CFI, unless the book may have changed', async () => {
+    // (a refrain with a printer's note in it, which the page didn't show; without it, it is there once more)
+    const words = 'Heave away, my rolling king, heave away'
+    const book = new Book([`<p>Heave aweigh, my ruling king, heave awhile, haul away.</p>${prose(1)}`, `<p>${words}, bound for South Australia.</p>${prose(2)}`])
+    const mark: PlaceRequest = { id: 'a', cfi: book.at(0, 'Heave aweigh, my ruling king, heave awhile'), text: words }
+    expect(await place(book, [mark])).toEqual({ a: { state: 'kept' } })
+    expect(await place(book, [{ ...mark, changed: 'maybe' }])).toMatchObject({ a: { state: 'moved', cfi: book.at(1, words) } })
+  })
+
   it('is looked for when quite other words are at its CFI, and found only where they are once', async () => {
     const words = 'the pear trees behind the church'
     const book = new Book([prose(1), prose(2), `<p>Who had planted ${words}, nobody knew.</p>${prose(3)}`, `<p>Nobody. Nobody.</p>${prose(4)}`])
@@ -323,6 +332,9 @@ describe('a highlight with its quote, in another copy', () => {
     // (nor a word or two, which the whole book isn't searched for)
     const short = a.quoted('short', 2, 'pear')
     expect(await place(broken(2), [{ ...short, cfi: a.cfi(1, 40, 44) }])).toEqual({ short: { state: 'unread' } })
+    const bare = { ...short, id: 'bare', cfi: a.cfi(1, 40, 44), quote: { exact: 'pear', prefix: '', suffix: '' } }
+    expect(await place(broken(2), [bare])).toEqual({ bare: { state: 'unread' } })
+    expect(await place(a, [bare])).toEqual({ bare: { state: 'lost' } })
     // once in the chapters that could be read is not once in the book
     const old: PlaceRequest = { id: 'old', cfi: a.cfi(0, 40, 70), text: words }
     expect(await place(a, [old])).toMatchObject({ old: { state: 'moved' } })
@@ -350,8 +362,10 @@ describe('a highlight with its quote, in another copy', () => {
     const placed = (await place(b, [mark])).h as { state: string; cfi: string }
     expect(placed.state).toBe('moved')
     expect(b.words(placed.cfi)).toBe('the lighthouse writes a letter')
-    // looked at again in the same copy, as its chapter is shown; and in one like it
+    // looked at again in the same copy, as its chapter is shown: not looked for; and in one like it
+    b.reads = []
     expect(await place(b, [{ ...mark, cfi: placed.cfi, here: true }])).toEqual({ h: { state: 'same' } })
+    expect(b.reads).toEqual([1])
     expect(await place(b, [{ ...mark, cfi: placed.cfi }])).toEqual({ h: { state: 'same' } })
   })
 
