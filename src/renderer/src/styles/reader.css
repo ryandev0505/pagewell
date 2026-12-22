@@ -948,6 +948,11 @@
   color: var(--r-secondary);
 }
 
+/* (a font's name can be one long word) */
+.rp-font-note {
+  overflow-wrap: anywhere;
+}
+
 /* type styles: the book's own title set in each one */
 .type-list {
   display: flex;

@@ -134,6 +134,10 @@ test("a font this PC hasn't got shows the type style's own, says so, and stays c
     fontFamily: 'local:No Such Font',
     bold: true
   })
+  // a library can hold any name: what can be seen of it, up to a length, and inside the pane
+  await chooseFont(`local:\u202e${'W'.repeat(400)}`)
+  await expect(reader.locator('.rp-font-note')).toHaveText(`這台電腦沒有「${'W'.repeat(100)}」，先用「Georgia」顯示。在有這個字型的電腦上，會照樣用它。`)
+  expect(await reader.locator('.rp-font-note').evaluate((note) => note.scrollWidth - note.clientWidth)).toBe(0)
   // one that is here, chosen in another window (or on another PC), is shown at once
   await chooseFont('local:Courier New')
   await expect.poll(async () => (await pageType(reader)).tenLetters).toBe(6)
