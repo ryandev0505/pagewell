@@ -34,7 +34,7 @@ const savedPlace = (id: string): Promise<string | undefined> =>
   ctx.library.evaluate(async (bookId) => (await window.folio.getBookData(bookId)).location, id)
 
 /** The book is open: its page is uncovered, and tells its place, which is in view. */
-async function shown(page: Page): Promise<{ location: string }> {
+async function shown(page: Page): Promise<{ location: string; place: string }> {
   const state = (): Promise<any> =>
     page.evaluate(() => {
       const { useReader, getEngine } = (window as any).__folioReader ?? {}
@@ -47,7 +47,8 @@ async function shown(page: Page): Promise<{ location: string }> {
         open: status === 'ready' && !!relocation && uncovered && engine.inView(relocation.location),
         status,
         uncovered,
-        location: relocation?.location
+        location: relocation?.location,
+        place: relocation?.place
       }
     })
   await expect.poll(async () => ((await state()).open ? 'open' : JSON.stringify(await state())), { timeout: 15_000 }).toBe('open')
@@ -122,7 +123,8 @@ for (const moment of ['frame', 'styles'] as const) {
         await ctx.library.evaluate((mode) => window.folio.updateSettings({ reader: { scrollMode: mode } } as never), scrollMode)
         const page = await openResized(id, moment)
         const there = await shown(page)
-        expect(there.location, `${file}, ${scrollMode}`).toBe(place)
+        // (the reader's place: in a window of another size its page can begin a line before it)
+        expect(there.place, `${file}, ${scrollMode}`).toBe(place)
         await close(page)
         expect(await savedPlace(id), `${file}, ${scrollMode}`).toBe(place)
       }
