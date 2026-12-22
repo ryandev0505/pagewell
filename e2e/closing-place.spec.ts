@@ -156,6 +156,8 @@ test.describe('The place saved as a window closes', () => {
     expect(readFileSync(join(folder, 'data', `${id}.json`), 'utf8')).toBe(data)
     expect(readFileSync(libraryFile, 'utf8')).toBe(library)
     expect(await kept(id)).toEqual(later)
+    // the shelf follows the book's own data
+    expect(await ctx.library.evaluate(async (book) => (await window.folio.getLibrary()).books.find((b) => b.id === book)!.progress, id)).toBe(later.progress)
   })
 
   test('a highlight made as the window closes is kept, though the page was not turned', async () => {

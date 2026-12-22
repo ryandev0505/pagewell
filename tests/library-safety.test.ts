@@ -575,4 +575,25 @@ describe('a reader window closes (saveBookDataSync, then the window is gone)', (
       expect(store.getHealth().saveFailure).toBeUndefined()
     })
   }
+
+  it('the shelf says how far the book itself is read, whatever an older library.json says', async () => {
+    const { store, id, data } = await reading()
+    const path = join(dir, 'library.json')
+    const theirs = (progress: number): void => {
+      const json = JSON.parse(readFileSync(path, 'utf8'))
+      json.books[0].progress = progress
+      json.version = progress // (another text each time)
+      writeFileSync(path, JSON.stringify(json))
+      expect(store.reloadLibrary()).toBe(true)
+    }
+    theirs(0.01)
+    expect(store.getBook(id)?.progress).toBe(0.5)
+    // read on elsewhere: whichever of the two files comes first
+    theirs(0.9)
+    writeFileSync(data, JSON.stringify({ ...onDisk(data), ...P(90) }))
+    expect(store.reloadBookData(id)).toBe(true)
+    expect(store.getBook(id)?.progress).toBe(0.9)
+    theirs(0.01)
+    expect(store.getBook(id)?.progress).toBe(0.9)
+  })
 })

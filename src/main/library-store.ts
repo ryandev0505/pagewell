@@ -791,10 +791,11 @@ export class LibraryStore {
     if (!next) return false
     // reading time from either PC is never lost
     mergeStats(next.stats, this.state.stats)
-    // nor how far a book was read here, waiting to be written
-    for (const [id, progress] of this.pendingProgress) {
-      const book = next.books.find((b) => b.id === id)
-      if (book) book.progress = progress
+    // nor how far a book was read here, waiting to be written; one whose own data is known is
+    // read as far as that says (another PC's library.json can be older than it)
+    for (const book of next.books) {
+      const progress = this.pendingProgress.get(book.id) ?? this.bookData.get(book.id)?.progress
+      if (typeof progress === 'number') book.progress = progress
     }
     this.state = next
     this.written.set(this.libraryFile, json)
@@ -809,9 +810,10 @@ export class LibraryStore {
 
   /** Drops the cached data of a book changed by another PC; false when nothing changed. */
   reloadBookData(id: string): boolean {
+    const book = this.getBook(id)
     const file = join(this.dataDir, `${id}.json`)
     // (a change made here waits to be written, or to be tried again)
-    if (!this.getBook(id) || this.dataTimers.has(id) || this.saveFailures.has(file)) return false
+    if (!book || this.dataTimers.has(id) || this.saveFailures.has(file)) return false
     let json: string
     try {
       json = readFileSync(file, 'utf8')
@@ -821,6 +823,8 @@ export class LibraryStore {
     if (json === this.written.get(file)) return false
     this.written.set(file, json)
     this.bookData.delete(id)
+    const { progress } = this.getBookData(id)
+    if (typeof progress === 'number') book.progress = progress
     return true
   }
 
