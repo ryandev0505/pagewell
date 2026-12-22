@@ -45,7 +45,7 @@ import { linkKind, markedLine, markNoteLinks, noteContent, noteElement, NoteNode
 import { cfiOfLetter, placeOfCfi, rangeOf } from './reader-place'
 import { ShownText } from './search-text'
 import { placeMarks } from './placing'
-import { type ChapterText, pageExcerpt } from './quotes'
+import type { ChapterText } from './quotes'
 import {
   bookFontCss,
   buildEpubCss,
@@ -86,6 +86,12 @@ import type {
 applyEpubPatches()
 
 const CHARS_PER_LOCATION = 1024
+/**
+ * A chapter with the structure it has on the page. epub.js gives the frame its markup to read as
+ * HTML, and that puts a body in a table that has none, ends a paragraph where a block starts, and
+ * drops the line break that starts a <pre>: a CFI of the page leads elsewhere in the XML.
+ */
+const asOnThePage = (doc: Document): Document => new DOMParser().parseFromString(new XMLSerializer().serializeToString(doc), 'text/html')
 /** The background page count waits this long after the pages in view move (a turn, a jump). */
 const PAUSE_AFTER_TURN_MS = 1000
 /** How often what is counted so far is saved, so a window closed halfway resumes from it. */
@@ -2317,11 +2323,12 @@ export class EpubEngine implements ReaderEngine {
         inView: () => this.chaptersInView(),
         read: async (index) => {
           const item = spine.get(index)
-          return item && (await this.ownDocument(item)).body
+          return item && asOnThePage(await this.ownDocument(item)).body
         },
         sectionOf: (cfi) => this.sectionOf(cfi),
         sectionAt: (progress) => this.sectionAtProgress(progress),
         pointsOf,
+        excerptAt: (cfi) => this.excerptAt(cfi),
         cfiAt: (index, chapter, start, end) => this.cfiAt(spine.get(index)!, chapter, start, end),
         describe: (index, cfi) => ({
           chapter: this.chapterFor(index, cfi)?.item.label,
@@ -2428,18 +2435,30 @@ export class EpubEngine implements ReaderEngine {
     if (!loc) return null
     // (the reader's place, not the top of the page: in another size of type, that is on the page before)
     const cfi = this.placeOr(loc)
-    let excerpt = ''
-    try {
-      const range = await this.book.getRange(cfi)
-      if (range) excerpt = pageExcerpt(range.startContainer, range.startOffset)
-    } catch {
-      excerpt = ''
-    }
+    const excerpt = await this.excerptAt(cfi)
     const chapter = this.chapterFor(this.sectionOf(cfi), cfi)?.item.label
     // (until the text is measured, which a book of fixed pages never is, as the footer has it)
     const progress = this.locationsReady ? (this.book.locations.percentageFromCfi(cfi) ?? 0) : this.progress
     const page = this.opts.fixedLayout ? Math.min(loc.start.index, loc.end.index) + 1 : undefined
     return { cfi, page, excerpt, chapter, progress }
+  }
+
+  /**
+   * The text of a page from its CFI on, and the next element's, as a bookmark keeps it. (Read in
+   * epub.js's own copy of the chapter, the XML, where the CFI can lead elsewhere than on the page:
+   * asOnThePage. Bookmarks are known by what they kept, so it stays as it is.)
+   */
+  private async excerptAt(cfi: string): Promise<string> {
+    try {
+      const range = await this.book.getRange(cfi)
+      const node = range?.startContainer
+      if (!node) return ''
+      const text = (node.textContent ?? '').slice(range.startOffset)
+      const next = (node.parentElement?.nextElementSibling?.textContent ?? '')
+      return `${text} ${next}`.replace(/\s+/g, ' ').trim().slice(0, 140)
+    } catch {
+      return ''
+    }
   }
 
   isBookmarkVisible(bookmark: Bookmark): boolean {

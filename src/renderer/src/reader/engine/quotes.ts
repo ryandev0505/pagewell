@@ -192,14 +192,6 @@ export function sameStart(pageText: string, excerpt: string): boolean {
   return n >= 4 && a.slice(0, n) === b.slice(0, n)
 }
 
-/** What a bookmark keeps of the page it is made on: its text from a point on, and the next element's. */
-export function pageExcerpt(node: Node, offset: number): string {
-  const text = (node.textContent ?? '').slice(offset)
-  let next = node.parentNode?.nextSibling ?? null
-  while (next && next.nodeType !== 1) next = next.nextSibling
-  return `${text} ${next?.textContent ?? ''}`.replace(/\s+/g, ' ').trim().slice(0, 140)
-}
-
 /**
  * How sure it is that the words at a CFI are the ones a highlight was made on: the `same`;
  * partly `alike`, which tells neither way; or `other` words.
