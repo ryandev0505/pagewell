@@ -191,6 +191,31 @@ test.describe('The place saved as a window closes', () => {
     expect(onDisk(id).annotations.map((a: { id: string }) => a.id)).toEqual(['theirs'])
   })
 
+  test('a bookmark made while the book’s new file is on its way is known by the file it was made in', async () => {
+    const id = await bookId('Wonderland')
+    const hashNow = (): Promise<string> => ctx.library.evaluate(async (book) => (await window.folio.getLibrary()).books.find((b) => b.id === book)!.hash, id)
+    /** The other PC gives the book another file: library.json says so before the file is here. */
+    const giveFile = (hash: string): Promise<void> =>
+      expect
+        .poll(async () => {
+          const library = JSON.parse(readFileSync(join(folder, 'library.json'), 'utf8'))
+          library.books.find((b: { id: string }) => b.id === id).hash = hash
+          writeFileSync(join(folder, 'library.json'), JSON.stringify(library))
+          await ctx.library.waitForTimeout(700)
+          return hashNow()
+        })
+        .toBe(hash)
+    const own = await hashNow()
+    await giveFile('f'.repeat(40))
+    const reader = await open('Wonderland')
+    await reader.locator('.bookmark-btn').click()
+    await expect.poll(() => onDisk(id).bookmarks?.at(-1)?.quote?.exact.length).toBeGreaterThan(10)
+    expect(onDisk(id).bookmarks.at(-1).anchoredIn.split('/')[0]).toBe(own)
+    await reader.locator('.bookmark-btn').click()
+    await closeWindow(reader, id)
+    await giveFile(own)
+  })
+
   test('a highlight made as the window closes is kept, though the page was not turned', async () => {
     const id = await bookId('Wonderland')
     const reader = await open('Wonderland')

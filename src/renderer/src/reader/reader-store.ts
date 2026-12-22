@@ -149,13 +149,21 @@ export const useReader = create<ReaderState>(() => ({
 }))
 
 let engine: ReaderEngine | null = null
+/** the book file it shows, by its hash */
+let opened: string | undefined
 
 export function getEngine(): ReaderEngine | null {
   return engine
 }
 
-export function setEngine(e: ReaderEngine | null): void {
+/**
+ * `hash`: of the file the engine was given. The book's record says it too, as it is now, but
+ * another PC can give the book another file while this window shows the old one, and the
+ * record comes before the file does.
+ */
+export function setEngine(e: ReaderEngine | null, hash = useReader.getState().book?.hash): void {
   engine = e
+  if (e) opened = hash
 }
 
 /**
@@ -320,7 +328,7 @@ function setBookmarks(bookmarks: Bookmark[]): void {
  * the library's lists may have more in them by now than these.
  */
 function takeAnchors(found: MarkAnchor[]): void {
-  const { bookId, data } = useReader.getState()
+  const { bookId, book, data } = useReader.getState()
   const byId = new Map(found.map((anchor) => [anchor.id, anchor]))
   const news = (marks: (Annotation | Bookmark)[]): MarkAnchor[] => marks.filter((x) => withAnchor(x, byId.get(x.id)) !== x).map((x) => byId.get(x.id)!)
   const anchors = { annotations: news(data.annotations), bookmarks: news(data.bookmarks) }
@@ -328,7 +336,11 @@ function takeAnchors(found: MarkAnchor[]): void {
   const annotations = withAnchors(data.annotations, anchors.annotations)
   useReader.setState({ data: { ...data, annotations, bookmarks: withAnchors(data.bookmarks, anchors.bookmarks) } })
   if (anchors.annotations.length) engine?.setAnnotations(drawable(annotations))
-  void window.folio.saveAnchors(bookId, anchors)
+  // (when the book has another file by now, where they are in this one is for this window only,
+  // but for those made in it)
+  const toSave = (list: MarkAnchor[]): MarkAnchor[] => (book?.hash === opened ? list : list.filter(({ id }) => placingNow().made.has(id)))
+  const saved = { annotations: toSave(anchors.annotations), bookmarks: toSave(anchors.bookmarks) }
+  if (saved.annotations.length || saved.bookmarks.length) void window.folio.saveAnchors(bookId, saved)
 }
 
 /** The book's highlights and bookmarks as another PC, or another window, has left them. */
@@ -435,10 +447,9 @@ function placeMade(id: string): void {
 
 // ------------------------------------------------------------- quotes (C1)
 
-/** The book file, and our version of its chapters' markup, the CFIs of this book are made in now. */
+/** The book file, and our version of its chapters' markup, that CFIs are made in in this window. */
 export function fileKey(): string | undefined {
-  const hash = useReader.getState().book?.hash
-  return hash ? `${hash}/${LOCATIONS_VERSION}` : undefined
+  return opened ? `${opened}/${LOCATIONS_VERSION}` : undefined
 }
 
 /** What is known of a highlight or a bookmark by the book file (C1). */
