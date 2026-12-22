@@ -95,6 +95,24 @@ describe('where highlights are, saved while the other PC’s list comes in', () 
     expect(ids(inWindow())).toEqual(['first', 'new', 'new page'])
   })
 
+  it('takes nothing away when the window has an older list: theirs came as the book was being opened', async () => {
+    const old = structuredClone(mine.getBookData(id))
+    theirs.saveBookData(id, { annotations: [...theirs.getBookData(id).annotations, mark('new', { cfi: cfi(4) })], bookmarks: [] })
+    const told = theirFileComes()!
+    open(old)
+    await reader.anchorMarks()
+    mainHasItsTurn()
+    mine.flushAll()
+    expect(onDisk().annotations.map((a) => [a.id, a.quote])).toEqual([['first', quote], ['second', quote], ['new', undefined]])
+    expect(onDisk().bookmarks).toEqual([])
+    // (and the window is told, before or after: its list is theirs then, with what it found)
+    reader.takeMarks(told)
+    await reader.anchorMarks()
+    mainHasItsTurn()
+    expect(mine.getBookData(id).annotations).toEqual(inWindow().annotations)
+    expect(inWindow().annotations.every((a) => a.quote)).toBe(true)
+  })
+
   it('leaves a highlight the other PC has found elsewhere meanwhile where that found it', async () => {
     open(structuredClone(mine.getBookData(id)))
     answer = () => ({ state: 'moved', cfi: cfi(7), quote })
