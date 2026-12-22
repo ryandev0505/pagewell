@@ -298,6 +298,29 @@ describe('anchorMarks', () => {
     expect(engine.asked.flatMap((x) => x.map(({ id }) => id)).filter((id) => id.startsWith('lost ') || id === 'from-a')).toHaveLength(102)
   })
 
+  it('looks for the others whatever one of them has in it: the file can hold anything', async () => {
+    const good = mark('good', { quote, anchoredIn: OTHER })
+    for (const wrong of [{ anchoredIn: 5 }, { text: 5 }, { cfi: 5 }, { quote: {} }, { quote: 'x' }, { quote: { exact: 5, prefix: '', suffix: '' } }, { lostIn: 3 }, { progress: 'x' }, { id: undefined }]) {
+      open({ annotations: [mark('bad', wrong as never), good], bookmarks: [page('page', { ...wrong, excerpt: 7 } as never)] })
+      const done = store.anchorMarks(1)
+      const what = JSON.stringify(wrong)
+      expect(engine.asked[0]?.map((x) => x.id), what).toContain('good')
+      for (const { cfi: at, text, quote: words, progress } of engine.asked[0]) {
+        expect([typeof at, typeof text, words?.exact ?? quote.exact, progress], what).toEqual(['string', 'string', quote.exact, undefined])
+      }
+      engine.answers[0].tell({ good: { state: 'same' } })
+      expect(annotations().good.anchoredIn, what).toBe(KEY)
+      engine.answers[0].end()
+      await done
+    }
+    // (what was wrong with it is put right, when its words are there)
+    open({ annotations: [mark('bad', { quote: 'x', anchoredIn: 5 } as never)] })
+    void store.anchorMarks()
+    engine.answers[0].tell({ bad: { state: 'same', quote } })
+    engine.answers[0].end()
+    expect(annotations().bad).toEqual(mark('bad', { quote, anchoredIn: KEY }))
+  })
+
   it('remembers where the reader made it, however often it moves', async () => {
     open({ annotations: [mark('a', { quote, anchoredIn: OTHER, cfi: cfi(3), earlierCfi: cfi(1) })] })
     const done = store.anchorMarks()

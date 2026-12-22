@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { type MarkAnchor, withAnchor, withAnchors } from '@shared/anchors'
+import { isQuote, type MarkAnchor, withAnchor, withAnchors } from '@shared/anchors'
 import type { DictionaryId } from '@shared/dictionary'
 import type { ChineseScript } from '@shared/language'
 import type { Annotation, BookData, Bookmark, BookRecord, ChineseDisplay, HighlightColor } from '@shared/types'
@@ -534,6 +534,9 @@ export function anchorMarks(chapter = -1): Promise<void> {
   return now.running
 }
 
+/** A text a book's data file holds, which can hold anything there: one of a wrong kind is as none. */
+const textOf = (value: unknown): string | undefined => (typeof value === 'string' && value ? value : undefined)
+
 /** So many of the highlights that weren't found before are looked for with letters changed too, which takes longest. */
 const LOST_LOOKED_FOR = 100
 
@@ -546,24 +549,27 @@ async function placeOnce(now: Placing): Promise<void> {
   for (const c of chapters) now.checked.add(c)
   const { annotations, bookmarks, locationsVersion } = useReader.getState().data
   let lost = 0
-  const request = (x: Mark, page: boolean, text: string | undefined): PlaceRequest | null => {
-    if (!x.cfi || !text) return null
-    const here = x.anchoredIn === key
+  const request = (x: Mark, page: boolean, words: string | undefined): PlaceRequest | null => {
+    const [cfi, anchoredIn] = [textOf(x.cfi), textOf(x.anchoredIn)]
+    const quote = isQuote(x.quote) ? x.quote : undefined
+    const text = textOf(words) ?? quote?.exact
+    if (!cfi || !text) return null
+    const here = anchoredIn === key
     const notFound = x.lostIn === key
-    const shown = chapters.has(sectionOfCfi(x.cfi)) && (x.quote || !here)
+    const shown = chapters.has(sectionOfCfi(cfi)) && (quote || !here)
     if (notFound ? !now.lostToo || now.lookedFor.has(x.id) : !shown && (here || now.lookedFor.has(x.id))) return null
     return {
       id: x.id,
-      cfi: x.cfi,
+      cfi,
       text,
       page,
-      quote: x.quote,
-      progress: x.progress,
+      quote,
+      progress: typeof x.progress === 'number' ? x.progress : undefined,
       here,
       made: now.made.has(x.id),
       exact: notFound && ++lost > LOST_LOOKED_FOR,
       // (the book's locations are taken again when its file is replaced, or our conversion changes)
-      changed: x.anchoredIn ? (x.anchoredIn.startsWith(`${key.split('/')[0]}/`) ? 'maybe' : 'file') : locationsVersion === LOCATIONS_VERSION && !notFound ? undefined : 'maybe'
+      changed: anchoredIn ? (anchoredIn.startsWith(`${key.split('/')[0]}/`) ? 'maybe' : 'file') : locationsVersion === LOCATIONS_VERSION && !notFound ? undefined : 'maybe'
     }
   }
   const items = [...annotations.map((a) => request(a, false, a.text)), ...bookmarks.map((b) => request(b, true, b.excerpt))].filter((x): x is PlaceRequest => !!x)

@@ -25,7 +25,7 @@ export interface MarkAnchors {
 
 const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object'
 const isText = (value: unknown): value is string => typeof value === 'string'
-const isQuote = (value: unknown): value is TextQuote => isObject(value) && [value.exact, value.prefix, value.suffix].every(isText)
+export const isQuote = (value: unknown): value is TextQuote => isObject(value) && [value.exact, value.prefix, value.suffix].every(isText)
 
 const KINDS = new Map<string, (value: unknown) => boolean>([
   ['cfi', isText],
