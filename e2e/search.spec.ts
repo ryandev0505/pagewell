@@ -16,6 +16,7 @@ const BODY = `<p class="first"><span class="cap">O</span>nce more the <i>Pequod<
 <p>The Rhine sweats<br/>Oil and tar</p><p>The end of one</p><p>paragraph.</p>
 <p><ruby>花<rp>(</rp><rt>ㄏㄨㄚ</rt><rp>)</rp></ruby><ruby>瓣<rp>(</rp><rt>ㄅㄢˋ</rt><rp>)</rp></ruby>落了。</p>
 <header>upper</header><footer>lower</footer><div>inward<hr/>bound</div><p>Fair<script>var fairweather = 1</script> weather.</p><noscript>No engine aboard.</noscript>
+<p id="notes">The whale<a href="#n1"><sup>12</sup></a> was seen, as page <a href="#n2">40</a> of the log has it.</p>
 <table><tr><td>Monday</td><td>calm seas</td></tr><tr><td>Tuesday</td><td>a gale</td></tr></table>`
 
 // As Project Gutenberg's 紅樓夢 has it, in both sets of characters; and as a Simplified book does
@@ -76,6 +77,9 @@ test('finds what is typed, whatever stands among the words in the file, and goes
       ['sweats oil', 'sweats Oil'],
       ['花瓣落了', '花瓣落了'],
       ['no engine', 'No engine'],
+      // the mark of a note is no word between two others; a number that is a link can be
+      ['whale was seen', 'whale was seen'],
+      ['page 40 of', 'page 40 of'],
       ['ㄏㄨㄚ', 'ㄏㄨㄚ']
     ]) {
       expect(await marked(typed), typed).toEqual([found])

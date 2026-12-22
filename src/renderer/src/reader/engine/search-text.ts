@@ -3,6 +3,7 @@
 // text node at a time, so that words with a tag among them (<i>, a gloss, a drop cap) weren't found.
 
 import { excerptOf, placesOf } from '../../lib/search-match'
+import { markNoteLinks, NOTE_MARK_ATTR } from './notes'
 
 /** A chapter to look through, in a document of its own. */
 export interface SearchedChapter {
@@ -34,21 +35,39 @@ interface Run {
   starts: number[]
 }
 
+/** A run with one more text, or the end of a line. */
+function add(run: Run, more: Text | string): void {
+  if (typeof more !== 'string') {
+    run.starts.push(run.text.length)
+    run.nodes.push(more)
+  }
+  run.text += typeof more === 'string' ? more : more.data
+}
+
 /**
  * The text of a chapter, a paragraph at a time. The glosses of ruby are left out of the words
- * they stand beside, and are each a text of their own.
+ * they stand beside, and are each a text of their own. A paragraph with marks of notes in it
+ * (markNoteLinks) comes with them and without: nobody types the 12 in 其實[12]並不, but a number
+ * that is a link may be of the text.
  */
 function* runsOf(root: Node): Generator<Run> {
   const walker = (root.ownerDocument ?? (root as Document)).createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT)
+  const none = (): Run => ({ text: '', nodes: [], starts: [] })
   const glosses: Text[] = []
   let block: Element | null | undefined
-  let run: Run = { text: '', nodes: [], starts: [] }
-  const one = (node: Text): Run => ({ text: node.data, nodes: [node], starts: [0] })
+  let run = none()
+  let unmarked = none()
+  const ended = function* (): Generator<Run> {
+    if (run.nodes.length) yield run
+    if (unmarked.nodes.length && unmarked.nodes.length < run.nodes.length) yield unmarked
+    run = none()
+    unmarked = none()
+  }
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     if (node.nodeType === 1) {
       const name = (node as Element).localName
       // (a line of a poem ends, but the words go on)
-      if (name === 'br') run.text += '\n'
+      if (name === 'br') for (const r of [run, unmarked]) add(r, '\n')
       // (a rule stands between two paragraphs, though neither is marked as one)
       if (name === 'hr') block = undefined
       continue
@@ -60,17 +79,13 @@ function* runsOf(root: Node): Generator<Run> {
       continue
     }
     const own = el?.closest(BLOCK)
-    if (own !== block && run.nodes.length) {
-      yield run
-      run = { text: '', nodes: [], starts: [] }
-    }
+    if (own !== block) yield* ended()
     block = own
-    run.starts.push(run.text.length)
-    run.nodes.push(node as Text)
-    run.text += (node as Text).data
+    add(run, node as Text)
+    if (!el?.closest(`[${NOTE_MARK_ATTR}]`)) add(unmarked, node as Text)
   }
-  if (run.nodes.length) yield run
-  for (const gloss of glosses) yield one(gloss)
+  yield* ended()
+  for (const gloss of glosses) yield { text: gloss.data, nodes: [gloss], starts: [0] }
 }
 
 /** Marks the elements that hold what was found, in the copy they are asked about in. */
@@ -102,6 +117,7 @@ export class ShownText {
    */
   async find(chapter: SearchedChapter, query: string, oneForm?: (text: string) => string, asShown?: (text: string) => string): Promise<Found[]> {
     const doc = chapter.document
+    markNoteLinks(doc)
     const holding: { run: Run; start: number; end: number; first: number; last: number }[] = []
     for (const run of runsOf(doc.body ?? doc.documentElement)) {
       const places = new Map(placesOf(run.text, query, oneForm))
@@ -118,14 +134,18 @@ export class ShownText {
     if (!holding.length) return []
     const within = ({ run, first, last }: (typeof holding)[number]): Element[] => run.nodes.slice(first, last + 1).map((node) => node.parentElement!)
     const shown = await this.shown(chapter, [...new Set(holding.flatMap(within))])
-    return holding
-      .filter((place) => within(place).every((el) => shown.has(el)))
-      .map(({ run, start, end, first, last }) => {
-        const range = doc.createRange()
-        range.setStart(run.nodes[first], start - run.starts[first])
-        range.setEnd(run.nodes[last], end - run.starts[last])
-        return { cfi: chapter.cfiFromRange(range), ...excerptOf(run.text, start, end) }
-      })
+    const found = new Map<string, Found>()
+    for (const place of holding) {
+      if (!within(place).every((el) => shown.has(el))) continue
+      const { run, start, end, first, last } = place
+      const range = doc.createRange()
+      range.setStart(run.nodes[first], start - run.starts[first])
+      range.setEnd(run.nodes[last], end - run.starts[last])
+      const cfi = chapter.cfiFromRange(range)
+      // (one paragraph, with its notes' marks and without: quoted without)
+      found.set(cfi, { cfi, ...excerptOf(run.text, start, end) })
+    }
+    return [...found.values()]
   }
 
   /** Those of a chapter's elements that its pages show. */
