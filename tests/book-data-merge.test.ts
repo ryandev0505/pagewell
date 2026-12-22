@@ -26,6 +26,11 @@ describe('one highlight in both libraries', () => {
     expect(notes([mark('1', { note: 'same' })], [mark('1', { note: 'same', updatedAt: 3 })])[0].note).toBe('same')
   })
 
+  it('keeps both notes where the colour differs too: a new colour alone makes an old note no newer', () => {
+    const [mine, theirs] = [mark('1', { note: 'old, and much more', updatedAt: 2 }), mark('1', { note: 'old', color: 'blue', updatedAt: 3 })]
+    expect(notes([mine], [theirs])[0]).toMatchObject({ color: 'blue', note: 'old\n\nold, and much more' })
+  })
+
   it('two made apart at one place have both notes, the later first', () => {
     const [mine, theirs] = [mark('a', { cfi: 'one place', note: 'no', updatedAt: 2 }), mark('b', { cfi: 'one place', note: 'I know', updatedAt: 3 })]
     const [both] = notes([mine], [theirs])

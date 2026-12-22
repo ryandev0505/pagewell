@@ -357,7 +357,8 @@ export function updateAnnotation(id: string, patch: Partial<Annotation>): void {
   if (patch.color) localStorage.setItem(LAST_COLOR_KEY, patch.color)
   const list = useReader
     .getState()
-    .data.annotations.map((a) => (a.id === id ? { ...a, ...patch, updatedAt: Date.now() } : a))
+    // (later than it was, even if it was changed on a PC whose clock is ahead: libraries are merged by this)
+    .data.annotations.map((a) => (a.id === id ? { ...a, ...patch, updatedAt: Math.max(Date.now(), (a.updatedAt ?? 0) + 1) } : a))
   setAnnotations(list)
 }
 
