@@ -28,15 +28,15 @@ function normalize(text: string): string {
 }
 
 /**
- * Whether a book's title, author or part has what is typed. `simplify`, for a query in Chinese:
- * the same in Simplified characters, so that 三體 finds 三体, and 红楼梦 紅樓夢.
+ * Whether a book's title, author or part has what is typed. `oneForm` (chinese.ts), for a query
+ * in Chinese: 三體 finds 三体, and 红楼梦 紅樓夢.
  */
-export function matchesQuery(book: BookRecord, query: string, simplify?: (text: string) => string): boolean {
+export function matchesQuery(book: BookRecord, query: string, oneForm?: (text: string) => string): boolean {
   const q = normalize(query.trim())
   if (!q) return true
   const texts = [book.title, book.author, book.part].map((text) => normalize(text ?? ''))
   if (texts.some((text) => text.includes(q))) return true
-  return !!simplify && texts.some((text) => simplify(text).includes(simplify(q)))
+  return !!oneForm && texts.some((text) => oneForm(text).includes(oneForm(q)))
 }
 
 export function recency(book: BookRecord): number {
@@ -70,7 +70,7 @@ export function booksForSection(
   sort: LibrarySort,
   locale?: string,
   kind?: BookKind,
-  simplify?: (text: string) => string
+  oneForm?: (text: string) => string
 ): BookRecord[] {
   let list: BookRecord[]
   const collectionId = collectionIdOf(section)
@@ -78,7 +78,7 @@ export function booksForSection(
     const collection = collections.find((c) => c.id === collectionId)
     const byId = new Map(books.map((b) => [b.id, b]))
     list = (collection?.bookIds ?? []).map((id) => byId.get(id)).filter((b): b is BookRecord => !!b)
-    if (sort === 'manual') return list.filter((b) => matchesQuery(b, query, simplify))
+    if (sort === 'manual') return list.filter((b) => matchesQuery(b, query, oneForm))
   } else {
     switch (section) {
       case 'want':
@@ -95,7 +95,7 @@ export function booksForSection(
     }
   }
   return sortBooks(
-    list.filter((b) => matchesQuery(b, query, simplify)),
+    list.filter((b) => matchesQuery(b, query, oneForm)),
     sort,
     locale
   )

@@ -6,7 +6,7 @@ import { gutenbergBooks, librivoxBooks, StoreItem } from '../lib/catalog'
 import { BookGrid } from './BookViews'
 import { booksForSection } from './filter'
 import { useLibrary } from './library-store'
-import { useSimplify } from './simplified'
+import { useOneForm } from './one-form'
 import { StoreDetail, StoreTile } from './StoreView'
 
 /** What to ask the catalogues of free books for: their Chinese titles are in Traditional characters, few in Simplified. */
@@ -33,10 +33,10 @@ export function SearchView(): React.JSX.Element {
   const [selected, setSelected] = useState<StoreItem | null>(null)
 
   const q = query.trim()
-  const simplify = useSimplify(q)
+  const oneForm = useOneForm(q)
   const local = useMemo(
-    () => (q ? booksForSection(books, collections, 'all', q, 'title', sortLocale(lang), undefined, simplify) : []),
-    [books, collections, q, lang, simplify]
+    () => (q ? booksForSection(books, collections, 'all', q, 'title', sortLocale(lang), undefined, oneForm) : []),
+    [books, collections, q, lang, oneForm]
   )
 
   useEffect(() => {

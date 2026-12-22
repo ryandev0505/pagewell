@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { BookRecord, Collection } from '../src/shared/types'
 import { booksForSection, homeShelves, kindsIn, lastReadDay, progressLabel } from '../src/renderer/src/library/filter'
 import type { BookKind } from '../src/renderer/src/library/filter'
-import { loadSimplified } from '../src/renderer/src/reader/chinese'
+import { loadOneForm } from '../src/renderer/src/reader/chinese'
 
 let n = 0
 function book(p: Partial<BookRecord>): BookRecord {
@@ -49,8 +49,8 @@ describe('booksForSection', () => {
 
   it('finds a title as it is typed: a keyboard’s apostrophe, either kind of Chinese characters', async () => {
     const shelf = [book({ id: 'alice', title: 'Alice’s  Adventures' }), book({ id: '三体', title: '三体', author: '刘慈欣' }), book({ id: '紅樓夢', title: '紅樓夢', author: '曹雪芹' })]
-    const simplify = await loadSimplified()
-    const find = (query: string, simplified = true): string[] => booksForSection(shelf, [], 'all', query, 'title', 'en', undefined, simplified ? simplify : undefined).map((b) => b.id)
+    const oneForm = await loadOneForm()
+    const find = (query: string, simplified = true): string[] => booksForSection(shelf, [], 'all', query, 'title', 'en', undefined, simplified ? oneForm : undefined).map((b) => b.id)
     expect(find("alice's adv")).toEqual(['alice'])
     expect(find('三體')).toEqual(['三体'])
     expect(find('劉慈欣')).toEqual(['三体'])

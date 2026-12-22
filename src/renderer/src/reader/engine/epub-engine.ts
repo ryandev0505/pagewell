@@ -25,11 +25,10 @@ import {
   cornerQuotes,
   curlyQuotes,
   endsWithFullStops,
+  formForSearch,
   hasHan,
   horizontalMarkup,
   loadDisplayConverter,
-  loadSimplified,
-  loadTraditional,
   tidyDocumentSpaces,
   verticalMarkup
 } from '../chinese'
@@ -2248,14 +2247,11 @@ export class EpubEngine implements ReaderEngine {
     if (!q) return unread
     const results: SearchResult[] = []
     const items = ((this.book.spine as any).spineItems ?? []) as Section[]
-    // A book shown in the other characters: the reader types what they see, the book
-    // holds its own characters, so look for both.
-    const queries = [q]
-    if (this.converter) {
-      const back = this.settings.traditional ? await loadSimplified() : await loadTraditional(false)
-      const asInBook = back(q)
-      if (asInBook !== q) queries.push(asInBook)
-    }
+    // Chinese is found in either set of characters: a reader types their own, or those the page
+    // shows, and a book holds its own, or both kinds (Project Gutenberg's 紅樓夢 has 寶玉听了).
+    // One character alone is found as it is, or 里 would find each 裡 of a book.
+    const oneForm = await formForSearch(q)
+    const asShown = this.converter ?? undefined
     const shownText = new ShownText(async (url) => (await (this.book as any).archive.getText(url)) ?? '', this.opts.container.clientWidth)
     const stopped = (): boolean => signal.aborted || this.destroyed
     try {
@@ -2264,23 +2260,18 @@ export class EpubEngine implements ReaderEngine {
         try {
           const document = await this.ownDocument(item)
           const chapter = { document, url: item.url, cfiFromRange: (range: Range): string => item.cfiFromRange(range) }
-          const seen = new Set<string>()
-          for (const query of queries) {
-            for (const f of await shownText.find(chapter, query)) {
-              if (seen.has(f.cfi)) continue
-              seen.add(f.cfi)
-              results.push({
-                id: `${item.index}:${f.cfi}`,
-                location: f.cfi,
-                // converting keeps the length, so the match stays where it was found
-                excerpt: this.shownText(f.excerpt),
-                matchIndex: f.matchIndex,
-                matchLength: f.matchLength,
-                chapter: this.chapterFor(item.index, f.cfi)?.item.label,
-                // (pages not counted are not named: they would be estimates)
-                page: this.pagesNamed ? this.pageAt(item.index, f.cfi) : undefined
-              })
-            }
+          for (const f of await shownText.find(chapter, q, oneForm, asShown)) {
+            results.push({
+              id: `${item.index}:${f.cfi}`,
+              location: f.cfi,
+              // converting keeps the length, so the match stays where it was found
+              excerpt: this.shownText(f.excerpt),
+              matchIndex: f.matchIndex,
+              matchLength: f.matchLength,
+              chapter: this.chapterFor(item.index, f.cfi)?.item.label,
+              // (pages not counted are not named: they would be estimates)
+              page: this.pagesNamed ? this.pageAt(item.index, f.cfi) : undefined
+            })
           }
         } catch (err) {
           if (stopped()) return unread

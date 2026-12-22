@@ -16,6 +16,7 @@ export type Convert = (text: string) => string
 
 /** Han ideographs: CJK Unified (with Extension A) and Compatibility Ideographs. */
 const HAN = /[㐀-䶿一-鿿豈-﫿]/
+const HAN_EACH = new RegExp(HAN, 'g')
 
 /** A share of changed Han characters above which a sample reads as the other set of characters. */
 const CHANGED_SHARE = 0.03
@@ -29,6 +30,7 @@ const MIXED_SHARE = 0.12
 let traditional: Promise<Convert> | null = null
 let traditionalTaiwan: Promise<Convert> | null = null
 let simplified: Promise<Convert> | null = null
+let oneForm: Promise<Convert> | null = null
 let simplifiedShown: Promise<Convert> | null = null
 let simplifiedMainland: Promise<Convert> | null = null
 
@@ -129,6 +131,40 @@ export function loadTraditional(taiwanTerms: boolean): Promise<Convert> {
 export function loadSimplified(): Promise<Convert> {
   simplified ??= import('opencc-js/t2cn').then(({ Converter }) => Converter({ from: 'tw', to: 'cn' }))
   return simplified
+}
+
+/**
+ * Gives every way to write a character one form (聽 and 听; 裡, 裏 and 里), to compare texts
+ * whose characters are of either set, or of both. A character at a time, whatever word it is
+ * in: what comes out is not a text to read (著作 is 着作).
+ */
+export function loadOneForm(): Promise<Convert> {
+  oneForm ??= loadSimplified().then((simplify) => {
+    const forms = new Map<string, string>()
+    const formOf = (char: string): string => {
+      let form = forms.get(char)
+      // (more than once: 麼 becomes 么, and 么 becomes 幺)
+      if (form === undefined) forms.set(char, (form = simplify(simplify(simplify(char)))))
+      return form
+    }
+    return (text) => text.replace(HAN_EACH, formOf)
+  })
+  return oneForm
+}
+
+/**
+ * loadOneForm for words looked for in a book, when they have Chinese to compare. One character
+ * alone is looked for as it is: 里 would find each 裡 of the book.
+ */
+export async function formForSearch(query: string): Promise<Convert | undefined> {
+  return (query.match(HAN_EACH)?.length ?? 0) > 1 ? loadOneForm() : undefined
+}
+
+/** Words to look for as they are typed, and as each set of characters writes them. */
+export async function bothSpellings(query: string): Promise<string[]> {
+  if ((query.match(HAN_EACH)?.length ?? 0) < 2) return [query]
+  const [simplify, traditional] = await Promise.all([loadSimplified(), loadTraditional(false)])
+  return [...new Set([query, simplify(query), traditional(query)])]
 }
 
 /**

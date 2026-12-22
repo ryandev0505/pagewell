@@ -24,6 +24,7 @@ import type {
   TocItem
 } from './types'
 import { excerptOf, placesOf } from '../../lib/search-match'
+import { bothSpellings } from '../chinese'
 import { PDF_PASSWORD_REFUSED } from './types'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -655,6 +656,9 @@ export class PdfEngine implements ReaderEngine {
     let unread = 0
     if (!query.trim() || !this.pdf) return unread
     const results: SearchResult[] = []
+    // (pdf.js marks the words on the page, and compares their characters as they are: Chinese is
+    // looked for in one set, then in the other)
+    const spellings = await bothSpellings(query)
     for (let n = 1; n <= this.pdf.numPages; n++) {
       if (signal.aborted || this.destroyed) return unread
       let text: string
@@ -665,20 +669,23 @@ export class PdfEngine implements ReaderEngine {
         unread++
         continue
       }
-      let after = 0
-      let nth = 0
-      for (const [start, end] of placesOf(text, query)) {
-        // (as pdf.js counts them, which marks the nth: one within another is none)
-        if (start < after) continue
-        after = end
-        results.push({
-          id: `${n}:${nth}`,
-          location: String(n),
-          ...excerptOf(text, start, end),
-          chapter: this.chapterFor(n)?.label,
-          page: n
-        })
-        nth++
+      for (const words of spellings) {
+        let after = 0
+        let nth = 0
+        for (const [start, end] of placesOf(text, words)) {
+          // (as pdf.js counts them, which marks the nth: one within another is none)
+          if (start < after) continue
+          after = end
+          results.push({
+            id: words === query ? `${n}:${nth}` : `${n}:${nth}:${words}`,
+            location: String(n),
+            ...excerptOf(text, start, end),
+            words,
+            chapter: this.chapterFor(n)?.label,
+            page: n
+          })
+          nth++
+        }
       }
       if (n % 10 === 0 || n === this.pdf.numPages) onResults([...results])
       if (results.length >= 1000) break
@@ -697,7 +704,7 @@ export class PdfEngine implements ReaderEngine {
       this.eventBus.dispatch('find', {
         source: this,
         type,
-        query,
+        query: result.words ?? query,
         caseSensitive: false,
         entireWord: false,
         highlightAll: true,

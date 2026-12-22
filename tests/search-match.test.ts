@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { excerptOf, folded, placesOf } from '../src/renderer/src/lib/search-match'
+import { loadOneForm } from '../src/renderer/src/reader/chinese'
 
 /** What of the text is found, at each place. */
 const found = (text: string, query: string): string[] => placesOf(text, query).map(([start, end]) => text.slice(start, end))
@@ -40,6 +41,16 @@ describe('words typed in the search', () => {
     expect(found(long, 'nowhere')).toEqual([])
     expect(placesOf(`${long}Nowhere`, 'nowhere')).toHaveLength(1)
     expect(folded('A  B')).toBe('a b')
+  })
+})
+
+describe('Chinese in either set of characters', () => {
+  it('is found when it is compared in one form, where it is in the text', async () => {
+    const oneForm = await loadOneForm()
+    const text = '寶玉听了，忙笑道：「裡面坐。」'
+    for (const typed of ['寶玉聽了', '宝玉听了', '寶玉听了', '宝玉聽了']) expect(placesOf(text, typed, oneForm), typed).toEqual([[0, 4]])
+    expect(placesOf(text, '里面坐', oneForm)).toEqual([[10, 13]])
+    expect(placesOf(text, '寶玉聽了')).toEqual([])
   })
 })
 

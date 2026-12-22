@@ -10,6 +10,7 @@ import {
   fullWidthPunctuation,
   isChineseText,
   lengthKeeping,
+  loadOneForm,
   loadSimplified,
   loadSimplifiedDisplay,
   loadTraditional,
@@ -26,6 +27,27 @@ const TRADITIONAL =
   '蓋聞天地之數，有十二萬九千六百歲為一元。將一元分為十二會，乃子、丑、寅、卯、辰、巳、午、未、申、酉、戌、亥之十二支也。' +
   '每會該一萬八百歲。且就一日而論：子時得陽氣，而丑則雞鳴；寅不通光，而卯則日出；辰時食後，而巳則挨排；日午天中，而未則西蹉。' +
   '感盤古開闢，三皇治世，五帝定倫，世界之間，遂分為四大部洲：曰東勝神洲，曰西牛賀洲，曰南贍部洲，曰北俱蘆洲。'
+
+describe('texts compared in one form', () => {
+  it('gives every way to write a character the same', async () => {
+    const oneForm = await loadOneForm()
+    for (const same of ['聽听', '裡裏里', '後后', '麼么', '臺台', '為爲为', '羣群', '著着', '龍龙']) expect(new Set([...same].map(oneForm)).size, same).toBe(1)
+    // whatever word it is in, and any other letter as it is
+    expect(oneForm('寶玉听了《名著》, OK')).toBe(oneForm('宝玉聽了《名着》, OK'))
+    expect(oneForm('Alice ㄏㄨㄚ カ')).toBe('Alice ㄏㄨㄚ カ')
+    expect(oneForm('知道')).not.toBe(oneForm('之道'))
+  })
+
+  it('has one more step to take for no character', async () => {
+    const [oneForm, simplify] = [await loadOneForm(), await loadSimplified()]
+    const moving: string[] = []
+    for (let code = 0x3400; code <= 0x9fff; code++) {
+      const form = oneForm(String.fromCharCode(code))
+      if (simplify(form) !== form) moving.push(String.fromCharCode(code))
+    }
+    expect(moving).toEqual([])
+  })
+})
 
 describe('Simplified books shown in Traditional', () => {
   it('converts characters without changing the length of the text', async () => {
