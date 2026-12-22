@@ -357,7 +357,7 @@ function takeAnchors(found: MarkAnchor[]): void {
 export function takeMarks(marks: Pick<BookData, 'annotations' | 'bookmarks'>): void {
   const { lookedFor } = placingNow()
   const key = fileKey()
-  const known = <T extends Annotation | Bookmark>(x: T): T => (x.anchoredIn === key || x.lostIn === key ? x : withAnchor(x, lookedFor.get(placeOf(x)) ?? undefined))
+  const known = <T extends Annotation | Bookmark>(x: T): T => (x.anchoredIn === key && x.lostIn !== key ? x : withAnchor(x, lookedFor.get(placeOf(x)) ?? undefined))
   const [annotations, bookmarks] = [marks.annotations.map(known), marks.bookmarks.map(known)]
   useReader.setState((s) => ({ data: { ...s.data, annotations, bookmarks } }))
   engine?.setAnnotations(drawable(annotations))
@@ -628,7 +628,7 @@ function anchorOf({ id, cfi, earlierCfi }: Mark, where: Placed, key: string): Ma
       ...quote,
       cfi: where.cfi,
       // (the first one: where the reader made it)
-      earlierCfi: earlierCfi ?? was,
+      earlierCfi: textOf(earlierCfi) ?? was,
       anchoredIn: key,
       lostIn: null,
       ...(where.chapter ? { chapter: where.chapter } : {}),

@@ -342,6 +342,9 @@ describe('anchorMarks', () => {
     await settle()
     expect(saves.map((s) => s.annotations.map((a) => a.id))).toEqual([['new']])
     expect(engine.drawn).toEqual(['moved', 'old', 'new'])
+    // nor is one found here lost because the other PC didn't find it
+    store.takeMarks({ annotations: [{ ...list[0], lostIn: KEY }, { ...list[1], lostIn: KEY }], bookmarks: [] })
+    expect(annotations()).toEqual({ moved: known.moved, lost: known.lost })
   })
 
   it('looks for one the other PC has put elsewhere from there, and answers it no more than once', async () => {
@@ -378,11 +381,11 @@ describe('anchorMarks', () => {
       await done
     }
     // (what was wrong with it is put right, when its words are there)
-    open({ annotations: [mark('bad', { quote: 'x', anchoredIn: 5 } as never)] })
+    open({ annotations: [mark('bad', { quote: 'x', anchoredIn: 5, earlierCfi: 5 } as never)] })
     void store.anchorMarks()
-    engine.answers[0].tell({ bad: { state: 'same', quote } })
+    engine.answers[0].tell({ bad: { state: 'moved', cfi: cfi(3), quote } })
     engine.answers[0].end()
-    expect(annotations().bad).toEqual(mark('bad', { quote, anchoredIn: KEY }))
+    expect(annotations().bad).toEqual(mark('bad', { quote, anchoredIn: KEY, cfi: cfi(3), earlierCfi: cfi(1) }))
   })
 
   it('remembers where the reader made it, however often it moves', async () => {
