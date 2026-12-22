@@ -242,6 +242,23 @@ describe('a highlight made before quotes were kept, in the same file', () => {
 })
 
 describe('a highlight with its quote, in another copy', () => {
+  it('is at its CFI only where the text around it is the same: a letter, or a refrain, is in many places', async () => {
+    const verse = (n: number): string => `<p>${WORDS[n]} and ${WORDS[n + 5]} came to the ${WORDS[n + 9]} door.</p><p>Quoth the raven, nevermore.</p>`
+    const a = new Book([[0, 1, 2, 3].map(verse).join('') + prose(5)])
+    // the new edition leaves out the first verse: the old CFIs hold the next verse's words
+    const refrain = a.quoted('refrain', 0, 'Quoth the raven, nevermore.', 1)
+    const letter = a.quoted('letter', 0, 'd', 3)
+    const b = new Book([[1, 2, 3].map(verse).join('') + prose(5)])
+    refrain.cfi = b.at(0, 'Quoth the raven, nevermore.', 1)
+    letter.cfi = b.at(0, 'd', 7)
+    const placed = await place(b, [refrain, letter])
+    expect(placed.refrain).toMatchObject({ state: 'moved', cfi: b.at(0, 'Quoth the raven, nevermore.', 0) })
+    // (the d of "lantern and" could be that of "garden and", which its old CFI is nearer to now: not told apart)
+    expect(placed.letter).toEqual({ state: 'lost' })
+    // and where they are in the same text, they are the same
+    expect(await place(a, [a.quoted('refrain', 0, 'Quoth the raven, nevermore.', 1), a.quoted('letter', 0, 'd', 3)])).toEqual({ refrain: { state: 'same' }, letter: { state: 'same' } })
+  })
+
   it('is found in the whole book when its chapter isn’t near: a word or two, by the text beside them', async () => {
     const chapters = Array.from({ length: 30 }, (_, i) => prose(i + 1, 4))
     const own = '<p>Take them, man, I have no need for them; for I now neither shave, sup, nor pray.</p>'

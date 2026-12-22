@@ -13,6 +13,7 @@ import {
   type FoldedText,
   foldWithPlaces,
   type Held,
+  isAt,
   pageExcerpt,
   pageHeld,
   pageQuoteAt,
@@ -264,8 +265,7 @@ export async function placeMarks(book: PlacingBook, requests: PlaceRequest[], on
     const end = textOffset(own.chapter, points.endContainer, points.endOffset)
     mark.expected = start
     if (request.quote) {
-      const there = fold((request.page ? pageQuoteAt(own.chapter, start) : quoteAt(own.chapter, start, end)).exact)
-      if (request.page ? there.startsWith(mark.exact) : there === mark.exact) decide(mark, { state: 'same' })
+      if (isAt(request.quote, own.chapter, start, end, request.page)) decide(mark, { state: 'same' })
       return
     }
     mark.held = await held(mark, own, points, start)
