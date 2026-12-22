@@ -14,7 +14,6 @@ import {
   foldWithPlaces,
   type Held,
   isAt,
-  pageExcerpt,
   pageHeld,
   pageQuoteAt,
   quoteAt,
@@ -46,6 +45,8 @@ export interface PlacingBook {
   sectionAt(progress: number): number
   /** what a CFI holds in its chapter's body, or null */
   pointsOf(cfi: string, body: Node): Points | null
+  /** what a bookmark made at a CFI keeps of its page (Bookmark.excerpt) */
+  excerptAt(cfi: string): Promise<string>
   /** the CFI of a chapter's text from `start` to `end` (a point when no end) */
   cfiAt(index: number, chapter: ChapterText, start: number, end?: number): string | null
   /** what the notes say of a place: its chapter's name, and how far into the book it is */
@@ -232,8 +233,8 @@ export async function placeMarks(book: PlacingBook, requests: PlaceRequest[], on
 
   /** Whether the words of a mark without a quote are at its CFI, in any way the page can have shown them. */
   const held = async (mark: Mark, own: Read, points: Points, start: number): Promise<Held> => {
-    const { text, page } = mark.request
-    if (page) return pageHeld(text, own.chapter, start, pageExcerpt(points.startContainer, points.startOffset))
+    const { text, page, cfi } = mark.request
+    if (page) return pageHeld(text, own.chapter, start, await book.excerptAt(cfi))
     const glossed = (own.glossed ??= chapterTextWithGlosses(own.body))
     const from = textOffset(glossed, points.startContainer, points.startOffset)
     const to = textOffset(glossed, points.endContainer, points.endOffset)

@@ -2,7 +2,7 @@ import { DOMParser } from '@xmldom/xmldom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { type Convert, loadDisplayConverter } from '../src/renderer/src/reader/chinese'
 import { placeMarks, type PlacingBook } from '../src/renderer/src/reader/engine/placing'
-import { type ChapterText, chapterText, chapterTextWithGlosses, fold, pageExcerpt, pageQuoteAt, quoteAt } from '../src/renderer/src/reader/engine/quotes'
+import { type ChapterText, chapterText, chapterTextWithGlosses, fold, pageQuoteAt, quoteAt } from '../src/renderer/src/reader/engine/quotes'
 import type { Placed, PlaceRequest } from '../src/renderer/src/reader/engine/types'
 
 afterEach(() => vi.restoreAllMocks())
@@ -52,6 +52,13 @@ class Book implements PlacingBook {
     const [startContainer, startOffset] = pointAt(text, from)
     const [endContainer, endOffset] = pointAt(text, Math.min(to, text.text.length), true)
     return { startContainer, startOffset, endContainer, endOffset }
+  }
+  excerptAt = async (cfi: string): Promise<string> => {
+    const points = this.pointsOf(cfi, this.bodies[this.sectionOf(cfi)] as Node)
+    if (!points) return ''
+    let next = points.startContainer.parentNode?.nextSibling ?? null
+    while (next && next.nodeType !== 1) next = next.nextSibling
+    return `${(points.startContainer.textContent ?? '').slice(points.startOffset)} ${next?.textContent ?? ''}`.replace(/\s+/g, ' ').trim().slice(0, 140)
   }
   cfiAt = (index: number, chapter: ChapterText, start: number, end = start): string => {
     const text = chapterTextWithGlosses(this.bodies[index] as Node)
@@ -389,16 +396,26 @@ describe('a bookmark', () => {
   const a = new Book(chapters)
   const chapter = chapterText(a.bodies[1] as Node)
   const from = chapter.text.indexOf('The harbour')
-  const excerpt = pageExcerpt(...pointAt(chapter, from))
+  const excerpt = `${start} Nobody was about, and the boats lay asleep.`
   const cfi = a.cfi(1, from, from)
 
   it('made before quotes were kept has the words its page starts with taken', async () => {
-    expect(excerpt).toBe(`${start} Nobody was about, and the boats lay asleep.`)
+    expect(await a.excerptAt(cfi)).toBe(excerpt)
     expect(await place(a, [{ id: 'b', cfi, text: excerpt, page: true }])).toEqual({ b: { state: 'same', quote: pageQuoteAt(chapter, from) } })
     // a title of a few letters, then a paragraph that starts with a ruby
     const ruby = new Book(['<h1>第二課</h1><p><ruby>夜<rp>(</rp><rt>ㄧㄝˋ</rt><rp>)</rp></ruby>來風雨聲，花落知多少？</p>'])
-    const shown = pageExcerpt(...pointAt(chapterText(ruby.bodies[0] as Node), 0))
+    const shown = await ruby.excerptAt(ruby.cfi(0, 0, 0))
     expect((await place(ruby, [{ id: 'b', cfi: ruby.cfi(0, 0, 0), text: shown, page: true }])).b.state).toBe('same')
+  })
+
+  it('keeps its page though its excerpt is of another place, as it was when it was made', async () => {
+    // (a chapter whose markup the page mends: the excerpt was read where the CFI leads in the book's own)
+    const book = new Book(chapters)
+    const other = chapterText(book.bodies[2] as Node).text.slice(0, 80)
+    const mark: PlaceRequest = { id: 'b', cfi, text: other, page: true, changed: 'maybe' }
+    expect((await place(book, [mark])).b.state, 'its excerpt is where it was made otherwise').toBe('moved')
+    book.excerptAt = async () => other
+    expect(await place(book, [mark])).toEqual({ b: { state: 'same', quote: pageQuoteAt(chapter, from) } })
   })
 
   it('is found in another copy, or lost', async () => {
