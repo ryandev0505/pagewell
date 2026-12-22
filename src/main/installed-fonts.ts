@@ -46,6 +46,7 @@ function familyOf(table: Buffer): { family: string; names: InstalledFont['names'
   const found: { language: number; text: string }[] = []
   for (let i = 0, families = 0; i < table.readUInt16BE(2) && families < MOST_NAMES; i++) {
     const record = 6 + 12 * i
+    if (record + 12 > table.length) break
     if (table.readUInt16BE(record) !== 3 || table.readUInt16BE(record + 6) !== 1) continue
     families++
     const at = strings + table.readUInt16BE(record + 10)
@@ -79,11 +80,12 @@ function rangeOf(code: number, count: number, end: (range: number) => number): n
 /** Whether a font has a character, by its cmap table's Unicode subtable (formats 4 and 12); null if it has none. */
 function characters(cmap: Buffer): ((code: number) => boolean) | null {
   let best: { at: number; format: number } | null = null
-  for (let i = 0; i < cmap.readUInt16BE(2); i++) {
+  for (let i = 0; i < cmap.readUInt16BE(2) && 12 + 8 * i <= cmap.length; i++) {
     const platform = cmap.readUInt16BE(4 + 8 * i)
     const encoding = cmap.readUInt16BE(6 + 8 * i)
     if (platform !== 0 && !(platform === 3 && (encoding === 1 || encoding === 10))) continue
     const at = cmap.readUInt32BE(8 + 8 * i)
+    if (at + 16 > cmap.length) continue
     const format = cmap.readUInt16BE(at)
     if ((format === 4 || format === 12) && (!best || format > best.format)) best = { at, format }
   }
@@ -111,7 +113,62 @@ function characters(cmap: Buffer): ((code: number) => boolean) | null {
   }
 }
 
-/** The fonts in a file of this size (one, or a collection's), from a few small tables of each. */
+/** A font's table, or its first `most` bytes; null when the font hasn't got it. */
+type Table = (tag: string, most?: number) => Promise<Buffer | null>
+
+/** What a table that a font can do without says of it; nothing when the table is missing or damaged. */
+async function said<T>(table: Promise<Buffer | null>, read: (table: Buffer) => T): Promise<T | null> {
+  return table.then((t) => t && read(t)).catch(() => null)
+}
+
+/** A font as its tables describe it; null for one that is no reading font. */
+async function readFont(table: Table): Promise<InstalledFont | null> {
+  const name = await table('name')
+  const cmap = await table('cmap')
+  const family = name && familyOf(name)
+  const has = cmap && characters(cmap)
+  if (!family || !has) return null
+  const all = (text: string): boolean => [...text].every((c) => has(c.codePointAt(0)!))
+  const han = all(SAMPLES.han)
+  // (a font of symbols, of one other script alone, or of the rarest characters alone
+  // (新細明體-ExtB), is no reading font)
+  if (!han && (!all(SAMPLES.latin) || has(0x20000))) return null
+  // A Japanese or a Korean font can have every character here, in its own shapes: a font that
+  // says which scripts it is for is taken at its word. (Old fonts don't say.)
+  const pages = await said(table('OS/2'), (os2) => (os2.readUInt16BE(0) >= 1 ? os2.readUInt32BE(78) & CODE_PAGES.any : 0))
+  const draws = (script: 'hant' | 'hans'): boolean => han && all(SAMPLES[script]) && (!pages || !!(pages & CODE_PAGES[script]))
+
+  // the shapes for vertical lines: GSUB's features, listed near the start of a large table
+  const vertical = await said(table('GSUB', 128 * 1024), (gsub) => {
+    const features = gsub.readUInt16BE(6)
+    for (let i = 0; i < gsub.readUInt16BE(features); i++) {
+      const tag = gsub.toString('latin1', features + 2 + 6 * i, features + 6 + 6 * i)
+      if (tag === 'vert' || tag === 'vrt2') return true
+    }
+    return false
+  })
+  // the sizes it holds bitmaps for
+  const bitmaps = await said(table('EBLC', 64 * 1024), (strikes) => {
+    const sizes = new Set<number>()
+    for (let at = 8, i = 0; i < strikes.readUInt32BE(4) && at + 48 <= strikes.length; i++, at += 48) sizes.add(strikes.readUInt8(at + 45))
+    return [...sizes].sort((a, b) => a - b)
+  })
+  return {
+    ...family,
+    hant: draws('hant'),
+    hans: draws('hans'),
+    han,
+    vertical: !!vertical,
+    // (Chromium draws only a font for Chinese or Japanese text from its bitmaps: Cambria,
+    // Calibri and Courier New have some and are drawn from their outlines)
+    bitmaps: (han && bitmaps) || []
+  }
+}
+
+/**
+ * The fonts in a file of this size (one, or a collection's), from a few small tables of each.
+ * A damaged one is left out, and the others are kept.
+ */
 export async function readFontFile(file: Read, size: number): Promise<InstalledFont[]> {
   // (memory is set aside for what is asked for, whether the file has it or not)
   const read: Read = async (at, length) => {
@@ -122,7 +179,7 @@ export async function readFontFile(file: Read, size: number): Promise<InstalledF
   const kind = head.readUInt32BE(0)
   let faces = [0]
   if (head.toString('latin1', 0, 4) === 'ttcf') {
-    const count = Math.min(head.readUInt32BE(8), MOST_FACES)
+    const count = Math.min(head.readUInt32BE(8), MOST_FACES, Math.floor((size - 12) / 4))
     const list = await read(12, 4 * count)
     faces = Array.from({ length: count }, (_, i) => list.readUInt32BE(4 * i))
   } else if (kind !== 0x00010000 && kind !== 0x4f54544f && kind !== 0x74727565) return []
@@ -131,62 +188,27 @@ export async function readFontFile(file: Read, size: number): Promise<InstalledF
   const tables = new Map<string, Promise<Buffer>>()
   const out: InstalledFont[] = []
   for (const face of faces) {
-    const count = (await read(face + 4, 2)).readUInt16BE(0)
-    const directory = await read(face + 12, 16 * count)
-    const table = (tag: string, most = Infinity): Promise<Buffer> | null => {
-      for (let i = 0; i < count; i++) {
-        if (directory.toString('latin1', 16 * i, 16 * i + 4) !== tag) continue
-        const at = directory.readUInt32BE(16 * i + 8)
-        const length = directory.readUInt32BE(16 * i + 12)
-        // (a table that runs past the file's end isn't there)
-        if (at + length > size) return null
-        const wanted = Math.min(length, most)
-        const key = `${at} ${wanted}`
-        if (!tables.has(key)) tables.set(key, read(at, wanted))
-        return tables.get(key)!
-      }
-      return null
+    try {
+      const count = (await read(face + 4, 2)).readUInt16BE(0)
+      const directory = await read(face + 12, 16 * count)
+      const font = await readFont(async (tag, most = Infinity) => {
+        for (let i = 0; i < count; i++) {
+          if (directory.toString('latin1', 16 * i, 16 * i + 4) !== tag) continue
+          const at = directory.readUInt32BE(16 * i + 8)
+          const length = directory.readUInt32BE(16 * i + 12)
+          // (a table that runs past the file's end isn't there)
+          if (at + length > size) return null
+          const wanted = Math.min(length, most)
+          const key = `${at} ${wanted}`
+          if (!tables.has(key)) tables.set(key, read(at, wanted))
+          return tables.get(key)!
+        }
+        return null
+      })
+      if (font) out.push(font)
+    } catch {
+      // (this one is damaged)
     }
-    const name = await table('name')
-    const cmap = await table('cmap')
-    const family = name && familyOf(name)
-    const has = cmap && characters(cmap)
-    if (!family || !has) continue
-    const all = (text: string): boolean => [...text].every((c) => has(c.codePointAt(0)!))
-    const han = all(SAMPLES.han)
-    // (a font of symbols, of one other script alone, or of the rarest characters alone
-    // (新細明體-ExtB), is no reading font)
-    if (!han && (!all(SAMPLES.latin) || has(0x20000))) continue
-    // A Japanese or a Korean font can have every character here, in its own shapes: a font that
-    // says which scripts it is for is taken at its word. (Old fonts don't say.)
-    const os2 = await table('OS/2')
-    const pages = os2 && os2.length >= 82 && os2.readUInt16BE(0) >= 1 ? os2.readUInt32BE(78) & CODE_PAGES.any : 0
-    const draws = (script: 'hant' | 'hans'): boolean => han && all(SAMPLES[script]) && (!pages || !!(pages & CODE_PAGES[script]))
-
-    // the shapes for vertical lines: GSUB's features, listed near the start of a large table
-    let vertical = false
-    const gsub = await table('GSUB', 128 * 1024)
-    if (gsub) {
-      const features = gsub.readUInt16BE(6)
-      for (let i = 0; i < gsub.readUInt16BE(features); i++) {
-        const tag = gsub.toString('latin1', features + 2 + 6 * i, features + 6 + 6 * i)
-        if (tag === 'vert' || tag === 'vrt2') vertical = true
-      }
-    }
-    // the sizes it holds bitmaps for
-    const bitmaps = new Set<number>()
-    const strikes = await table('EBLC', 64 * 1024)
-    if (strikes) for (let i = 0; i < strikes.readUInt32BE(4); i++) bitmaps.add(strikes.readUInt8(8 + 48 * i + 45))
-    out.push({
-      ...family,
-      hant: draws('hant'),
-      hans: draws('hans'),
-      han,
-      vertical,
-      // (Chromium draws only a font for Chinese or Japanese text from its bitmaps: Cambria,
-      // Calibri and Courier New have some and are drawn from their outlines)
-      bitmaps: han ? [...bitmaps].sort((a, b) => a - b) : []
-    })
   }
   return out
 }
@@ -236,7 +258,7 @@ export async function installedFonts(folders = fontFolders(), mostInAll = MOST_I
         }
         faces.push(...(await readFontFile(read, (await handle.stat()).size)))
       } catch {
-        // (cut short or damaged: reading past its end throws)
+        // (cut short: it hasn't even the start of a font)
       } finally {
         await handle.close().catch(() => undefined)
       }

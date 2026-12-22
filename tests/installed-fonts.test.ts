@@ -163,6 +163,55 @@ describe('the fonts installed on this PC', () => {
     ])
   })
 
+  it('leaves out a damaged font of a collection, and keeps the others', async () => {
+    const face = (family: string): Tables => ({ name: nameTable([{ language: 0x409, text: family }]), cmap: cmapTable(HANT) })
+    const families = async (file: Buffer) => (await read(file)).map((f) => f.family)
+    const three = (): Buffer => fontFile(face('One'), face('Two'), face('Three'))
+    expect(await families(fontFile(face('One'), { ...face('Two'), name: Buffer.from([0]) }, face('Three')))).toEqual(['One', 'Three'])
+    // its characters, or the whole of it, past the file's end
+    const cut = three()
+    setEntry(cut, 'cmap', 1, { length: 0xfffffff0 })
+    expect(await families(cut)).toEqual(['One', 'Three'])
+    const lost = three()
+    lost.writeUInt32BE(0xfffffff0, 12)
+    expect(await families(lost)).toEqual(['Two', 'Three'])
+    // a collection that claims more fonts than it has (what follows its list can lead to one again)
+    const claims = three()
+    claims.writeUInt32BE(0xffffffff, 8)
+    expect([...new Set(await families(claims))]).toEqual(['One', 'Two', 'Three'])
+  })
+
+  it('keeps a font whose other tables are damaged, without what they say', async () => {
+    const font = async (extra: Tables, damage?: (file: Buffer) => void) => {
+      const file = fontFile({ name: nameTable([{ language: 0x409, text: 'X' }]), cmap: cmapTable(HANT), ...extra })
+      damage?.(file)
+      return (await read(file))[0]
+    }
+    const bare = { family: 'X', hant: true, han: true, vertical: false, bitmaps: [] }
+    expect(await font({ GSUB: Buffer.alloc(0) })).toMatchObject(bare)
+    // the list of features past the table's end; a list longer than what is read of the table
+    expect(await font({ GSUB: gsubTable('vert').subarray(0, 8) })).toMatchObject(bare)
+    expect(await font({ GSUB: gsubTable(...Array.from({ length: 30_000 }, () => 'liga')) })).toMatchObject(bare)
+    expect(await font({ 'OS/2': os2Table(GBK).subarray(0, 40) })).toMatchObject(bare)
+    expect(await font({ EBLC: Buffer.alloc(3) })).toMatchObject(bare)
+    for (const tag of ['GSUB', 'EBLC', 'OS/2']) {
+      const extra = { GSUB: gsubTable('vert'), EBLC: eblcTable(12), 'OS/2': os2Table(GBK) }[tag]!
+      expect(await font({ [tag]: extra }, (file) => setEntry(file, tag, 0, { length: 0x7fffffff }))).toMatchObject(bare)
+    }
+    // more sizes claimed than there are: those there are
+    const sizes = eblcTable(12, 13)
+    sizes.writeUInt32BE(5000, 4)
+    expect(await font({ EBLC: sizes })).toMatchObject({ ...bare, bitmaps: [12, 13] })
+    // more names and more lists of characters than there are, and one of those past the end
+    const [name, cmap] = [nameTable([{ language: 0x409, text: 'X' }]), cmapTable(HANT)]
+    name.writeUInt16BE(9000, 2)
+    expect(await font({ name })).toMatchObject(bare)
+    cmap.writeUInt16BE(9000, 2)
+    expect(await font({ cmap })).toMatchObject(bare)
+    const list = cmapTable(HANT).subarray(12)
+    expect(await font({ cmap: Buffer.concat([u16(0, 2, 0, 3), u32(0x7ffffff0), u16(3, 1), u32(20), list]) })).toMatchObject(bare)
+  })
+
   const root = mkdtempSync(join(tmpdir(), 'pagewell-fonts-'))
   afterAll(() => rmSync(root, { recursive: true, force: true }))
   afterEach(() => {
