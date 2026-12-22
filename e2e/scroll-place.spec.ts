@@ -43,6 +43,26 @@ async function sharedFiles(): Promise<string> {
   return path
 }
 
+/** A book of short chapters, less than a page each, with long ones and pages with a picture alone between them. */
+async function shortChapters(): Promise<string> {
+  const sentence = 'It was the season of light, it was the season of darkness, it was the spring of hope. '
+  const text = (n: number): string => Array.from({ length: n }, () => `<p>${sentence.repeat(3)}</p>`).join('')
+  const bodies = Array.from({ length: 16 }, (_, i) => `<h2>Chapter ${i}</h2>${[text(2), '<p><img src="p.svg" alt=""/></p>', text(30) + '<p><img src="p.svg" alt=""/></p>', text(1)][i % 4]}`)
+  const zip = new JSZip()
+  zip.file('mimetype', 'application/epub+zip', { compression: 'STORE' })
+  zip.file('META-INF/container.xml', `<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>`)
+  zip.file(
+    'OEBPS/content.opf',
+    `<?xml version="1.0" encoding="utf-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">short-chapters</dc:identifier><dc:title>Short Chapters</dc:title><dc:language>en</dc:language><meta property="dcterms:modified">2026-12-23T00:00:00Z</meta></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="p" href="p.svg" media-type="image/svg+xml"/>${bodies.map((_, i) => `<item id="c${i}" href="c${i}.xhtml" media-type="application/xhtml+xml"/>`).join('')}</manifest><spine>${bodies.map((_, i) => `<itemref idref="c${i}"/>`).join('')}</spine></package>`
+  )
+  zip.file('OEBPS/nav.xhtml', `<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>Contents</title></head><body><nav epub:type="toc"><ol>${bodies.map((_, i) => `<li><a href="c${i}.xhtml">Chapter ${i}</a></li>`).join('')}</ol></nav></body></html>`)
+  zip.file('OEBPS/p.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1400" viewBox="0 0 900 1400"><rect width="900" height="1400" fill="#987"/></svg>')
+  bodies.forEach((body, i) => zip.file(`OEBPS/c${i}.xhtml`, `<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>x</title></head><body>${body}</body></html>`))
+  const path = join(mkdtempSync(join(tmpdir(), 'pagewell-scroll-')), 'short-chapters.epub')
+  writeFileSync(path, await zip.generateAsync({ type: 'nodebuffer', mimeType: 'application/epub+zip' }))
+  return path
+}
+
 /** A book of one chapter: a line, a gap the height of a few windows with no letter in it, then long paragraphs. */
 async function gapBook(): Promise<string> {
   const text = Array.from({ length: 60 }, (_, i) => `<p>Paragraph ${i}. ${'All work and no play makes Jack a dull boy, and every line of it is long. '.repeat(11)}</p>`).join('')
@@ -218,6 +238,27 @@ test.describe.serial('The place in a scrolled book', () => {
       expect(off, `chapters of ${title} off the top of the page`).toEqual({})
       await reader.close()
     }
+  })
+
+  // The chapter put in above such a one was as high as the page could be scrolled, not as high as
+  // it is, and once it reached into the page its pictures pushed the chapter gone to out of view
+  test('a chapter shorter than the page opens at its start, whatever comes in around it', async () => {
+    await ctx.library.evaluate((path) => window.folio.importFiles([path]), await shortChapters())
+    await expect.poll(() => ctx.library.evaluate(async () => (await window.folio.getLibrary()).books.filter((b) => b.metadataReady).length)).toBe(3)
+    const reader = await open('Short Chapters')
+    const off: string[] = []
+    for (const n of [15, 3, 4, 5, 0, 8, 7, 11, 12, 1, 13, 9, 14, 15, 2, 6]) {
+      await jump(reader, n)
+      const top = await chapterTop(reader, n)
+      // (near the end of the book there may not be a page's worth below it)
+      const atEnd = await reader.evaluate(() => {
+        const { container } = (window as any).__folioReader.getEngine().rendition.manager
+        return container.scrollTop >= container.scrollHeight - container.clientHeight - 1
+      })
+      if (!landed(top) && !(atEnd && top !== null && top > 0 && top < 640)) off.push(`${n} at ${top}`)
+    }
+    expect(off, 'chapters off the top of the page').toEqual([])
+    await reader.close()
   })
 
   test('a book left near the start of a chapter opens there again', async () => {

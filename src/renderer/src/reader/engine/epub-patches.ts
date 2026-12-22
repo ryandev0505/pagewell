@@ -405,6 +405,7 @@ function patchTakenAwayChapter(): void {
 
 interface ScrolledView {
   displayed: boolean
+  section: { index: number }
   element: HTMLElement
   display(request: unknown): Promise<unknown>
   bounds(measure: boolean): unknown
@@ -412,12 +413,35 @@ interface ScrolledView {
 }
 
 interface ScrollingManager {
-  views: { last(): ScrolledView | undefined; indexOf(view: ScrolledView): number }
+  views: { last(): ScrolledView | undefined; indexOf(view: ScrolledView): number; all(): ScrolledView[] }
   settings: { axis?: string }
   container: HTMLElement
+  /** where the book was last taken to, until the reader scrolls on */
+  goneTo?: GoneTo
   createView(section: unknown, forceRight?: boolean): ScrolledView
   counter(size: unknown): void
+  display(section: { index: number }, target?: unknown): Promise<unknown>
+  erase(view: ScrolledView, above?: unknown): void
+  fill(): Promise<unknown>
   scrollBy(x: number, y: number, silent: boolean): void
+}
+
+/** A place gone to in the scrolling view: how far into which chapter, and where the view was left. */
+interface GoneTo {
+  chapter: number
+  into: number
+  /** (none while it is on its way: there is nothing to scroll yet) */
+  scrollTop?: number
+}
+
+/**
+ * Whether the scrolling view is where it was left: the reader hasn't scrolled it. (The browser
+ * scrolls back by itself when what is below becomes too short for the view to stay.)
+ */
+function atRest({ container }: ScrollingManager, { scrollTop }: GoneTo): boolean {
+  if (scrollTop === undefined) return true
+  const now = container.scrollTop
+  return Math.abs(now - scrollTop) < 1 || (now < scrollTop && now >= container.scrollHeight - container.clientHeight - 1)
 }
 
 /**
@@ -433,14 +457,51 @@ interface ScrollingManager {
  * A chapter read past lets go of its text and leaves its space; laid out again on the way
  * back, it keeps that space until it is set in its type.
  *
+ * What the reader has just gone to stays where it is until they scroll, whatever changes its
+ * height. A chapter shorter than the view can't be at its top until the next one has come in
+ * below; the one put in above it reached into the view for that moment, and as its pictures
+ * came it pushed the chapter gone to out of view, thousands of pixels at times.
+ *
  * (A book in vertical lines turns pages. A chapter that only its publisher's style sets in them
  * scrolls sideways, where the browser never anchored: that is as epub.js has it.)
  */
 function patchChaptersAbove(): void {
   const proto = (ContinuousViewManager as unknown as { prototype: ScrollingManager }).prototype
-  const { createView, counter } = proto
+  const { createView, counter, erase } = proto
   proto.counter = function (this: ScrollingManager, size) {
     if (this.settings.axis !== 'vertical') counter.call(this, size)
+  }
+  // (as epub.js: shown, then filled with the chapters around it)
+  const show = (DefaultViewManager as unknown as { prototype: ScrollingManager }).prototype.display
+  proto.display = async function (this: ScrollingManager, section, target) {
+    const place: GoneTo = (this.goneTo = { chapter: section.index, into: 0 })
+    try {
+      await show.call(this, section, target)
+    } finally {
+      place.scrollTop = this.container.scrollTop
+    }
+    // (chapters can have come in around it meanwhile, asked for by the place before)
+    if (this.settings.axis === 'vertical') backTo(this)
+    return this.fill()
+  }
+  // (a chapter let go of above the view takes its height along)
+  proto.erase = function (this: ScrollingManager, view, above) {
+    const place = this.goneTo && atRest(this, this.goneTo) ? this.goneTo : undefined
+    erase.call(this, view, above)
+    if (place?.scrollTop !== undefined) place.scrollTop = this.container.scrollTop
+  }
+  /** Puts what was gone to back where it was. False once the reader has scrolled, or it is gone. */
+  const backTo = (manager: ScrollingManager): boolean => {
+    const { goneTo: place, container } = manager
+    const chapter = place && atRest(manager, place) && manager.views.all().find((view) => view.section.index === place.chapter)
+    if (!chapter) return false
+    const off = chapter.element.getBoundingClientRect().top - container.getBoundingClientRect().top + place.into
+    const { scrollTop, scrollHeight, clientHeight } = container
+    const by = Math.min(Math.max(off, -scrollTop), scrollHeight - clientHeight - scrollTop)
+    // (a silent scroll that goes nowhere would have epub.js pass over the reader's next one)
+    if (Math.abs(by) >= 1) manager.scrollBy(0, by, true)
+    if (place.scrollTop !== undefined) place.scrollTop = container.scrollTop
+    return true
   }
   proto.createView = function (this: ScrollingManager, section, forceRight) {
     const view = createView.call(this, section, forceRight)
@@ -450,7 +511,8 @@ function patchChaptersAbove(): void {
       const box = element.getBoundingClientRect()
       const change = box.height - height
       height = box.height
-      if (!change || this.settings.axis !== 'vertical' || this.views.indexOf(view) < 0 || this.views.last() === view) return
+      if (!change || this.settings.axis !== 'vertical' || this.views.indexOf(view) < 0) return
+      if (backTo(this) || this.views.last() === view) return
       // (where it ended before: its box has the new height already)
       if (box.bottom - change <= this.container.getBoundingClientRect().top + 1) this.scrollBy(0, change, true)
     }
@@ -485,6 +547,7 @@ interface ScrollToManager {
   isPaginated: boolean
   settings: { axis?: string }
   container: HTMLElement
+  goneTo?: GoneTo
   moveTo(offset: Spot, width?: number): void
   scrollTo(x: number, y: number, silent: boolean): void
 }
@@ -508,7 +571,9 @@ function patchScrollToPlace(): void {
   manager.moveTo = function (this: ScrollToManager, offset, width) {
     if (this.isPaginated || this.settings.axis !== 'vertical' || !offset.view) return moveTo.call(this, offset, width)
     // (as epub.js: a place above the chapter's top is at its top)
-    this.scrollTo(this.container.scrollLeft, offset.view.offset().top + Math.max(offset.top, 0), true)
+    const into = Math.max(offset.top, 0)
+    if (this.goneTo) this.goneTo.into = into
+    this.scrollTo(this.container.scrollLeft, offset.view.offset().top + into, true)
   }
 }
 
