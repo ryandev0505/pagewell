@@ -45,6 +45,35 @@ describe('one highlight in both libraries', () => {
     expect(notes([moved], [mark('1', { color: 'blue', updatedAt: 2 })])).toEqual([mark('1', { color: 'blue', updatedAt: 2 })])
   })
 
+  it('keeps where its words were found, when it was changed later on a PC that knew no quote', () => {
+    const quote = { exact: 'words of 1', prefix: 'the ', suffix: ' here' }
+    const found = mark('1', { quote, cfi: 'found anew', anchoredIn: 'two/4', earlierCfi: mark('1').cfi, chapter: 'II', progress: 0.5 })
+    const later = mark('1', { color: 'green', chapter: 'I', progress: 0.1, updatedAt: 5 })
+    const both = { ...found, color: 'green', updatedAt: 5 }
+    expect(notes([found], [later])).toEqual([both])
+    expect(notes([later], [found])).toEqual([both])
+    // (called lost by an older version of ours, before it was found)
+    expect(notes([found], [{ ...later, lostIn: 'two/4' }])).toEqual([both])
+    // lost there, it is lost still
+    expect(notes([mark('1', { quote, anchoredIn: 'one/4', lostIn: 'two/4' })], [later])[0]).toMatchObject({ color: 'green', quote, anchoredIn: 'one/4', lostIn: 'two/4' })
+    // where the later one has its quote, or is on other words, it is taken whole
+    const own = { ...later, quote, cfi: 'and again', anchoredIn: 'three/4' }
+    expect(notes([found], [own])).toEqual([own])
+    expect(notes([{ ...found, cfi: later.cfi }], [{ ...later, text: 'other words' }])).toEqual([{ ...later, text: 'other words' }])
+  })
+
+  it('one lost in this file, and another at the CFI it had in the file before, are two', () => {
+    const lost = mark('lost', { cfi: 'one place', note: 'mine', anchoredIn: 'one/4', lostIn: 'two/4' })
+    const added = mark('new', { cfi: 'one place', color: 'blue', anchoredIn: 'two/4', updatedAt: 9 })
+    expect(notes([lost], [added])).toEqual([lost, added])
+    expect(notes([added], [lost])).toEqual([added, lost])
+    // nor are they one before it was looked for there
+    const { lostIn: _lost, ...waiting } = lost
+    expect(notes([waiting], [added])).toEqual([waiting, added])
+    // the same words are the same highlight
+    expect(notes([lost], [{ ...added, text: lost.text }])).toHaveLength(1)
+  })
+
   it('one id for other words at another place is two highlights', () => {
     const other = mark('1', { cfi: 'elsewhere', text: 'other words' })
     expect(notes([mark('1')], [other])).toEqual([mark('1'), { ...other, id: '1-2' }])

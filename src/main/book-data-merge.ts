@@ -24,6 +24,22 @@ function sameRects(a: Note, b: Note): boolean {
   return x.length === y.length && x.every((r, i) => r.length === y[i].length && r.every((v, j) => Math.abs(v - y[i][j]) < 0.005))
 }
 
+/** What is known of where a note's words are, all one thing: the CFI holds them in the file the rest names. */
+const WHERE = ['cfi', 'quote', 'anchoredIn', 'lostIn', 'earlierCfi', 'chapter', 'progress'] as const
+
+/**
+ * A note, where the other copy of it says its words are, if only that says what they are: it was
+ * changed later on a PC with an older version, which knew no quote and left it where it was.
+ */
+function withPlaceOf<T extends Note>(note: T, other: Note): T {
+  if (note.quote || !other.quote || words(note) !== words(other)) return note
+  const there = { ...note }
+  delete there.anchoredIn
+  delete there.lostIn
+  delete there.earlierCfi
+  return Object.assign(there, Object.fromEntries(WHERE.filter((key) => other[key] !== undefined).map((key) => [key, other[key]])))
+}
+
 /**
  * One highlight of both libraries: the copy changed last, with its note. One without a note
  * keeps the other's: a note taken out can't be told from a new colour. What was written in each
@@ -34,7 +50,7 @@ function sameRects(a: Note, b: Note): boolean {
 function oneNote<T extends Note>(mine: T, theirs: T): T {
   const [later, earlier] = changedAt(theirs) > changedAt(mine) ? [theirs, mine] : [mine, theirs]
   const [note, other] = [(later as Annotation).note, (earlier as Annotation).note]
-  const kept = { ...later, id: mine.id } as T
+  const kept = withPlaceOf({ ...later, id: mine.id } as T, earlier)
   if (!other) return kept
   if (!note) return { ...kept, note: other }
   const edited = mine.id === theirs.id && (mine as Annotation).color === (theirs as Annotation).color
@@ -47,7 +63,8 @@ function oneNote<T extends Note>(mine: T, theirs: T): T {
  * twice, and one of the marks stay when a highlight is deleted. So are two with one id and the
  * same words, whose place (a CFI) was found anew in one library. Else one id at two places is
  * two highlights, and theirs gets an id of its own. In another file of the book
- * (`sameFile` false: another edition) one place is not the same words, unless they are.
+ * (`sameFile` false: another edition) one place is not the same words, unless they are. Nor is
+ * it for one that isn't in this file (lostIn), or was last seen to be in place in another.
  */
 function bothNotes<T extends Note>(mine: T[], theirs: T[], sameFile: boolean): T[] {
   const notes = [...mine]
@@ -60,7 +77,8 @@ function bothNotes<T extends Note>(mine: T[], theirs: T[], sameFile: boolean): T
   }
   mine.forEach((_n, i) => place(i))
   // (one that was moved is still listed at the place it had)
-  const isAt = (n: T, at: number): boolean => placeOf(notes[at]) === placeOf(n) && sameRects(notes[at], n) && (sameFile || words(notes[at]) === words(n))
+  const sameCopy = (a: T, b: T): boolean => sameFile && !a.lostIn && !b.lostIn && (!a.anchoredIn || !b.anchoredIn || a.anchoredIn === b.anchoredIn)
+  const isAt = (n: T, at: number): boolean => placeOf(notes[at]) === placeOf(n) && sameRects(notes[at], n) && (sameCopy(notes[at], n) || words(notes[at]) === words(n))
   for (const n of theirs) {
     const i = n.id ? byId.get(n.id) : undefined
     const moved = i !== undefined && !!n.cfi && !!notes[i].cfi && !!words(n) && words(notes[i]) === words(n)
