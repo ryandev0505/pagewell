@@ -57,6 +57,21 @@ describe('library folder sync', () => {
     expect(state.settings.language).toBe('en')
   })
 
+  for (const finishedHere of [true, false]) {
+    it(`a book finished ${finishedHere ? 'in the folder' : 'on this PC'}, and opened since on the other, is finished still`, async () => {
+      const [first, second] = [new LibraryStore(pcA), new LibraryStore(pcB)]
+      const ids: string[] = []
+      for (const store of [first, second]) ids.push((await store.importFiles([file('Shared.epub', 'same-bytes')])).added[0].id)
+      const [pc, folder] = [{ store: first, id: ids[0] }, { store: second, id: ids[1] }]
+      const [reader, other] = finishedHere ? [folder, pc] : [pc, folder]
+      reader.store.updateBook(reader.id, { finished: true, finishedAt: 5, lastOpenedAt: 5 })
+      other.store.updateBook(other.id, { lastOpenedAt: 10, progress: 0.1 })
+      first.flushAll()
+      second.mergeFrom(pcA, { takeSettings: false })
+      expect(second.getBook(ids[1])).toMatchObject({ finished: true, finishedAt: 5, lastOpenedAt: 10, progress: 0.1 })
+    })
+  }
+
   it('joining an existing synced library dedupes the same file and keeps the other side settings', async () => {
     const a = new LibraryStore(pcA)
     await a.importFiles([file('Shared.epub', 'same-bytes'), file('OnlyA.epub', 'a-bytes')])

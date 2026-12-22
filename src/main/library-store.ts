@@ -869,8 +869,8 @@ export class LibraryStore {
    * Merges another library folder into this one (turning sync on or off).
    * Books missing here are copied with their cover and data; a book on both
    * sides (same id, file hash or store source) keeps the more recently opened
-   * record and the highlights of both (mergeBookData). Collections are united and
-   * daily reading time keeps the larger value. Returns the number of books added.
+   * record, a mark as finished on either, and the highlights of both (mergeBookData).
+   * Collections are united and daily reading time keeps the larger value. Returns the number of books added.
    * Throws when either library, or a book's data, can't be read or written: nothing was
    * lost on either side, and it can be merged again.
    */
@@ -891,11 +891,14 @@ export class LibraryStore {
       const otherCover = join(otherRoot, 'covers', `${book.id}.jpg`)
       if (mine) {
         idMap.set(book.id, mine.id)
+        // (finished on either side: opened again since on the other, it is no less read)
+        const read = book.finished ? { finished: true, finishedAt: book.finishedAt } : { finished: mine.finished, finishedAt: mine.finishedAt }
         if ((book.lastOpenedAt ?? 0) > (mine.lastOpenedAt ?? 0)) {
           // reading state from the other side; this side's file, id and cover stay
           const { id: _id, fileName: _f, hash: _h, hasCover: _c, coverVersion: _v, ...rest } = book
           Object.assign(mine, rest)
         }
+        if (read.finished && !mine.finished) Object.assign(mine, read)
         this.takeBookData(mine.id, otherData, mine.hash === book.hash)
         if (!mine.hasCover && book.hasCover && existsSync(otherCover)) {
           copyFileSync(otherCover, this.coverPath(mine.id))
