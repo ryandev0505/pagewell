@@ -342,6 +342,19 @@ describe('a highlight with its quote, in another copy', () => {
     expect(placed).toEqual({ bad: { state: 'unread' }, good: { state: 'same' } })
   })
 
+  it('stays where it was found with a letter changed', async () => {
+    const chapters = [prose(1), `<p>The keeper of the lighthouse wrote a letter to his sister.</p>${prose(2)}`]
+    const a = new Book(chapters)
+    const mark = a.quoted('h', 1, 'the lighthouse wrote a letter')
+    const b = new Book([chapters[0], `<p>Put in.</p>${chapters[1].replace('wrote', 'writes')}`])
+    const placed = (await place(b, [mark])).h as { state: string; cfi: string }
+    expect(placed.state).toBe('moved')
+    expect(b.words(placed.cfi)).toBe('the lighthouse writes a letter')
+    // looked at again in the same copy, as its chapter is shown; and in one like it
+    expect(await place(b, [{ ...mark, cfi: placed.cfi, here: true }])).toEqual({ h: { state: 'same' } })
+    expect(await place(b, [{ ...mark, cfi: placed.cfi }])).toEqual({ h: { state: 'same' } })
+  })
+
   it('is told of no more once the book is closed', async () => {
     const chapters = Array.from({ length: 40 }, (_, i) => prose(i + 1, 4))
     const book = new Book(chapters)

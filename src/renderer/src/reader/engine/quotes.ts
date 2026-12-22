@@ -382,13 +382,16 @@ function around(text: string, start: number, end: number, prefix: string, suffix
 
 /**
  * Whether a quote's words are in a chapter from `start` to `end` (a page's: from `start` on), with
- * the text that was around them: a letter, or a line of a refrain, is in many places.
+ * the text that was around them: a letter, or a line of a refrain, is in many places. `here`: it
+ * was found there before, in this very copy, where a few of its letters may be changed.
  */
-export function isAt(quote: TextQuote, chapter: ChapterText, start: number, end: number, page?: boolean): boolean {
+export function isAt(quote: TextQuote, chapter: ChapterText, start: number, end: number, { page, here }: { page?: boolean; here?: boolean }): boolean {
   const there = page ? pageQuoteAt(chapter, start) : quoteAt(chapter, start, end)
   const exact = fold(quote.exact)
   const words = fold(there.exact)
-  if (page ? !words.startsWith(exact) : words !== exact) return false
+  const same = page ? words.startsWith(exact) : words === exact
+  if (here) return same || heldByShare(exact, words) !== 'other'
+  if (!same) return false
   const [prefix, suffix, before, after] = [quote.prefix, quote.suffix, there.prefix, there.suffix].map(fold)
   const { agrees } = around(before + exact + after, before.length, before.length + exact.length, prefix, suffix)
   return agrees < 0 ? exact.length >= FIND.alone || (before === prefix && after === suffix) : agrees >= FIND.contextAgrees
