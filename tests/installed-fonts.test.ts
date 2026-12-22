@@ -3,7 +3,7 @@ import { open } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
-import { fontFolders, installedFonts, readFontFile } from '../src/main/installed-fonts'
+import { fontFolders, fontList, installedFonts, readFontFile } from '../src/main/installed-fonts'
 
 // (a file's reads are counted, or made to fail, by standing in for `open`)
 vi.mock('fs/promises', async (original) => {
@@ -354,6 +354,28 @@ describe('the fonts installed on this PC', () => {
     expect(await installedFonts([folder, join(folder, 'a.ttf')])).toMatchObject({ fonts: [{ family: 'Open' }], whole: false })
     expect(await installedFonts([join(root, 'missing')])).toEqual({ fonts: [], whole: false })
     expect(await installedFonts([])).toEqual({ fonts: [], whole: false })
+  })
+
+  it('reads the folders once for all windows, and again while something could not be read', async () => {
+    const windows = join(root, 'windows')
+    mkdirSync(join(windows, 'Fonts'), { recursive: true })
+    for (const name of ['a', 'b']) writeFileSync(join(windows, 'Fonts', `${name}.ttf`), fontFile(plain(name)))
+    vi.stubEnv('WINDIR', windows)
+    vi.stubEnv('LOCALAPPDATA', join(root, 'nobody'))
+    try {
+      vi.mocked(open).mockRejectedValueOnce(Object.assign(new Error('EBUSY'), { code: 'EBUSY' }))
+      // two windows at once, then a third
+      const [first, second] = await Promise.all([fontList(), fontList()])
+      expect(first).toMatchObject({ fonts: [{ family: 'b' }], whole: false })
+      expect(second).toBe(first)
+      expect(open).toHaveBeenCalledTimes(2)
+      const whole = await fontList()
+      expect(whole).toMatchObject({ fonts: [{ family: 'a' }, { family: 'b' }], whole: true })
+      expect(await fontList()).toBe(whole)
+      expect(open).toHaveBeenCalledTimes(4)
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 
   it("looks in Windows' folder and in the user's own", () => {

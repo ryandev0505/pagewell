@@ -278,3 +278,18 @@ export async function installedFonts(folders = fontFolders(), mostInAll = MOST_I
   // (no PC is without a font: none at all is a folder looked for in the wrong place)
   return { fonts: mergeFamilies(faces), whole: whole && faces.length > 0 }
 }
+
+let kept: Promise<InstalledFontList> | null = null
+
+/** The PC's fonts, read once for all windows. A list that isn't whole is read again the next time. */
+export async function fontList(): Promise<InstalledFontList> {
+  const asked = (kept ??= installedFonts())
+  let whole = false
+  try {
+    const list = await asked
+    whole = list.whole
+    return list
+  } finally {
+    if (!whole && kept === asked) kept = null
+  }
+}
