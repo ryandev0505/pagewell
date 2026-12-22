@@ -143,6 +143,22 @@ describe('the fonts installed on this PC', () => {
     expect(await names([{ language: 0x409, text: ' ' }])).toEqual([])
   })
 
+  it('keeps what can be seen of a name, up to a length', async () => {
+    const names = async (list: Name[]) => (await read(fontFile({ name: nameTable(list), cmap: cmapTable(HANT) })))[0]
+    // a zero, a mark that turns the text after it, a line separator and fillers
+    const hidden = '\u202eGeo\u0000rgia\u2028\u200b\u3164\ufe0f '
+    expect(await names([{ language: 0x409, text: hidden }, { language: 0x404, text: '\u2067微軟\u00ad正黑體\u2069' }])).toMatchObject({
+      family: 'Georgia',
+      names: { 'zh-TW': '微軟正黑體' }
+    })
+    // nothing to be seen is no name
+    expect(await names([{ language: 0x409, text: '\u200b\u202e' }, { language: 0x404, text: '細明體' }])).toMatchObject({ family: '細明體' })
+    const long = '長'.repeat(99) + '\u{20000}'.repeat(2000)
+    expect((await names([{ language: 0x409, text: long }])).family).toBe('長'.repeat(99) + '\u{20000}')
+    // the names as they are, spaces, marks and all, of fonts CSS is to find by them
+    for (const text of ['AniMe Vision - MB_EN', 'ＭＳ ゴシック', '한컴바탕', 'Ünicode  Two', 'नोटो']) expect((await names([{ language: 0x409, text }])).family).toBe(text)
+  })
+
   it('leaves out fonts of symbols, and those of the rarest characters alone', async () => {
     const font = (cmap: Buffer) => read(fontFile({ name: nameTable([{ language: 0x409, text: 'X' }]), cmap }))
     expect(await font(cmapTable('★☆', 4))).toEqual([])

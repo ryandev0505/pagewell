@@ -64,6 +64,7 @@ import {
   TypeStyleId,
   Typography
 } from '../shared/types'
+import { storedFontKey } from '../shared/font-name'
 import { isLanguage } from '../shared/language'
 import { PAPERS, TYPE_STYLE_TYPOGRAPHY, TYPE_STYLES } from '../shared/reader-themes'
 
@@ -243,7 +244,12 @@ function isCollection(value: unknown): value is Collection {
 }
 
 function typographyObject(value: unknown): Typography | null {
-  return value && typeof value === 'object' && !Array.isArray(value) ? { ...(value as Typography) } : null
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const typography = { ...(value as Typography) }
+  const font = storedFontKey(typography.fontFamily)
+  if (font) typography.fontFamily = font
+  else delete typography.fontFamily
+  return typography
 }
 
 /**

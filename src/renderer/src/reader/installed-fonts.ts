@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { INSTALLED_PREFIX } from '@shared/font-name'
 import type { ChineseScript } from '@shared/language'
 import type { InstalledFont, ReaderSettings } from '@shared/types'
 
@@ -17,14 +18,12 @@ export interface PageFont extends InstalledFont {
   avoid: number[]
 }
 
-const PREFIX = 'local:'
-
 /** The font key the settings keep for an installed font. */
-export const installedKey = (family: string): string => PREFIX + family
+export const installedKey = (family: string): string => INSTALLED_PREFIX + family
 
 /** The family a font key names, for an installed font's; null for any other key. */
 export function installedFamily(key: unknown): string | null {
-  return typeof key === 'string' && key.startsWith(PREFIX) && key.length > PREFIX.length ? key.slice(PREFIX.length) : null
+  return typeof key === 'string' && key.startsWith(INSTALLED_PREFIX) && key.length > INSTALLED_PREFIX.length ? key.slice(INSTALLED_PREFIX.length) : null
 }
 
 interface InstalledFonts {

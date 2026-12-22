@@ -4,6 +4,7 @@
 // registered (installed-fonts.ts there).
 import { open, readdir } from 'fs/promises'
 import { join } from 'path'
+import { fontName } from '../shared/font-name'
 import type { InstalledFont, Language } from '../shared/types'
 
 /** Where Windows keeps its fonts, and those a user installed for themselves only. */
@@ -25,7 +26,7 @@ const MOST_IN_ALL = 512 * 1024 * 1024
 /** No collection has this many fonts, nor a font this many family names: a damaged file might say so. */
 const MOST_FACES = 256
 const MOST_NAMES = 256
-/** A name is read this far, in bytes: more than any font's name takes. */
+/** A name is read this far, in bytes: more than is kept of it (fontName). */
 const LONGEST_NAME = 512
 
 /** Characters that text in each script can't do without, and that a font for the other one lacks. */
@@ -53,8 +54,8 @@ function familyOf(table: Buffer): { family: string; names: InstalledFont['names'
     const bytes = table.subarray(at, at + Math.min(table.readUInt16BE(record + 8), LONGEST_NAME))
     const old = OLD_ENCODINGS[table.readUInt16BE(record + 2)]
     // (in the old encodings a letter is two bytes too, the first of them 0)
-    const text = old ? new TextDecoder(old).decode(bytes.filter((b) => b !== 0)) : new TextDecoder('utf-16be').decode(bytes)
-    if (text.trim()) found.push({ language: table.readUInt16BE(record + 4), text: text.trim() })
+    const text = fontName(old ? new TextDecoder(old).decode(bytes.filter((b) => b !== 0)) : new TextDecoder('utf-16be').decode(bytes))
+    if (text) found.push({ language: table.readUInt16BE(record + 4), text })
   }
   if (!found.length) return null
   const english = found.find((n) => n.language === 0x409) ?? found.find((n) => (n.language & 0x3ff) === 0x09)

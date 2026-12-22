@@ -67,6 +67,32 @@ describe('LibraryStore', () => {
     expect(new LibraryStore(dir).getState().settings.reader.customizations).toEqual(customizations)
   })
 
+  it('cleans the font key of a library another PC, or a hand, has written', () => {
+    const fonts = {
+      book: 'local:Geo\u0000rgia\u202e\u2028',
+      classic: 'local:' + 'x'.repeat(32_000),
+      elegant: { family: 'x' },
+      clear: 'local:\u200b',
+      ming: 'a later version’s',
+      hei: 'notosans\u202e\ud83d'
+    }
+    const reader = { ...DEFAULT_READER_SETTINGS, customizations: Object.fromEntries(Object.entries(fonts).map(([style, fontFamily]) => [style, { fontFamily, bold: true }])) }
+    const expected = {
+      book: { fontFamily: 'local:Georgia', bold: true },
+      classic: { fontFamily: 'local:' + 'x'.repeat(100), bold: true },
+      elegant: { bold: true },
+      clear: { bold: true },
+      ming: { fontFamily: 'a later version’s', bold: true },
+      hei: { fontFamily: 'notosans', bold: true }
+    }
+    // as it is read, and as a window sends it
+    writeFileSync(join(dir, 'library.json'), JSON.stringify({ version: 1, books: [], collections: [], settings: { reader } }))
+    expect(new LibraryStore(dir).getState().settings.reader.customizations).toEqual(expected)
+    expect(new LibraryStore(dir).updateSettings({ reader: reader as never }).reader.customizations).toEqual(expected)
+    // what is clean stays as it is, however often it is read
+    expect(new LibraryStore(dir).updateSettings({ reader: { ...DEFAULT_READER_SETTINGS, customizations: expected } }).reader.customizations).toEqual(expected)
+  })
+
   it('persists books, settings, collections and book data across instances', async () => {
     const store = new LibraryStore(dir)
     const { added } = await store.importFiles([file('a.pdf', 'pdf'), file('b.txt', 'txt')])
