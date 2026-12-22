@@ -6,8 +6,8 @@ const UNSEEN = '\\u00ad\\u200b-\\u200d\\u2060\\ufeff'
 const UNSEEN_ANY = new RegExp(`[${UNSEEN}]`, 'g')
 /** ...but these make a letter (می‌خواهد) or a picture (a family) what it is, where it is read. */
 const UNSEEN_IN_QUOTE = /[\u00ad\u200b\u2060\ufeff]/g
-/** Characters that look like another: ligatures, a PDF's radicals for characters (⽼ for 老), Arabic letters as they join. */
-const LOOKALIKE = /[\u2f00-\u2fd5\uf900-\ufdcf\ufdf0-\ufdfb\ufe70-\ufefc]/g
+/** Characters that look like another: ligatures, a PDF's radicals for characters (⽼ for 老), Arabic letters as they join, µ and μ. */
+const LOOKALIKE = /[\u00b5\u037e\u2f00-\u2fd5\uf900-\ufdcf\ufdf0-\ufdfb\ufe70-\ufefc]/g
 
 /** Chinese and Japanese, and their punctuation: no space goes between two of them (Korean has spaces). */
 const CJK = '[\\u2e80-\\u2fff\\u3001-\\u312f\\u3190-\\ua4cf\\uf900-\\ufaff\\uff00-\\uff9f\\u{20000}-\\u{3ffff}]'
@@ -22,6 +22,8 @@ const BESIDE = `[‘’“”"'${BEGIN}${END}]{0,4}`
 const gap = (space: string): RegExp => new RegExp(`(?<=${CJK}${BESIDE})[${space}]+(?=${BESIDE}${CJK})`, 'gu')
 const GAP = gap(`\\s${UNSEEN}`)
 const LINE_GAP = gap(' \\t\\r\\n')
+/** The same in what is typed, where a quotation mark is the first of it or the last. */
+const GAP_AT_AN_END = new RegExp(`(?<=^[‘’“”"']{1,4})\\s+(?=${CJK})|(?<=${CJK})\\s+(?=[‘’“”"']{1,4}$)`, 'gu')
 
 /**
  * A text as it is compared: in lower case, its quotation marks and apostrophes as a keyboard has
@@ -48,7 +50,7 @@ export function folded(text: string): string {
  * last. `oneForm` (chinese.ts), to find Chinese in either set of characters.
  */
 export function placesOf(text: string, query: string, oneForm: (text: string) => string = (same) => same): [start: number, end: number][] {
-  const wanted = oneForm(folded(query).trim())
+  const wanted = oneForm(folded(query.trim().replace(GAP_AT_AN_END, '')).trim())
   if (!wanted || !oneForm(folded(text)).includes(wanted)) return []
   // (which letter of the text each folded one comes from: only worked out for a text that has the words)
   let all = ''

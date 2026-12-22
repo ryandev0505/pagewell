@@ -15,7 +15,7 @@ const BODY = `<p class="first"><span class="cap">O</span>nce more the <i>Pequod<
 <p>A page <span class="pagenum">[Pg 12]</span>of the log, and a <span class="gone">secret harbour</span>.</p>
 <p>The Rhine sweats<br/>Oil and tar</p><p>The end of one</p><p>paragraph.</p>
 <p><ruby>花<rp>(</rp><rt>ㄏㄨㄚ</rt><rp>)</rp></ruby><ruby>瓣<rp>(</rp><rt>ㄅㄢˋ</rt><rp>)</rp></ruby>落了。</p>
-<header>upper</header><footer>lower</footer><div>inward<hr/>bound</div><p>Fair<script>var fairweather = 1</script> weather.</p>
+<header>upper</header><footer>lower</footer><div>inward<hr/>bound</div><p>Fair<script>var fairweather = 1</script> weather.</p><noscript>No engine aboard.</noscript>
 <table><tr><td>Monday</td><td>calm seas</td></tr><tr><td>Tuesday</td><td>a gale</td></tr></table>`
 
 // As Project Gutenberg's 紅樓夢 has it, in both sets of characters; and as a Simplified book does
@@ -75,6 +75,7 @@ test('finds what is typed, whatever stands among the words in the file, and goes
       ['Mr. Starbuck at the helm', 'Mr. Starbuck at the helm'],
       ['sweats oil', 'sweats Oil'],
       ['花瓣落了', '花瓣落了'],
+      ['no engine', 'No engine'],
       ['ㄏㄨㄚ', 'ㄏㄨㄚ']
     ]) {
       expect(await marked(typed), typed).toEqual([found])
@@ -178,9 +179,11 @@ test('what is found in a PDF is marked where it is, on the page of its result', 
     await expect.poll(() => library.evaluate(async () => (await window.folio.getLibrary()).books.filter((b) => b.metadataReady).length)).toBe(1)
     const title = await library.evaluate(async () => (await window.folio.getLibrary()).books[0].title)
     for (const two of [false, true]) {
-      await library.evaluate((multipleColumns) => window.folio.updateSettings({ reader: { multipleColumns } } as never), two)
+      const customizations = two ? {} : Object.fromEntries(['book', 'classic', 'elegant', 'clear', 'ming', 'hei'].map((style) => [style, { multipleColumns: false }]))
+      await library.evaluate((customizations) => window.folio.updateSettings({ reader: { customizations } } as never), customizations)
       const reader = await openReader(app, library, title)
       await reader.waitForFunction(() => !!(window as any).__folioReader?.useReader.getState().relocation, null, { timeout: 60_000 })
+      await expect.poll(() => reader.evaluate(() => (window as any).__folioReader.getEngine().viewer.spreadMode)).toBe(two ? 1 : 0)
       await reader.click('button[aria-label="搜尋"]')
       /** The page of the place marked as gone to, which of the page's marks it is, and its words. */
       const gone = (): Promise<[number, number, string] | null> =>

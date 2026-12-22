@@ -23,8 +23,8 @@ export interface Found {
 /** The elements whose text is read on its own: words don't run from one into the next. */
 const BLOCK =
   'p, div, li, dd, dt, td, th, blockquote, figure, figcaption, caption, summary, details, pre, address, center, section, article, header, footer, aside, nav, main, h1, h2, h3, h4, h5, h6, body, html'
-/** Text that is no page's. */
-const NEVER_SHOWN = 'script, style, noscript, template'
+/** Text that is no page's. (What stands in <noscript> is: no script of a book is run.) */
+const NEVER_SHOWN = 'script, style, template'
 
 /** The text of a paragraph, and the nodes it is in. */
 interface Run {

@@ -32,7 +32,7 @@ async function makeBook(title: string, parentheses: boolean): Promise<string> {
     'a.xhtml',
     `<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-TW"><head><title>一</title></head><body><p>${ruby('春天的花瓣，不知道落了多少。', parentheses)}</p>\n<p>${ruby('他發明了一種新的說法。', parentheses)}</p><p>沒有注音的一段。</p>
 <p>床前${ruby('明', parentheses)}月光<br/>
-  疑是地上霜</p><table><tr><td>星期一</td><td>${ruby('花', parentheses)}開</td></tr><tr><td>星期二</td><td>放晴</td></tr></table>
+  疑是地上霜</p><p>${ruby('春', parentheses)}眠不覺曉，<br style="display: none"/>處處聞啼鳥？　夜來風雨聲</p><table><tr><td>星期一</td><td>${ruby('花', parentheses)}開</td></tr><tr><td>星期二</td><td>放晴</td></tr></table>
 <pre>${ruby('知', parentheses)} = 1
   y = 2</pre><p>仰望${ruby('天', parentheses)}上<span style="visibility: hidden">看不見</span><span style="-webkit-user-select: none; user-select: none">［頁12］</span>人間</p></body></html>`
   )
@@ -112,6 +112,8 @@ for (const [title, vertical] of [['注音甲', false], ['注音甲', true], ['�
     await reader.keyboard.press('Escape')
     // the lines of a poem, the cells of a table and a program's lines stay apart; what can't be seen or selected is not taken
     expect(await select(reader, '床前', '地上霜')).toBe('床前明月光\n疑是地上霜')
+    // (a line's end that isn't shown is none, and a wide space stays wide)
+    expect(await select(reader, '眠不覺', '夜來')).toBe('眠不覺曉，處處聞啼鳥？　夜來')
     expect(await select(reader, '星期一', '放晴')).toBe('星期一\t花開\n星期二\t放晴')
     expect(await select(reader, ' = 1', 'y = 2')).toBe('= 1\n  y = 2')
     expect(await select(reader, '仰望', '人間')).toBe('仰望天上人間')

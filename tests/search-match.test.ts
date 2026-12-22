@@ -67,6 +67,8 @@ describe('Chinese in lines of a set length in the file', () => {
     // (a quotation mark at an end of what is typed, as in the text)
     expect(found('「猫である』 『名前', 'である』 『')).toEqual(['である』 『'])
     expect(found('孩子\u200b\n們', '孩子們')).toEqual(['孩子\u200b\n們'])
+    expect(found('他說：\n“靜。”\n他又說', '他說： “')).toEqual(['他說：\n“'])
+    expect(found('他說：\n“靜。”\n他又說', '” 他又')).toEqual(['”\n他又'])
     // ...but words that have spaces keep them
     expect(found('서울에 갔다', '서울에갔다')).toEqual([])
     expect(found('read on\nthe page', 'onthe')).toEqual([])
@@ -76,6 +78,7 @@ describe('Chinese in lines of a set length in the file', () => {
   it('is found by characters that look like others, as a PDF can have them', () => {
     expect(found('⼀天，⽼太太', '老太太')).toEqual(['⽼太太'])
     expect(found('the ﬁrst oﬃce', 'office')).toEqual(['oﬃce'])
+    expect(found('5 \u00b5m, 7 \u03bcm', '\u03bcm')).toEqual(['\u00b5m', '\u03bcm'])
     expect(found('the ﬁrst oﬃce', 'the first')).toEqual(['the ﬁrst'])
   })
 
