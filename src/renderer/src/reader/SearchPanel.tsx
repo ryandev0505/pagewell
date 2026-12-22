@@ -1,4 +1,4 @@
-import { RefObject, useEffect, useRef } from 'react'
+import { RefObject, useEffect, useMemo, useRef, useState } from 'react'
 import { Popover } from '../components/Popover'
 import { IconSearch, IconX } from '../components/Icons'
 import { useT } from '../lib/app-store'
@@ -55,6 +55,17 @@ function Excerpt({ r }: { r: SearchResult }): React.JSX.Element {
   )
 }
 
+/** How far the panel stands from the side of the window it has moved to. */
+const ASIDE = 24
+
+/** Where the panel goes so as not to lie over words found: the side of the window they aren't at, if it fits there. */
+function sideClearOf(words: DOMRect, panel: DOMRect): 'left' | 'right' | null {
+  const over = (left: number): boolean => words.left < left + panel.width && words.right > left && words.top < panel.bottom && words.bottom > panel.top
+  if (!over(panel.left)) return null
+  if (!over(ASIDE)) return 'left'
+  return over(window.innerWidth - ASIDE - panel.width) ? null : 'right'
+}
+
 export function SearchPanel({ anchorRef }: { anchorRef: RefObject<HTMLElement | null> }): React.JSX.Element {
   const t = useT()
   const query = useReader((s) => s.searchQuery)
@@ -88,10 +99,36 @@ export function SearchPanel({ anchorRef }: { anchorRef: RefObject<HTMLElement | 
     else stopSearch()
   }
 
-  const open = (r: SearchResult): void => {
+  // What is gone to can be under the panel, which stands over half of a spread: it moves over
+  // to the other side then, and stays there
+  const [side, setSide] = useState<'left' | 'right' | null>(null)
+  const place = useMemo(
+    () =>
+      side
+        ? (el: HTMLElement) => ({
+            left: side === 'left' ? ASIDE : window.innerWidth - ASIDE - el.offsetWidth,
+            top: Math.round((anchorRef.current?.getBoundingClientRect().bottom ?? 40) + 14)
+          })
+        : undefined,
+    [side, anchorRef]
+  )
+  const open = async (r: SearchResult): Promise<void> => {
     recordJump()
     useReader.setState({ activeResultId: r.id })
-    void getEngine()?.showSearchResult(r)
+    const engine = getEngine()
+    await engine?.showSearchResult(r)
+    // (a PDF's page marks its words as it is drawn)
+    for (let tries = 0; tries < 20 && getEngine() === engine && useReader.getState().activeResultId === r.id; tries++) {
+      const words = engine?.foundWords()
+      const panel = document.getElementById('search-panel')?.getBoundingClientRect()
+      if (!panel) return
+      if (words) {
+        const to = sideClearOf(words, panel)
+        if (to) setSide(to)
+        return
+      }
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    }
   }
 
   // The search field also accepts a page number, up to the book's pages once they are counted
@@ -124,7 +161,8 @@ export function SearchPanel({ anchorRef }: { anchorRef: RefObject<HTMLElement | 
         }, 2500)
       }}
       width={360}
-      className="search-panel"
+      className={`search-panel${side ? ' aside' : ''}`}
+      place={place}
       id="search-panel"
       takeFocus
       label={t('search')}
@@ -181,7 +219,7 @@ export function SearchPanel({ anchorRef }: { anchorRef: RefObject<HTMLElement | 
       {results.length > 0 && (
         <div className="panel-scroll search-results">
           {results.map((r) => (
-            <button key={r.id} className={`result-row${activeId === r.id ? ' active' : ''}`} onClick={() => open(r)}>
+            <button key={r.id} className={`result-row${activeId === r.id ? ' active' : ''}`} onClick={() => void open(r)}>
               <div className="result-meta">
                 <span className="result-chapter">{r.chapter ?? ''}</span>
                 {r.page ? <span className="result-page">{kind === 'pdf' ? t('pageN', { n: r.page }) : r.page}</span> : null}

@@ -644,6 +644,17 @@
   height: 12px;
   border-width: 2px;
 }
+/* (it moves aside from what it would cover: SearchPanel.tsx) */
+.search-panel.aside {
+  transition:
+    left 0.22s cubic-bezier(0, 0, 0, 1),
+    top 0.22s cubic-bezier(0, 0, 0, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .search-panel.aside {
+    transition: none;
+  }
+}
 .result-row {
   display: block;
   padding: 8px 12px;

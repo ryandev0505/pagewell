@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import JSZip from 'jszip'
-import { launchApp, openReader } from './launch'
+import { importFixtures, launchApp, openReader } from './launch'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -222,6 +222,44 @@ test('what is found in a PDF is marked where it is, on the page of its result', 
       // nothing is marked once the search is cleared
       await reader.click('.search-panel .clear')
       await expect(reader.locator('.textLayer .highlight')).toHaveCount(0)
+      await reader.close()
+    }
+  } finally {
+    await app.close()
+  }
+})
+
+test('the panel leaves what is gone to in view, on whichever page it is', async () => {
+  const { app, library } = await launchApp()
+  try {
+    await importFixtures(library, ['alice.epub', 'sample.pdf'])
+    for (const title of ['Alice', 'Sample PDF']) {
+      const reader = await openReader(app, library, title)
+      await reader.waitForFunction(() => !!(window as any).__folioReader?.useReader.getState().relocation, null, { timeout: 60_000 })
+      await reader.click('button[aria-label="搜尋"]')
+      await reader.fill('.search-panel input', 'little')
+      await expect.poll(() => reader.evaluate(() => (window as any).__folioReader.useReader.getState().searchDone)).toBe(true)
+      const sides = new Set<string>()
+      for (let i = 0; i < 24; i++) {
+        await reader.locator('.result-row').nth(i).click()
+        // (once it has come to rest)
+        await expect
+          .poll(
+            () =>
+              reader.evaluate(async () => {
+                const el = document.querySelector('.search-panel')!
+                await Promise.all(el.getAnimations().map((a) => a.finished))
+                const words = (window as any).__folioReader.getEngine().foundWords() as DOMRect | null
+                const panel = el.getBoundingClientRect()
+                return !!words && (words.left >= panel.right || words.right <= panel.left || words.top >= panel.bottom || words.bottom <= panel.top)
+              }),
+            { message: `${title}, ${i + 1}` }
+          )
+          .toBe(true)
+        sides.add(await reader.locator('.search-panel').evaluate((el) => (el.getBoundingClientRect().left < innerWidth / 2 - 100 ? 'left' : 'right')))
+      }
+      // it did have to move
+      expect(sides.size, title).toBe(2)
       await reader.close()
     }
   } finally {
