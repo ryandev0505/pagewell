@@ -72,7 +72,7 @@ export function SettingsPage(): React.JSX.Element {
   const toggleSync = async (on: boolean): Promise<void> => {
     if (on) {
       const ok = await confirmDialog({ title: t('syncEnableTitle'), body: t('syncEnableBody'), okLabel: t('chooseFolder') })
-      if (ok) await window.folio.enableSync().catch(() => showToast(t('saveFailedOther'), 6000))
+      if (ok) await window.folio.enableSync().catch(() => showToast(t('syncEnableFailed'), 8000))
     } else {
       const ok = await confirmDialog({ title: t('syncDisableTitle'), body: t('syncDisableBody'), okLabel: t('stopSync') })
       if (ok) await window.folio.disableSync()

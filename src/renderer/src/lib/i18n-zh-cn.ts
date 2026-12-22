@@ -351,6 +351,7 @@ export const zhCN: Record<Exclude<I18nKey, ChineseDictionaryKey>, string> = {
   syncUnavailable: '无法访问同步文件夹“{p}”，当前显示的是这台电脑上的书库。',
   syncEnableTitle: '要在多台电脑之间同步吗？',
   syncEnableBody: '请选择网盘中的文件夹。页页会把书库合并到这个文件夹，然后重新启动。在其他电脑上选择同一个文件夹即可同步。',
+  syncEnableFailed: '没有开启同步：有文件读取不了或保存不了，可能正被其他程序使用。请稍后再试一次。',
   syncDisableTitle: '要停止同步吗？',
   syncDisableBody: '页页会把当前的书库复制回这台电脑，然后重新启动。',
   chooseFolder: '选择文件夹…',
