@@ -341,8 +341,9 @@ export function lastHighlightColor(): HighlightColor {
 
 export function addHighlight(sel: SelectionInfo, color: HighlightColor): Annotation {
   // Re-selecting exactly the same range changes the existing highlight instead
-  // of stacking a second one on top (epub.js keys marks by CFI).
-  const existing = sel.cfi ? useReader.getState().data.annotations.find((a) => a.cfi === sel.cfi) : undefined
+  // of stacking a second one on top (epub.js keys marks by CFI). (Not one that isn't in this
+  // copy of the book, whose old CFI happens to be this one.)
+  const existing = sel.cfi ? useReader.getState().data.annotations.find((a) => a.cfi === sel.cfi && isPlaced(a)) : undefined
   if (existing) {
     updateAnnotation(existing.id, { color })
     engine?.clearSelection()
@@ -387,9 +388,10 @@ export function removeAnnotation(id: string): void {
   }))
 }
 
+/** The bookmark on the pages in view (not one that isn't in this copy of the book, wherever its old CFI falls). */
 export function visibleBookmark(): Bookmark | undefined {
   if (!engine) return undefined
-  return useReader.getState().data.bookmarks.find((b) => engine!.isBookmarkVisible(b))
+  return useReader.getState().data.bookmarks.find((b) => isPlaced(b) && engine!.isBookmarkVisible(b))
 }
 
 export async function toggleBookmark(): Promise<void> {
@@ -411,7 +413,8 @@ export async function toggleBookmark(): Promise<void> {
     progress: snap.progress,
     createdAt: Date.now()
   }
-  setBookmarks([...bookmarks, bookmark])
+  // (onto the list as it is now: the others may have been placed meanwhile)
+  setBookmarks([...useReader.getState().data.bookmarks, bookmark])
   void takeQuotes()
 }
 
@@ -424,12 +427,18 @@ export function fileKey(): string | undefined {
 }
 
 /**
- * The highlights the page draws: not one whose words aren't in this copy of the book, nor one
- * whose quote isn't seen to be at its CFI in it yet (a moment after the book opens).
+ * Whether a highlight's or a bookmark's CFI is where it is in this copy of the book: not of one
+ * whose words aren't in it, nor of one from another copy that hasn't been looked for yet (a
+ * moment, after the book opens). One made before any of this was kept is where it always was.
  */
-export function drawable(list: Annotation[]): Annotation[] {
+export function isPlaced(x: Pick<Annotation, 'quote' | 'anchoredIn' | 'lostIn'>): boolean {
   const key = fileKey()
-  return key ? list.filter((a) => a.lostIn !== key && (!a.quote || a.anchoredIn === key)) : list
+  return !key || (x.lostIn !== key && (x.anchoredIn === key || (!x.anchoredIn && !x.quote)))
+}
+
+/** The highlights the page draws. */
+export function drawable(list: Annotation[]): Annotation[] {
+  return list.filter(isPlaced)
 }
 
 /** Whether a highlight's or a bookmark's words are known not to be in this copy of the book. */
