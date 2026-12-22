@@ -24,7 +24,9 @@ export function openEpub(data: ArrayBuffer): { book: Book; ready: Promise<unknow
 interface ArchiveProto {
   zip: JSZip
   open(input: unknown, isBase64?: boolean): Promise<JSZip>
+  urlCache: Record<string, string>
   request(url: string, type?: string): Promise<unknown>
+  createUrl(url: string, options?: { base64?: boolean }): Promise<string>
   getText(url: string): Promise<string> | undefined
   getBlob(url: string): Promise<Blob> | undefined
   handleResponse(response: unknown, type: string): unknown
@@ -37,7 +39,7 @@ const isFaulty = (doc: unknown): boolean => doc instanceof Document && doc.getEl
 
 function patchArchive(): void {
   const proto = (Archive as unknown as { prototype: ArchiveProto }).prototype
-  const { open, request, handleResponse } = proto
+  const { open, request, createUrl, handleResponse } = proto
   proto.open = async function (this: ArchiveProto, input, isBase64) {
     const opened = await open.call(this, input, isBase64)
     this.zip = forgivingZip(this.zip)
@@ -49,6 +51,12 @@ function patchArchive(): void {
     const file = type === 'blob' ? this.getBlob(url) : this.getText(url)
     if (!file) return request.call(this, url, type)
     return this.handleResponse(await file, type || new Path(url).extension)
+  }
+  // (nor did the others of a book's pictures ever come, when one was damaged)
+  proto.createUrl = async function (this: ArchiveProto, url, options) {
+    const file = !options?.base64 && !(url in this.urlCache) && this.getBlob(url)
+    if (!file) return createUrl.call(this, url, options)
+    return (this.urlCache[url] = URL.createObjectURL(await file))
   }
   proto.handleResponse = function (this: ArchiveProto, response, extension) {
     // (a path's extension, as its file has it: CH1.XHTML)
@@ -136,7 +144,7 @@ interface ResourcesProto {
 function patchAddresses(): void {
   const proto = (Resources as unknown as { prototype: ResourcesProto }).prototype
   const { createCssFile } = proto
-  // A file that the book lists and doesn't have has no address, and keeps its
+  // A file that the book lists and doesn't have, or a damaged one, has no address, and keeps its
   // place in the list: left out of it, each file after it was shown as the next one.
   proto.replacements = async function (this: ResourcesProto) {
     const address = (url: string): Promise<string | undefined> =>
