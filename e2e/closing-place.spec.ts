@@ -26,7 +26,7 @@ test.describe('The place saved as a window closes', () => {
     mkdirSync(folder)
     writeFileSync(join(userData, 'library-location.json'), JSON.stringify({ path: folder }))
     ctx = await launchApp(userData)
-    await importFixtures(ctx.library, ['alice.epub', 'sample.pdf'])
+    await importFixtures(ctx.library, ['alice.epub', 'sample.pdf', 'tone-audiobook.wav'])
     expect((await ctx.library.evaluate(() => window.folio.getSyncInfo())).enabled).toBe(true)
   })
 
@@ -147,5 +147,29 @@ test.describe('The place saved as a window closes', () => {
     await closed
     await ctx.library.waitForTimeout(1000)
     expect(onDisk(id).annotations.map((a: { id: string }) => a.id)).toEqual(['last'])
+  })
+
+  test('an audiobook: a paused player doesn’t take back the place listened to on another PC; one moved is saved', async () => {
+    const id = await bookId('tone-audiobook')
+    const seek = (player: Page, to: number): Promise<void> =>
+      player.evaluate(async (seconds) => {
+        const audio = document.querySelector('audio')!
+        audio.currentTime = seconds
+        await new Promise((r) => setTimeout(r, 300))
+      }, to)
+    const player = await openReader(ctx.app, ctx.library, 'tone-audiobook')
+    await player.click('button[aria-label="播放"]')
+    await expect.poll(() => player.evaluate(() => document.querySelector('audio')?.currentTime ?? 0)).toBeGreaterThan(1)
+    await player.click('button[aria-label="暫停"]')
+    await expect.poll(async () => Number((await kept(id)).location ?? 0)).toBeGreaterThan(0)
+    await readOnElsewhere(id, { location: '3', progress: 0.5 })
+    await closeWindow(player, id)
+    expect(onDisk(id)).toMatchObject({ location: '3', progress: 0.5 })
+    // paused, and moved to another second
+    const again = await openReader(ctx.app, ctx.library, 'tone-audiobook')
+    await expect.poll(() => again.evaluate(() => document.querySelector('audio')?.currentTime)).toBe(3)
+    await seek(again, 2)
+    await closeWindow(again, id)
+    expect(onDisk(id).location).toBe('2')
   })
 })

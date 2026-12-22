@@ -61,6 +61,8 @@ export default function AudioPlayerApp({ bookId }: { bookId: string }): React.JS
   // the audio source is attached only after the saved position is known
   const [dataReady, setDataReady] = useState(false)
   const finishedRef = useRef(false)
+  /** the place the main process has from this window: the one it opened at, or sent since */
+  const sentPlace = useRef<string | undefined>(undefined)
 
   // streaming audiobooks (LibriVox) are a list of chapter tracks
   const tracks = book?.tracks ?? []
@@ -79,6 +81,7 @@ export default function AudioPlayerApp({ bookId }: { bookId: string }): React.JS
       finishedRef.current = !!record?.finished
       if (record) document.title = record.title
       const data = await window.folio.getBookData(bookId)
+      sentPlace.current = data.location
       const loc = parseAudioLocation(data.location)
       const count = record?.tracks?.length ?? 0
       setTrack(count ? Math.min(Math.max(0, loc.track), count - 1) : 0)
@@ -113,9 +116,13 @@ export default function AudioPlayerApp({ bookId }: { bookId: string }): React.JS
     const total = bookTotal || audio.duration
     return { location: `${track}:${seconds}`, progress: Math.min(1, (before + audio.currentTime) / total) }
   }
+  const send = (pos: { location: string; progress: number }): void => {
+    sentPlace.current = pos.location
+    void window.folio.saveBookData(bookId, pos)
+  }
   const save = (): void => {
     const pos = position()
-    if (pos) void window.folio.saveBookData(bookId, pos)
+    if (pos) send(pos)
   }
 
   // position saving, listening time (counts toward Reading Goals) and the sleep timer
@@ -141,7 +148,9 @@ export default function AudioPlayerApp({ bookId }: { bookId: string }): React.JS
   useEffect(() => {
     const flush = (): void => {
       const pos = position()
-      if (pos && (audioRef.current?.currentTime ?? 0) > 0) window.folio.saveBookDataSync(bookId, pos)
+      // (as the reader's window does: a paused player left open doesn't take back the place
+      // listened to since on another PC)
+      if (pos && (audioRef.current?.currentTime ?? 0) > 0) window.folio.saveBookDataSync(bookId, pos.location === sentPlace.current ? {} : pos)
     }
     window.addEventListener('beforeunload', flush)
     return () => window.removeEventListener('beforeunload', flush)
@@ -165,7 +174,7 @@ export default function AudioPlayerApp({ bookId }: { bookId: string }): React.JS
     setTime(0)
     setDuration(0)
     setTrack(i)
-    void window.folio.saveBookData(bookId, {
+    send({
       location: `${i}:0`,
       progress: bookTotal ? Math.min(1, tracks.slice(0, i).reduce((n, tr) => n + (tr.duration ?? 0), 0) / bookTotal) : 0
     })
