@@ -2266,19 +2266,16 @@ export class EpubEngine implements ReaderEngine {
           const chapter = { document, url: item.url, cfiFromRange: (range: Range): string => item.cfiFromRange(range) }
           const seen = new Set<string>()
           for (const query of queries) {
-            const lower = query.toLowerCase()
             for (const f of await shownText.find(chapter, query)) {
               if (seen.has(f.cfi)) continue
               seen.add(f.cfi)
-              const excerpt = f.excerpt.replace(/\s+/g, ' ').trim()
-              const matchIndex = excerpt.toLowerCase().indexOf(lower)
               results.push({
                 id: `${item.index}:${f.cfi}`,
                 location: f.cfi,
                 // converting keeps the length, so the match stays where it was found
-                excerpt: this.shownText(excerpt),
-                matchIndex: Math.max(0, matchIndex),
-                matchLength: matchIndex >= 0 ? query.length : 0,
+                excerpt: this.shownText(f.excerpt),
+                matchIndex: f.matchIndex,
+                matchLength: f.matchLength,
                 chapter: this.chapterFor(item.index, f.cfi)?.item.label,
                 // (pages not counted are not named: they would be estimates)
                 page: this.pagesNamed ? this.pageAt(item.index, f.cfi) : undefined

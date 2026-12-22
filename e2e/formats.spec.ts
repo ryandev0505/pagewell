@@ -476,7 +476,7 @@ test('a search finds the text a book shows, and none of what it does not', async
       await reader.keyboard.press('Control+f')
       await reader.fill('.search-panel input', 'quibble')
       await expect(reader.locator('.search-status')).toHaveText('6 個結果')
-      const found = ['A first quibble, in a line of its own 1.', 'quibble back', 'Quibble.', 'A first quibble, in a line of its own 2.', 'quibble back', 'Quibble.']
+      const found = ['A first quibble, in a line of its own 1.', 'quibble back', 'The last Quibble.', 'A first quibble, in a line of its own 2.', 'quibble back', 'The last Quibble.']
       await expect(reader.locator('.result-excerpt')).toHaveText(found)
       // ...and what is chosen is on the page shown
       await reader.locator('.result-row').last().click()

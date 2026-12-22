@@ -23,6 +23,7 @@ import type {
   SelectionInfo,
   TocItem
 } from './types'
+import { excerptOf, placesOf } from './search-match'
 import { PDF_PASSWORD_REFUSED } from './types'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -651,9 +652,8 @@ export class PdfEngine implements ReaderEngine {
   }
 
   async search(query: string, onResults: (results: SearchResult[]) => void, signal: AbortSignal): Promise<number> {
-    const q = query.trim().toLowerCase()
     let unread = 0
-    if (!q || !this.pdf) return unread
+    if (!query.trim() || !this.pdf) return unread
     const results: SearchResult[] = []
     for (let n = 1; n <= this.pdf.numPages; n++) {
       if (signal.aborted || this.destroyed) return unread
@@ -665,25 +665,20 @@ export class PdfEngine implements ReaderEngine {
         unread++
         continue
       }
-      const lower = text.toLowerCase()
-      let from = 0
-      let idx: number
+      let after = 0
       let nth = 0
-      while ((idx = lower.indexOf(q, from)) >= 0) {
-        const start = Math.max(0, idx - 50)
-        const end = Math.min(text.length, idx + q.length + 70)
-        const excerpt = (start > 0 ? '…' : '') + text.slice(start, end) + (end < text.length ? '…' : '')
+      for (const [start, end] of placesOf(text, query)) {
+        // (as pdf.js counts them, which marks the nth: one within another is none)
+        if (start < after) continue
+        after = end
         results.push({
           id: `${n}:${nth}`,
           location: String(n),
-          excerpt,
-          matchIndex: idx - start + (start > 0 ? 1 : 0),
-          matchLength: q.length,
+          ...excerptOf(text, start, end),
           chapter: this.chapterFor(n)?.label,
           page: n
         })
         nth++
-        from = idx + q.length
       }
       if (n % 10 === 0 || n === this.pdf.numPages) onResults([...results])
       if (results.length >= 1000) break

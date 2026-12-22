@@ -1,5 +1,8 @@
 // What a search looks through: the text a chapter shows. epub.js looked through the whole
-// file, its <title>, its styles and its scripts too, and offered places no page has.
+// file, its <title>, its styles and its scripts too, and offered places no page has; and in one
+// text node at a time, so that words with a tag among them (<i>, a gloss, a drop cap) weren't found.
+
+import { excerptOf, placesOf } from './search-match'
 
 /** A chapter to look through, in a document of its own. */
 export interface SearchedChapter {
@@ -11,12 +14,57 @@ export interface SearchedChapter {
 
 export interface Found {
   cfi: string
-  /** the words around it */
+  /** the words around it, and where in that it is */
   excerpt: string
+  matchIndex: number
+  matchLength: number
 }
 
-/** How much of a long paragraph is quoted around what was found in it. */
-const EXCERPT = 150
+/** The elements whose text is read on its own: words don't run from one into the next. */
+const BLOCK = 'p, div, li, dd, dt, td, th, blockquote, figcaption, caption, pre, section, article, h1, h2, h3, h4, h5, h6, body, html'
+
+/** The text of a paragraph, and the nodes it is in. */
+interface Run {
+  text: string
+  nodes: Text[]
+  /** where the text of each node starts */
+  starts: number[]
+}
+
+/**
+ * The text of a chapter, a paragraph at a time. The glosses of ruby are left out of the words
+ * they stand beside, and are each a text of their own.
+ */
+function* runsOf(root: Node): Generator<Run> {
+  const walker = (root.ownerDocument ?? (root as Document)).createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT)
+  const glosses: Text[] = []
+  let block: Element | null | undefined
+  let run: Run = { text: '', nodes: [], starts: [] }
+  const one = (node: Text): Run => ({ text: node.data, nodes: [node], starts: [0] })
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node.nodeType === 1) {
+      // (a line of a poem ends, but the words go on)
+      if ((node as Element).localName === 'br') run.text += '\n'
+      continue
+    }
+    const el = node.parentElement
+    if (el?.closest('rt, rp')) {
+      glosses.push(node as Text)
+      continue
+    }
+    const own = el?.closest(BLOCK)
+    if (own !== block && run.nodes.length) {
+      yield run
+      run = { text: '', nodes: [], starts: [] }
+    }
+    block = own
+    run.starts.push(run.text.length)
+    run.nodes.push(node as Text)
+    run.text += (node as Text).data
+  }
+  if (run.nodes.length) yield run
+  for (const gloss of glosses) yield one(gloss)
+}
 
 /** Marks the elements that hold what was found, in the copy they are asked about in. */
 const MARK = 'data-folio-found'
@@ -40,28 +88,31 @@ export class ShownText {
     private readonly room: number
   ) {}
 
-  /** Each place a chapter shows a text at, in any case. */
+  /** Each place a chapter shows words at, as a reader types them (search-match.ts). */
   async find(chapter: SearchedChapter, query: string): Promise<Found[]> {
     const doc = chapter.document
-    const wanted = query.toLowerCase()
-    const holding: Text[] = []
-    const texts = doc.createTreeWalker(doc.body ?? doc.documentElement, NodeFilter.SHOW_TEXT)
-    for (let node = texts.nextNode(); node; node = texts.nextNode()) if (node.nodeValue!.toLowerCase().includes(wanted)) holding.push(node as Text)
-    if (!holding.length) return []
-    const shown = await this.shown(chapter, [...new Set(holding.map((node) => node.parentElement!))])
-    return holding.filter((node) => shown.has(node.parentElement!)).flatMap((node) => {
-      const text = node.data
-      const lower = text.toLowerCase()
-      const found: Found[] = []
-      for (let at = lower.indexOf(wanted); at >= 0; at = lower.indexOf(wanted, at + 1)) {
-        const range = doc.createRange()
-        range.setStart(node, at)
-        range.setEnd(node, at + query.length)
-        const excerpt = text.length < EXCERPT ? text : `...${text.substring(at - EXCERPT / 2, at + EXCERPT / 2)}...`
-        found.push({ cfi: chapter.cfiFromRange(range), excerpt })
+    const holding: { run: Run; start: number; end: number; first: number; last: number }[] = []
+    for (const run of runsOf(doc.body ?? doc.documentElement)) {
+      for (const [start, end] of placesOf(run.text, query)) {
+        // the nodes its first and its last letter are in
+        let last = run.nodes.length - 1
+        while (run.starts[last] >= end) last--
+        let first = last
+        while (run.starts[first] > start) first--
+        holding.push({ run, start, end, first, last })
       }
-      return found
-    })
+    }
+    if (!holding.length) return []
+    const within = ({ run, first, last }: (typeof holding)[number]): Element[] => run.nodes.slice(first, last + 1).map((node) => node.parentElement!)
+    const shown = await this.shown(chapter, [...new Set(holding.flatMap(within))])
+    return holding
+      .filter((place) => within(place).every((el) => shown.has(el)))
+      .map(({ run, start, end, first, last }) => {
+        const range = doc.createRange()
+        range.setStart(run.nodes[first], start - run.starts[first])
+        range.setEnd(run.nodes[last], end - run.starts[last])
+        return { cfi: chapter.cfiFromRange(range), ...excerptOf(run.text, start, end) }
+      })
   }
 
   /** Those of a chapter's elements that its pages show. */
