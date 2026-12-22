@@ -18,7 +18,7 @@ import {
 } from '../pages'
 import { scriptLang } from '@shared/language'
 import { isGeneratedGutenbergCover } from '../../lib/covers'
-import { openEpub } from '../../lib/epub-files'
+import { linkTarget, openEpub } from '../../lib/epub-files'
 import {
   Convert,
   convertDocument,
@@ -1040,14 +1040,8 @@ export class EpubEngine implements ReaderEngine {
 
   /** A link's target as epub.js takes it: the file's path from the package document, and the anchor. */
   private resolveLink(doc: Document, href: string): string | null {
-    try {
-      // epub.js gives each chapter a <base> with its path in the book
-      const base = doc.querySelector('base')?.getAttribute('href') ?? ''
-      const url = new URL(href, new URL(base, 'http://book/'))
-      return (this.book as any).path.relative(decodeURIComponent(url.pathname)) + url.hash
-    } catch {
-      return null
-    }
+    // epub.js gives each chapter a <base> with its path in the book
+    return linkTarget(this.book, doc.querySelector('base')?.getAttribute('href') ?? '', href)
   }
 
   private async followLink(anchor: HTMLAnchorElement, contents: Contents, byKeyboard = false): Promise<void> {

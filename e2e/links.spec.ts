@@ -9,6 +9,7 @@ import { launchApp, openReader } from './launch'
 
 // Links and contents entries that lead into the middle of a chapter, as books name such places:
 // in Chinese, with its letters as they are or written as %E7…, or with the <a name> of old web pages.
+// The contents are in a folder of their own, and the chapters in two others under the same name.
 
 const FILLER = Array.from({ length: 14 }, () => `<p>${'這一段只是把書頁填滿的字，讓下一節落在後面的頁上。'.repeat(6)}</p>`).join('')
 
@@ -20,8 +21,8 @@ const PLACES = [
 ]
 
 /** The files of the chapters, and how a link has each. */
-const FILES = ['第一回.xhtml', '第二回 終.xhtml']
-const LINKED = [FILES[0], encodeURIComponent(FILES[1])]
+const FILES = ['第一冊/正文.xhtml', '第二冊 終/正文.xhtml']
+const LINKED = [FILES[0], encodeURI(FILES[1])]
 
 /** Two chapters with the same places in them, each linked to from the start of the first. */
 async function linkedBook(): Promise<string> {
@@ -33,11 +34,11 @@ async function linkedBook(): Promise<string> {
   )
   zip.file(
     '書/c.opf',
-    `<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="i"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="i">links</dc:identifier><dc:title>書內連結</dc:title><dc:language>zh-TW</dc:language></metadata><manifest>${FILES.map((file, i) => `<item id="f${i}" href="${LINKED[i]}" media-type="application/xhtml+xml"/>`).join('')}<item id="n" href="n.xhtml" properties="nav" media-type="application/xhtml+xml"/></manifest><spine>${FILES.map((_, i) => `<itemref idref="f${i}"/>`).join('')}</spine></package>`
+    `<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="i"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="i">links</dc:identifier><dc:title>書內連結</dc:title><dc:language>zh-TW</dc:language></metadata><manifest>${FILES.map((file, i) => `<item id="f${i}" href="${LINKED[i]}" media-type="application/xhtml+xml"/>`).join('')}<item id="n" href="目錄/n.xhtml" properties="nav" media-type="application/xhtml+xml"/></manifest><spine>${FILES.map((_, i) => `<itemref idref="f${i}"/>`).join('')}</spine></package>`
   )
-  const links = LINKED.flatMap((file, i) => PLACES.map(({ href }, j) => ({ href: file + href, label: `${i + 1}之${j + 2}` })))
+  const links = LINKED.flatMap((file, i) => PLACES.map(({ href }, j) => ({ href: `../${file}${href}`, label: `${i + 1}之${j + 2}` })))
   zip.file(
-    '書/n.xhtml',
+    '書/目錄/n.xhtml',
     `<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><body><nav epub:type="toc"><ol>${links.map(({ href, label }) => `<li><a href="${href}">${label}</a></li>`).join('')}</ol></nav></body></html>`
   )
   FILES.forEach((file, i) => {

@@ -100,14 +100,62 @@ interface Packaging {
   manifest: Record<string, { href?: string } | undefined>
 }
 
-/** A book whose contents file is missing has the older kind of contents (the NCX), or none; it never opened. */
+interface PlacedBook {
+  path: { relative(path: string): string }
+  spine: { get(target: string): unknown }
+}
+
+/**
+ * Where a link in one of a book's files leads, as the book's chapters are known: the file's path
+ * from the package document, and the name of the place in it.
+ *
+ * @param from the file the link is in, its path in the book
+ */
+export function linkTarget(book: unknown, from: string, href: string): string | null {
+  try {
+    const url = new URL(href, new URL(from, 'http://book/'))
+    return (book as PlacedBook).path.relative(decodeURIComponent(url.pathname)) + url.hash
+  } catch {
+    return null
+  }
+}
+
+interface ContentsEntry {
+  href: string
+  subitems?: ContentsEntry[]
+}
+
+interface ContentsBook extends PlacedBook {
+  resolve(path: string): string
+  loadNavigation(packaging: Partial<Packaging>): Promise<{ toc: ContentsEntry[] }>
+}
+
+/**
+ * A book whose contents file is missing has the older kind of contents (the NCX), or none; it
+ * never opened.
+ *
+ * The addresses in the contents are from the folder these are in, and epub.js took them to be
+ * from the package document's: with the contents in a folder (as Sigil has them), an entry for a
+ * place in a chapter led to the chapter's start, and one of two chapters named alike to the first.
+ */
 function patchContents(): void {
-  const proto = (EpubBook as unknown as { prototype: { loadNavigation(packaging: Partial<Packaging>): Promise<unknown> } }).prototype
+  const proto = (EpubBook as unknown as { prototype: ContentsBook }).prototype
   const load = proto.loadNavigation
   proto.loadNavigation = function (packaging) {
-    return load
-      .call(this, packaging)
-      .catch(() => load.call(this, { ncxPath: packaging.ncxPath }))
+    const from = async (files: Partial<Packaging>): ReturnType<typeof load> => {
+      const contents = await load.call(this, files)
+      const file = files.navPath || files.ncxPath
+      const place = (entry: ContentsEntry): void => {
+        const target = file && entry.href ? linkTarget(this, this.resolve(file), entry.href) : null
+        // (some books have them from the package document all the same)
+        if (target && this.spine.get(target)) entry.href = target
+        entry.subitems?.forEach(place)
+      }
+      contents.toc.forEach(place)
+      return contents
+    }
+    return from(packaging)
+      .catch(() => from({ ncxPath: packaging.ncxPath }))
       .catch(() => load.call(this, {}))
   }
 }
