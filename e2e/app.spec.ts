@@ -3020,7 +3020,7 @@ test.describe.serial('Pagewell home-made books', () => {
 
   // 11.png had the address of 1.png put into its own, and wasn't shown; and after a file that the
   // book lists and doesn't have, each picture was the one after it
-  test('each picture of a book is its own, whatever the files are named and whichever is missing', async () => {
+  test('each picture of a book is its own, whatever the files are named and whichever is missing or unnamed', async () => {
     const names = ['none.png', '1.png', '2.png', 'damaged.png', '11.png', '21.png', '112.png', 'Pic 3.png']
     /** Each picture is as wide as its place in the list says. */
     const width = (name: string): number => 20 + 7 * names.indexOf(name)
@@ -3030,7 +3030,7 @@ test.describe.serial('Pagewell home-made books', () => {
     const zip = await JSZip.loadAsync(readFileSync(file))
     const opf = await zip.file('OEBPS/content.opf')!.async('string')
     const listed = names.map((n, i) => `<item id="p${i}" href="${n.replace(' ', '%20')}" media-type="image/png"/>`).join('')
-    zip.file('OEBPS/content.opf', opf.replace('</manifest>', `${listed}<item id="css" href="book.css" media-type="text/css"/></manifest>`))
+    zip.file('OEBPS/content.opf', opf.replace('</manifest>', `<item id="nothing" media-type="image/png"/><item id="percent" href="100%.css" media-type="text/css"/>${listed}<item id="css" href="book.css" media-type="text/css"/></manifest>`))
     zip.file('OEBPS/book.css', '#styled { background: url(11.png) }')
     for (const n of names) if (n !== 'none.png') zip.file(`OEBPS/${n}`, blackPng(width(n), 40))
     const bytes = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' })
