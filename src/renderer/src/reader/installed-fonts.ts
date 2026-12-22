@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { INSTALLED_PREFIX } from '@shared/font-name'
 import type { ChineseScript } from '@shared/language'
-import type { InstalledFont, ReaderSettings } from '@shared/types'
+import type { InstalledFont, InstalledFontList, ReaderSettings } from '@shared/types'
 
 /**
  * The fonts installed on this PC that a page can be set in. The main process reads them from
@@ -35,7 +35,7 @@ interface InstalledFonts {
 
 export const useInstalledFonts = create<InstalledFonts>(() => ({ looked: new Map(), complete: false }))
 
-/** An installed font by its family; null when this PC hasn't got it, undefined until it has been looked for. */
+/** An installed font by its family; null when this PC hasn't got it, undefined until that is known. */
 export function installedFont(family: string): PageFont | null | undefined {
   return useInstalledFonts.getState().looked.get(family)
 }
@@ -93,27 +93,31 @@ function measured(font: InstalledFont): PageFont | null {
   return { ...font, ownMarks, avoid: [...new Set([...font.bitmaps, ...odd])].sort((a, b) => a - b) }
 }
 
-let listed: Promise<InstalledFont[]> | null = null
+let listed: Promise<InstalledFontList> | null = null
 
 /** How long fonts are measured at a stretch, in ms, while the window goes on answering. */
 const STRETCH = 8
 
 /**
  * Looks for installed fonts by their families, or for every one there is, and keeps what is
- * found (useInstalledFonts). No error reaches the page: a list that can't be read is empty.
+ * found (useInstalledFonts). No error reaches the page: a list that can't be read, or not all
+ * of it, says nothing of the fonts it hasn't got, and is asked for again the next time.
  */
 export async function lookForFonts(families?: readonly string[]): Promise<void> {
   const { looked, complete } = useInstalledFonts.getState()
   const wanted = families?.filter((f) => !looked.has(f))
-  if (wanted ? !wanted.length : complete) return
-  listed ??= window.folio.installedFonts().catch(() => [])
-  const fonts = new Map((await listed).map((f) => [f.family, f]))
+  if (wanted ? !wanted.length : complete && listed) return
+  const asked = (listed ??= window.folio.installedFonts())
+  const list = await asked.catch(() => null)
+  if (!list?.whole && listed === asked) listed = null
+  if (!list) return
+  const fonts = new Map(list.fonts.map((f) => [f.family, f]))
   const found = new Map<string, PageFont | null>()
   let since = performance.now()
   for (const family of wanted ?? fonts.keys()) {
     if (looked.has(family)) continue
     const font = fonts.get(family)
-    found.set(family, font ? measured(font) : null)
+    if (font || list.whole) found.set(family, font ? measured(font) : null)
     if (performance.now() - since > STRETCH) {
       await new Promise((resolve) => setTimeout(resolve))
       since = performance.now()

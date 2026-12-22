@@ -55,7 +55,7 @@ const chooseFont = (key: string, style: 'typeStyle' | 'chineseTypeStyle' = 'type
 const keptFont = (name: string): Promise<string | undefined> =>
   ctx.library.evaluate(async (n) => (await window.folio.getLibrary()).settings.reader.customizations[n as 'ming']?.fontFamily, name)
 
-/** What the main process says is installed, after a while: these fonts, or an error. */
+/** What the main process says is installed, after a while: these fonts, all there are, or an error. */
 const installed = (fonts: InstalledFont[] | null, after = 0): Promise<void> =>
   ctx.app.evaluate(
     ({ ipcMain }, [list, ms]) => {
@@ -63,7 +63,7 @@ const installed = (fonts: InstalledFont[] | null, after = 0): Promise<void> =>
       ipcMain.handle('app:installed-fonts', async () => {
         await new Promise((resolve) => setTimeout(resolve, ms))
         if (!list) throw new Error('no fonts today')
-        return list
+        return { fonts: list, whole: true }
       })
     },
     [fonts, after] as const
@@ -140,7 +140,7 @@ test("a font this PC hasn't got shows the type style's own, says so, and stays c
   await expect(reader.locator('.rp-font-note')).toHaveCount(0)
 })
 
-test('without a list of fonts the book opens and the settings show our own', async () => {
+test('without a list of fonts the book opens and the settings show our own, until there is one', async () => {
   await installed(null)
   await importFixtures(ctx.library, ['alice.epub'])
   await chooseFont('local:Courier New')
@@ -152,6 +152,15 @@ test('without a list of fonts the book opens and the settings show our own', asy
   await reader.waitForTimeout(500)
   await expect(reader.locator('.rp-fonts-installed')).toHaveCount(0)
   await expect(reader.locator('.toast')).toHaveCount(0)
+  // it isn't known whether this PC has the font, so nothing says it hasn't
+  await expect(reader.locator('.rp-font-note')).toHaveCount(0)
+  // the list is asked for again when the settings are opened again, and the page takes the font
+  await installed([courier])
+  await reader.click('.rp-close')
+  await reader.click('button[aria-label="閱讀設定"]')
+  await expect.poll(async () => (await pageType(reader)).tenLetters).toBe(6)
+  await reader.click('.rp-expander')
+  await expect(reader.locator('.rp-font.selected')).toHaveAttribute('data-font', 'local:Courier New')
 })
 
 test('a Chinese font without punctuation for vertical lines sets horizontal ones only', async () => {

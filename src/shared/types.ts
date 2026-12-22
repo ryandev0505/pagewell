@@ -203,6 +203,13 @@ export interface InstalledFont {
   bitmaps: number[]
 }
 
+/** The fonts installed on this PC, as far as they could be read. */
+export interface InstalledFontList {
+  fonts: InstalledFont[]
+  /** nothing was kept from being read: a font that isn't here isn't on this PC */
+  whole: boolean
+}
+
 export interface ReaderSettings {
   paper: PaperId
   /** the type style of books in Latin letters (and of Chinese ones, until chineseTypeStyle is set) */
@@ -461,8 +468,8 @@ export interface FolioApi {
   openDefaultApps(): Promise<void>
   /** whether this copy can be the default app (the portable copy, which moves, can't) */
   canBeDefault(): Promise<boolean>
-  /** the fonts in Windows' font folders; none if they can't be read */
-  installedFonts(): Promise<InstalledFont[]>
+  /** the fonts in Windows' font folders */
+  installedFonts(): Promise<InstalledFontList>
   getUpdateStatus(): Promise<UpdateStatus>
   /** ask GitHub now; resolves with the new status */
   checkForUpdates(): Promise<UpdateStatus>

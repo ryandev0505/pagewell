@@ -267,17 +267,17 @@ describe('the fonts installed on this PC', () => {
     writeFileSync(join(folder, 'a.ttc'), file)
     truncateSync(join(folder, 'a.ttc'), 20 * MB)
     writeFileSync(join(folder, 'b.ttf'), fontFile(plain('Sound')))
-    expect((await installedFonts([folder])).map((f) => f.family)).toEqual(['Sound'])
+    expect(await installedFonts([folder])).toMatchObject({ fonts: [{ family: 'Sound' }], whole: false })
     expect(asked).toBeLessThan(33 * MB)
 
     const many = join(root, 'many')
     mkdirSync(many)
     for (let i = 0; i < 9; i++) writeFileSync(join(many, `${i}.ttf`), fontFile(plain(`Font ${i}`)))
     asked = 0
-    expect(await installedFonts([many])).toHaveLength(9)
+    expect(await installedFonts([many])).toMatchObject({ fonts: { length: 9 }, whole: true })
     const third = asked / 3
     asked = 0
-    expect((await installedFonts([many], third)).map((f) => f.family)).toEqual(['Font 0', 'Font 1', 'Font 2'])
+    expect(await installedFonts([many], third)).toMatchObject({ fonts: [{ family: 'Font 0' }, { family: 'Font 1' }, { family: 'Font 2' }], whole: false })
     expect(asked).toBeLessThanOrEqual(third)
   })
 
@@ -313,11 +313,47 @@ describe('the fonts installed on this PC', () => {
     huge.writeUInt32BE(0xfffffff0, 12 + 12)
     writeFileSync(join(machine, 'huge.ttf'), huge)
     writeFileSync(join(user, 'mine.ttf'), font('Mine'))
-    const fonts = await installedFonts([machine, join(root, 'missing'), user])
+    const { fonts, whole } = await installedFonts([machine, join(root, 'missing'), user])
     expect(fonts.map((f) => f.family).sort()).toEqual(['Mine', 'Two Weights'])
+    // (what is no font, or a damaged one, is none this PC could show)
+    expect(whole).toBe(true)
     // its bold has no shapes for vertical lines
     expect(fonts.find((f) => f.family === 'Two Weights')!.vertical).toBe(false)
-    expect(await installedFonts([join(root, 'missing')])).toEqual([])
+  })
+
+  it('says when a font may be missing from the list: a file or a folder that could not be read', async () => {
+    const folder = join(root, 'locked')
+    mkdirSync(folder)
+    writeFileSync(join(folder, 'a.ttf'), fontFile(plain('Open', { GSUB: Buffer.alloc(0) })))
+    writeFileSync(join(folder, 'b.ttf'), fontFile(plain('Held')))
+    writeFileSync(join(folder, 'c.ttf'), '')
+    expect(await installedFonts([folder])).toMatchObject({ fonts: [{ family: 'Open' }, { family: 'Held' }], whole: true })
+
+    /** b.ttf can't be opened, or can't be read once it is open. */
+    const held = (code: string, when: 'open' | 'read' | 'stat'): void => {
+      const error = Object.assign(new Error(code), { code })
+      vi.mocked(open).mockImplementation(async (...args) => {
+        if (!String(args[0]).endsWith('b.ttf')) return openFile(...args)
+        if (when === 'open') throw error
+        const handle = await openFile(...args)
+        handle[when] = (async () => {
+          throw error
+        }) as never
+        return handle
+      })
+    }
+    for (const [code, when] of [['EBUSY', 'open'], ['EPERM', 'open'], ['EBUSY', 'read'], ['EIO', 'stat']] as const) {
+      held(code, when)
+      expect(await installedFonts([folder])).toMatchObject({ fonts: [{ family: 'Open' }], whole: false })
+    }
+    // taken away between the folder's list and the reading of it: it isn't on this PC
+    held('ENOENT', 'open')
+    expect(await installedFonts([folder])).toMatchObject({ fonts: [{ family: 'Open' }], whole: true })
+
+    // a file where the folder should be; and no folder at all, which no PC is without
+    expect(await installedFonts([folder, join(folder, 'a.ttf')])).toMatchObject({ fonts: [{ family: 'Open' }], whole: false })
+    expect(await installedFonts([join(root, 'missing')])).toEqual({ fonts: [], whole: false })
+    expect(await installedFonts([])).toEqual({ fonts: [], whole: false })
   })
 
   it("looks in Windows' folder and in the user's own", () => {

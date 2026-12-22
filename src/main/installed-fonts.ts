@@ -5,7 +5,7 @@
 import { open, readdir } from 'fs/promises'
 import { join } from 'path'
 import { fontName } from '../shared/font-name'
-import type { InstalledFont, Language } from '../shared/types'
+import type { InstalledFont, InstalledFontList, Language } from '../shared/types'
 
 /** Where Windows keeps its fonts, and those a user installed for themselves only. */
 export function fontFolders(env: Record<string, string | undefined> = process.env): string[] {
@@ -235,29 +235,39 @@ function mergeFamilies(faces: InstalledFont[]): InstalledFont[] {
 }
 
 /**
- * The font families in Windows' font folders. A folder or a file that can't be read, or
- * isn't what it says, gives no fonts, and no error.
+ * The font families in Windows' font folders. A file that isn't what it says gives no fonts,
+ * and no error; nor does a folder or a file that can't be read, but then the list isn't whole.
  */
-export async function installedFonts(folders = fontFolders(), mostInAll = MOST_IN_ALL): Promise<InstalledFont[]> {
+export async function installedFonts(folders = fontFolders(), mostInAll = MOST_IN_ALL): Promise<InstalledFontList> {
   const faces: InstalledFont[] = []
+  let whole = true
+  // (a folder that was never made, and a font taken away meanwhile, are not on this PC)
+  const disk = <T>(work: Promise<T>): Promise<T> =>
+    work.catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT') whole = false
+      throw error
+    })
   let leftInAll = mostInAll
   for (const folder of folders) {
-    const files = await readdir(folder).catch(() => [] as string[])
+    const files = await disk(readdir(folder)).catch(() => [] as string[])
     for (const file of files) {
       if (!FONT_FILE.test(file)) continue
-      const handle = await open(join(folder, file), 'r').catch(() => null)
+      const handle = await disk(open(join(folder, file), 'r')).catch(() => null)
       if (!handle) continue
       let left = MOST_OF_A_FILE
       try {
         const read: Read = async (at, length) => {
-          if (length > Math.min(left, leftInAll)) throw new Error(`too much to read in ${file}`)
+          if (length > Math.min(left, leftInAll)) {
+            whole = false
+            throw new Error(`too much to read in ${file}`)
+          }
           left -= length
           leftInAll -= length
           const buffer = Buffer.alloc(length)
-          const { bytesRead } = await handle.read(buffer, 0, length, at)
+          const { bytesRead } = await disk(handle.read(buffer, 0, length, at))
           return buffer.subarray(0, bytesRead)
         }
-        faces.push(...(await readFontFile(read, (await handle.stat()).size)))
+        faces.push(...(await readFontFile(read, (await disk(handle.stat())).size)))
       } catch {
         // (cut short: it hasn't even the start of a font)
       } finally {
@@ -265,5 +275,6 @@ export async function installedFonts(folders = fontFolders(), mostInAll = MOST_I
       }
     }
   }
-  return mergeFamilies(faces)
+  // (no PC is without a font: none at all is a folder looked for in the wrong place)
+  return { fonts: mergeFamilies(faces), whole: whole && faces.length > 0 }
 }

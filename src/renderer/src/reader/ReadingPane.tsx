@@ -297,6 +297,8 @@ export function ReadingPane(): React.JSX.Element {
   const chosenFont = installedFamily(chosenKey)
   const found = useInstalledFonts((s) => (chosenFont === null ? undefined : s.looked.get(chosenFont)))
   const fontNote = found === null ? 'fontMissing' : found && chinese?.vertical && !setsVerticalLines(style.fontFamily) ? 'fontNotVertical' : null
+  // (looked for again, if the PC's fonts couldn't be read when the book opened)
+  useEffect(() => void lookForFonts(chosenFont === null ? [] : [chosenFont]), [chosenFont])
 
   // Esc or a click on the page closes the pane
   useEffect(() => {
