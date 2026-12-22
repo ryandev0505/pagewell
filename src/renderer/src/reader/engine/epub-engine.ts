@@ -167,7 +167,12 @@ function stripHash(href: string): string {
 }
 
 function basename(href: string): string {
-  const clean = decodeURIComponent(stripHash(href))
+  let clean = stripHash(href)
+  try {
+    clean = decodeURIComponent(clean)
+  } catch {
+    // (a % that is only a %)
+  }
   return clean.slice(clean.lastIndexOf('/') + 1)
 }
 
