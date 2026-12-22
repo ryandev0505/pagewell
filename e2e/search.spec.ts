@@ -15,7 +15,8 @@ const BODY = `<p class="first"><span class="cap">O</span>nce more the <i>Pequod<
 <p>A page <span class="pagenum">[Pg 12]</span>of the log, and a <span class="gone">secret harbour</span>.</p>
 <p>The Rhine sweats<br/>Oil and tar</p><p>The end of one</p><p>paragraph.</p>
 <p><ruby>花<rp>(</rp><rt>ㄏㄨㄚ</rt><rp>)</rp></ruby><ruby>瓣<rp>(</rp><rt>ㄅㄢˋ</rt><rp>)</rp></ruby>落了。</p>
-<header>upper</header><footer>lower</footer><div>inward<hr/>bound</div><p>Fair<script>var fairweather = 1</script> weather.</p>`
+<header>upper</header><footer>lower</footer><div>inward<hr/>bound</div><p>Fair<script>var fairweather = 1</script> weather.</p>
+<table><tr><td>Monday</td><td>calm seas</td></tr><tr><td>Tuesday</td><td>a gale</td></tr></table>`
 
 // As Project Gutenberg's 紅樓夢 has it, in both sets of characters; and as a Simplified book does
 const CHINESE = `<p>寶玉听了，忙笑道：「林妹妹來了。」眾人都笑起來，說這話說得有趣，不知是從那里學來的。</p>
@@ -93,6 +94,17 @@ test('finds what is typed, whatever stands among the words in the file, and goes
     })
     expect(words).toEqual(['the Pequod sailed'])
     await expect(reader.locator('g.folio-search, g[ref="folio-search"]').first()).toBeAttached()
+    // ...in a table too, whose rows have no <tbody> in the file and one on the page
+    expect(await marked('a gale')).toEqual(['a gale'])
+    await reader.locator('.result-row').click()
+    await expect
+      .poll(() =>
+        reader.evaluate(() => {
+          const engine = (window as any).__folioReader.getEngine()
+          return engine.searchMark && engine.rendition.getContents().map((c: any) => c.range(engine.searchMark)?.toString()).filter(Boolean)
+        })
+      )
+      .toEqual(['a gale'])
   } finally {
     await app.close()
   }
