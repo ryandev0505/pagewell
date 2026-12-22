@@ -11,6 +11,7 @@ import {
   rmSync,
   statSync,
   unlinkSync,
+  utimesSync,
   watch,
   writeFileSync
 } from 'fs'
@@ -137,14 +138,20 @@ function sleepSync(ms: number): void {
  * Write JSON via a temp file + rename. On Windows the rename can fail with
  * EPERM/EBUSY while antivirus or the indexer holds the target, so retry and
  * finally fall back to copying over it. Never throws: returns why it failed, or null.
+ * `changedAt`: the time the file is given as its last change, instead of now.
  */
-function writeJsonSafe(path: string, json: string): SaveFailure | null {
+function writeJsonSafe(path: string, json: string, changedAt = 0): SaveFailure | null {
   const tmp = `${path}.tmp`
   try {
     writeFileSync(tmp, json, 'utf8')
   } catch (err) {
     console.error('Failed to write', tmp, err)
     return saveFailureOf(errorCode(err))
+  }
+  try {
+    if (changedAt) utimesSync(tmp, changedAt / 1000, changedAt / 1000)
+  } catch (err) {
+    console.warn('Could not set the time of', tmp, err)
   }
   for (let attempt = 0; attempt < 4; attempt++) {
     try {
@@ -651,7 +658,9 @@ export class LibraryStore {
         const from = join(this.dataDir, name)
         const to = join(dir, 'data', name)
         try {
-          if (statSync(from).mtimeMs <= statSync(to).mtimeMs) continue
+          // (a file merged, or brought by a sync client, has the time it was changed elsewhere)
+          const { mtimeMs, ctimeMs } = statSync(from)
+          if (Math.max(mtimeMs, ctimeMs) <= statSync(to).mtimeMs) continue
         } catch {
           // no copy yet today
         }
@@ -830,22 +839,6 @@ export class LibraryStore {
       if (existsSync(otherFile)) throw new Error(`Cannot read ${otherFile}`)
       return 0
     }
-    const changedAt = (path: string): number => {
-      try {
-        return statSync(path).mtimeMs
-      } catch {
-        return 0
-      }
-    }
-    // when a book's data here last changed, as it was before this merge wrote it: the other
-    // library can have two books with the one file
-    const dataChanged = new Map<string, number>()
-    const takeData = (id: string, from: string, sameFile: boolean): void => {
-      const here = dataChanged.get(id) ?? changedAt(join(this.dataDir, `${id}.json`))
-      const there = changedAt(from)
-      this.takeBookData(id, from, there > here, sameFile)
-      dataChanged.set(id, Math.max(here, there))
-    }
     const idMap = new Map<string, string>()
     let added = 0
     for (const book of other.books) {
@@ -861,7 +854,7 @@ export class LibraryStore {
           const { id: _id, fileName: _f, hash: _h, hasCover: _c, coverVersion: _v, ...rest } = book
           Object.assign(mine, rest)
         }
-        takeData(mine.id, otherData, mine.hash === book.hash)
+        this.takeBookData(mine.id, otherData, mine.hash === book.hash)
         if (!mine.hasCover && book.hasCover && existsSync(otherCover)) {
           copyFileSync(otherCover, this.coverPath(mine.id))
           mine.hasCover = true
@@ -876,7 +869,7 @@ export class LibraryStore {
         copyFileSync(from, join(this.booksDir, book.fileName))
       }
       if (existsSync(otherCover)) copyFileSync(otherCover, this.coverPath(book.id))
-      takeData(book.id, otherData, true)
+      this.takeBookData(book.id, otherData, true)
       this.state.books.push({ ...book })
       idMap.set(book.id, book.id)
       added++
@@ -899,7 +892,7 @@ export class LibraryStore {
    * be read, on either side, or written here is an error: with sync on, the reader would find
    * highlights missing.
    */
-  private takeBookData(id: string, from: string, theirsNewer: boolean, sameFile: boolean): void {
+  private takeBookData(id: string, from: string, sameFile: boolean): void {
     let read = readTextFile(from)
     // missing or damaged: its last good copy, as its own library shows the book
     if (read.kind === 'missing' || (read.kind === 'ok' && !isBookDataShape(parseJson(read.text)))) read = readTextFile(`${from}.bak`)
@@ -907,6 +900,14 @@ export class LibraryStore {
     const theirs = read.kind === 'ok' ? parseJson(read.text) : undefined
     if (read.kind === 'missing' || !isBookDataShape(theirs)) return
     const file = join(this.dataDir, `${id}.json`)
+    const changedAt = (path: string): number => {
+      try {
+        return statSync(path).mtimeMs
+      } catch {
+        return 0
+      }
+    }
+    const [here, there] = [changedAt(file), changedAt(from) || changedAt(`${from}.bak`)]
     let json = read.text
     if (existsSync(file) || existsSync(`${file}.bak`)) {
       // (this also keeps the last good copy of it, and moves a damaged one aside)
@@ -915,10 +916,12 @@ export class LibraryStore {
       if (issue && !issue.keptAs) throw new Error(`Cannot read ${file}`)
       this.bookDataIssues.delete(id)
       this.bookData.delete(id)
-      json = JSON.stringify(mergeBookData(mine, bookDataFrom(theirs), theirsNewer, sameFile))
+      json = JSON.stringify(mergeBookData(mine, bookDataFrom(theirs), there > here, sameFile))
       if (json === JSON.stringify(mine)) return
     }
-    const failure = writeJsonSafe(file, json)
+    // with the time it was last changed by the reader, not by this merge: the place in it is
+    // compared by that time with the next PC's
+    const failure = writeJsonSafe(file, json, Math.max(here, there))
     if (failure) throw new Error(`Cannot write ${file}: ${failure}`)
   }
 

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -148,7 +148,7 @@ describe('turning sync on where both libraries have the book', () => {
   const dataFile = (root: string, id: string): string => join(root, 'data', `${id}.json`)
   const onDisk = (root: string, id: string): BookData => JSON.parse(readFileSync(dataFile(root, id), 'utf8'))
   /** When a data file was last changed: the time decides whose place is kept. */
-  const changed = (root: string, id: string, minute: number): void => utimesSync(dataFile(root, id), 1_800_000_000 + minute * 60, 1_800_000_000 + minute * 60)
+  const changed = (root: string, id: string, minute: number): void => utimesSync(dataFile(root, id), 1_700_000_000 + minute * 60, 1_700_000_000 + minute * 60)
 
   /** A library with the one file (each library has its own id for it) and this data of it, last changed at `minute`. */
   async function library(root: string, data: Partial<BookData> | null, minute: number, bytes = 'the same file'): Promise<string> {
@@ -192,6 +192,46 @@ describe('turning sync on where both libraries have the book', () => {
       expect(ids(onDisk(pcA, here).annotations)).toEqual(['2'])
     })
   }
+
+  for (const folder of ['an empty folder', 'a folder with the book']) {
+    for (const order of ['123', '132', '213', '231', '312', '321']) {
+      it(`three PCs turn sync on, one after another (${order}), in ${folder}: the place and choices of the last read, all highlights`, async () => {
+        // (each library's own times; between the merges, the merges alone set them)
+        const all: Partial<BookData>[] = ['folder', 'PC 1', 'PC 2', 'PC 3'].map((who, i) => ({
+          location: who, progress: i / 10, readAloud: who, pdfScale: who, rightToLeft: i % 2 === 0, chinese: { vertical: i % 2 === 0, traditional: i > 2 }, annotations: [mark(String(i))]
+        }))
+        const has = folder === 'a folder with the book'
+        let id = has ? await library(pcB, all[0], 1) : ''
+        for (const pc of order) {
+          rmSync(pcA, { recursive: true, force: true })
+          const here = await library(pcA, all[Number(pc)], 10 * Number(pc))
+          turnOn()
+          id ||= here
+        }
+        const { annotations, bookmarks: _b, ...rest } = new LibraryStore(pcB).getBookData(id)
+        const { annotations: _a, ...last } = all[3]
+        expect(rest).toEqual(last)
+        expect(ids(annotations)).toEqual(has ? ['0', '1', '2', '3'] : ['1', '2', '3'])
+      })
+    }
+  }
+
+  it('a book only copied over has the time of its own file, not of the merge', async () => {
+    const id = await library(pcA, { location: 'PC' }, 5)
+    turnOn()
+    expect(statSync(dataFile(pcB, id)).mtimeMs).toBe(statSync(dataFile(pcA, id)).mtimeMs)
+  })
+
+  it('today’s copy of a book has what a merge brought, whose file is older than the copy', async () => {
+    const id = await library(pcB, { annotations: [mark('1')] }, 1)
+    await library(pcA, { annotations: [mark('2')] }, 2)
+    const store = new LibraryStore(pcB, 'en', { backupDir: src })
+    store.snapshot()
+    turnOn()
+    store.snapshot()
+    const [day] = readdirSync(src).filter((n) => /^\d{4}-/.test(n))
+    expect(ids(JSON.parse(readFileSync(join(src, day, 'data', `${id}.json`), 'utf8')).annotations)).toEqual(['1', '2'])
+  })
 
   it('what was chosen for the book on one side only is kept, and the newer file’s where both chose', async () => {
     const id = await library(pcB, { location: 'folder', progress: 0.6, readAloud: 'sentence', chinese: { vertical: true, traditional: false, asked: true }, rightToLeft: true, pdfScale: '1.5' }, 1)
