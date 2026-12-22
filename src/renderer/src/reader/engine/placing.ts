@@ -338,7 +338,7 @@ export async function placeMarks(book: PlacingBook, requests: PlaceRequest[], on
       indexes.push(index)
       texts.push(text)
     }
-    const place = findQuote(quote, texts.map((x) => x.folded), indexes.map((index) => (index === at ? expected : undefined)), { fuzzy: true })
+    const place = findQuote(quote, texts.map((x) => x.folded), indexes.map((index) => (index === at ? expected : undefined)), { fuzzy: !request.exact })
     if (place) found(mark, indexes[place.chapter], texts[place.chapter], place.start, place.end)
   }
 

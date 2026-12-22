@@ -492,6 +492,8 @@ interface Placing {
   checked: Set<number>
   /** those looked for: not again at every chapter, whatever came of it */
   lookedFor: Set<string>
+  /** ...and those not found when this copy was open before, once the others are seen to */
+  lostToo: boolean
   /** those made since */
   made: Set<string>
 }
@@ -501,7 +503,7 @@ let placing: Placing | null = null
 /** The search in the book as it is open now (opened again, it starts anew). */
 function placingNow(): Placing {
   if (placing?.engine !== engine) {
-    placing = { engine, running: null, again: false, toCheck: new Set(), checked: new Set(), lookedFor: new Set(), made: new Set() }
+    placing = { engine, running: null, again: false, toCheck: new Set(), checked: new Set(), lookedFor: new Set(), lostToo: false, made: new Set() }
   }
   return placing!
 }
@@ -510,8 +512,9 @@ function placingNow(): Placing {
  * Finds where the words of highlights and bookmarks are in this copy of the book, of those not
  * known to be at their CFI in it: made in another copy, or before our conversion of the book
  * changed, or before quotes were kept (theirs are taken now). Each once, after the book opens.
- * `chapter`: a chapter being shown, whose marks are looked at once more. Nothing here is an edit
- * of them: updatedAt stays (takeAnchors).
+ * `chapter`: a chapter being shown, whose marks are looked at once more. Last come those that
+ * weren't found when this copy was open before: that can have been a mistake, or another PC's.
+ * Nothing here is an edit of them: updatedAt stays (takeAnchors).
  */
 export function anchorMarks(chapter = -1): Promise<void> {
   const now = placingNow()
@@ -524,11 +527,15 @@ export function anchorMarks(chapter = -1): Promise<void> {
     do {
       now.again = false
       await placeOnce(now).catch((err: unknown) => console.warn('highlights: could not look for their words', err))
+      if (!now.again && !now.lostToo) now.again = now.lostToo = true
     } while (now.again && now === placing)
     now.running = null
   })()
   return now.running
 }
+
+/** So many of the highlights that weren't found before are looked for with letters changed too, which takes longest. */
+const LOST_LOOKED_FOR = 100
 
 async function placeOnce(now: Placing): Promise<void> {
   const e = now.engine
@@ -538,10 +545,13 @@ async function placeOnce(now: Placing): Promise<void> {
   now.toCheck = new Set()
   for (const c of chapters) now.checked.add(c)
   const { annotations, bookmarks, locationsVersion } = useReader.getState().data
+  let lost = 0
   const request = (x: Mark, page: boolean, text: string | undefined): PlaceRequest | null => {
-    if (!x.cfi || !text || x.lostIn === key) return null
+    if (!x.cfi || !text) return null
     const here = x.anchoredIn === key
-    if (!(chapters.has(sectionOfCfi(x.cfi)) && (x.quote || !here)) && (here || now.lookedFor.has(x.id))) return null
+    const notFound = x.lostIn === key
+    const shown = chapters.has(sectionOfCfi(x.cfi)) && (x.quote || !here)
+    if (notFound ? !now.lostToo || now.lookedFor.has(x.id) : !shown && (here || now.lookedFor.has(x.id))) return null
     return {
       id: x.id,
       cfi: x.cfi,
@@ -551,8 +561,9 @@ async function placeOnce(now: Placing): Promise<void> {
       progress: x.progress,
       here,
       made: now.made.has(x.id),
+      exact: notFound && ++lost > LOST_LOOKED_FOR,
       // (the book's locations are taken again when its file is replaced, or our conversion changes)
-      changed: x.anchoredIn ? (x.anchoredIn.startsWith(`${key.split('/')[0]}/`) ? 'maybe' : 'file') : locationsVersion === LOCATIONS_VERSION ? undefined : 'maybe'
+      changed: x.anchoredIn ? (x.anchoredIn.startsWith(`${key.split('/')[0]}/`) ? 'maybe' : 'file') : locationsVersion === LOCATIONS_VERSION && !notFound ? undefined : 'maybe'
     }
   }
   const items = [...annotations.map((a) => request(a, false, a.text)), ...bookmarks.map((b) => request(b, true, b.excerpt))].filter((x): x is PlaceRequest => !!x)

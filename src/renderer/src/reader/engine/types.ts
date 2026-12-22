@@ -161,6 +161,8 @@ export interface PlaceRequest {
   made?: boolean
   /** its CFI was seen to be right in this very copy */
   here?: boolean
+  /** looked for only as they were, not with letters changed */
+  exact?: boolean
   /** without a quote: whether the book changed since its CFI was right. It may have; or this is another file */
   changed?: 'maybe' | 'file'
 }
