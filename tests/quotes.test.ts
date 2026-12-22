@@ -62,6 +62,12 @@ describe('quoteAt and pageQuoteAt', () => {
     expect(Array.from(quote.suffix)).toHaveLength(QUOTE_CONTEXT)
   })
 
+  it('leaves a space at the ends of the words to the text around them', () => {
+    const quote = quoteAt(chapter, start, chapter.text.indexOf('wo\u00adrds'))
+    expect(quote.exact).toBe('The highlighted')
+    expect(quote.suffix.startsWith(' words here.')).toBe(true)
+  })
+
   it('has no text before the start of a chapter, nor after its end', () => {
     const all = quoteAt(chapter, 0, chapter.text.length)
     expect(all.prefix).toBe('')
@@ -171,16 +177,76 @@ describe('findQuote', () => {
     const folded = foldWithPlaces(text)
     expect(findQuote(quote, [folded], [undefined], { fuzzy: true })?.start).toBe(second)
     // the same words in the same words: told by where they were, if clearly nearer one of them
-    const bare = { exact: refrain.trim(), prefix: '', suffix: '' }
-    expect(findQuote(bare, [folded], [second + 5], { fuzzy: true })?.start).toBe(second)
-    expect(findQuote(bare, [folded], [undefined], { fuzzy: true })).toBeNull()
+    const chorus = 'Heave away, my rolling king, heave away, haul away, bound for South Australia. '
+    const song = foldWithPlaces(chapter(0, 10) + chorus.repeat(2) + chapter(10, 20) + chorus.repeat(2))
+    const line = { exact: 'my rolling king', prefix: 'bound for South Australia. Heave away, ', suffix: ', heave away, haul away, bound fo' }
+    const last = song.from[song.text.lastIndexOf(fold(line.exact))]
+    expect(findQuote(line, [song], [last + 5], { fuzzy: true })?.start).toBe(last)
+    expect(findQuote(line, [song], [undefined], { fuzzy: true })).toBeNull()
   })
 
-  it('finds a quote without the text around it only if it is there once (strict)', () => {
-    const text = chapter(0, 30)
-    expect(findQuote({ exact: words, prefix: '', suffix: '' }, [foldWithPlaces(text)], [undefined], { fuzzy: false, strict: true })).not.toBeNull()
-    const twice = chapter(0, 10) + 'Twice over, these words. ' + chapter(10, 20) + 'Twice over, these words. '
-    expect(findQuote({ exact: 'Twice over, these words.', prefix: '', suffix: '' }, [foldWithPlaces(twice)], [undefined], { fuzzy: false, strict: true })).toBeNull()
+  it('finds a quote without the text around it only in the whole book, and only if it is there once', () => {
+    const quote = { exact: words, prefix: '', suffix: '' }
+    const text = foldWithPlaces(chapter(0, 30))
+    expect(findQuote(quote, [text], [undefined], { fuzzy: false, whole: true })).not.toBeNull()
+    // (some chapters of it say nothing of the others)
+    expect(findQuote(quote, [text], [undefined], { fuzzy: false })).toBeNull()
+    const twice = foldWithPlaces(chapter(0, 10) + 'Twice over, these words. ' + chapter(10, 20) + 'Twice over, these words. ')
+    expect(findQuote({ exact: 'Twice over, these words.', prefix: '', suffix: '' }, [twice], [undefined], { fuzzy: false, whole: true })).toBeNull()
+    // (nor a word or two)
+    expect(findQuote({ exact: words.slice(0, 7), prefix: '', suffix: '' }, [text], [undefined], { fuzzy: false, whole: true })).toBeNull()
+  })
+
+  it('does not take a few letters at a chapter’s start or end for the text around the words', () => {
+    // the words are three letters into their chapter, or before its end; the passage is gone, and
+    // the same words stand elsewhere after the same three letters, among other text
+    const text = foldWithPlaces(`${chapter(0, 10)}And so she said nothing of it to the keeper. ${chapter(10, 20)}`)
+    const start = { exact: 'she said', prefix: 'So ', suffix: ' that the pear trees were hers, a' }
+    const end = { exact: 'nothing of it', prefix: 'and the harbour master heard them', suffix: ' to' }
+    for (const quote of [start, end]) {
+      expect(findQuote(quote, [text], [undefined], { fuzzy: true }), quote.exact).toBeNull()
+      expect(findQuote(quote, [text], [undefined], { fuzzy: false, whole: true }), quote.exact).toBeNull()
+    }
+    // at the start or the end of a chapter that has them, they are found by the other side
+    const there = foldWithPlaces(`So she said that the pear trees were hers, and no one spoke. ${chapter(10, 20)}`)
+    expect(findQuote(start, [text, there], [undefined, undefined], { fuzzy: true })).toMatchObject({ chapter: 1, start: 3 })
+  })
+
+  it('finds one letter among hundreds of the same, or none of them', () => {
+    // (道 is in the chapter 400 times before its place, and the first of them were all that was looked at)
+    const text = '他說道好。'.repeat(400) + '此開卷第一回也。作者自云道曾歷過一番夢幻之後，故將真事隱去，而借通靈說此石頭記一書也。'
+    const at = text.indexOf('云道') + 1
+    const quote = { exact: '道', prefix: text.slice(at - 12, at), suffix: text.slice(at + 1, at + 33) }
+    expect(findQuote(quote, [foldWithPlaces(text)], [undefined], { fuzzy: true })?.start).toBe(at)
+    // too many like it: none, rather than one of those looked at
+    const many = { exact: '道', prefix: '好。他說道好。他說道好。他說', suffix: '好。他說道好。他說道好。他說道好。' }
+    expect(findQuote(many, [foldWithPlaces(text)], [undefined], { fuzzy: true })).toBeNull()
+  })
+
+  it('does not take a part of another word for a word', () => {
+    // (Pride and Prejudice: the text after each is the same but for the letter that ends the word)
+    const text = 'You must indeed go and see Mr. Bingley when he comes into the neighbourhood. It is more than I engage for.'
+    const quote = { exact: 'come', prefix: 'oung men of four thousand a year', suffix: ' into the neighbourhood. It will' }
+    expect(findQuote(quote, [foldWithPlaces(text)], [undefined], { fuzzy: true })).toBeNull()
+    const contents = { exact: 'Chapter I', prefix: '', suffix: ' Chapter II Chapter III Chapter IV' }
+    expect(findQuote(contents, [foldWithPlaces('Chapter II Chapter III Chapter IV Chapter V')], [undefined], { fuzzy: true })).toBeNull()
+    // part of a word is found in that word
+    const part = quoteOf(text, 'neighbour')
+    expect(findQuote(part, [foldWithPlaces(`So it is. ${text}`)], [undefined], { fuzzy: true })).toMatchObject({ fuzzy: false })
+  })
+
+  it('reads the text around the words from the words on, not somewhere near them', () => {
+    // (Moby-Dick: the B of "Begin Reading", in one edition's contents, on the b of "It will be seen")
+    const text = 'EXTRACTS. (Supplied by a Sub-Sub-Librarian). It will be seen that this mere painstaking burrower'
+    const quote = { exact: 'B', prefix: 'upplied by a Sub-Sub-Librarian) ', suffix: 'egin Reading Moby-Dick Show deta' }
+    expect(findQuote(quote, [foldWithPlaces(text)], [undefined], { fuzzy: true })).toBeNull()
+  })
+
+  it('does not take other text for the text around the words, though half its letters are the same', () => {
+    // (two sentences of Pride and Prejudice: the letters after "Bingley", 0.5 alike in order)
+    const quote = { exact: 'Mr. Bingley', prefix: 'to be sure, and I dare say that ', suffix: ' and his sisters were at the ball' }
+    const elsewhere = foldWithPlaces(`${chapter(0, 5)}She had seen it coming, she thought, when Mr. Bingley at last assured her at the hall. ${chapter(5, 10)}`)
+    expect(findQuote(quote, [elsewhere], [undefined], { fuzzy: true })).toBeNull()
   })
 
   it('finds a word or two of Chinese only where the text around them agrees', () => {

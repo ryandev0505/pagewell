@@ -2450,7 +2450,7 @@ export class EpubEngine implements ReaderEngine {
         indexes.push(index)
         chapters.push(text.folded)
       }
-      const found = findQuote(quote, chapters, indexes.map((index) => (index === at ? expected : undefined)), { fuzzy: !request.strict, strict: request.strict })
+      const found = findQuote(quote, chapters, indexes.map((index) => (index === at ? expected : undefined)), { fuzzy: !request.strict })
       if (found) await place(request, indexes[found.chapter], found.start, found.end, found.fuzzy)
       else rest.push(request)
       await new Promise((resolve) => setTimeout(resolve, 0))
@@ -2487,7 +2487,7 @@ export class EpubEngine implements ReaderEngine {
         const text = await textOf(x.index)
         if (!text) continue
         // (the text around it agrees, where there is some to agree)
-        const found = findQuote(x.request.quote, [text.folded], [undefined], { fuzzy: false, strict: x.request.strict })
+        const found = findQuote(x.request.quote, [text.folded], [undefined], { fuzzy: false, whole: true })
         if (found) await place(x.request, x.index, found.start, found.end, false)
       }
       for (const request of rest) if (!placed.has(request.id)) placed.set(request.id, { state: 'lost' })

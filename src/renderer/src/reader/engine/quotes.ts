@@ -90,6 +90,9 @@ const tail = (text: string, n: number): string => (n > 0 ? Array.from(text).slic
 /** The quote of the chapter's text from `start` to `end`. */
 export function quoteAt(chapter: ChapterText, start: number, end: number): TextQuote {
   const { text } = chapter
+  // (a space at its ends is the text's around it)
+  while (start < end && SPACE.test(text[start])) start++
+  while (end > start && SPACE.test(text[end - 1])) end--
   return {
     exact: tidy(text.slice(start, end)).trim(),
     prefix: tail(tidy(text.slice(Math.max(0, start - REACH), start)), QUOTE_CONTEXT),
@@ -135,6 +138,8 @@ function foldLetter(letter: string): string {
 /** A text as fold() has it, and where each of its letters is in the text. */
 export interface FoldedText {
   text: string
+  /** the text itself */
+  source: string
   /** where the letter each code unit of `text` comes from starts, and ends, in the text */
   from: Int32Array
   to: Int32Array
@@ -156,7 +161,7 @@ export function foldWithPlaces(text: string): FoldedText {
     out += folded
     i = next
   }
-  return { text: out, from: Int32Array.from(from), to: Int32Array.from(to) }
+  return { text: out, source: text, from: Int32Array.from(from), to: Int32Array.from(to) }
 }
 
 /** Text as two copies of a book are compared in (foldLetter). */
@@ -193,18 +198,22 @@ export function sameStart(pageText: string, excerpt: string): boolean {
 export const FIND = {
   /** words told apart from other words alike only by the text around them: fewer letters than this */
   alone: 8,
-  /** what the text on each side must agree in, at least, for words alike to be told apart by it */
+  /** the text around words tells something from this many letters on (on one side, or both together)... */
+  contextLetters: 12,
+  /** ...and is the text that was around them if it agrees this far at least */
+  contextAgrees: 0.8,
+  /** of two places alike, the one whose text around agrees this much better is taken (likeness)... */
   contextGap: 0.25,
+  /** ...or if both agree as well as each other (within so much), the one nearer to where the words were... */
+  contextSame: 0.05,
+  /** ...if it is this much nearer */
+  nearer: 0.5,
   /** words not found as they were are looked for with at most this share of letters changed... */
   errors: 0.2,
-  /** ...if they have this many letters at least... */
+  /** ...if they have this many letters at least */
   fuzzyFrom: 12,
-  /** ...and the text before or after them agrees this far at least */
-  fuzzyContext: 0.5,
-  /** of two places alike, the nearer to where the words were is taken if it is this much nearer */
-  nearer: 0.5,
-  /** at most this many places of the same words are weighed in a chapter */
-  most: 100
+  /** more places of the same words in a chapter (a letter, a comma) aren't weighed: not found */
+  most: 300
 }
 
 /** A place a quote's words were found at: in which of the chapters looked in, and where (text offsets). */
@@ -216,36 +225,60 @@ export interface QuoteFound {
   fuzzy: boolean
 }
 
-interface Place {
+interface Place extends Around {
   chapter: number
   /** in the folded text */
   start: number
   end: number
   errors: number
-  /** how far the text on each side agrees with the quote's, on the whole: 0 to 1, or -1 when it has none */
-  context: number
-  /** ...on the side that agrees better */
-  agrees: number
   /** from where the words were, in the text, if that is known */
   distance: number
 }
 
-/** How far a text agrees with a short one: 1 the same, 0 not at all (approximate matching). */
-function agreement(text: string, short: string): number {
-  if (!short) return -1
-  if (!text) return 0
-  const best = search(text, short, short.length)
-  const errors = best.length ? Math.min(...best.map((m) => m.errors)) : short.length
-  return 1 - errors / short.length
+/** How the text around a place agrees with the text a quote had around it: 1 the same, 0 not at all. */
+interface Around {
+  /** on the whole (0 when the quote has none) */
+  context: number
+  /** where it agrees best, of what is long enough to tell: a side, or both together; -1 when nothing is */
+  agrees: number
 }
 
-/** How far the text around a place agrees with the quote's prefix and suffix: on the whole, and on the better side. */
-function contextAt(text: string, start: number, end: number, prefix: string, suffix: string): { context: number; agrees: number } {
-  const before = agreement(text.slice(Math.max(0, start - prefix.length - 8), start), prefix)
-  const after = agreement(text.slice(end, end + suffix.length + 8), suffix)
-  const known = [before, after].filter((x) => x >= 0)
-  if (!known.length) return { context: -1, agrees: -1 }
-  return { context: known.reduce((a, b) => a + b, 0) / known.length, agrees: Math.max(...known) }
+/** Letters of the scripts that part their words with spaces, and digits. */
+const IN_WORD = /[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{Script=Arabic}\p{Script=Hebrew}\p{Nd}]/u
+
+/** Whether two letters, one after the other, are in one word. */
+const joined = (a: string | undefined, b: string | undefined): boolean => IN_WORD.test(a ?? '') && IN_WORD.test(b ?? '')
+
+/**
+ * How many letters of the text beside a quote's words are beside a place, both read from the
+ * words outward: those it has, less the letters put in, left out or changed (edit distance).
+ */
+function lettersBeside(text: string, beside: string): number {
+  const room = Math.min(text.length, beside.length + 8)
+  let row = Array.from({ length: room + 1 }, (_, i) => i)
+  for (let i = 1; i <= beside.length; i++) {
+    const next = [i]
+    for (let j = 1; j <= room; j++) next.push(Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (beside[i - 1] === text[j - 1] ? 0 : 1)))
+    row = next
+  }
+  return beside.length - Math.min(beside.length, ...row)
+}
+
+const backwards = (text: string): string => text.split('').reverse().join('')
+
+/**
+ * How far the text around a place agrees with the quote's prefix and suffix. A few letters agree
+ * by chance: at a chapter's start or end, where a side has only those, they tell nothing alone.
+ */
+function around(text: string, start: number, end: number, prefix: string, suffix: string): Around {
+  const before = lettersBeside(backwards(text.slice(Math.max(0, start - prefix.length - 8), start)), backwards(prefix))
+  const after = lettersBeside(text.slice(end, end + suffix.length + 8), suffix)
+  const both = prefix.length + suffix.length
+  const telling = ([[before, prefix.length], [after, suffix.length], [before + after, both]] as const).filter(([, letters]) => letters >= FIND.contextLetters)
+  return {
+    context: both ? (before + after) / both : 0,
+    agrees: Math.max(-1, ...telling.map(([agreeing, letters]) => agreeing / letters))
+  }
 }
 
 /** One place of each group of places that overlap: the one whose context agrees best. */
@@ -262,16 +295,24 @@ function apart(places: Place[]): Place[] {
 }
 
 /**
- * The one place of several the words must be at: the best agreeing by the text around them,
- * by a clear margin; or, among those agreeing alike, the one clearly nearest where the words
- * were. None when they can't be told apart.
+ * How well the text around a place agrees, to tell it from others: on the whole, and on its better
+ * side. (An edition changes the text on one side of the words, and leaves the other as it was;
+ * the lines of a refrain are half alike on both.)
+ */
+const likeness = (p: Place): number => p.context + p.agrees
+
+/**
+ * The one place of several the words must be at: the best agreeing by the text around them, by
+ * a clear margin; or, among those agreeing the same (a passage there twice), the one clearly
+ * nearest where the words were. None when they can't be told apart.
  */
 function choose(places: Place[]): Place | null {
   if (places.length <= 1) return places[0] ?? null
-  const ranked = [...places].sort((a, b) => a.errors - b.errors || b.context - a.context)
+  const ranked = [...places].sort((a, b) => a.errors - b.errors || likeness(b) - likeness(a))
   const [best, second] = ranked
-  if (best.errors < second.errors || best.context - second.context >= FIND.contextGap) return best
-  const alike = ranked.filter((p) => p.errors === best.errors && best.context - p.context < FIND.contextGap)
+  if (best.errors < second.errors || likeness(best) - likeness(second) >= FIND.contextGap) return best
+  const alike = ranked.filter((p) => p.errors === best.errors && likeness(best) - likeness(p) < FIND.contextGap)
+  if (alike.some((p) => likeness(best) - likeness(p) > FIND.contextSame)) return null
   const near = [...alike].sort((a, b) => a.distance - b.distance)
   if (Number.isFinite(near[0].distance) && near[0].distance <= FIND.nearer * near[1].distance) return near[0]
   return null
@@ -279,15 +320,16 @@ function choose(places: Place[]): Place | null {
 
 /**
  * Where a quote's words are in some chapters of a copy of the book (their folded texts), and
- * where they were expected in each (a text offset, or undefined). As they were; failing that,
- * with a few letters changed (`fuzzy`), where the text around them agrees too. `strict`: only as
- * they were, and only if they are there once (a quote without the text around it).
+ * where they were expected in each (a text offset, or undefined): as they were, where the text
+ * around them agrees; failing that, with a few letters changed (`fuzzy`), where it agrees too.
+ * A quote with too little text around it to tell by (none, for a highlight made before quotes
+ * were kept) is found only in a `whole` book: as it was, long enough, and there once.
  */
 export function findQuote(
   quote: TextQuote,
   chapters: FoldedText[],
   expected: (number | undefined)[],
-  options: { fuzzy: boolean; strict?: boolean }
+  options: { fuzzy: boolean; whole?: boolean }
 ): QuoteFound | null {
   const exact = fold(quote.exact)
   const prefix = fold(quote.prefix)
@@ -301,31 +343,38 @@ export function findQuote(
     const { from, to } = chapters[p.chapter]
     return { chapter: p.chapter, start: from[p.start], end: to[p.end - 1], fuzzy: p.errors > 0 }
   }
+  const alone = prefix.length + suffix.length < FIND.contextLetters
+  if (alone && (!options.whole || exact.length < FIND.alone)) return null
 
+  // a word they start or end with starts or ends there too: "come" is not in "comes" (where the
+  // text around them is known)
+  const cut = [joined(quote.prefix.at(-1), quote.exact[0]), joined(quote.exact.at(-1), quote.suffix[0])]
   const places: Place[] = []
-  chapters.forEach(({ text }, chapter) => {
-    for (let k = text.indexOf(exact), n = 0; k >= 0 && n < FIND.most; k = text.indexOf(exact, k + 1), n++) {
-      places.push({ chapter, start: k, end: k + exact.length, errors: 0, ...contextAt(text, k, k + exact.length, prefix, suffix), distance: distance(chapter, k) })
+  for (const [chapter, { text, source, from, to }] of chapters.entries()) {
+    for (let k = text.indexOf(exact), n = 0; k >= 0; k = text.indexOf(exact, k + 1)) {
+      const [start, end] = [from[k], to[k + exact.length - 1]]
+      // (the letter before a letter or two, or the one after, is the same there: few places are left to weigh)
+      if (exact.length < 3 && !alone && (!prefix || text[k - 1] !== prefix.at(-1)) && (!suffix || text[k + exact.length] !== suffix[0])) continue
+      if (!alone && (joined(source[start - 1], source[start]) !== cut[0] || joined(source[end - 1], source[end]) !== cut[1])) continue
+      if (++n > FIND.most) return null
+      places.push({ chapter, start: k, end: k + exact.length, errors: 0, ...around(text, k, k + exact.length, prefix, suffix), distance: distance(chapter, k) })
     }
-  })
-  if (options.strict) return places.length === 1 && exact.length >= FIND.alone ? found(places[0]) : null
+  }
+  if (alone) return places.length === 1 ? found(places[0]) : null
   if (places.length) {
+    // (the same words elsewhere, the passage itself gone, are not its words)
     const best = choose(places)
-    if (!best) return null
-    // The text around them agrees, where there is some (the same words elsewhere, the passage
-    // itself gone, are not its words); a few letters are told only by it.
-    if (best.agrees >= 0 ? best.agrees < FIND.fuzzyContext : exact.length < FIND.alone) return null
-    return found(best)
+    return best && best.agrees >= FIND.contextAgrees ? found(best) : null
   }
   if (!options.fuzzy || exact.length < FIND.fuzzyFrom) return null
   const most = Math.floor(exact.length * FIND.errors)
   const fuzzy: Place[] = []
   chapters.forEach(({ text }, chapter) => {
     for (const m of search(text, exact, most)) {
-      const around = contextAt(text, m.start, m.end, prefix, suffix)
+      const by = around(text, m.start, m.end, prefix, suffix)
       // (found with letters changed: only where the text around it agrees)
-      if (around.agrees < FIND.fuzzyContext) continue
-      fuzzy.push({ chapter, start: m.start, end: m.end, errors: m.errors, ...around, distance: distance(chapter, m.start) })
+      if (by.agrees < FIND.contextAgrees) continue
+      fuzzy.push({ chapter, start: m.start, end: m.end, errors: m.errors, ...by, distance: distance(chapter, m.start) })
     }
   })
   const best = choose(apart(fuzzy))
