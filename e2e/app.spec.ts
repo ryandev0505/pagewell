@@ -2992,7 +2992,7 @@ test.describe.serial('Pagewell home-made books', () => {
   // 11.png had the address of 1.png put into its own, and wasn't shown; and after a file that the
   // book lists and doesn't have, each picture was the one after it
   test('each picture of a book is its own, whatever the files are named and whichever is missing', async () => {
-    const names = ['none.png', '1.png', '2.png', '11.png', '21.png', '112.png', 'Pic 3.png']
+    const names = ['none.png', '1.png', '2.png', 'damaged.png', '11.png', '21.png', '112.png', 'Pic 3.png']
     /** Each picture is as wide as its place in the list says. */
     const width = (name: string): number => 20 + 7 * names.indexOf(name)
     const text = 'The picture is in the file 1.png, and its styles in book.css.'
@@ -3004,7 +3004,9 @@ test.describe.serial('Pagewell home-made books', () => {
     zip.file('OEBPS/content.opf', opf.replace('</manifest>', `${listed}<item id="css" href="book.css" media-type="text/css"/></manifest>`))
     zip.file('OEBPS/book.css', '#styled { background: url(11.png) }')
     for (const n of names) if (n !== 'none.png') zip.file(`OEBPS/${n}`, blackPng(width(n), 40))
-    writeFileSync(file, await zip.generateAsync({ type: 'nodebuffer' }))
+    const bytes = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' })
+    const at = bytes.indexOf('OEBPS/damaged.png') + 'OEBPS/damaged.png'.length
+    writeFileSync(file, bytes.fill(0xff, at + 2, at + 40))
     await importBooks([file])
     const reader = await openReader(opened.app, opened.library, 'Pictures by number 書')
     await waitReady(reader)
@@ -3020,8 +3022,8 @@ test.describe.serial('Pagewell home-made books', () => {
           styled: picture.naturalWidth
         }
       })
-    const whole = names.filter((n) => n !== 'none.png')
-    await expect.poll(shown).toEqual({ text, widths: { ...Object.fromEntries(whole.map((n) => [n, width(n)])), 'none.png': 0 }, styled: width('11.png') })
+    const whole = names.filter((n) => n !== 'none.png' && n !== 'damaged.png')
+    await expect.poll(shown).toEqual({ text, widths: { ...Object.fromEntries(whole.map((n) => [n, width(n)])), 'none.png': 0, 'damaged.png': 0 }, styled: width('11.png') })
     await reader.close()
   })
 })
