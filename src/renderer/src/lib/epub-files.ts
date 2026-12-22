@@ -155,7 +155,7 @@ interface ResourcesProto {
 /** Each file of a book in its own place (epub-addresses.ts), in the chapters and in the style sheets. */
 function patchAddresses(): void {
   const proto = (Resources as unknown as { prototype: ResourcesProto }).prototype
-  const { createCssFile } = proto
+  const { createCssFile, substitute } = proto
   // A file that the book lists and doesn't have, or a damaged one, has no address, and keeps its
   // place in the list: left out of it, each file after it was shown as the next one.
   proto.replacements = async function (this: ResourcesProto) {
@@ -189,7 +189,13 @@ function patchAddresses(): void {
   }
   const from = (resources: ResourcesProto, url: string): Readdress => readdress(resources.relativeTo(url), resources.replacementUrls)
   proto.substitute = function (this: ResourcesProto, markup, url) {
-    return readdressMarkup(markup, from(this, url))
+    try {
+      return readdressMarkup(markup, from(this, url))
+    } catch (err) {
+      // (a chapter in some way too much for it: shown as epub.js has it)
+      console.warn('the addresses of a chapter could not be replaced', url, err)
+      return substitute.call(this, markup, url)
+    }
   }
   proto.createCssFile = async function (this: ResourcesProto, href) {
     const { archive, resolver } = this.settings
@@ -200,11 +206,12 @@ function patchAddresses(): void {
     try {
       absolute = resolver(href)
       css = await archive.getText(absolute)
+      if (css !== undefined) css = readdressStyles(css, from(this, absolute))
     } catch {
       return undefined
     }
     if (css === undefined || !archive.zip) return undefined
-    const address = URL.createObjectURL(new Blob([readdressStyles(css, from(this, absolute))], { type: 'text/css' }))
+    const address = URL.createObjectURL(new Blob([css], { type: 'text/css' }))
     // (let go with the others, under a name that none of them has)
     archive.urlCache[`${absolute}?`] = address
     return address

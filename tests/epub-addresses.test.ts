@@ -73,6 +73,17 @@ describe('the addresses of a book’s files', () => {
     expect(readdressMarkup(comment, to)).toBe(comment.replace(/1\.png"\/>$/, 'blob:0"/>'))
   })
 
+  it('are found after what only looks like the start of a comment or a style', () => {
+    const picture = '<p><img src="1.png"/></p>'
+    const shown = '<p><img src="blob:0"/></p>'
+    for (const before of ['<pre><![CDATA[<!-- a comment starts so ]]></pre>', '<script><![CDATA[ if (a <!--b) c() ]]></script>', '<?x <!-- ?>', '<!-- <?x <![CDATA[ -->', '<style>p { margin: 0 }', '<style/>', '<pre><![CDATA[<style> <?x ]]></pre>'])
+      for (const after of ['', '<!-- another -->', '<style>b { margin: 0 }</style>', '<STYLE>b { margin: 0 }</STYLE>']) {
+        if (before === '<style>p { margin: 0 }' && after.startsWith('<style')) continue // (all of that is one style)
+        expect(readdressMarkup(before + picture + after + picture, to)).toBe(before + shown + after + shown)
+      }
+    expect(readdressMarkup(`<STYLE>p { background: url(1.png) }</STYLE>${picture}`, to)).toBe(`<STYLE>p { background: url("blob:0") }</STYLE>${shown}`)
+  })
+
   it('make no markup of a style’s text', () => {
     // (a style in an SVG picture is read as markup; and one whose text ends it)
     for (const text of ['&lt;/style&gt;&lt;img src=x onerror=alert(1)&gt;', '&lt;img src=x onerror=alert(1)&gt;', 'p &lt;!-- q', '&lt;?x', '&#60;img src=x&#62;', '&#x3C;img src=x>', '<![CDATA[<img src=x onerror=alert(1)>]]>', '&lt;<![CDATA[]]>img src=x&gt;'])
@@ -87,6 +98,12 @@ describe('the addresses of a book’s files', () => {
     expect(readdressStyles('a { background: image-set("1.png" 1x, "2.png" type("image/png") 2x), -webkit-image-set(url(11.png) 1x) }', to)).toBe(
       'a { background: image-set("blob:0" 1x, "blob:1" type("image/png") 2x), -webkit-image-set(url("blob:2") 1x) }'
     )
+    expect(readdressStyles('a { background: image-set(linear-gradient(rgb(var(--x)), red) 1x, "1.png" 2x) } b { background: url(2.png) }', to)).toBe(
+      'a { background: image-set(linear-gradient(rgb(var(--x)), red) 1x, "blob:0" 2x) } b { background: url("blob:1") }'
+    )
+    expect(readdressStyles('@import/* print */"style.css"; a { mask: url(\'1.png#a"b\') }', to)).toBe('@import/* print */"blob:6"; a { mask: url("blob:0#a%22b") }')
+    // (closed by the end of the value)
+    expect(readdressMarkup('<p style="background: url(1.png"></p>', to)).toBe('<p style="background: url(&quot;blob:0&quot;)"></p>')
     expect(readdressStyles('a { background: url(images/a b.jpg) } b { background: url( pic(1).png ) }', to)).toBe('a { background: url("blob:4") } b { background: url("blob:8") }')
     expect(readdressStyles('a { content: "1.png"; background: url(data:image/png;base64,AA==) }', to)).toBe('a { content: "1.png"; background: url(data:image/png;base64,AA==) }')
   })
@@ -98,13 +115,14 @@ describe('the addresses of a book’s files', () => {
     readdressMarkup('<style>'.repeat(5_000), to)
     readdressStyles('url('.repeat(20_000), to)
     readdressStyles('image-set('.repeat(20_000), to)
+    readdressStyles(`a { background: image-set(url(data:image/png;base64,${'A'.repeat(8_000_000)}) 1x) }`, to)
     readdressStyles(`@import"${'x'.repeat(200_000)}`, to)
     readdressStyles(`a { src: url(data:font/woff;base64,${'A'.repeat(5_000_000)}) }`, to)
     readdressMarkup(`<style>${'<p '.repeat(100_000)}`, to)
     readdressMarkup(`<style>${'<!-- '.repeat(100_000)}</style>`, to)
     readdressMarkup(`<style>/*<style */${'<!-- '.repeat(100_000)}`, to)
     readdressMarkup('<!-- '.repeat(100_000), to)
-    for (const many of [' ', '\n', 'a', '(', '"', "'", 'url(', '\\', ',', '<', '&#10;', '-->', '<![CDATA[', ']]>', '--> '])
+    for (const many of [' ', '\n', 'a', '(', '"', "'", 'url(', '\\', ',', '<', '&#10;', '-->', '<![CDATA[', ']]>', '--> ', '<?', '<style>', ')', '()', '/**/'])
       for (const [before, end] of [['url(', '"'], ['url(', ''], ["url('", ''], ['image-set(', ''], ['image-set("', ''], ['@import', ''], ['@import "', '']]) {
         readdressStyles(before + many.repeat(100_000) + end, to)
         readdressMarkup(`<img srcset="${many.replace(/["<]/, '')}${before.replace('"', '')}${many.replace(/["<]/, '').repeat(100_000)}" src="1.png"/>`, to)
