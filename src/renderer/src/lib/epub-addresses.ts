@@ -72,8 +72,9 @@ const escape = (value: string): string => value.replace(/&/g, '&amp;').replace(/
  */
 function styleText(css: string): string {
   const text = unescape(css.replace(/<!\[CDATA\[|\]\]>/g, ''))
-  // (what would end the style there is left as it is)
-  return /<\/style/i.test(text) ? css : text
+  // Never markup made of a book's text: it would end the style, and one in an SVG picture is read
+  // as markup from its start. (No style needs a < before a letter.)
+  return /<[a-z/!?]/i.test(text) ? css : text
 }
 
 /** Attributes that are words, though they may be the name of a file. */
