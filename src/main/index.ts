@@ -828,7 +828,8 @@ function registerIpc(): void {
     // keep the pre-sync local copy aside and take the current synced library
     const local = localLibraryPath()
     if (existsSync(local)) renameSync(local, `${local}.before-sync-${Date.now()}`)
-    cpSync(store.root, local, { recursive: true, filter: (src) => !/\.(tmp|corrupt-\d+)$/.test(src) })
+    // (with the times of its files: which PC read a book last is told by them when sync is on again)
+    cpSync(store.root, local, { recursive: true, preserveTimestamps: true, filter: (src) => !/\.(tmp|corrupt-\d+)$/.test(src) })
     rmSync(locationFile(), { force: true })
     relaunch()
   })
