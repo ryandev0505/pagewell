@@ -298,6 +298,29 @@ describe('anchorMarks', () => {
     expect(engine.asked.flatMap((x) => x.map(({ id }) => id)).filter((id) => id.startsWith('lost ') || id === 'from-a')).toHaveLength(102)
   })
 
+  it('says of those a chapter that can’t be read may hold that they are not found, while the book is open', async () => {
+    const away = mark('away', { quote, anchoredIn: OTHER })
+    open({ annotations: [away, mark('old'), mark('lost', { quote, lostIn: KEY })], bookmarks: [page('page', { quote, anchoredIn: OTHER })] })
+    const notFound = (): string[] => [...useReader.getState().data.annotations, ...useReader.getState().data.bookmarks].filter(store.isNotFound).map((x) => x.id)
+    expect(notFound()).toEqual(['lost'])
+    void store.anchorMarks()
+    engine.answers[0].tell({ away: { state: 'unread' }, old: { state: 'unread' }, page: { state: 'unread' } })
+    engine.answers[0].end()
+    // (one made before quotes were kept is drawn where it always was)
+    expect(engine.drawn).toEqual(['old'])
+    expect(notFound()).toEqual(['away', 'lost', 'page'])
+    // it isn't said to be lost, by the notice or in the file
+    expect(annotations().away).toEqual(away)
+    expect(store.isLost(annotations().away)).toBe(false)
+    expect(saves).toEqual([])
+    // it is found: when its chapter is shown, or by the other PC
+    store.takeMarks({ annotations: [{ ...away, anchoredIn: KEY }], bookmarks: [] })
+    expect(notFound()).toEqual([])
+    open({ annotations: [away] })
+    expect(notFound()).toEqual([])
+    await settle()
+  })
+
   it('has the marks of the other PC’s list in place, whatever that knows of this copy', async () => {
     const list = [mark('moved', { quote, anchoredIn: OTHER }), mark('lost', { quote, anchoredIn: OTHER }), mark('old'), mark('unread', { quote, anchoredIn: OTHER })]
     open({ annotations: list })

@@ -804,6 +804,9 @@ test.describe.serial('The place a reader is at', () => {
     await page.keyboard.press('Space')
     await expect(cards).toHaveCount(0)
     expect((await settled(page)).location, 'the page stays').toBe(place)
+    // one that can't be told of, while a chapter can't be read, is shown the same
+    await page.evaluate((mark) => (window as any).__folioReader.useReader.setState((s: any) => ({ unread: new Set(['unread']), data: { ...s.data, annotations: [mark] } })), gone('unread'))
+    await expect(cards.first().locator('.note-card-lost')).toHaveText('找不到原文')
     // the card itself goes to its place by either key
     for (const key of ['Enter', 'Space']) {
       await page.evaluate((mark) => (window as any).__folioReader.useReader.setState((s: any) => ({ data: { ...s.data, annotations: [mark] } })), gone('three'))

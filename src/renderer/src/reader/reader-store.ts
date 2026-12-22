@@ -95,6 +95,8 @@ interface ReaderState {
   shownTitle: string
   /** the passage being made into a quote card */
   cardDraft: CardDraft | null
+  /** the highlights and bookmarks not found while a chapter that may hold them can't be read, by id */
+  unread: ReadonlySet<string>
 }
 
 /** A passage to make a quote card of. */
@@ -144,6 +146,7 @@ export const useReader = create<ReaderState>(() => ({
   conversionPrompt: null,
   shownTitle: '',
   cardDraft: null,
+  unread: new Set(),
   jump: null,
   speaking: false
 }))
@@ -163,7 +166,9 @@ export function getEngine(): ReaderEngine | null {
  */
 export function setEngine(e: ReaderEngine | null, hash = useReader.getState().book?.hash): void {
   engine = e
-  if (e) opened = hash
+  if (!e) return
+  opened = hash
+  useReader.setState({ unread: new Set() })
 }
 
 /**
@@ -485,6 +490,15 @@ export function isLost(x: { lostIn?: string }): boolean {
   return !!x.lostIn && x.lostIn === fileKey()
 }
 
+/**
+ * Whether the lists say that a highlight or a bookmark isn't found: one that is lost, or that
+ * can't be told of (a chapter can't be read), which the page doesn't draw either. That is of
+ * this opening only, and nothing is kept of it.
+ */
+export function isNotFound(x: Pick<Mark, 'id' | 'quote' | 'anchoredIn' | 'lostIn'>): boolean {
+  return isLost(x) || (!isPlaced(x) && useReader.getState().unread.has(x.id))
+}
+
 /** The spine index of the chapter a CFI is in (epubcfi(/6/N!...)), or -1. */
 function sectionOfCfi(cfi: string | undefined): number {
   const m = cfi && /^epubcfi\(\/6\/(\d+)/.exec(cfi)
@@ -595,6 +609,8 @@ async function placeOnce(now: Placing): Promise<void> {
     const found = [...placed].flatMap(([id, where]) => anchorOf(asked.get(id)!, where, key) ?? [])
     for (const anchor of found) now.lookedFor.set(placeOf({ id: anchor.id, cfi: anchor.was }), anchor)
     takeAnchors(found)
+    const unread = [...placed].filter(([, { state }]) => state === 'unread').map(([id]) => id)
+    if (unread.length) useReader.setState((s) => ({ unread: new Set([...s.unread, ...unread]) }))
   })
 }
 
