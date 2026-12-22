@@ -576,7 +576,10 @@ function patchPlaceNowhere(): void {
       const named = cfi.isCfiString(target) ? null : targetIn(doc, target)
       // (one that isn't drawn, as with display: none, has no place either)
       if (named?.getClientRects().length) {
-        const { left, top } = named.getBoundingClientRect()
+        // An empty anchor can be left at the foot of the page before the heading it is for. (In
+        // a scrolled chapter, which has no pages, it is where the heading's own space begins.)
+        const first = doc.defaultView?.getComputedStyle(doc.body).columnWidth !== 'auto' && firstDrawn(named)
+        const { left, top } = first && !named.contains(first.node) ? first.box : named.getBoundingClientRect()
         return { left, top }
       }
     } catch {

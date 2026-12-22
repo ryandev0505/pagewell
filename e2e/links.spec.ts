@@ -17,7 +17,9 @@ const PLACES = [
   { words: '這是用中文命名的一節', mark: '<h3 id="第二節">第二節</h3>', href: '#第二節' },
   { words: '這是換了寫法的一節', mark: '<h3 id="第三節">第三節</h3>', href: `#${encodeURIComponent('第三節')}` },
   { words: '這是老網頁寫法的一節', mark: '<h3><a name="four"></a>第四節</h3>', href: '#four' },
-  { words: '這是英文命名的一節', mark: '<h3 id="five">第五節</h3>', href: '#five' }
+  { words: '這是英文命名的一節', mark: '<h3 id="five">第五節</h3>', href: '#five' },
+  // (the anchor stays at the foot of one page, its heading goes to the next)
+  { words: '這是空錨點後的一節', mark: '<p><a id="six"></a></p><h3 style="break-before: column">第六節</h3>', href: '#six' }
 ]
 
 /** The files of the chapters, and how a link has each. */
@@ -59,6 +61,9 @@ let reader: Page
 
 test.beforeAll(async () => {
   ;({ app, library } = await launchApp())
+  // one page at a time: a place a page early isn't in view
+  const customizations = Object.fromEntries(['book', 'classic', 'elegant', 'clear', 'ming', 'hei'].map((style) => [style, { multipleColumns: false }]))
+  await library.evaluate((customizations) => window.folio.updateSettings({ reader: { customizations } } as never), customizations)
   await library.evaluate((file) => window.folio.importFiles([file]), await linkedBook())
   await expect.poll(() => library.evaluate(async () => (await window.folio.getLibrary()).books.every((b) => b.metadataReady))).toBe(true)
   reader = await openReader(app, library, '書內連結')
