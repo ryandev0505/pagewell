@@ -696,6 +696,10 @@ export class PdfEngine implements ReaderEngine {
     this.found.show(page, nth)
   }
 
+  foundWords(): DOMRect | null {
+    return this.scroller.querySelector('.textLayer .highlight.selected')?.getBoundingClientRect() ?? null
+  }
+
   clearSearchHighlight(): void {
     this.found?.clear()
   }

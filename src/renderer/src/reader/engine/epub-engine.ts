@@ -2418,6 +2418,20 @@ export class EpubEngine implements ReaderEngine {
     }
   }
 
+  foundWords(): DOMRect | null {
+    if (!this.searchMark || !this.rendition) return null
+    for (const contents of (this.rendition.getContents() as unknown as Contents[])) {
+      try {
+        const rect = contents.range(this.searchMark)?.getBoundingClientRect()
+        const frame = contents.window.frameElement?.getBoundingClientRect()
+        if (rect?.width && frame) return new DOMRect(frame.left + rect.left, frame.top + rect.top, rect.width, rect.height)
+      } catch {
+        // a place in another chapter
+      }
+    }
+    return null
+  }
+
   clearSearchHighlight(): void {
     if (this.searchMark && this.rendition) {
       try {
