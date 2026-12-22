@@ -48,30 +48,48 @@ export function readdress(paths: string[], addresses: (string | undefined)[]): R
   }
 }
 
+/** The strings in a part of a style sheet, each an address. */
+const readdressStrings = (part: string, to: Readdress): string =>
+  part.replace(/"([^"]*)"|'([^']*)'/g, (whole, a?: string, b?: string) => {
+    const found = to(a ?? b ?? '')
+    return found ? `"${found}"` : whole
+  })
+
 /** A style sheet, or the styles of an element, with the addresses in it. */
 export function readdressStyles(css: string, to: Readdress): string {
-  return css
-    .replace(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^"'()\s]+))\s*\)/gi, (whole, a?: string, b?: string, c?: string) => {
-      const found = to(a ?? b ?? c ?? '')
-      return found ? `url("${found}")` : whole
-    })
-    .replace(/(@import\s+)(?:"([^"]*)"|'([^']*)')/gi, (whole, before: string, a?: string, b?: string) => {
-      const found = to(a ?? b ?? '')
-      return found ? `${before}"${found}"` : whole
-    })
+  return (
+    css
+      // (with no quotation marks a space or a parenthesis in the name is a fault, but one a book can have)
+      .replace(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^"'()]+(?:\([^"'()]*\)[^"'()]*)*))\s*\)/gi, (whole, a?: string, b?: string, c?: string) => {
+        const found = to(a ?? b ?? c ?? '')
+        return found ? `url("${found}")` : whole
+      })
+      .replace(/@import\s*(?:"[^"]*"|'[^']*')/gi, (whole) => readdressStrings(whole, to))
+      .replace(/image-set\((?:[^()"']|"[^"]*"|'[^']*'|\((?:[^()"']|"[^"]*"|'[^']*')*\))*\)/gi, (whole) => readdressStrings(whole, to))
+  )
 }
 
-const ENTITIES: Record<string, string> = { '&amp;': '&', '&quot;': '"', '&lt;': '<', '&gt;': '>', '&apos;': "'" }
-const unescape = (value: string): string => value.replace(/&(?:amp|quot|lt|gt|apos);/g, (entity) => ENTITIES[entity])
+const ENTITIES: Record<string, string> = { amp: '&', quot: '"', lt: '<', gt: '>', apos: "'" }
+/** What XMLSerializer writes for a character: by its name, or its number (the end of a line in a value). */
+const ENTITY = /&(?:(amp|quot|lt|gt|apos)|#(\d{1,6})|#x([\da-f]{1,5}));/gi
+const character = (name?: string, decimal?: string, hex?: string): string =>
+  name ? ENTITIES[name.toLowerCase()] : String.fromCodePoint(decimal ? parseInt(decimal, 10) : parseInt(hex!, 16))
+const unescape = (value: string): string => value.replace(ENTITY, (_, name?: string, decimal?: string, hex?: string) => character(name, decimal, hex))
 const escape = (value: string): string => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
 /**
  * The text of a <style> as HTML has it. The chapter is written as XML and read as HTML, which
  * takes a style's text letter by letter: the > of `div > p` came as &gt; and its rule was no rule,
- * and nor was the first one after a <![CDATA[.
+ * and nor was the first one after a <![CDATA[ (whose own text is written as it is).
  */
 function styleText(css: string): string {
-  const text = unescape(css.replace(/<!\[CDATA\[|\]\]>/g, ''))
+  const text = css
+    .split(/<!\[CDATA\[([\s\S]*?)\]\]>/)
+    .map((part, i) => (i % 2 ? part : unescape(part)))
+    .join('')
+    // (put round a style for browsers without styles: it says nothing)
+    .replace(/^\s*<!--/, '')
+    .replace(/-->\s*$/, '')
   // Never markup made of a book's text: it would end the style, and one in an SVG picture is read
   // as markup from its start. (No style needs a < before a letter.)
   return /<[a-z/!?]/i.test(text) ? css : text
@@ -94,11 +112,12 @@ function readdressAttribute(name: string, value: string, to: Readdress): string 
 
 /**
  * A chapter's markup, as XMLSerializer writes it, for a page of HTML: with the addresses in its
- * tags and styles, and its styles as HTML has them. (It has no < in a value or a text, which
- * keeps each step to one tag, whatever the markup.)
+ * tags and styles, and its styles as HTML has them. (It has no < in a value or a text, but for a
+ * comment's or a style's, which keeps each step to one tag, whatever the markup.)
  */
 export function readdressMarkup(markup: string, to: Readdress): string {
-  return markup.replace(/(<style\b[^<>]*>)([^<]*(?:<!(?:\[CDATA\[|--)[^<]*)*)(<\/style>)|<[a-z][^\s/<>]*(?:\s[^<>]*)?>/gi, (tag, open?: string, css?: string, close?: string) => {
+  return markup.replace(/<!--[\s\S]*?-->|(<style\b[^<>]*>)([^<]*(?:<(?!\/?style)[^<]*)*)(<\/style>)|<[a-z][^\s/<>]*(?:\s[^<>]*)?>/gi, (tag, open?: string, css?: string, close?: string) => {
+    if (tag.startsWith('<!')) return tag
     if (open !== undefined) return open + readdressStyles(styleText(css ?? ''), to) + close
     return tag.replace(/(\s)([^\s=/>]+)="([^"]*)"/g, (whole, space: string, name: string, value: string) => {
       const own = unescape(value)

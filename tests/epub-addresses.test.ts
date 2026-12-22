@@ -53,9 +53,28 @@ describe('the addresses of a book’s files', () => {
     expect(readdressMarkup('<style>/*<![CDATA[*/ a > b { margin: 0 } /*]]>*/</style>', to)).toBe('<style>/**/ a > b { margin: 0 } /**/</style>')
   })
 
+  it('are found where the end of a line stands in a value', () => {
+    // (XMLSerializer writes it by its number)
+    expect(readdressMarkup('<img src="&#10;1.png&#10;"/><img srcset="&#10; 2.png 1x&#10;"/>', to)).toBe('<img src="blob:0"/><img srcset="\n blob:1 1x\n"/>')
+    expect(readdressMarkup('<div style="background: #eee&#10;&#9;url(1.png);"></div>', to)).toBe('<div style="background: #eee\n\turl(&quot;blob:0&quot;);"></div>')
+  })
+
+  it('are found in a style whose comments have tags in them, and in one put in a comment', () => {
+    const guarded = '<style>/*<![CDATA[*/ /* the <p> */ p { background: url(1.png) } @media (100px < width) { a > b { margin: 0 } } /*]]>*/</style>'
+    expect(readdressMarkup(guarded, to)).toBe(guarded.replace('url(1.png)', 'url("blob:0")'))
+    expect(readdressMarkup('<style><!-- a > b { background: url(1.png) } --></style>', to)).toBe('<style> a > b { background: url("blob:0") } </style>')
+    // (a chapter named .html has it as text)
+    expect(readdressMarkup('<style>&lt;!-- a &gt; b { margin: 0 } --&gt;</style>', to)).toBe('<style> a > b { margin: 0 } </style>')
+    // what stands in a CDATA is written as it is
+    expect(readdressMarkup('<style><![CDATA[a { content: "&gt;" }]]> b &gt; c {}</style>', to)).toBe('<style>a { content: "&gt;" } b > c {}</style>')
+    // a comment of the chapter stays one
+    const comment = '<!-- <style>.a{} --&gt; </style><img src="1.png"/> --><img src="1.png"/>'
+    expect(readdressMarkup(comment, to)).toBe(comment.replace(/1\.png"\/>$/, 'blob:0"/>'))
+  })
+
   it('make no markup of a style’s text', () => {
     // (a style in an SVG picture is read as markup; and one whose text ends it)
-    for (const text of ['&lt;/style&gt;&lt;img src=x onerror=alert(1)&gt;', '&lt;img src=x onerror=alert(1)&gt;', '&lt;!--', '&lt;?x', '<![CDATA[<img src=x onerror=alert(1)>]]>', '&lt;<![CDATA[]]>img src=x&gt;'])
+    for (const text of ['&lt;/style&gt;&lt;img src=x onerror=alert(1)&gt;', '&lt;img src=x onerror=alert(1)&gt;', 'p &lt;!-- q', '&lt;?x', '&#60;img src=x&#62;', '&#x3C;img src=x>', '<![CDATA[<img src=x onerror=alert(1)>]]>', '&lt;<![CDATA[]]>img src=x&gt;'])
       for (const page of [`<style>a { content: "${text}" }</style>`, `<svg><style>${text}</style></svg>`]) expect(readdressMarkup(page, to)).toBe(page)
   })
 
@@ -63,6 +82,11 @@ describe('the addresses of a book’s files', () => {
     expect(readdressStyles(`@import 'style.css'; @import url( style.css );\n@font-face { src: local("x"), url('../fonts/x.ttf') format("truetype"), url(1.png)format("x") }`, to)).toBe(
       `@import "blob:6"; @import url("blob:6");\n@font-face { src: local("x"), url("blob:5") format("truetype"), url("blob:0")format("x") }`
     )
+    expect(readdressStyles('@import"style.css";@import url(style.css) print;', to)).toBe('@import"blob:6";@import url("blob:6") print;')
+    expect(readdressStyles('a { background: image-set("1.png" 1x, "2.png" type("image/png") 2x), -webkit-image-set(url(11.png) 1x) }', to)).toBe(
+      'a { background: image-set("blob:0" 1x, "blob:1" type("image/png") 2x), -webkit-image-set(url("blob:2") 1x) }'
+    )
+    expect(readdressStyles('a { background: url(images/a b.jpg) } b { background: url( pic(1).png ) }', to)).toBe('a { background: url("blob:4") } b { background: url("blob:8") }')
     expect(readdressStyles('a { content: "1.png"; background: url(data:image/png;base64,AA==) }', to)).toBe('a { content: "1.png"; background: url(data:image/png;base64,AA==) }')
   })
 
@@ -72,6 +96,11 @@ describe('the addresses of a book’s files', () => {
     readdressMarkup(`<img src="1.png"/>`.repeat(50_000), to)
     readdressMarkup('<style>'.repeat(5_000), to)
     readdressStyles('url('.repeat(20_000), to)
+    readdressStyles('image-set('.repeat(20_000), to)
+    readdressStyles(`@import"${'x'.repeat(200_000)}`, to)
+    readdressStyles(`a { src: url(data:font/woff;base64,${'A'.repeat(5_000_000)}) }`, to)
+    readdressMarkup(`<style>${'<p '.repeat(100_000)}`, to)
+    readdressMarkup(`<style>${'<!-- '.repeat(100_000)}</style>`, to)
     expect(Date.now() - started).toBeLessThan(3000)
   })
 })

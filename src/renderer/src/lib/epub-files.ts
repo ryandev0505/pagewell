@@ -159,12 +159,33 @@ function patchAddresses(): void {
   // A file that the book lists and doesn't have, or a damaged one, has no address, and keeps its
   // place in the list: left out of it, each file after it was shown as the next one.
   proto.replacements = async function (this: ResourcesProto) {
-    const address = (url: string): Promise<string | undefined> =>
-      this.createUrl(this.settings.resolver(url)).catch((err: unknown) => {
-        console.warn('a file of the book could not be read', url, err)
+    const { archive, resolver } = this.settings
+    const address = async (url: string): Promise<string | undefined> => {
+      try {
+        return await this.createUrl(resolver(url))
+      } catch (err) {
+        // (none is missed in a book that was closed meanwhile)
+        if (!archive || archive.zip) console.warn('a file of the book could not be read', url, err)
         return undefined
-      })
+      }
+    }
     return (this.replacementUrls = await Promise.all(this.urls.map(address)))
+  }
+  // (an entry can name no file, or one with a % that is only a %)
+  const { relativeTo } = proto
+  proto.relativeTo = function (this: ResourcesProto, absolute) {
+    try {
+      return relativeTo.call(this, absolute)
+    } catch {
+      const base = new Path(absolute)
+      return this.urls.map((href) => {
+        try {
+          return base.relative(this.settings.resolver(href))
+        } catch {
+          return ''
+        }
+      })
+    }
   }
   const from = (resources: ResourcesProto, url: string): Readdress => readdress(resources.relativeTo(url), resources.replacementUrls)
   proto.substitute = function (this: ResourcesProto, markup, url) {
@@ -174,8 +195,14 @@ function patchAddresses(): void {
     const { archive, resolver } = this.settings
     // (a sheet from the web is epub.js's to pass over)
     if (/^(?:[a-z][a-z0-9+.-]*:|\/)/i.test(href) || !archive) return createCssFile.call(this, href)
-    const absolute = resolver(href)
-    const css = await archive.getText(absolute)?.catch(() => undefined)
+    let absolute: string
+    let css: string | undefined
+    try {
+      absolute = resolver(href)
+      css = await archive.getText(absolute)
+    } catch {
+      return undefined
+    }
     if (css === undefined || !archive.zip) return undefined
     const address = URL.createObjectURL(new Blob([readdressStyles(css, from(this, absolute))], { type: 'text/css' }))
     // (let go with the others, under a name that none of them has)

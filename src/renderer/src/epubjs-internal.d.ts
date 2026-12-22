@@ -16,6 +16,7 @@ declare module 'epubjs/src/utils/path' {
   export default class Path {
     constructor(url: string)
     extension: string
+    relative(to: string): string
   }
 }
 declare module 'epubjs/src/mapping' {
