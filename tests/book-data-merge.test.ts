@@ -4,10 +4,10 @@ import type { Annotation, BookData, Bookmark } from '../src/shared/types'
 
 const mark = (id: string, more: Partial<Annotation> = {}): Annotation => ({ id, color: 'yellow', cfi: `epubcfi(/6/4!/4/${id})`, text: `words of ${id}`, createdAt: 1, updatedAt: 1, ...more })
 const data = (annotations: Annotation[], bookmarks: Bookmark[] = []): BookData => ({ annotations, bookmarks })
-const notes = (mine: Annotation[], theirs: Annotation[]): Annotation[] => {
-  const merged = mergeBookData(data(mine), data(theirs), true)
+const notes = (mine: Annotation[], theirs: Annotation[], sameFile = true): Annotation[] => {
+  const merged = mergeBookData(data(mine), data(theirs), true, sameFile)
   // merged with the same again, whichever file is the newer, nothing changes
-  for (const newer of [true, false]) expect(mergeBookData(merged, data(theirs), newer)).toEqual(merged)
+  for (const newer of [true, false]) expect(mergeBookData(merged, data(theirs), newer, sameFile)).toEqual(merged)
   return merged.annotations
 }
 
@@ -44,6 +44,17 @@ describe('one highlight in both libraries', () => {
     expect(notes([mark('a', { cfi: 'one place', note: 'mine' })], [mark('b', { cfi: 'one place', color: 'blue', updatedAt: 5 })])).toEqual([mark('a', { cfi: 'one place', text: 'words of b', color: 'blue', updatedAt: 5, note: 'mine' })])
   })
 
+  it('another highlight at the place one was moved from stays a highlight of its own', () => {
+    const [moved, other] = [mark('1', { cfi: 'found anew', updatedAt: 2 }), mark('2', { cfi: mark('1').cfi })]
+    expect(notes([mark('1')], [moved, other])).toEqual([moved, other])
+  })
+
+  it('one place in two editions of a book is two highlights, unless the words are the same', () => {
+    const [here, there] = [mark('a', { cfi: 'one place' }), mark('b', { cfi: 'one place' })]
+    expect(notes([here], [there], false)).toEqual([here, there])
+    expect(notes([here], [{ ...there, text: here.text }], false)).toHaveLength(1)
+  })
+
   it('the same words of a PDF are one at another zoom, and two where they come twice on a page', () => {
     const pdf = (id: string, left: number, page = 3): Annotation => ({ ...mark(id), cfi: undefined, page, text: 'the word', rects: [[left, 0.5, 0.1, 0.02]] })
     expect(notes([pdf('a', 0.2)], [pdf('b', 0.2008)]).map((n) => n.id)).toEqual(['a'])
@@ -53,14 +64,14 @@ describe('one highlight in both libraries', () => {
 
 it('bookmarks of both are kept, one of each place', () => {
   const at = (id: string, more: Partial<Bookmark>): Bookmark => ({ id, createdAt: 1, ...more })
-  const merged = mergeBookData(data([], [at('a', { cfi: 'x' }), at('b', { page: 1 })]), data([], [at('c', { cfi: 'x' }), at('d', { page: 1 }), at('e', { page: 2 })]), true)
+  const merged = mergeBookData(data([], [at('a', { cfi: 'x' }), at('b', { page: 1 })]), data([], [at('c', { cfi: 'x' }), at('d', { page: 1 }), at('e', { page: 2 })]), true, true)
   expect(merged.bookmarks.map((b) => b.id)).toEqual(['a', 'b', 'e'])
 })
 
 it('thousands of highlights on each side are merged at once', () => {
   const list = (from: number): Annotation[] => Array.from({ length: 10_000 }, (_, i) => mark(String(from + i)))
   const started = performance.now()
-  expect(mergeBookData(data(list(0)), data(list(5000)), true).annotations).toHaveLength(15_000)
+  expect(mergeBookData(data(list(0)), data(list(5000)), true, true).annotations).toHaveLength(15_000)
   // (a second is far more than it takes: comparing each with each would take many)
   expect(performance.now() - started).toBeLessThan(1000)
 })

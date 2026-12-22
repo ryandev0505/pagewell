@@ -35,9 +35,10 @@ function oneNote<T extends Note>(mine: T, theirs: T): T {
  * The highlights (or bookmarks) of both. Two at one place are one: the page would be marked
  * twice, and one of the marks stay when a highlight is deleted. So are two with one id and the
  * same words, whose place was found anew in one library. One id for other words at another
- * place is two highlights, and theirs gets an id of its own.
+ * place is two highlights, and theirs gets an id of its own. In another file of the book
+ * (`sameFile` false: another edition) one place is not the same words, unless they are.
  */
-function bothNotes<T extends Note>(mine: T[], theirs: T[]): T[] {
+function bothNotes<T extends Note>(mine: T[], theirs: T[], sameFile: boolean): T[] {
   const notes = [...mine]
   const byId = new Map(mine.map((n, i) => [n.id, i]))
   const byPlace = new Map<string, number[]>()
@@ -47,9 +48,11 @@ function bothNotes<T extends Note>(mine: T[], theirs: T[]): T[] {
     else byPlace.set(placeOf(notes[i]), [i])
   }
   mine.forEach((_n, i) => place(i))
+  // (one that was moved is still listed at the place it had)
+  const isAt = (n: T, at: number): boolean => placeOf(notes[at]) === placeOf(n) && sameRects(notes[at], n) && (sameFile || words(notes[at]) === words(n))
   for (const n of theirs) {
     const i = byId.get(n.id)
-    const same = i !== undefined && words(notes[i]) === words(n) ? i : byPlace.get(placeOf(n))?.find((at) => sameRects(notes[at], n))
+    const same = i !== undefined && words(notes[i]) === words(n) ? i : byPlace.get(placeOf(n))?.find((at) => isAt(n, at))
     if (same !== undefined) {
       notes[same] = oneNote(notes[same], n)
       place(same)
@@ -69,13 +72,13 @@ function bothNotes<T extends Note>(mine: T[], theirs: T[]): T[] {
  * (one deleted in one of them comes back: nothing tells that it was deleted). Everything else
  * is one thing: the place, the zoom, the way pages turn, each choice for Chinese text. It is
  * the newer file's, or the other's where that has none. `mine` is unchanged where `theirs`
- * brings nothing.
+ * brings nothing. `sameFile`: both libraries have the same file of the book.
  */
-export function mergeBookData(mine: BookData, theirs: BookData, theirsNewer: boolean): BookData {
+export function mergeBookData(mine: BookData, theirs: BookData, theirsNewer: boolean, sameFile: boolean): BookData {
   const merged = { ...mine } as Record<string, unknown>
   for (const [key, value] of Object.entries(theirs)) {
     if (!CACHES.includes(key) && (theirsNewer || !(key in mine))) merged[key] = value
   }
   if (mine.chinese && theirs.chinese) merged.chinese = theirsNewer ? { ...mine.chinese, ...theirs.chinese } : { ...theirs.chinese, ...mine.chinese }
-  return { ...(merged as unknown as BookData), annotations: bothNotes(mine.annotations, theirs.annotations), bookmarks: bothNotes(mine.bookmarks, theirs.bookmarks) }
+  return { ...(merged as unknown as BookData), annotations: bothNotes(mine.annotations, theirs.annotations, sameFile), bookmarks: bothNotes(mine.bookmarks, theirs.bookmarks, sameFile) }
 }

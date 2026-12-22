@@ -216,6 +216,17 @@ describe('turning sync on where both libraries have the book', () => {
     expect(turnOn().getBookData(other)).toMatchObject({ location: 'folder', annotations: [{ id: '2' }] })
   })
 
+  it('two editions of one free book: a place in one is not the same words in the other', async () => {
+    const id = await library(pcB, { annotations: [mark('1', { cfi: 'one place' })] }, 1, 'an edition')
+    const here = await library(pcA, { annotations: [mark('2', { cfi: 'one place' })] }, 2, 'another edition')
+    for (const [root, book] of [[pcB, id], [pcA, here]]) {
+      const store = new LibraryStore(root)
+      store.setStoreInfo(book, { source: 'gutenberg:11' })
+      store.flushAll()
+    }
+    expect(ids(turnOn().getBookData(id).annotations)).toEqual(['1', '2'])
+  })
+
   it('a book only one side has keeps its data as it is', async () => {
     const mine = await library(pcA, { location: 'PC', annotations: [mark('1')] }, 1, 'only on the PC')
     const theirs = await library(pcB, { location: 'folder', annotations: [mark('2')] }, 1, 'only in the folder')

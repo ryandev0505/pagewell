@@ -840,10 +840,10 @@ export class LibraryStore {
     // when a book's data here last changed, as it was before this merge wrote it: the other
     // library can have two books with the one file
     const dataChanged = new Map<string, number>()
-    const takeData = (id: string, from: string): void => {
+    const takeData = (id: string, from: string, sameFile: boolean): void => {
       const here = dataChanged.get(id) ?? changedAt(join(this.dataDir, `${id}.json`))
       const there = changedAt(from)
-      this.takeBookData(id, from, there > here)
+      this.takeBookData(id, from, there > here, sameFile)
       dataChanged.set(id, Math.max(here, there))
     }
     const idMap = new Map<string, string>()
@@ -861,7 +861,7 @@ export class LibraryStore {
           const { id: _id, fileName: _f, hash: _h, hasCover: _c, coverVersion: _v, ...rest } = book
           Object.assign(mine, rest)
         }
-        takeData(mine.id, otherData)
+        takeData(mine.id, otherData, mine.hash === book.hash)
         if (!mine.hasCover && book.hasCover && existsSync(otherCover)) {
           copyFileSync(otherCover, this.coverPath(mine.id))
           mine.hasCover = true
@@ -876,7 +876,7 @@ export class LibraryStore {
         copyFileSync(from, join(this.booksDir, book.fileName))
       }
       if (existsSync(otherCover)) copyFileSync(otherCover, this.coverPath(book.id))
-      takeData(book.id, otherData)
+      takeData(book.id, otherData, true)
       this.state.books.push({ ...book })
       idMap.set(book.id, book.id)
       added++
@@ -899,7 +899,7 @@ export class LibraryStore {
    * be read, on either side, or written here is an error: with sync on, the reader would find
    * highlights missing.
    */
-  private takeBookData(id: string, from: string, theirsNewer: boolean): void {
+  private takeBookData(id: string, from: string, theirsNewer: boolean, sameFile: boolean): void {
     let read = readTextFile(from)
     // missing or damaged: its last good copy, as its own library shows the book
     if (read.kind === 'missing' || (read.kind === 'ok' && !isBookDataShape(parseJson(read.text)))) read = readTextFile(`${from}.bak`)
@@ -915,7 +915,7 @@ export class LibraryStore {
       if (issue && !issue.keptAs) throw new Error(`Cannot read ${file}`)
       this.bookDataIssues.delete(id)
       this.bookData.delete(id)
-      json = JSON.stringify(mergeBookData(mine, bookDataFrom(theirs), theirsNewer))
+      json = JSON.stringify(mergeBookData(mine, bookDataFrom(theirs), theirsNewer, sameFile))
       if (json === JSON.stringify(mine)) return
     }
     const failure = writeJsonSafe(file, json)
