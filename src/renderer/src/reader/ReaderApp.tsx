@@ -592,10 +592,11 @@ async function readBook(record: BookRecord, data: BookData): Promise<{ file: Arr
 
 /**
  * What a book's file is known by (BookRecord.hash), of the bytes that were read of it: where its
- * highlights are depends on it. (A PDF's don't, and of a comic's file only its pages are read.)
+ * highlights are depends on it. (A PDF's don't; of a comic's file only its pages are read, and of a
+ * zipped FB2 what was in the zip.)
  */
 async function hashOf(record: BookRecord, file: ArrayBuffer): Promise<string | undefined> {
-  if (record.format === 'pdf' || record.format === 'comic') return record.hash
+  if (record.format === 'pdf' || record.format === 'comic' || /\.fb2\.zip$/i.test(record.fileName)) return record.hash
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-1', file))
   return Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
