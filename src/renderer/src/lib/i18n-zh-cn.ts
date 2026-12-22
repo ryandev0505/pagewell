@@ -632,6 +632,7 @@ export const zhCN: Record<Exclude<I18nKey, ChineseDictionaryKey>, string> = {
   // the copy and accessibility pass (1.9)
   resultsCountOne: '1 个结果',
   searchUnreadOne: '这本书有 1 个部分读不到，没有搜索',
+  damagedChapter: '这本书的这一部分已经损坏，无法显示。其他部分可以照常阅读。',
   pagesLeftInChapterOne: '本章还剩 1 页',
   currentStreakOne: '已连续 1 天',
   longestStreakOne: '最长连续 1 天',

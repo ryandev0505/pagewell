@@ -23,6 +23,41 @@ export function escapeAmpersands(xml: string): string {
 
 const CONTAINER = 'META-INF/container.xml'
 
+/** What JSZip keeps of a file in a zip, as far as tellOfDamage has to know it. */
+interface Packed {
+  uncompressedSize: number
+  getContentWorker?(): Unpacking
+}
+interface Unpacking {
+  streamInfo: { data_length?: number }
+  previous: unknown
+  end(): boolean
+  error(err: Error): boolean
+}
+
+/**
+ * Has a file whose data is damaged fail when it is read. JSZip finds out when what it unpacked
+ * isn't as long as it should be, and throws that where nobody hears it: whoever asked for the file
+ * waits for ever, and a search, or the count of the pages, with them.
+ */
+function tellOfDamage(entry: JSZip.JSZipObject): JSZip.JSZipObject {
+  const packed = (entry as unknown as { _data?: Packed })._data
+  if (!packed?.getContentWorker || Object.hasOwn(packed, 'getContentWorker')) return entry
+  const start = packed.getContentWorker
+  packed.getContentWorker = function () {
+    const worker = start.call(this)
+    const { end } = worker
+    worker.end = function () {
+      if (this.streamInfo.data_length === packed.uncompressedSize) return end.call(this)
+      // (the error is for whoever reads: what comes before has come to its end)
+      this.previous = null
+      return this.error(new Error(`${entry.name} is damaged`))
+    }
+    return worker
+  }
+  return entry
+}
+
 /**
  * An EPUB's zip that also finds a file under a name in another case (Ch1.xhtml for
  * ch1.xhtml, the same file on Windows, where such books are made), and a book zipped along
@@ -38,7 +73,8 @@ export function forgivingZip(zip: JSZip): JSZip {
   book.file = ((path: string, ...rest: unknown[]) => {
     if (typeof path !== 'string' || rest.length) return (find as (...args: unknown[]) => unknown)(path, ...rest)
     const other = inAnyCase.get(path.toLowerCase())
-    return find(path) ?? (other === undefined ? null : find(other))
+    const entry = find(path) ?? (other === undefined ? null : find(other))
+    return entry && tellOfDamage(entry)
   }) as JSZip['file']
   return book
 }

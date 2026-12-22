@@ -156,6 +156,8 @@ export interface EpubEngineOptions {
   rightToLeft?: boolean
   /** fixed pages shown one at a time, however wide the window (rendition:spread none) */
   onePage?: boolean
+  /** what a chapter that can't be read says in its place */
+  damaged?: string
 }
 
 function stripHash(href: string): string {
@@ -345,6 +347,16 @@ export class EpubEngine implements ReaderEngine {
       // a book made in vertical lines, read in horizontal ones
       else if (this.opts.verticalBook) section.output = horizontalMarkup(section.output)
     })
+    // A chapter whose file is damaged has a page that says so: with none there were no pages to
+    // turn on from. (All else that reads it is told that it can't.)
+    for (const section of ((this.book.spine as any).spineItems ?? []) as { render(request?: unknown): Promise<string> }[]) {
+      const render = section.render.bind(section)
+      section.render = (request) =>
+        render(request).catch((err: unknown) => {
+          console.warn('a chapter could not be read', err)
+          return `<html xmlns="http://www.w3.org/1999/xhtml"><head><title></title></head><body><p>${this.opts.damaged ?? ''}</p></body></html>`
+        })
+    }
     // (read before a chapter is shown, which takes it: its chapters are read the same way)
     if (this.chinese) this.fullStops = endsWithFullStops(await this.sampleText())
     const nav = await this.book.loaded.navigation

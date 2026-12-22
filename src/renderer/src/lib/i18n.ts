@@ -626,6 +626,7 @@ const zh = {
   // the copy and accessibility pass (1.9): a count of one, worded apart (English needs it)
   resultsCountOne: '1 個結果',
   searchUnreadOne: '這本書有 1 個部分讀不到，沒有搜尋',
+  damagedChapter: '這本書的這一部分已經損壞，無法顯示。其他部分可以照常閱讀。',
   pagesLeftInChapterOne: '本章還剩 1 頁',
   currentStreakOne: '目前連續 1 天',
   longestStreakOne: '最長紀錄 1 天',
@@ -1268,6 +1269,7 @@ const en: Record<I18nKey, string> = {
   // the copy and accessibility pass (1.9)
   resultsCountOne: '1 result',
   searchUnreadOne: '1 part of this book couldn’t be read or searched',
+  damagedChapter: 'This part of the book is damaged and can’t be shown. You can read the rest.',
   pagesLeftInChapterOne: '1 page left in this chapter',
   currentStreakOne: 'Current streak: 1 day',
   longestStreakOne: 'Longest streak: 1 day',
