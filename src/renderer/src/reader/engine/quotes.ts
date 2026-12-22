@@ -232,13 +232,12 @@ const loose = (text: string): string => fold(text.toUpperCase().normalize('NFD')
 const runsOf = (text: string, n: number): Set<string> => new Set(Array.from({ length: Math.max(0, text.length - n + 1) }, (_, i) => text.slice(i, i + n)))
 
 /**
- * How much of a text is in another, in runs of letters: 0 to 1. (Two Chinese characters are a
- * word, three other letters rarely chance; but most such runs of a language are somewhere in a
- * few pages of it: a letter more for each four times as many as a line or two holds.) A row of
- * dashes is in every other: that says nothing.
+ * How much of a text is in another, in runs of letters, each counted once: 0 to 1. (Two Chinese
+ * characters are a word, three other letters rarely chance; but the common ones, over and over,
+ * are most of any page.) A row of dashes is in every other: that says nothing.
  */
 function shareIn(text: string, other: string): number {
-  const n = Math.min((hasHan(text) ? 2 : 3) + Math.max(0, Math.floor(Math.log2(other.length / 100) / 2)), text.length)
+  const n = Math.min(hasHan(text) ? 2 : 3, text.length)
   if (!n) return 0
   const [runs, there] = [runsOf(text, n), runsOf(other, n)]
   if (text.length >= HELD.nearlyFrom && runs.size < HELD.nearlyFrom / 2) return 0
