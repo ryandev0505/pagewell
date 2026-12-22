@@ -65,6 +65,13 @@ describe('one highlight in both libraries', () => {
     const pdf = (id: string, left: number, page = 3): Annotation => ({ ...mark(id), cfi: undefined, page, text: 'the word', rects: [[left, 0.5, 0.1, 0.02]] })
     expect(notes([pdf('a', 0.2)], [pdf('b', 0.2008)]).map((n) => n.id)).toEqual(['a'])
     expect(notes([pdf('a', 0.2)], [pdf('b', 0.4), pdf('c', 0.2, 4)]).map((n) => n.id)).toEqual(['a', 'b', 'c'])
+    expect(notes([pdf('a', 0.2)], [pdf('a', 0.2, 4)]).map((n) => n.id)).toEqual(['a', 'a-2'])
+  })
+
+  it('rectangles of a wrong shape stop nothing, and no highlight is lost to them', () => {
+    const odd = [undefined, null, 'x', 7, {}, [], [1], [null], ['ab'], [[1, 'x', null]], [[0.2, 0.5, 0.1, 0.02]]]
+    const pdf = (id: string, rects: unknown): Annotation => ({ ...mark(id), cfi: undefined, page: 3, text: 'the word', rects }) as Annotation
+    for (const a of odd) for (const b of odd) expect(notes([pdf('a', a)], [pdf('b', b)]).length).toBe(JSON.stringify(a ?? []) === JSON.stringify(b ?? []) ? 1 : 2)
   })
 })
 
@@ -72,6 +79,22 @@ it('bookmarks of both are kept, one of each place', () => {
   const at = (id: string, more: Partial<Bookmark>): Bookmark => ({ id, createdAt: 1, ...more })
   const merged = mergeBookData(data([], [at('a', { cfi: 'x' }), at('b', { page: 1 })]), data([], [at('c', { cfi: 'x' }), at('d', { page: 1 }), at('e', { page: 2 })]), true, true)
   expect(merged.bookmarks.map((b) => b.id)).toEqual(['a', 'b', 'e'])
+})
+
+it('two bookmarks with one id, or with none, at different places stay two', () => {
+  const both = (id: unknown): Bookmark[] => {
+    const [mine, theirs] = ['x', 'y'].map((cfi) => data([], [{ ...(id ? { id } : {}), cfi, createdAt: 1 } as Bookmark]))
+    const merged = mergeBookData(mine, theirs, true, true)
+    expect(mergeBookData(merged, theirs, true, true)).toEqual(merged)
+    return merged.bookmarks
+  }
+  expect(both('a').map((b) => [b.id, b.cfi])).toEqual([['a', 'x'], ['a-2', 'y']])
+  expect(both(undefined)).toEqual([{ cfi: 'x', createdAt: 1 }, { cfi: 'y', createdAt: 1 }])
+})
+
+it('a bookmark whose place was found anew is one, by its words', () => {
+  const at = (cfi: string): BookData => data([], [{ id: 'a', cfi, excerpt: 'the words there', createdAt: 1 }])
+  expect(mergeBookData(at('x'), at('found anew'), true, true).bookmarks).toHaveLength(1)
 })
 
 it('thousands of highlights on each side are merged at once', () => {

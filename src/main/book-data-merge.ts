@@ -6,15 +6,21 @@ type Note = Annotation | Bookmark
 /** Worked out from the book's file, not made by the reader: those of the file kept stay. */
 const CACHES = ['locations', 'locationsVersion', 'pageCounts']
 
-const words = (n: Note): string => (n as Annotation).text ?? ''
+/** What a highlight is on, or a bookmark's page begins with. */
+const words = (n: Note): string => (n as Annotation).text ?? (n as Bookmark).excerpt ?? ''
 const changedAt = (n: Note): number => (n as Annotation).updatedAt ?? n.createdAt ?? 0
 
 /** Where a note is, as a key; a PDF's highlights of the same words on one page share it. */
-const placeOf = (n: Note): string => (n.cfi ? `cfi ${n.cfi}` : `page ${n.page} ${words(n)}`)
+const placeOf = (n: Note): string => (n.cfi ? `cfi ${n.cfi}` : `page ${n.page} ${(n as Annotation).text ?? ''}`)
+
+const isRects = (value: unknown): value is number[][] => Array.isArray(value) && value.every(Array.isArray)
 
 /** Whether a PDF's rectangles are the same, but for what another zoom rounds off (they are parts of the page). */
 function sameRects(a: Note, b: Note): boolean {
   const [x, y] = [(a as Annotation).rects ?? [], (b as Annotation).rects ?? []]
+  if (JSON.stringify(x) === JSON.stringify(y)) return true
+  // (of a wrong shape, as a file can hold them)
+  if (!isRects(x) || !isRects(y)) return false
   return x.length === y.length && x.every((r, i) => r.length === y[i].length && r.every((v, j) => Math.abs(v - y[i][j]) < 0.005))
 }
 
@@ -37,8 +43,8 @@ function oneNote<T extends Note>(mine: T, theirs: T): T {
 /**
  * The highlights (or bookmarks) of both. Two at one place are one: the page would be marked
  * twice, and one of the marks stay when a highlight is deleted. So are two with one id and the
- * same words, whose place was found anew in one library. One id for other words at another
- * place is two highlights, and theirs gets an id of its own. In another file of the book
+ * same words, whose place (a CFI) was found anew in one library. Else one id at two places is
+ * two highlights, and theirs gets an id of its own. In another file of the book
  * (`sameFile` false: another edition) one place is not the same words, unless they are.
  */
 function bothNotes<T extends Note>(mine: T[], theirs: T[], sameFile: boolean): T[] {
@@ -54,17 +60,18 @@ function bothNotes<T extends Note>(mine: T[], theirs: T[], sameFile: boolean): T
   // (one that was moved is still listed at the place it had)
   const isAt = (n: T, at: number): boolean => placeOf(notes[at]) === placeOf(n) && sameRects(notes[at], n) && (sameFile || words(notes[at]) === words(n))
   for (const n of theirs) {
-    const i = byId.get(n.id)
-    const same = i !== undefined && words(notes[i]) === words(n) ? i : byPlace.get(placeOf(n))?.find((at) => isAt(n, at))
+    const i = n.id ? byId.get(n.id) : undefined
+    const moved = i !== undefined && !!n.cfi && !!notes[i].cfi && !!words(n) && words(notes[i]) === words(n)
+    const same = moved ? i : byPlace.get(placeOf(n))?.find((at) => isAt(n, at))
     if (same !== undefined) {
       notes[same] = oneNote(notes[same], n)
       place(same)
       continue
     }
     let id = n.id
-    for (let copy = 2; byId.has(id); copy++) id = `${n.id}-${copy}`
+    for (let copy = 2; id && byId.has(id); copy++) id = `${n.id}-${copy}`
     byId.set(id, notes.length)
-    notes.push({ ...n, id })
+    notes.push(id === n.id ? n : { ...n, id })
     place(notes.length - 1)
   }
   return notes
