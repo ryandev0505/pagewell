@@ -1,0 +1,151 @@
+import { expect, Page, test } from '@playwright/test'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
+import { importFixtures, launchApp, Launched, openReader } from './launch'
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
+// What a window saves as it closes. The library is in a folder two PCs share (sync on), and
+// the test plays the other PC: it writes a book's data file, as the cloud's client does. A
+// window left open at an old page used to save that page again on closing, over the place
+// read to since on the other PC. The place a reader stops at must be saved all the same.
+
+let ctx: Launched
+let folder: string
+
+interface Place {
+  location: string
+  progress: number
+}
+
+test.describe('The place saved as a window closes', () => {
+  test.beforeAll(async () => {
+    const userData = mkdtempSync(join(tmpdir(), 'pagewell-e2e-'))
+    folder = join(mkdtempSync(join(tmpdir(), 'pagewell-e2e-')), 'Pagewell Library')
+    mkdirSync(folder)
+    writeFileSync(join(userData, 'library-location.json'), JSON.stringify({ path: folder }))
+    ctx = await launchApp(userData)
+    await importFixtures(ctx.library, ['alice.epub', 'sample.pdf'])
+    expect((await ctx.library.evaluate(() => window.folio.getSyncInfo())).enabled).toBe(true)
+  })
+
+  test.afterAll(async () => {
+    await ctx?.app.close()
+  })
+
+  const bookId = (title: string): Promise<string> => ctx.library.evaluate(async (t) => (await window.folio.getLibrary()).books.find((b) => b.title.includes(t))!.id, title)
+  const kept = (id: string): Promise<Place> =>
+    ctx.library.evaluate(async (book) => {
+      const { location, progress } = await window.folio.getBookData(book)
+      return { location: location!, progress: progress! }
+    }, id)
+  const onDisk = (id: string): any => {
+    try {
+      return JSON.parse(readFileSync(join(folder, 'data', `${id}.json`), 'utf8'))
+    } catch {
+      return {} // (not written yet)
+    }
+  }
+
+  /** The other PC reads on to a place, and its file comes: this PC has taken it in. */
+  async function readOnElsewhere(id: string, place: Place): Promise<void> {
+    await expect.poll(() => onDisk(id).location, 'saved here first').toBe((await kept(id)).location)
+    writeFileSync(join(folder, 'data', `${id}.json`), JSON.stringify({ ...onDisk(id), ...place }))
+    await expect.poll(async () => (await kept(id)).location).toBe(place.location)
+  }
+
+  /** Closes a book's window as its X does, and waits for what it saves. */
+  async function closeWindow(page: Page, id: string): Promise<void> {
+    const closed = page.waitForEvent('close')
+    await ctx.app.evaluate(({ BrowserWindow }, book) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes(book))!.close(), id)
+    await closed
+    await ctx.library.waitForTimeout(1000)
+  }
+
+  /** Opens a book that reports its place, and waits until it is still. */
+  async function open(title: string): Promise<Page> {
+    const reader = await openReader(ctx.app, ctx.library, title)
+    await reader.waitForFunction(() => {
+      const state = (window as any).__folioReader?.useReader.getState()
+      return state?.status === 'ready' && state.relocation
+    })
+    await reader.waitForTimeout(1500)
+    return reader
+  }
+  const shown = (reader: Page): Promise<Place> =>
+    reader.evaluate(() => {
+      const { location, progress } = (window as any).__folioReader.useReader.getState().data
+      return { location, progress }
+    })
+  async function turn(reader: Page, key: string): Promise<Place> {
+    const { location } = await shown(reader)
+    await reader.keyboard.press(key)
+    await expect.poll(async () => (await shown(reader)).location).not.toBe(location)
+    await reader.waitForTimeout(400)
+    return shown(reader)
+  }
+
+  for (const [title, name] of [['Wonderland', 'an EPUB'], ['Sample PDF', 'a PDF']]) {
+    test(`${name}: a window left at an old page doesn't take back the place read to on another PC`, async () => {
+      const id = await bookId(title)
+      const reader = await open(title)
+      for (let i = 0; i < 3; i++) await turn(reader, 'ArrowRight')
+      const later = await shown(reader)
+      for (let i = 0; i < 2; i++) await turn(reader, 'ArrowLeft')
+      const old = await shown(reader)
+      expect(old.location).not.toBe(later.location)
+      await readOnElsewhere(id, later)
+      expect(await shown(reader)).toEqual(old)
+      await closeWindow(reader, id)
+      expect(onDisk(id)).toMatchObject(later)
+      expect(await kept(id)).toEqual(later)
+      const again = await open(title)
+      expect((await shown(again)).location).toBe(later.location)
+      await closeWindow(again, id)
+    })
+
+    test(`${name}: a page turned and the window closed at once is where the book opens again`, async () => {
+      const id = await bookId(title)
+      // (two turns: the second page's save waits a moment, behind the first's)
+      for (const turns of [1, 2]) {
+        const reader = await open(title)
+        await reader.evaluate(() => (window as any).__folioReader.getEngine().goToProgress(0))
+        await turn(reader, 'ArrowRight')
+        const closed = reader.waitForEvent('close')
+        // closed in the moment the window knows of the page, which it leaves word of
+        await reader.evaluate((n) => {
+          const { useReader, getEngine } = (window as any).__folioReader
+          let left = n
+          useReader.subscribe((now: any, was: any) => {
+            if (now.data.location === was.data.location) return
+            if (--left) return void setTimeout(() => getEngine().next(), 0)
+            const { location, progress } = now.data
+            localStorage.setItem('closedAt', JSON.stringify({ location, progress }))
+            window.folio.closeWindow()
+          })
+          void getEngine().next()
+        }, turns)
+        await closed
+        await ctx.library.waitForTimeout(1000)
+        const stop = await ctx.library.evaluate(() => JSON.parse(localStorage.getItem('closedAt')!))
+        expect(await kept(id), `${turns} turned`).toEqual(stop)
+        expect(onDisk(id)).toMatchObject(stop)
+      }
+    })
+  }
+
+  test('a highlight made as the window closes is kept, though the page was not turned', async () => {
+    const id = await bookId('Wonderland')
+    const reader = await open('Wonderland')
+    const closed = reader.waitForEvent('close')
+    await reader.evaluate((book) => {
+      const now = Date.now()
+      void window.folio.saveBookData(book, { annotations: [{ id: 'last', color: 'yellow', cfi: 'epubcfi(/6/4!/4/2,/1:0,/1:4)', text: 'last', createdAt: now, updatedAt: now }] })
+      window.folio.closeWindow()
+    }, id)
+    await closed
+    await ctx.library.waitForTimeout(1000)
+    expect(onDisk(id).annotations.map((a: { id: string }) => a.id)).toEqual(['last'])
+  })
+})

@@ -85,12 +85,16 @@ async function loadEngine<T>(load: () => Promise<T>): Promise<T> {
 // every relocation is sent right away (nothing is lost if the window closes).
 let saveTimer: ReturnType<typeof setTimeout> | null = null
 let lastSent = 0
+/** the place the main process has from this window: the one the book opened at, or sent since */
+let sentPlace = ''
+const placeOf = ({ location, progress }: Partial<BookData>): string => `${location} ${progress}`
 function scheduleSave(bookId: string, place: string, progress: number): void {
   saveLocation(place, progress)
   const send = (): void => {
     saveTimer = null
     lastSent = Date.now()
     const { data } = useReader.getState()
+    sentPlace = placeOf(data)
     void window.folio.saveBookData(bookId, { location: data.location, progress: data.progress })
   }
   if (saveTimer) clearTimeout(saveTimer)
@@ -678,6 +682,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
       // only the engine the book needs, with its library (pdf.js or epub.js): fetched while the file is read
       void (record.format === 'pdf' ? import('./engine/pdf-engine') : import('./engine/epub-engine')).catch(() => undefined)
       let data = await window.folio.getBookData(bookId)
+      sentPlace = placeOf(data)
       const { file, made } = await readBook(record, data)
       // a book its publisher set in vertical lines opens in them, until the reader says otherwise
       const layout = record.format === 'epub' || made ? await publishedLayout(made ?? file).catch(() => REFLOWABLE) : REFLOWABLE
@@ -912,11 +917,14 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
     }
   }, [])
 
-  // Flush the reading position when the window closes.
+  // Flush the reading position when the window closes, if it moved since it was sent: a window
+  // left open at an old page would take back the place read to since on another PC. (Sent with
+  // nothing in it, it still waits until what was sent before has arrived: a highlight just made.)
   useEffect(() => {
     const flush = (): void => {
       const { data } = useReader.getState()
-      if (data.location) window.folio.saveBookDataSync(bookId, { location: data.location, progress: data.progress })
+      if (!data.location) return
+      window.folio.saveBookDataSync(bookId, placeOf(data) === sentPlace ? {} : { location: data.location, progress: data.progress })
     }
     window.addEventListener('beforeunload', flush)
     return () => window.removeEventListener('beforeunload', flush)
