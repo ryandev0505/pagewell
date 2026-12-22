@@ -18,7 +18,7 @@ import Views from 'epubjs/src/managers/helpers/views'
 import IframeView from 'epubjs/src/managers/views/iframe'
 import Locations from 'epubjs/src/locations'
 import Mapping from 'epubjs/src/mapping'
-import { firstDrawn } from './chapter-starts'
+import { firstDrawn, targetIn } from './chapter-starts'
 import { insertedIn } from './dashes'
 import { rawOffset, SHY, visibleOffset } from './hyphenation'
 import { tokenOffsets } from './text-ranges'
@@ -565,14 +565,20 @@ function patchPlaceNowhere(): void {
   const cfi = new Cfi()
   const found = (doc: Document, target: string, ignoreClass?: string): boolean => {
     if (cfi.isCfiString(target)) return !!new Cfi(target).toRange(doc, ignoreClass)
-    const name = target.indexOf('#')
-    // (one that isn't drawn, as with display: none, has no place either)
-    return name < 0 || !!doc.getElementById(target.slice(name + 1))?.getClientRects().length
+    return target.indexOf('#') < 0
   }
   proto.locationOf = function (target, ignoreClass) {
     const doc = this.document
     try {
       if (!doc || found(doc, target, ignoreClass)) return locationOf.call(this, target, ignoreClass)
+      // epub.js knew an id only letter by letter: a link to #第二節, which an address has as
+      // #%E7…, or to an <a name>, led to the chapter's start.
+      const named = cfi.isCfiString(target) ? null : targetIn(doc, target)
+      // (one that isn't drawn, as with display: none, has no place either)
+      if (named?.getClientRects().length) {
+        const { left, top } = named.getBoundingClientRect()
+        return { left, top }
+      }
     } catch {
       // (past the end of its text)
     }

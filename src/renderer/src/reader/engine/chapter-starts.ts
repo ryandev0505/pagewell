@@ -45,20 +45,26 @@ function following(node: Node, root: Node): Node | null {
   return null
 }
 
-/** The element a contents entry's target names in a chapter: by its id, or its name. */
+/**
+ * The element a link's or a contents entry's target names in a chapter: by its id, or by its name
+ * as old web pages have it. As it is written, or else with its %E7… read as the letters they are.
+ */
 export function targetIn(doc: Document, target: string): Element | null {
   const hash = target.indexOf('#')
   if (hash < 0) return null
-  let id: string
+  const names = [target.slice(hash + 1)]
   try {
-    id = decodeURIComponent(target.slice(hash + 1))
+    names.push(decodeURIComponent(names[0]))
   } catch {
-    return null
+    // (a % that is only a %)
   }
-  if (!id) return null
-  const byId = doc.getElementById(id)
-  if (byId || typeof doc.getElementsByName !== 'function') return byId
-  return doc.getElementsByName(id)[0] ?? null
+  for (const name of names) {
+    if (!name) continue
+    // (what a page says of itself, <meta name="author">, is no place in it)
+    const found = doc.getElementById(name) ?? Array.from(doc.getElementsByName?.(name) ?? []).find((el) => el.localName !== 'meta')
+    if (found) return found
+  }
+  return null
 }
 
 /** Something a page draws: a picture, or the letter of a text at `letter`. */

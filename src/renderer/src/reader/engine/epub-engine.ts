@@ -712,15 +712,7 @@ export class EpubEngine implements ReaderEngine {
         continue
       }
       for (const nav of navs) {
-        const hash = nav.href.indexOf('#')
-        if (hash < 0) continue
-        let id: string
-        try {
-          id = decodeURIComponent(nav.href.slice(hash + 1))
-        } catch {
-          continue
-        }
-        const target = doc.getElementById(id) ?? doc.querySelector(`[name="${CSS.escape(id)}"]`)
+        const target = targetIn(doc, nav.href)
         if (!target) continue
         try {
           this.anchorCfis.set(nav.href, section.cfiFromElement(target))
@@ -1085,20 +1077,18 @@ export class EpubEngine implements ReaderEngine {
   private async noteAt(target: string, anchor: Element, contents: Contents, sure: boolean): Promise<NoteNode[] | null> {
     const hash = target.indexOf('#')
     if (hash < 0) return null
-    const id = decodeURIComponent(target.slice(hash + 1))
     const here = (contents as unknown as { sectionIndex: number }).sectionIndex
     const section = hash > 0 ? ((this.book.spine as any).get(target.slice(0, hash)) as Section | null) : null
-    const find = (doc: Document): Element | null => doc.getElementById(id) ?? doc.querySelector(`[name="${CSS.escape(id)}"]`)
     const refId = anchor.getAttribute('id')
     if (!section || section.index === here) {
       // on the page's own chapter, whose text is already as it is shown
-      const el = find(contents.document)
+      const el = targetIn(contents.document, target)
       const note = el && noteElement(el, sure)
       return note ? noteContent(note, refId, (text) => takenText(contents.document, text)) : null
     }
     try {
       const doc = ((await section.load(this.book.load.bind(this.book))) as unknown as Element).ownerDocument
-      const el = find(doc)
+      const el = targetIn(doc, target)
       const note = el && noteElement(el, sure)
       return note ? noteContent(note, refId, (text) => this.shownText(text)) : null
     } finally {

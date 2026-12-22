@@ -1,6 +1,6 @@
 import { DOMParser } from '@xmldom/xmldom'
 import { describe, expect, it } from 'vitest'
-import { chapterStartAt, Drawn, firstDrawn, MOST_START_PIECES, sectionPage } from '../src/renderer/src/reader/engine/chapter-starts'
+import { chapterStartAt, Drawn, firstDrawn, MOST_START_PIECES, sectionPage, targetIn } from '../src/renderer/src/reader/engine/chapter-starts'
 
 /** A chapter's document as a page lays it out: each element's box is in its data-at (left,top,width,height). */
 function chapter(body: string): Document {
@@ -18,6 +18,40 @@ function drawnAt(node: Node, letter?: number): Drawn | undefined {
   const [left, top, width, height] = at.split(',').map(Number)
   return { left, top, width, height }
 }
+
+describe('targetIn', () => {
+  /** (xmldom has no getElementsByName) */
+  const page = (body: string): Document => {
+    const doc = chapter(body)
+    doc.getElementsByName = (name) =>
+      Array.from(doc.getElementsByTagName('*')).filter((el) => el.getAttribute('name') === name) as unknown as NodeListOf<HTMLElement>
+    return doc
+  }
+  const words = (body: string, target: string): string | null | undefined => targetIn(page(body), target)?.textContent
+
+  it('knows a name in Chinese as it is, and as an address has it', () => {
+    const body = '<h3 id="第一節">一</h3><h3 id="第二節">二</h3>'
+    expect(words(body, '第一回.xhtml#第二節')).toBe('二')
+    expect(words(body, `text.xhtml#${encodeURIComponent('第二節')}`)).toBe('二')
+  })
+
+  it('takes a name as it is written first: a % can be its own', () => {
+    expect(words('<p id="a b">read</p><p id="a%20b">written</p>', 't.xhtml#a%20b')).toBe('written')
+    expect(words('<p id="100%">all</p>', 't.xhtml#100%')).toBe('all')
+  })
+
+  it('knows an <a name>, but not what a page says of itself', () => {
+    expect(words('<meta name="author" content="?"/><a name="author">by</a>', 't.xhtml#author')).toBe('by')
+    expect(words('<a name="第二節">二</a>', `t.xhtml#${encodeURIComponent('第二節')}`)).toBe('二')
+    expect(words('<meta name="author" content="?"/>', 't.xhtml#author')).toBeUndefined()
+  })
+
+  it('finds nothing for a chapter alone, or a name it does not have', () => {
+    expect(targetIn(page('<p id="">a</p>'), 't.xhtml')).toBeNull()
+    expect(targetIn(page('<p id="">a</p>'), 't.xhtml#')).toBeNull()
+    expect(targetIn(page('<p id="a">a</p>'), 't.xhtml#b')).toBeNull()
+  })
+})
 
 describe('chapterStartAt', () => {
   it('measures a chapter from its heading, past an empty anchor left on the page before', () => {
