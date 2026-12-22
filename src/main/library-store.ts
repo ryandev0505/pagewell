@@ -38,6 +38,7 @@ import {
   readTextFile
 } from './library-files'
 import { booksInFolder, copyWhole, firstLine, MAX_FOLDER_FILES, SAVE_EVERY_FILES } from './import-files'
+import { mergeBookData } from './book-data-merge'
 import { bookKind } from './book-kind'
 import { closeAllComics, closeComic, comicContents, comicPage, zippedFb2 } from './comic'
 import {
@@ -817,39 +818,46 @@ export class LibraryStore {
    * Merges another library folder into this one (turning sync on or off).
    * Books missing here are copied with their cover and data; a book on both
    * sides (same id, file hash or store source) keeps the more recently opened
-   * record and the newer data file. Collections are united and daily reading
-   * time keeps the larger value. Returns the number of books added.
+   * record and the highlights of both (mergeBookData). Collections are united and
+   * daily reading time keeps the larger value. Returns the number of books added.
+   * Throws when a book's data can't be read or written: nothing was lost on either side,
+   * and it can be merged again.
    */
   mergeFrom(otherRoot: string, options: { takeSettings: boolean }): number {
     const other = this.parseLibrary(join(otherRoot, 'library.json'))
     if (!other) return 0
-    const newer = (a: string, b: string): boolean => {
+    const changedAt = (path: string): number => {
       try {
-        return statSync(a).mtimeMs > statSync(b).mtimeMs
+        return statSync(path).mtimeMs
       } catch {
-        return existsSync(a)
+        return 0
       }
+    }
+    // when a book's data here last changed, as it was before this merge wrote it: the other
+    // library can have two books with the one file
+    const dataChanged = new Map<string, number>()
+    const takeData = (id: string, from: string): void => {
+      const here = dataChanged.get(id) ?? changedAt(join(this.dataDir, `${id}.json`))
+      const there = changedAt(from)
+      this.takeBookData(id, from, there > here)
+      dataChanged.set(id, Math.max(here, there))
     }
     const idMap = new Map<string, string>()
     let added = 0
     for (const book of other.books) {
-      const mine = this.state.books.find(
-        (b) => b.id === book.id || (!!b.hash && b.hash === book.hash) || (!!b.source && b.source === book.source)
-      )
+      const mine =
+        this.getBook(book.id) ??
+        this.state.books.find((b) => (!!b.hash && b.hash === book.hash) || (!!b.source && b.source === book.source))
       const otherData = join(otherRoot, 'data', `${book.id}.json`)
       const otherCover = join(otherRoot, 'covers', `${book.id}.jpg`)
       if (mine) {
         idMap.set(book.id, mine.id)
-        const myData = join(this.dataDir, `${mine.id}.json`)
         if ((book.lastOpenedAt ?? 0) > (mine.lastOpenedAt ?? 0)) {
           // reading state from the other side; this side's file, id and cover stay
           const { id: _id, fileName: _f, hash: _h, hasCover: _c, coverVersion: _v, ...rest } = book
           Object.assign(mine, rest)
         }
-        if (existsSync(otherData) && newer(otherData, myData)) {
-          copyFileSync(otherData, myData)
-          this.bookData.delete(mine.id)
-        }
+        takeData(mine.id, otherData)
         if (!mine.hasCover && book.hasCover && existsSync(otherCover)) {
           copyFileSync(otherCover, this.coverPath(mine.id))
           mine.hasCover = true
@@ -864,7 +872,7 @@ export class LibraryStore {
         copyFileSync(from, join(this.booksDir, book.fileName))
       }
       if (existsSync(otherCover)) copyFileSync(otherCover, this.coverPath(book.id))
-      if (existsSync(otherData)) copyFileSync(otherData, join(this.dataDir, `${book.id}.json`))
+      takeData(book.id, otherData)
       this.state.books.push({ ...book })
       idMap.set(book.id, book.id)
       added++
@@ -879,6 +887,34 @@ export class LibraryStore {
     if (options.takeSettings) this.state.settings = other.settings
     this.flushLibrary()
     return added
+  }
+
+  /**
+   * Another library's data of a book, taken into this one's (mergeBookData). A file that can't
+   * be read, on either side, or written here is an error: with sync on, the reader would find
+   * highlights missing.
+   */
+  private takeBookData(id: string, from: string, theirsNewer: boolean): void {
+    let read = readTextFile(from)
+    // missing or damaged: its last good copy, as its own library shows the book
+    if (read.kind === 'missing' || (read.kind === 'ok' && !isBookDataShape(parseJson(read.text)))) read = readTextFile(`${from}.bak`)
+    if (read.kind === 'unreadable') throw new Error(`Cannot read ${from}: ${read.code}`)
+    const theirs = read.kind === 'ok' ? parseJson(read.text) : undefined
+    if (read.kind === 'missing' || !isBookDataShape(theirs)) return
+    const file = join(this.dataDir, `${id}.json`)
+    let json = read.text
+    if (existsSync(file) || existsSync(`${file}.bak`)) {
+      // (this also keeps the last good copy of it, and moves a damaged one aside)
+      const mine = this.readBookData(id)
+      const issue = this.bookDataIssues.get(id)
+      if (issue && !issue.keptAs) throw new Error(`Cannot read ${file}`)
+      this.bookDataIssues.delete(id)
+      this.bookData.delete(id)
+      json = JSON.stringify(mergeBookData(mine, bookDataFrom(theirs), theirsNewer))
+      if (json === JSON.stringify(mine)) return
+    }
+    const failure = writeJsonSafe(file, json)
+    if (failure) throw new Error(`Cannot write ${file}: ${failure}`)
   }
 
   /** True when this folder holds no library yet. */

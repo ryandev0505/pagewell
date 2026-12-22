@@ -1,8 +1,9 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { LibraryStore } from '../src/main/library-store'
+import type { Annotation, BookData } from '../src/shared/types'
 
 let pcA: string
 let pcB: string
@@ -139,5 +140,182 @@ describe('library folder sync', () => {
     expect(pc1.reloadLibrary()).toBe(true)
     expect(pc1.getState().stats.days['2026-11-03']).toBe(500)
     expect(pc1.getState().stats.days['2026-11-04']).toBe(60)
+  })
+})
+
+describe('turning sync on where both libraries have the book', () => {
+  const mark = (id: string, more: Partial<Annotation> = {}): Annotation => ({ id, color: 'yellow', cfi: `epubcfi(/6/4!/4/${id})`, text: `words of ${id}`, createdAt: 1, updatedAt: 1, ...more })
+  const dataFile = (root: string, id: string): string => join(root, 'data', `${id}.json`)
+  const onDisk = (root: string, id: string): BookData => JSON.parse(readFileSync(dataFile(root, id), 'utf8'))
+  /** When a data file was last changed: the time decides whose place is kept. */
+  const changed = (root: string, id: string, minute: number): void => utimesSync(dataFile(root, id), 1_800_000_000 + minute * 60, 1_800_000_000 + minute * 60)
+
+  /** A library with the one file (each library has its own id for it) and this data of it, last changed at `minute`. */
+  async function library(root: string, data: Partial<BookData> | null, minute: number, bytes = 'the same file'): Promise<string> {
+    const store = new LibraryStore(root)
+    const { added } = await store.importFiles([file('Book.epub', bytes)])
+    if (data) store.saveBookData(added[0].id, data)
+    store.flushAll()
+    if (data) changed(root, added[0].id, minute)
+    return added[0].id
+  }
+  /** index.ts syncEnable: the folder (B) takes in this PC's library (A), and is opened again. */
+  function turnOn(): LibraryStore {
+    const folder = new LibraryStore(pcB)
+    folder.mergeFrom(pcA, { takeSettings: folder.isEmpty })
+    folder.flushAll()
+    return new LibraryStore(pcB)
+  }
+  const ids = (list: { id: string }[]): string[] => list.map((n) => n.id).sort()
+
+  it('a PC that only opened the book, later, doesn’t take the folder’s highlights away', async () => {
+    const id = await library(pcB, { location: 'far on', progress: 0.6, annotations: [mark('1', { note: 'mine' }), mark('2')], bookmarks: [{ id: 'b1', cfi: 'x', createdAt: 1 }] }, 1)
+    await library(pcA, { location: 'page 1', progress: 0.01 }, 2)
+    const data = turnOn().getBookData(id)
+    expect(ids(data.annotations)).toEqual(['1', '2'])
+    expect(data.annotations[0].note).toBe('mine')
+    expect(ids(data.bookmarks)).toEqual(['b1'])
+    // (the place is the newer file's)
+    expect(data).toMatchObject({ location: 'page 1', progress: 0.01 })
+  })
+
+  for (const newer of ['PC', 'folder'] as const) {
+    it(`both have highlights and bookmarks: all are kept, and the place of the newer file, the ${newer}’s`, async () => {
+      const id = await library(pcB, { location: 'folder', progress: 0.6, annotations: [mark('1')], bookmarks: [{ id: 'b1', cfi: 'x', createdAt: 1 }] }, 2)
+      const here = await library(pcA, { location: 'PC', progress: 0.1, annotations: [mark('2')], bookmarks: [{ id: 'b2', cfi: 'y', createdAt: 1 }] }, newer === 'PC' ? 3 : 1)
+      expect(here).not.toBe(id)
+      const data = turnOn().getBookData(id)
+      expect(ids(data.annotations)).toEqual(['1', '2'])
+      expect(ids(data.bookmarks)).toEqual(['b1', 'b2'])
+      expect(data).toMatchObject(newer === 'PC' ? { location: 'PC', progress: 0.1 } : { location: 'folder', progress: 0.6 })
+      // the PC's own library is as it was
+      expect(ids(onDisk(pcA, here).annotations)).toEqual(['2'])
+    })
+  }
+
+  it('what was chosen for the book on one side only is kept, and the newer file’s where both chose', async () => {
+    const id = await library(pcB, { location: 'folder', progress: 0.6, readAloud: 'sentence', chinese: { vertical: true, traditional: false, asked: true }, rightToLeft: true, pdfScale: '1.5' }, 1)
+    await library(pcA, { location: 'PC', progress: 0.1, chinese: { traditional: true, asked: true }, pdfScale: 'auto' }, 2)
+    const { annotations: _a, bookmarks: _b, ...rest } = turnOn().getBookData(id)
+    expect(rest).toEqual({ location: 'PC', progress: 0.1, readAloud: 'sentence', chinese: { vertical: true, traditional: true, asked: true }, rightToLeft: true, pdfScale: 'auto' })
+  })
+
+  it('the page counts and locations stay those of the file kept here, never the other’s with this one’s version', async () => {
+    const id = await library(pcB, { location: 'folder', progress: 0.6, locations: '["here"]', locationsVersion: 3 }, 1)
+    await library(pcA, { location: 'PC', progress: 0.1, locations: '["there"]', pageCounts: [{ key: 'there', pages: [1] }] }, 2)
+    expect(turnOn().getBookData(id)).toMatchObject({ location: 'PC', locations: '["here"]', locationsVersion: 3 })
+  })
+
+  it('one side has no data file: the other’s is kept, whichever side it is', async () => {
+    const id = await library(pcB, null, 0)
+    await library(pcA, { location: 'PC', annotations: [mark('1')] }, 1)
+    expect(ids(turnOn().getBookData(id).annotations)).toEqual(['1'])
+    for (const d of [pcA, pcB]) rmSync(d, { recursive: true, force: true })
+    const other = await library(pcB, { location: 'folder', annotations: [mark('2')] }, 1)
+    await library(pcA, null, 0)
+    expect(turnOn().getBookData(other)).toMatchObject({ location: 'folder', annotations: [{ id: '2' }] })
+  })
+
+  it('a book only one side has keeps its data as it is', async () => {
+    const mine = await library(pcA, { location: 'PC', annotations: [mark('1')] }, 1, 'only on the PC')
+    const theirs = await library(pcB, { location: 'folder', annotations: [mark('2')] }, 1, 'only in the folder')
+    const before = readFileSync(dataFile(pcB, theirs), 'utf8')
+    const store = turnOn()
+    expect(readFileSync(dataFile(pcB, mine), 'utf8')).toBe(readFileSync(dataFile(pcA, mine), 'utf8'))
+    expect(readFileSync(dataFile(pcB, theirs), 'utf8')).toBe(before)
+    expect(store.getState().books).toHaveLength(2)
+  })
+
+  it('two books of the PC with the file the folder has once: the highlights of both, the place of the newest file', async () => {
+    const id = await library(pcB, { location: 'folder', annotations: [mark('1')] }, 1)
+    const first = await library(pcA, { location: 'first', annotations: [mark('2')] }, 2)
+    // (a second record of the same file, as finding a missing book's file again can leave)
+    const path = join(pcA, 'library.json')
+    const json = JSON.parse(readFileSync(path, 'utf8'))
+    json.books.push({ ...json.books[0], id: 'second' })
+    writeFileSync(path, JSON.stringify(json))
+    writeFileSync(dataFile(pcA, 'second'), JSON.stringify({ location: 'second', annotations: [mark('3')], bookmarks: [] }))
+    changed(pcA, 'second', 3)
+    const data = turnOn().getBookData(id)
+    expect(ids(data.annotations)).toEqual(['1', '2', '3'])
+    expect(data.location).toBe('second')
+    expect(first).not.toBe(id)
+  })
+
+  it('two books of the folder with one file: the PC’s highlights go to the book with its id', async () => {
+    const id = await library(pcA, { location: 'PC', annotations: [mark('1')] }, 2)
+    const other = await library(pcB, { location: 'folder', annotations: [mark('2')] }, 1)
+    const path = join(pcB, 'library.json')
+    const json = JSON.parse(readFileSync(path, 'utf8'))
+    json.books.push({ ...json.books[0], id })
+    writeFileSync(path, JSON.stringify(json))
+    const store = turnOn()
+    expect(ids(store.getBookData(id).annotations)).toEqual(['1'])
+    expect(ids(store.getBookData(other).annotations)).toEqual(['2'])
+  })
+
+  it('turned on a second time with nothing changed, it changes nothing', async () => {
+    const id = await library(pcB, { location: 'folder', annotations: [mark('1', { note: 'a' }), mark('2'), mark('9', { cfi: 'one place' })] }, 1)
+    await library(pcA, { location: 'PC', annotations: [mark('1', { note: 'b', color: 'blue', updatedAt: 5 }), mark('3'), mark('2', { cfi: 'elsewhere' }), mark('8', { cfi: 'one place', color: 'pink' })] }, 2)
+    turnOn()
+    const once = readFileSync(dataFile(pcB, id), 'utf8')
+    const at = statSync(dataFile(pcB, id)).mtimeMs
+    turnOn()
+    expect(readFileSync(dataFile(pcB, id), 'utf8')).toBe(once)
+    expect(statSync(dataFile(pcB, id)).mtimeMs).toBe(at)
+  })
+
+  it('a damaged data file here is set aside, and what the PC has is taken', async () => {
+    const id = await library(pcB, { annotations: [mark('1')] }, 1)
+    await library(pcA, { annotations: [mark('2')] }, 2)
+    writeFileSync(dataFile(pcB, id), '{"annotations":[{"id":"1"')
+    expect(ids(turnOn().getBookData(id).annotations)).toEqual(['2'])
+    expect(readdirSync(join(pcB, 'data')).filter((n) => n.includes('.corrupt-'))).toHaveLength(1)
+  })
+
+  it('a damaged data file on the PC takes nothing away here, though it is the newer', async () => {
+    const id = await library(pcB, { location: 'folder', annotations: [mark('1')] }, 1)
+    const here = await library(pcA, { annotations: [mark('2')] }, 2)
+    writeFileSync(dataFile(pcA, here), '{"annotations":[{"id":"2"')
+    changed(pcA, here, 2)
+    expect(turnOn().getBookData(id)).toMatchObject({ location: 'folder', annotations: [{ id: '1' }] })
+    expect(readFileSync(dataFile(pcA, here), 'utf8')).toBe('{"annotations":[{"id":"2"')
+  })
+
+  it('a data file missing or damaged on the PC: its last good copy is taken, as its library shows it', async () => {
+    const id = await library(pcB, { location: 'folder', annotations: [mark('1')] }, 1)
+    const here = await library(pcA, { annotations: [mark('2')] }, 1)
+    const damage = [(path: string) => rmSync(path), (path: string) => writeFileSync(path, '{"annotations":[{"id":"2"')]
+    for (const harm of damage) {
+      writeFileSync(`${dataFile(pcA, here)}.bak`, JSON.stringify({ annotations: [mark('2'), mark('3')], bookmarks: [] }))
+      harm(dataFile(pcA, here))
+      expect(ids(turnOn().getBookData(id).annotations)).toEqual(['1', '2', '3'])
+      writeFileSync(dataFile(pcA, here), '{}')
+      writeFileSync(dataFile(pcB, id), JSON.stringify({ annotations: [mark('1')], bookmarks: [] }))
+    }
+  })
+
+  for (const side of ['PC', 'folder'] as const) {
+    it(`a data file that can’t be read, the ${side}’s: sync isn’t turned on, and both sides are as they were`, async () => {
+      const id = await library(pcB, { annotations: [mark('1')] }, 2)
+      const here = await library(pcA, { annotations: [mark('2')] }, 1)
+      const [bad, good] = side === 'PC' ? [dataFile(pcA, here), dataFile(pcB, id)] : [dataFile(pcB, id), dataFile(pcA, here)]
+      const kept = readFileSync(good, 'utf8')
+      // (a folder in the file's place: any error but "not there")
+      rmSync(bad)
+      mkdirSync(bad)
+      expect(() => turnOn()).toThrow()
+      expect(readFileSync(good, 'utf8')).toBe(kept)
+      expect(statSync(bad).isDirectory()).toBe(true)
+    })
+  }
+
+  it('a data file that can’t be written: sync isn’t turned on, and both sides are as they were', async () => {
+    const id = await library(pcB, { annotations: [mark('1')] }, 1)
+    const here = await library(pcA, { annotations: [mark('2')] }, 2)
+    const kept = [readFileSync(dataFile(pcB, id), 'utf8'), readFileSync(dataFile(pcA, here), 'utf8')]
+    mkdirSync(`${dataFile(pcB, id)}.tmp`)
+    expect(() => turnOn()).toThrow()
+    expect([readFileSync(dataFile(pcB, id), 'utf8'), readFileSync(dataFile(pcA, here), 'utf8')]).toEqual(kept)
   })
 })

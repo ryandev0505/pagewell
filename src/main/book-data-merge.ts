@@ -1,0 +1,81 @@
+// A book's data from two libraries made one (turning sync on where both have the book).
+import type { Annotation, BookData, Bookmark } from '../shared/types'
+
+type Note = Annotation | Bookmark
+
+/** Worked out from the book's file, not made by the reader: those of the file kept stay. */
+const CACHES = ['locations', 'locationsVersion', 'pageCounts']
+
+const words = (n: Note): string => (n as Annotation).text ?? ''
+const changedAt = (n: Note): number => (n as Annotation).updatedAt ?? n.createdAt ?? 0
+
+/** Where a note is, as a key; a PDF's highlights of the same words on one page share it. */
+const placeOf = (n: Note): string => (n.cfi ? `cfi ${n.cfi}` : `page ${n.page} ${words(n)}`)
+
+/** Whether a PDF's rectangles are the same, but for what another zoom rounds off (they are parts of the page). */
+function sameRects(a: Note, b: Note): boolean {
+  const [x, y] = [(a as Annotation).rects ?? [], (b as Annotation).rects ?? []]
+  return x.length === y.length && x.every((r, i) => r.length === y[i].length && r.every((v, j) => Math.abs(v - y[i][j]) < 0.005))
+}
+
+/**
+ * One highlight marked in both libraries: the copy changed last, with what was written in the
+ * other under it, unless that is there already. Which of two texts was meant to replace the
+ * other can't be known: words too many can be deleted, words lost can't be got back.
+ */
+function oneNote<T extends Note>(mine: T, theirs: T): T {
+  const [later, earlier] = changedAt(theirs) > changedAt(mine) ? [theirs, mine] : [mine, theirs]
+  const [note, other] = [(later as Annotation).note, (earlier as Annotation).note]
+  const kept = { ...later, id: mine.id } as T
+  if (!other || (note && `\n\n${note}\n\n`.includes(`\n\n${other}\n\n`))) return kept
+  return { ...kept, note: note ? `${note}\n\n${other}` : other }
+}
+
+/**
+ * The highlights (or bookmarks) of both. Two at one place are one: the page would be marked
+ * twice, and one of the marks stay when a highlight is deleted. So are two with one id and the
+ * same words, whose place was found anew in one library. One id for other words at another
+ * place is two highlights, and theirs gets an id of its own.
+ */
+function bothNotes<T extends Note>(mine: T[], theirs: T[]): T[] {
+  const notes = [...mine]
+  const byId = new Map(mine.map((n, i) => [n.id, i]))
+  const byPlace = new Map<string, number[]>()
+  const place = (i: number): void => {
+    const at = byPlace.get(placeOf(notes[i]))
+    if (at) at.push(i)
+    else byPlace.set(placeOf(notes[i]), [i])
+  }
+  mine.forEach((_n, i) => place(i))
+  for (const n of theirs) {
+    const i = byId.get(n.id)
+    const same = i !== undefined && words(notes[i]) === words(n) ? i : byPlace.get(placeOf(n))?.find((at) => sameRects(notes[at], n))
+    if (same !== undefined) {
+      notes[same] = oneNote(notes[same], n)
+      place(same)
+      continue
+    }
+    let id = n.id
+    for (let copy = 2; byId.has(id); copy++) id = `${n.id}-${copy}`
+    byId.set(id, notes.length)
+    notes.push({ ...n, id })
+    place(notes.length - 1)
+  }
+  return notes
+}
+
+/**
+ * The data of a book two libraries have. The highlights, notes and bookmarks of both are kept
+ * (one deleted in one of them comes back: nothing tells that it was deleted). Everything else
+ * is one thing: the place, the zoom, the way pages turn, each choice for Chinese text. It is
+ * the newer file's, or the other's where that has none. `mine` is unchanged where `theirs`
+ * brings nothing.
+ */
+export function mergeBookData(mine: BookData, theirs: BookData, theirsNewer: boolean): BookData {
+  const merged = { ...mine } as Record<string, unknown>
+  for (const [key, value] of Object.entries(theirs)) {
+    if (!CACHES.includes(key) && (theirsNewer || !(key in mine))) merged[key] = value
+  }
+  if (mine.chinese && theirs.chinese) merged.chinese = theirsNewer ? { ...mine.chinese, ...theirs.chinese } : { ...theirs.chinese, ...mine.chinese }
+  return { ...(merged as unknown as BookData), annotations: bothNotes(mine.annotations, theirs.annotations), bookmarks: bothNotes(mine.bookmarks, theirs.bookmarks) }
+}
