@@ -1,11 +1,11 @@
 import { create } from 'zustand'
 import type { DictionaryId } from '@shared/dictionary'
 import type { ChineseScript } from '@shared/language'
-import type { Annotation, BookData, BookDataSave, Bookmark, BookRecord, ChineseDisplay, HighlightColor, TextQuote } from '@shared/types'
+import type { Annotation, BookData, BookDataSave, Bookmark, BookRecord, ChineseDisplay, HighlightColor } from '@shared/types'
 import { useAppStore } from '../lib/app-store'
 import { getLanguage } from '../lib/i18n'
 import { shownScript } from './chinese'
-import type { BookNote, Placed, PlaceRequest, QuoteRequest, ReaderEngine, Relocation, SearchResult, SelectionInfo, TocItem } from './engine/types'
+import type { BookNote, Placed, PlaceRequest, ReaderEngine, Relocation, SearchResult, SelectionInfo, TocItem } from './engine/types'
 import type { EpubEngine } from './engine/epub-engine'
 import type { PdfEngine } from './engine/pdf-engine'
 import { dictionaryFor } from './lookup'
@@ -367,7 +367,7 @@ export function addHighlight(sel: SelectionInfo, color: HighlightColor): Annotat
   setAnnotations([...useReader.getState().data.annotations, annotation])
   engine?.clearSelection()
   useReader.setState({ selection: null })
-  void takeQuotes()
+  placeMade(annotation.id)
   return annotation
 }
 
@@ -415,7 +415,13 @@ export async function toggleBookmark(): Promise<void> {
   }
   // (onto the list as it is now: the others may have been placed meanwhile)
   setBookmarks([...useReader.getState().data.bookmarks, bookmark])
-  void takeQuotes()
+  placeMade(bookmark.id)
+}
+
+/** Takes the quote of a highlight or a bookmark just made. */
+function placeMade(id: string): void {
+  placingNow().made.add(id)
+  void anchorMarks()
 }
 
 // ------------------------------------------------------------- quotes (C1)
@@ -426,12 +432,15 @@ export function fileKey(): string | undefined {
   return hash ? `${hash}/${LOCATIONS_VERSION}` : undefined
 }
 
+/** What is known of a highlight or a bookmark by the book file (C1). */
+type Mark = Pick<Annotation, 'id' | 'cfi' | 'quote' | 'anchoredIn' | 'lostIn' | 'earlierCfi' | 'progress'> & Pick<Bookmark, 'chapter'>
+
 /**
  * Whether a highlight's or a bookmark's CFI is where it is in this copy of the book: not of one
  * whose words aren't in it, nor of one from another copy that hasn't been looked for yet (a
  * moment, after the book opens). One made before any of this was kept is where it always was.
  */
-export function isPlaced(x: Pick<Annotation, 'quote' | 'anchoredIn' | 'lostIn'>): boolean {
+export function isPlaced(x: Pick<Mark, 'quote' | 'anchoredIn' | 'lostIn'>): boolean {
   const key = fileKey()
   return !key || (x.lostIn !== key && (x.anchoredIn === key || (!x.anchoredIn && !x.quote)))
 }
@@ -452,138 +461,117 @@ function sectionOfCfi(cfi: string | undefined): number {
   return m ? Number(m[1]) / 2 - 1 : -1
 }
 
-let anchoring: Promise<void> | null = null
-let anchorAgain = false
-/** chapters whose highlights are looked at once this session, as they are shown (anchorMarks) */
-const shownChapters = new Set<number>()
-const checkedChapters = new Set<number>()
-let checkedFor: ReaderEngine | null = null
+/** The search for the words of a book's highlights and bookmarks, since it was opened. */
+interface Placing {
+  engine: ReaderEngine | null
+  running: Promise<void> | null
+  /** more to look for when it is done */
+  again: boolean
+  /** chapters shown, whose marks are looked at once more (each once) as they are */
+  toCheck: Set<number>
+  checked: Set<number>
+  /** those looked for: not again at every chapter, whatever came of it */
+  lookedFor: Set<string>
+  /** those made since */
+  made: Set<string>
+}
+
+let placing: Placing | null = null
+
+/** The search in the book as it is open now (opened again, it starts anew). */
+function placingNow(): Placing {
+  if (placing?.engine !== engine) {
+    placing = { engine, running: null, again: false, toCheck: new Set(), checked: new Set(), lookedFor: new Set(), made: new Set() }
+  }
+  return placing!
+}
 
 /**
- * Takes the quotes of highlights and bookmarks that have none yet, and finds the words of those
- * whose CFI was made in another copy of the book (or before our conversion of it changed):
- * where they are now, or that they are nowhere it can be sure of. `chapter`: a chapter being
- * shown, whose highlights are looked at once this session whatever copy they were made in.
- * Nothing here is an edit of them: updatedAt stays (setAnchors).
+ * Finds where the words of highlights and bookmarks are in this copy of the book, of those not
+ * known to be at their CFI in it: made in another copy, or before our conversion of the book
+ * changed, or before quotes were kept (theirs are taken now). Each once, after the book opens.
+ * `chapter`: a chapter being shown, whose marks are looked at once more. Nothing here is an edit
+ * of them: updatedAt stays (setAnchors).
  */
-export function anchorMarks(chapter?: number): Promise<void> {
-  if (checkedFor !== engine) {
-    checkedFor = engine
-    shownChapters.clear()
-    checkedChapters.clear()
+export function anchorMarks(chapter = -1): Promise<void> {
+  const now = placingNow()
+  if (chapter >= 0 && !now.checked.has(chapter)) now.toCheck.add(chapter)
+  if (now.running) {
+    now.again = true
+    return now.running
   }
-  if (chapter !== undefined && chapter >= 0) shownChapters.add(chapter)
-  if (anchoring) {
-    anchorAgain = true
-    return anchoring
-  }
-  anchoring = (async () => {
+  now.running = (async () => {
     do {
-      anchorAgain = false
-      await takeQuotesOnce()
-      if (await placeMarksOnce()) await takeQuotesOnce()
-    } while (anchorAgain)
-  })().finally(() => (anchoring = null))
-  return anchoring
+      now.again = false
+      await placeOnce(now).catch((err: unknown) => console.warn('highlights: could not look for their words', err))
+    } while (now.again && now === placing)
+    now.running = null
+  })()
+  return now.running
 }
 
-/** The quotes of a new highlight or bookmark (and of any other without one). */
-export function takeQuotes(): Promise<void> {
-  return anchorMarks()
-}
-
-async function takeQuotesOnce(): Promise<void> {
-  const e = engine
+async function placeOnce(now: Placing): Promise<void> {
+  const e = now.engine
   const key = fileKey()
-  if (!e?.quotesOf || !key) return
+  if (!e?.placeMarks || !key) return
+  const chapters = now.toCheck
+  now.toCheck = new Set()
+  for (const c of chapters) now.checked.add(c)
   const { annotations, bookmarks } = useReader.getState().data
-  const items: QuoteRequest[] = [
-    ...annotations.filter((a) => a.cfi && !a.quote).map((a) => ({ id: a.id, cfi: a.cfi!, text: a.text })),
-    ...bookmarks.filter((b) => b.cfi && !b.quote && b.excerpt).map((b) => ({ id: b.id, cfi: b.cfi!, text: b.excerpt!, page: true }))
-  ]
-  if (!items.length) return
-  const quotes = await e.quotesOf(items)
-  if (engine !== e || fileKey() !== key || !quotes.size) return
-  const asked = new Map(items.map((item) => [item.id, item.cfi]))
-  // (onto the lists as they are now: one may have been changed or removed meanwhile)
-  const quoted = <T extends { id: string; cfi?: string; quote?: TextQuote }>(list: T[]): T[] | null => {
-    let changed = false
-    const next = list.map((x) => {
-      const quote = quotes.get(x.id)
-      if (!quote || x.quote || x.cfi !== asked.get(x.id)) return x
-      changed = true
-      return { ...x, quote, anchoredIn: key }
-    })
-    return changed ? next : null
-  }
-  const data = useReader.getState().data
-  setAnchors(quoted(data.annotations), quoted(data.bookmarks))
-}
-
-/** Letters of a bookmark's excerpt looked for, when it has no quote (the excerpt runs into the next paragraph). */
-const EXCERPT_LOOKED_FOR = 40
-
-/**
- * Finds the words of highlights and bookmarks where their CFIs may no longer hold them (C1 step
- * 2). Whether any that had no quote was found elsewhere (its quote is to be taken there).
- */
-async function placeMarksOnce(): Promise<boolean> {
-  const e = engine
-  const key = fileKey()
-  if (!e?.placeQuotes || !key) return false
-  const chapters = [...shownChapters].filter((c) => !checkedChapters.has(c))
-  for (const c of chapters) checkedChapters.add(c)
-  const { annotations, bookmarks } = useReader.getState().data
-  type Mark = { id: string; cfi?: string; quote?: TextQuote; anchoredIn?: string; lostIn?: string; progress?: number }
   const request = (x: Mark, page: boolean, text: string | undefined): PlaceRequest | null => {
-    if (!x.cfi || x.lostIn === key) return null
-    if (x.quote) {
-      // (made in this copy: looked at only as its chapter is shown, once)
-      if (x.anchoredIn === key && !chapters.includes(sectionOfCfi(x.cfi))) return null
-      return { id: x.id, cfi: x.cfi, quote: x.quote, progress: x.progress, page }
+    if (!x.cfi || !text || x.lostIn === key) return null
+    const here = x.anchoredIn === key
+    if (!(chapters.has(sectionOfCfi(x.cfi)) && (x.quote || !here)) && (here || now.lookedFor.has(x.id))) return null
+    return {
+      id: x.id,
+      cfi: x.cfi,
+      text,
+      page,
+      quote: x.quote,
+      progress: x.progress,
+      made: now.made.has(x.id)
     }
-    // made before quotes were kept, and its CFI doesn't hold its words: only as they were, once in the book
-    const exact = page ? (text ?? '').slice(0, EXCERPT_LOOKED_FOR) : text
-    return exact ? { id: x.id, cfi: x.cfi, quote: { exact, prefix: '', suffix: '' }, progress: x.progress, page, strict: true } : null
   }
-  const items = [
-    ...annotations.map((a) => request(a, false, a.text)),
-    ...bookmarks.map((b) => request(b, true, b.excerpt))
-  ].filter((x): x is PlaceRequest => !!x)
-  if (!items.length) return false
-  const placed = await e.placeQuotes(items)
-  if (engine !== e || fileKey() !== key || !placed.size) return false
+  const items = [...annotations.map((a) => request(a, false, a.text)), ...bookmarks.map((b) => request(b, true, b.excerpt))].filter((x): x is PlaceRequest => !!x)
+  if (!items.length) return
   const asked = new Map(items.map((item) => [item.id, item.cfi]))
-  let foundUnquoted = false
-  const anchored = <T extends Mark & { chapter?: string }>(list: T[]): T[] | null => {
-    let changed = false
-    const next = list.map((x) => {
-      const where: Placed | undefined = placed.get(x.id)
-      if (!where || x.cfi !== asked.get(x.id)) return x
-      const { lostIn: _lost, ...rest } = x
-      let out: T
-      if (where.state === 'lost') out = { ...x, lostIn: key }
-      else if (where.state === 'same') out = (x.quote ? { ...rest, anchoredIn: key } : rest) as T
-      else {
-        if (!x.quote) foundUnquoted = true
-        out = {
-          ...rest,
-          cfi: where.cfi,
-          earlierCfi: x.cfi,
-          ...(x.quote ? { anchoredIn: key } : {}),
-          ...(where.chapter ? { chapter: where.chapter } : {}),
-          ...(where.progress !== undefined ? { progress: where.progress } : {})
-        } as unknown as T
-      }
-      if (JSON.stringify(out) === JSON.stringify(x)) return x
-      changed = true
-      return out
-    })
-    return changed ? next : null
-  }
-  const data = useReader.getState().data
-  setAnchors(anchored(data.annotations), anchored(data.bookmarks))
-  return foundUnquoted
+  for (const id of asked.keys()) now.lookedFor.add(id)
+  await e.placeMarks(items, (placed) => {
+    if (engine !== e || fileKey() !== key) return
+    // (onto the lists as they are now: one may have been changed or removed meanwhile)
+    const anchored = <T extends Mark>(list: T[]): T[] | null => {
+      let changed = false
+      const next = list.map((x) => {
+        const where = placed.get(x.id)
+        if (!where || x.cfi !== asked.get(x.id)) return x
+        const out = anchoredAt(x, where, key)
+        if (JSON.stringify(out) === JSON.stringify(x)) return x
+        changed = true
+        return out
+      })
+      return changed ? next : null
+    }
+    const data = useReader.getState().data
+    setAnchors(anchored(data.annotations), anchored(data.bookmarks))
+  })
+}
+
+/** A highlight or a bookmark, now that it is known where its words are in the copy `key`. */
+function anchoredAt<T extends Mark>(x: T, where: Placed, key: string): T {
+  if (where.state === 'unread') return x
+  if (where.state === 'lost') return { ...x, lostIn: key }
+  const { lostIn: _lost, ...rest } = x
+  const quote = 'quote' in where && where.quote ? { quote: where.quote } : {}
+  if (where.state !== 'moved') return { ...rest, ...quote, anchoredIn: key } as T
+  return {
+    ...rest,
+    ...quote,
+    cfi: where.cfi,
+    earlierCfi: x.cfi,
+    anchoredIn: key,
+    ...(where.chapter ? { chapter: where.chapter } : {}),
+    ...(where.progress !== undefined ? { progress: where.progress } : {})
+  } as T
 }
 
 export function removeBookmark(id: string): void {

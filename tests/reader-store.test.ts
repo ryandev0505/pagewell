@@ -106,3 +106,109 @@ describe('what is where it says in this copy of the book', () => {
     expect(annotations()[added.id].color).toBe('blue')
   })
 })
+
+describe('anchorMarks', () => {
+  it('asks for those not known to be in place, and tells what is known of each', async () => {
+    open({
+      annotations: [mark('old'), mark('here', { quote, anchoredIn: KEY }), mark('kept', { anchoredIn: KEY }), mark('lost', { quote, lostIn: KEY }), mark('from-a', { quote, anchoredIn: OTHER }), mark('kept-in-a', { anchoredIn: OTHER }), mark('version', { anchoredIn: 'file-b/1' })],
+      bookmarks: [page('page'), page('page-lost', { lostIn: KEY })]
+    })
+    void store.anchorMarks()
+    expect(engine.asked[0].map((x) => x.id)).toEqual(['old', 'from-a', 'kept-in-a', 'version', 'page'])
+    engine.answers[0].end()
+    await settle()
+  })
+
+  it('saves what is found, as no edit, as soon as it is told, and draws it', async () => {
+    open({ annotations: [mark('same', { anchoredIn: OTHER, quote }), mark('moved', { anchoredIn: OTHER, quote, chapter: 'One' }), mark('gone', { anchoredIn: OTHER, quote }), mark('unread', { anchoredIn: OTHER, quote }), mark('old')] })
+    expect(engine.drawn).toEqual(['old'])
+    const done = store.anchorMarks()
+    engine.answers[0].tell({ same: { state: 'same' } })
+    expect(engine.drawn).toEqual(['same', 'old'])
+    expect(saves).toHaveLength(1)
+    engine.answers[0].tell({ moved: { state: 'moved', cfi: cfi(3), chapter: 'Three', progress: 0.5 }, gone: { state: 'lost' }, unread: { state: 'unread' }, old: { state: 'same', quote } })
+    engine.answers[0].end()
+    await done
+    const now = annotations()
+    expect(now.same).toEqual(mark('same', { quote, anchoredIn: KEY }))
+    expect(now.moved).toEqual(mark('moved', { quote, anchoredIn: KEY, cfi: cfi(3), earlierCfi: cfi(1), chapter: 'Three', progress: 0.5 }))
+    expect(now.gone).toEqual(mark('gone', { quote, anchoredIn: OTHER, lostIn: KEY }))
+    expect(now.unread).toEqual(mark('unread', { quote, anchoredIn: OTHER }))
+    expect(now.old).toEqual(mark('old', { quote, anchoredIn: KEY }))
+    expect(engine.drawn).toEqual(['same', 'moved', 'old'])
+    // (a list that didn't change isn't sent, and no key with nothing in it: it would empty the list)
+    for (const { patch, options } of saves) {
+      expect(Object.keys(patch)).toEqual(['annotations'])
+      expect(options).toEqual({ derived: true })
+    }
+  })
+
+  it('keeps what the reader does while the words are looked for', async () => {
+    const list = ['recoloured', 'noted', 'removed', 'left'].map((id) => mark(id, { anchoredIn: OTHER, quote }))
+    open({ annotations: list, bookmarks: [page('page')] })
+    const done = store.anchorMarks()
+    store.updateAnnotation('recoloured', { color: 'blue' })
+    store.updateAnnotation('noted', { note: 'mine' })
+    store.removeAnnotation('removed')
+    const added = store.addHighlight({ cfi: cfi(2), text: 'new' } as SelectionInfo, 'pink')
+    // (another window, or a sync, puts one elsewhere)
+    useReader.setState((s) => ({ data: { ...s.data, annotations: s.data.annotations.map((a) => (a.id === 'left' ? { ...a, cfi: cfi(7) } : a)) } }))
+    store.removeBookmark('page')
+    engine.answers[0].tell({ ...Object.fromEntries(list.map((a) => [a.id, { state: 'moved', cfi: cfi(3) }])), page: { state: 'lost' } })
+    const now = annotations()
+    expect(Object.keys(now)).toEqual(['recoloured', 'noted', 'left', added.id])
+    expect(now.recoloured).toMatchObject({ color: 'blue', cfi: cfi(3), anchoredIn: KEY })
+    expect(now.noted).toMatchObject({ note: 'mine', cfi: cfi(3) })
+    expect(now.noted.updatedAt).toBeGreaterThan(1)
+    expect(now.left.cfi).toBe(cfi(7))
+    expect(useReader.getState().data.bookmarks).toEqual([])
+    // the one made meanwhile is seen to next
+    engine.answers[0].end()
+    await settle()
+    expect(engine.asked[1]).toMatchObject([{ id: added.id, made: true }])
+    engine.answers[1].end()
+    await done
+  })
+
+  it('keeps a bookmark made while the others are placed, and their places', async () => {
+    open({ bookmarks: [page('old')] })
+    engine.visible = [cfi(4)]
+    const done = store.anchorMarks()
+    const added = store.toggleBookmark()
+    engine.answers[0].tell({ old: { state: 'same', quote } })
+    await added
+    expect(useReader.getState().data.bookmarks).toMatchObject([{ id: 'old', quote, anchoredIn: KEY }, { cfi: cfi(4) }])
+    engine.answers[0].end()
+    await settle()
+    engine.answers[1].end()
+    await done
+  })
+
+  it('asks for each once a book opened, however many chapters are shown and whatever goes wrong', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    open({ annotations: [mark('a', { quote, anchoredIn: OTHER }), mark('b', { cfi: cfi(5), quote, anchoredIn: OTHER }), mark('old', { cfi: cfi(6) })] })
+    const first = store.anchorMarks(0)
+    expect(engine.asked[0].map((x) => x.id)).toEqual(['a', 'b', 'old'])
+    engine.answers[0].tell({ b: { state: 'same' }, old: { state: 'kept' } })
+    engine.answers[0].fail(new Error('no'))
+    await first
+    expect(warn).toHaveBeenCalledOnce()
+    for (const chapter of [2, 3, 4, 6, 2]) await store.anchorMarks(chapter)
+    expect(engine.asked).toHaveLength(1)
+    // the chapter of the one that isn't known of comes on the screen: once more, and no more
+    const again = store.anchorMarks(1)
+    expect(engine.asked[1].map((x) => x.id)).toEqual(['a'])
+    engine.answers[1].tell({ a: { state: 'unread' } })
+    engine.answers[1].end()
+    await again
+    await store.anchorMarks(1)
+    expect(engine.asked).toHaveLength(2)
+    // opened again, it is asked for again
+    const { data } = useReader.getState()
+    open({ annotations: data.annotations })
+    void store.anchorMarks(1)
+    expect(engine.asked[0].map((x) => x.id)).toEqual(['a'])
+    engine.answers[0].end()
+    await settle()
+  })
+})

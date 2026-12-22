@@ -2,7 +2,7 @@ import { Book, EpubCFI, Rendition } from 'epubjs'
 import type Contents from 'epubjs/types/contents'
 import type Section from 'epubjs/types/section'
 import type { NavItem } from 'epubjs/types/navigation'
-import type { Annotation, Bookmark, PageCounts, TextQuote } from '@shared/types'
+import type { Annotation, Bookmark, PageCounts } from '@shared/types'
 import {
   estimateCharsPerPage,
   LOCATIONS_VERSION,
@@ -44,7 +44,8 @@ import { chapterStartAt, chapterStartFrom, DrawnThing, firstDrawn, PICTURES, sec
 import { linkKind, markedLine, markNoteLinks, noteContent, noteElement, NoteNode } from './notes'
 import { cfiOfLetter, placeOfCfi, rangeOf } from './reader-place'
 import { ShownText } from './search-text'
-import { ChapterText, chapterText, FIND, findQuote, fold, FoldedText, foldWithPlaces, pageQuoteAt, quoteAt, sameStart, sameWords, textOffset } from './quotes'
+import { placeMarks } from './placing'
+import type { ChapterText } from './quotes'
 import {
   bookFontCss,
   buildEpubCss,
@@ -75,7 +76,6 @@ import type {
   EngineEvents,
   Placed,
   PlaceRequest,
-  QuoteRequest,
   ReaderEngine,
   Relocation,
   SearchResult,
@@ -86,8 +86,6 @@ import type {
 applyEpubPatches()
 
 const CHARS_PER_LOCATION = 1024
-/** Chapters kept read at once while the words of highlights are looked for (placeQuotes). */
-const CHAPTERS_KEPT = 12
 /** The background page count waits this long after the pages in view move (a turn, a jump). */
 const PAUSE_AFTER_TURN_MS = 1000
 /** How often what is counted so far is saved, so a window closed halfway resumes from it. */
@@ -2299,189 +2297,49 @@ export class EpubEngine implements ReaderEngine {
   }
 
   /**
-   * The quotes of highlights and bookmarks (C1), taken from each one's chapter as the book file
-   * has it: search's own documents, not the page, which shows converted characters, soft
-   * hyphens and our joiners. Only of one whose CFI still holds the words it was made on (a
-   * highlight's words as the page showed them, a bookmark's excerpt): a quote of other words
-   * would take it to them in another copy of the book too. A chapter at a time, letting the
-   * page have its turn between them.
+   * Where the words of highlights and bookmarks are in this copy of the book (C1, placing.ts),
+   * looked for in the chapters as the book file has them: search's own documents, not the page,
+   * which shows converted characters, soft hyphens and our joiners.
    */
-  async quotesOf(items: QuoteRequest[]): Promise<Map<string, TextQuote>> {
-    const quotes = new Map<string, TextQuote>()
-    if (this.opts.fixedLayout) return quotes
-    const bySection = new Map<number, QuoteRequest[]>()
-    for (const item of items) {
-      const index = this.sectionOf(item.cfi)
-      if (index < 0 || !item.text) continue
-      bySection.set(index, [...(bySection.get(index) ?? []), item])
-    }
-    const spine = this.book.spine as unknown as { get(index: number): Section | null }
-    for (const [index, list] of bySection) {
-      const item = spine.get(index)
-      if (this.destroyed || !item) continue
-      let doc: Document
-      try {
-        doc = await this.ownDocument(item)
-      } catch {
-        continue
-      }
-      if (this.destroyed || !doc.body) continue
-      const chapter = chapterText(doc.body)
-      for (const { id, cfi, text, page } of list) {
-        let range: Range | null = null
-        try {
-          range = new EpubCFI(cfi).toRange(doc)
-        } catch {
-          range = null
-        }
-        if (!range) continue
-        const start = textOffset(chapter, range.startContainer, range.startOffset)
-        if (page) {
-          if (await this.sameShown(chapter.text.slice(start, start + 400), text, sameStart)) quotes.set(id, pageQuoteAt(chapter, start))
-        } else {
-          const quote = quoteAt(chapter, start, textOffset(chapter, range.endContainer, range.endOffset))
-          // (words taken with a ruby's gloss in them, or without)
-          if (quote.exact && ((await this.sameShown(range.toString(), text, sameWords)) || (await this.sameShown(quote.exact, text, sameWords)))) {
-            quotes.set(id, quote)
-          }
-        }
-      }
-      await new Promise((resolve) => setTimeout(resolve, 0))
-    }
-    return quotes
-  }
-
-  /**
-   * Where the words of highlights and bookmarks are in this copy of the book (C1 step 2): at
-   * their CFI still (`same`); elsewhere, found by their quote (`moved`, with the CFI there, its
-   * chapter and how far into the book it is); or nowhere it can be sure of (`lost`). Looked for
-   * in the chapter of the CFI and the two on each side of it, and of where the book was that far
-   * in; then in the whole book, only as they were, and only where they are once.
-   */
-  async placeQuotes(items: PlaceRequest[]): Promise<Map<string, Placed>> {
-    const placed = new Map<string, Placed>()
-    if (this.opts.fixedLayout || !items.length) return placed
+  async placeMarks(items: PlaceRequest[], onPlaced: (placed: Map<string, Placed>) => void): Promise<void> {
+    if (this.opts.fixedLayout || !items.length) return
     const spine = this.book.spine as unknown as { get(index: number): Section | null; spineItems: Section[] }
-    const count = spine.spineItems.length
-    type Read = { item: Section; doc: Document; chapter: ChapterText; folded: FoldedText }
-    const read = new Map<number, Promise<Read | null>>()
-    const textOf = (index: number): Promise<Read | null> => {
-      let text = read.get(index)
-      if (!text) {
-        text = (async () => {
-          const item = spine.get(index)
-          if (!item) return null
-          try {
-            const doc = await this.ownDocument(item)
-            if (!doc.body) return null
-            const chapter = chapterText(doc.body)
-            return { item, doc, chapter, folded: foldWithPlaces(chapter.text) }
-          } catch {
-            return null
-          }
-        })()
-        read.set(index, text)
-        // (the chapters of a long book aren't all kept at once: those looked in longest ago go)
-        if (read.size > CHAPTERS_KEPT) read.delete(read.keys().next().value!)
-      }
-      return text
-    }
-    const rangeIn = (doc: Document, cfi: string): Range | null => {
+    const pointsOf = (cfi: string, body: Node): Range | null => {
       try {
-        return new EpubCFI(cfi).toRange(doc)
+        return new EpubCFI(cfi).toRange(body.ownerDocument!)
       } catch {
         return null
       }
     }
-    const place = async (request: PlaceRequest, index: number, start: number, end: number, fuzzy: boolean): Promise<void> => {
-      const text = await textOf(index)
-      const cfi = text && this.cfiAt(text.item, text.chapter, start, request.page ? undefined : end)
-      if (!cfi) return void placed.set(request.id, { state: 'lost' })
-      const progress = this.locationsReady ? this.book.locations.percentageFromCfi(cfi) : undefined
-      placed.set(request.id, { state: 'moved', cfi, fuzzy, chapter: this.chapterFor(index, cfi)?.item.label, progress: progress ?? undefined })
-    }
+    await placeMarks(
+      {
+        count: spine.spineItems.length,
+        inView: () => this.chaptersInView(),
+        read: async (index) => {
+          const item = spine.get(index)
+          return item && (await this.ownDocument(item)).body
+        },
+        sectionOf: (cfi) => this.sectionOf(cfi),
+        sectionAt: (progress) => this.sectionAtProgress(progress),
+        pointsOf,
+        cfiAt: (index, chapter, start, end) => this.cfiAt(spine.get(index)!, chapter, start, end),
+        describe: (index, cfi) => ({
+          chapter: this.chapterFor(index, cfi)?.item.label,
+          progress: this.locationsReady ? (this.book.locations.percentageFromCfi(cfi) ?? undefined) : undefined
+        }),
+        closed: () => this.destroyed
+      },
+      items,
+      onPlaced
+    )
+  }
 
-    const rest: PlaceRequest[] = []
-    // (in the order of the book: the chapters looked in for one are near those for the next)
-    const ordered = [...items].sort((x, y) => this.sectionOf(x.cfi) - this.sectionOf(y.cfi))
-    for (const request of ordered) {
-      if (this.destroyed) return placed
-      const { cfi, quote, page } = request
-      const at = this.sectionOf(cfi)
-      // still at its CFI?
-      let expected: number | undefined
-      const own = at >= 0 && at < count ? await textOf(at) : null
-      const there = own && rangeIn(own.doc, cfi)
-      if (own && there) {
-        const start = textOffset(own.chapter, there.startContainer, there.startOffset)
-        expected = start
-        const same = page
-          ? fold(pageQuoteAt(own.chapter, start).exact).startsWith(fold(quote.exact))
-          : fold(quoteAt(own.chapter, start, textOffset(own.chapter, there.endContainer, there.endOffset)).exact) === fold(quote.exact)
-        if (same) {
-          placed.set(request.id, { state: 'same' })
-          continue
-        }
-      }
-      // the chapters near it, and near where the book was that far in
-      const near = new Set<number>()
-      const around = (index: number): void => {
-        for (let i = index - 2; i <= index + 2; i++) if (i >= 0 && i < count) near.add(i)
-      }
-      if (at >= 0 && at < count) around(at)
-      if (request.progress !== undefined) around(this.sectionAtProgress(request.progress))
-      const indexes: number[] = []
-      const chapters: FoldedText[] = []
-      for (const index of near) {
-        const text = await textOf(index)
-        if (!text) continue
-        indexes.push(index)
-        chapters.push(text.folded)
-      }
-      const found = findQuote(quote, chapters, indexes.map((index) => (index === at ? expected : undefined)), { fuzzy: !request.strict })
-      if (found) await place(request, indexes[found.chapter], found.start, found.end, found.fuzzy)
-      else rest.push(request)
-      await new Promise((resolve) => setTimeout(resolve, 0))
-    }
-
-    // the rest in the whole book, a chapter at a time: only as they were, and only where they
-    // are once (a few letters are found in too many places to tell)
-    if (rest.length && !this.destroyed) {
-      const looked = rest
-        .map((request) => ({ request, exact: fold(request.quote.exact), hits: 0, index: -1, at: -1 }))
-        .filter((x) => x.exact.length >= FIND.alone)
-      for (let index = 0; index < count && looked.some((x) => x.hits < 2); index++) {
-        if (this.destroyed) return placed
-        const item = spine.get(index)
-        let text: string
-        try {
-          const doc = item && (await this.ownDocument(item))
-          text = doc?.body ? fold(chapterText(doc.body).text) : ''
-        } catch {
-          text = ''
-        }
-        for (const x of looked) {
-          if (x.hits >= 2) continue
-          const k = text.indexOf(x.exact)
-          if (k < 0) continue
-          x.hits += text.indexOf(x.exact, k + 1) >= 0 ? 2 : 1
-          x.index = index
-          x.at = k
-        }
-        await new Promise((resolve) => setTimeout(resolve, 0))
-      }
-      for (const x of looked) {
-        if (x.hits !== 1) continue
-        const text = await textOf(x.index)
-        if (!text) continue
-        // (the text around it agrees, where there is some to agree)
-        const found = findQuote(x.request.quote, [text.folded], [undefined], { fuzzy: false, whole: true })
-        if (found) await place(x.request, x.index, found.start, found.end, false)
-      }
-      for (const request of rest) if (!placed.has(request.id)) placed.set(request.id, { state: 'lost' })
-    }
-    read.clear()
-    return placed
+  /** The chapters laid out in the window, the one being read first. */
+  private chaptersInView(): number[] {
+    const views = (this.rendition?.manager?.views?.all?.() ?? []) as LaidOutView[]
+    const indexes = views.map((view) => view.section?.index).filter((index): index is number => index !== undefined)
+    const read = this.location?.start.index
+    return read !== undefined && indexes.includes(read) ? [read, ...indexes.filter((index) => index !== read)] : indexes
   }
 
   /** The spine index of the chapter a share of the book (0 to 1) falls in. */
@@ -2522,18 +2380,6 @@ export class EpubEngine implements ReaderEngine {
     } catch {
       return null
     }
-  }
-
-  /**
-   * Whether the book's words are the words the page showed: a Chinese book can be shown in the
-   * other characters, and its words were taken as shown. (Both in Simplified, then: Traditional
-   * text is told from Simplified, and Simplified is left as it is.)
-   */
-  private async sameShown(book: string, shown: string, same: (a: string, b: string) => boolean): Promise<boolean> {
-    if (same(book, shown)) return true
-    if (!/[\u3400-\u9fff]/.test(shown)) return false
-    const simplified = await loadSimplified()
-    return same(simplified(book), simplified(shown))
   }
 
   /**

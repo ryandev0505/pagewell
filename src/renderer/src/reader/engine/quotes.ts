@@ -15,8 +15,11 @@ export const PAGE_QUOTE = 40
 /** How far a quote's context is looked for: enough for QUOTE_CONTEXT letters among spaces. */
 const REACH = QUOTE_CONTEXT * 8
 
+/** What a page never shows as text. */
+const NEVER_SHOWN: ReadonlySet<string> = new Set(['script', 'style', 'noscript', 'template'])
+
 /** What the text of a line doesn't hold: a ruby gloss (read in the page's own line), what isn't drawn. */
-const LEFT_OUT: ReadonlySet<string> = new Set(['rt', 'rp', 'script', 'style', 'noscript', 'template'])
+const LEFT_OUT: ReadonlySet<string> = new Set([...NEVER_SHOWN, 'rt', 'rp'])
 
 /** Characters a page or a book file can put in a word without it being another word. */
 const INVISIBLE = /[\u00ad\u200b\u200c\u200d\u2060\ufeff]/g
@@ -33,7 +36,7 @@ export interface ChapterText {
 }
 
 /** The text of a chapter's body, in the order it is read, without ruby glosses, scripts or styles. */
-export function chapterText(body: Node): ChapterText {
+export function chapterText(body: Node, leftOut = LEFT_OUT): ChapterText {
   const nodes: Node[] = []
   const starts: number[] = []
   let text = ''
@@ -43,7 +46,7 @@ export function chapterText(body: Node): ChapterText {
         nodes.push(child)
         starts.push(text.length)
         text += child.nodeValue ?? ''
-      } else if (child.nodeType === 1 && !LEFT_OUT.has(((child as Element).localName ?? '').toLowerCase())) {
+      } else if (child.nodeType === 1 && !leftOut.has(((child as Element).localName ?? '').toLowerCase())) {
         walk(child)
       }
     }
@@ -51,6 +54,9 @@ export function chapterText(body: Node): ChapterText {
   walk(body)
   return { text, nodes, starts, index: new Map(nodes.map((node, i) => [node, i])) }
 }
+
+/** The text of a chapter's body with its ruby glosses: what a selection on the page is taken from. */
+export const chapterTextWithGlosses = (body: Node): ChapterText => chapterText(body, NEVER_SHOWN)
 
 /**
  * Where a point of the document (a node and an offset, as a range has them) is in the chapter's
@@ -323,13 +329,13 @@ function choose(places: Place[]): Place | null {
  * where they were expected in each (a text offset, or undefined): as they were, where the text
  * around them agrees; failing that, with a few letters changed (`fuzzy`), where it agrees too.
  * A quote with too little text around it to tell by (none, for a highlight made before quotes
- * were kept) is found only in a `whole` book: as it was, long enough, and there once.
+ * were kept) is not found so: some chapters say nothing of the others (placing.ts).
  */
 export function findQuote(
   quote: TextQuote,
   chapters: FoldedText[],
   expected: (number | undefined)[],
-  options: { fuzzy: boolean; whole?: boolean }
+  options: { fuzzy: boolean }
 ): QuoteFound | null {
   const exact = fold(quote.exact)
   const prefix = fold(quote.prefix)
@@ -343,24 +349,21 @@ export function findQuote(
     const { from, to } = chapters[p.chapter]
     return { chapter: p.chapter, start: from[p.start], end: to[p.end - 1], fuzzy: p.errors > 0 }
   }
-  const alone = prefix.length + suffix.length < FIND.contextLetters
-  if (alone && (!options.whole || exact.length < FIND.alone)) return null
+  if (prefix.length + suffix.length < FIND.contextLetters) return null
 
-  // a word they start or end with starts or ends there too: "come" is not in "comes" (where the
-  // text around them is known)
+  // a word they start or end with starts or ends there too: "come" is not in "comes"
   const cut = [joined(quote.prefix.at(-1), quote.exact[0]), joined(quote.exact.at(-1), quote.suffix[0])]
   const places: Place[] = []
   for (const [chapter, { text, source, from, to }] of chapters.entries()) {
     for (let k = text.indexOf(exact), n = 0; k >= 0; k = text.indexOf(exact, k + 1)) {
       const [start, end] = [from[k], to[k + exact.length - 1]]
       // (the letter before a letter or two, or the one after, is the same there: few places are left to weigh)
-      if (exact.length < 3 && !alone && (!prefix || text[k - 1] !== prefix.at(-1)) && (!suffix || text[k + exact.length] !== suffix[0])) continue
-      if (!alone && (joined(source[start - 1], source[start]) !== cut[0] || joined(source[end - 1], source[end]) !== cut[1])) continue
+      if (exact.length < 3 && (!prefix || text[k - 1] !== prefix.at(-1)) && (!suffix || text[k + exact.length] !== suffix[0])) continue
+      if (joined(source[start - 1], source[start]) !== cut[0] || joined(source[end - 1], source[end]) !== cut[1]) continue
       if (++n > FIND.most) return null
       places.push({ chapter, start: k, end: k + exact.length, errors: 0, ...around(text, k, k + exact.length, prefix, suffix), distance: distance(chapter, k) })
     }
   }
-  if (alone) return places.length === 1 ? found(places[0]) : null
   if (places.length) {
     // (the same words elsewhere, the passage itself gone, are not its words)
     const best = choose(places)

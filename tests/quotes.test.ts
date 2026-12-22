@@ -185,16 +185,9 @@ describe('findQuote', () => {
     expect(findQuote(line, [song], [undefined], { fuzzy: true })).toBeNull()
   })
 
-  it('finds a quote without the text around it only in the whole book, and only if it is there once', () => {
-    const quote = { exact: words, prefix: '', suffix: '' }
+  it('does not find a quote without the text around it: some chapters say nothing of the others', () => {
     const text = foldWithPlaces(chapter(0, 30))
-    expect(findQuote(quote, [text], [undefined], { fuzzy: false, whole: true })).not.toBeNull()
-    // (some chapters of it say nothing of the others)
-    expect(findQuote(quote, [text], [undefined], { fuzzy: false })).toBeNull()
-    const twice = foldWithPlaces(chapter(0, 10) + 'Twice over, these words. ' + chapter(10, 20) + 'Twice over, these words. ')
-    expect(findQuote({ exact: 'Twice over, these words.', prefix: '', suffix: '' }, [twice], [undefined], { fuzzy: false, whole: true })).toBeNull()
-    // (nor a word or two)
-    expect(findQuote({ exact: words.slice(0, 7), prefix: '', suffix: '' }, [text], [undefined], { fuzzy: false, whole: true })).toBeNull()
+    for (const [prefix, suffix] of [['', ''], ['It ', ' so.']]) expect(findQuote({ exact: words, prefix, suffix }, [text], [undefined], { fuzzy: true })).toBeNull()
   })
 
   it('does not take a few letters at a chapter’s start or end for the text around the words', () => {
@@ -203,10 +196,7 @@ describe('findQuote', () => {
     const text = foldWithPlaces(`${chapter(0, 10)}And so she said nothing of it to the keeper. ${chapter(10, 20)}`)
     const start = { exact: 'she said', prefix: 'So ', suffix: ' that the pear trees were hers, a' }
     const end = { exact: 'nothing of it', prefix: 'and the harbour master heard them', suffix: ' to' }
-    for (const quote of [start, end]) {
-      expect(findQuote(quote, [text], [undefined], { fuzzy: true }), quote.exact).toBeNull()
-      expect(findQuote(quote, [text], [undefined], { fuzzy: false, whole: true }), quote.exact).toBeNull()
-    }
+    for (const quote of [start, end]) expect(findQuote(quote, [text], [undefined], { fuzzy: true }), quote.exact).toBeNull()
     // at the start or the end of a chapter that has them, they are found by the other side
     const there = foldWithPlaces(`So she said that the pear trees were hers, and no one spoke. ${chapter(10, 20)}`)
     expect(findQuote(start, [text, there], [undefined, undefined], { fuzzy: true })).toMatchObject({ chapter: 1, start: 3 })
