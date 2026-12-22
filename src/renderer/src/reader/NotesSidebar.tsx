@@ -144,7 +144,12 @@ export function NotesSidebar(): React.JSX.Element {
                 role="button"
                 tabIndex={0}
                 onClick={() => go(a)}
-                onKeyDown={(e) => e.key === 'Enter' && go(a)}
+                onKeyDown={(e) => {
+                  // (the keys of the buttons on it are theirs: Enter on one is not Enter on the card)
+                  if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return
+                  e.preventDefault()
+                  go(a)
+                }}
                 onContextMenu={(e) => menu(e, a)}
               >
                 <div className="note-card-meta">
@@ -159,7 +164,7 @@ export function NotesSidebar(): React.JSX.Element {
                   {a.text}
                 </div>
                 {a.note && <div className="note-card-note">{a.note}</div>}
-                {isLost(a) && (
+                {isLost(a) ? (
                   // (its words aren't in this copy of the book: not drawn anywhere, and kept until removed)
                   <div className="note-card-actions">
                     <button
@@ -181,17 +186,18 @@ export function NotesSidebar(): React.JSX.Element {
                       {t('removeHighlight')}
                     </button>
                   </div>
+                ) : (
+                  <button
+                    className="note-card-delete"
+                    title={t('removeHighlight')}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      removeAnnotation(a.id)
+                    }}
+                  >
+                    <IconX />
+                  </button>
                 )}
-                <button
-                  className="note-card-delete"
-                  title={t('removeHighlight')}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    removeAnnotation(a.id)
-                  }}
-                >
-                  <IconX />
-                </button>
               </div>
             ))}
           </section>

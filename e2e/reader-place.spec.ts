@@ -685,6 +685,66 @@ test.describe.serial('The place a reader is at', () => {
     for (const id of [a, b]) await ctx.library.evaluate((x) => window.folio.removeBooks([x]), id)
   })
 
+  test('a lost highlight’s card by the keyboard, and the bookmark button where a lost bookmark falls', async () => {
+    const book = await ctx.library.evaluate(async () => (await window.folio.getLibrary()).books.find((b) => b.title.includes('Wonderland'))!)
+    const data = (): Promise<any> => ctx.library.evaluate((id) => window.folio.getBookData(id), book.id)
+    const { reader } = await openAt('Wonderland', 3, 1)
+    const here = await settled(reader)
+    await reader.close()
+    const words = { exact: 'words this copy of the book has not', prefix: 'nothing of the text before them ', suffix: ' and nothing of the text after it' }
+    const gone = (id: string): Record<string, unknown> => ({ id, color: 'yellow', cfi: `epubcfi(/6/16!/4/2,/1:0,/1:4)`, text: words.exact, quote: words, anchoredIn: 'another-file/4', createdAt: 1, updatedAt: 1 })
+    await ctx.library.evaluate(
+      ([id, annotations, bookmarks, location]) => window.folio.saveBookData(id as string, { annotations, bookmarks, location } as never),
+      [book.id, [gone('one'), gone('two')], [{ id: 'mark', cfi: here.location, excerpt: words.exact, quote: words, anchoredIn: 'another-file/4', createdAt: 1 }], here.location] as const
+    )
+    const page = await openReader(ctx.app, ctx.library, 'Wonderland')
+    await waitReady(page)
+    await expect.poll(async () => [...(await data()).annotations, ...(await data()).bookmarks].filter((x: any) => x.lostIn).length, { timeout: 20_000 }).toBe(3)
+    await settled(page)
+
+    // the page the lost bookmark's old CFI falls on has no bookmark: the button puts one there
+    const button = page.locator('.bookmark-btn')
+    await expect(button).not.toHaveClass(/\bon\b/)
+    await button.click()
+    await expect.poll(async () => (await data()).bookmarks.length).toBe(2)
+    await expect(button).toHaveClass(/\bon\b/)
+    await button.click()
+    await expect.poll(async () => (await data()).bookmarks.map((b: any) => b.id)).toEqual(['mark'])
+
+    await page.evaluate(() => (window as any).__folioReader.useReader.setState({ notesOpen: true, notesTab: 'notes' }))
+    const cards = page.locator('.note-card.lost')
+    await expect(cards).toHaveCount(2)
+    // (the pane beside it, the page is set again)
+    const place = (await settled(page)).location
+    await cards.first().hover()
+    await expect(cards.first().locator('button:visible')).toHaveText(['到原章節', '移除畫線'])
+    // Tab goes from the card to its buttons; Enter on "remove" removes it, and goes nowhere
+    await cards.first().focus()
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Tab')
+    await expect(cards.first().locator('.btn', { hasText: '移除畫線' })).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(cards).toHaveCount(1)
+    expect((await settled(page)).location, 'the page stays').toBe(place)
+    await expect(page.locator('.jump-history')).toHaveCount(0)
+    // (Space, too)
+    await cards.first().locator('.btn', { hasText: '移除畫線' }).focus()
+    await page.keyboard.press('Space')
+    await expect(cards).toHaveCount(0)
+    expect((await settled(page)).location, 'the page stays').toBe(place)
+    // the card itself goes to its place by either key
+    for (const key of ['Enter', 'Space']) {
+      await page.evaluate((mark) => (window as any).__folioReader.useReader.setState((s: any) => ({ data: { ...s.data, annotations: [mark] } })), gone('three'))
+      await page.evaluate((cfi) => (window as any).__folioReader.getEngine().goTo(cfi), place)
+      await settled(page)
+      await page.locator('.note-card').focus()
+      await page.keyboard.press(key)
+      await expect.poll(async () => (await at(page))?.section, { message: key }).toBe(7)
+    }
+    await page.close()
+    await ctx.library.evaluate((id) => window.folio.saveBookData(id, { annotations: [], bookmarks: [] } as never), book.id)
+  })
+
   test('word of a highlight not found in this copy stands below the page, over no line of it', async () => {
     const idOf = (title: string): Promise<string> =>
       ctx.library.evaluate(async (t) => (await window.folio.getLibrary()).books.find((b) => b.title.includes(t))!.id, title)
