@@ -160,6 +160,37 @@ test.describe('The place saved as a window closes', () => {
     expect(await ctx.library.evaluate(async (book) => (await window.folio.getLibrary()).books.find((b) => b.id === book)!.progress, id)).toBe(later.progress)
   })
 
+  test('a highlight that comes from the other PC while a book is being opened is shown, and stays', async () => {
+    const id = await bookId('Wonderland')
+    const words = (name: string, at: number): any => ({ id: name, color: 'yellow', cfi: `epubcfi(/6/4!/4/2,/1:${at},/1:${at + 4})`, text: name, createdAt: 1, updatedAt: 1 })
+    await ctx.library.evaluate(([book, annotations]) => window.folio.saveBookData(book, { annotations }), [id, [words('mine', 0)]] as const)
+    await expect.poll(() => onDisk(id).annotations?.map((a: { id: string }) => a.id)).toEqual(['mine'])
+    // the book's file is slow to come (a large one, or a slow disk) until the test lets it
+    await ctx.app.evaluate(({ ipcMain }) => {
+      const handlers = (ipcMain as any)._invokeHandlers as Map<string, (...args: unknown[]) => unknown>
+      const read = handlers.get('library:read-book')!
+      handlers.set('library:read-book', async (...args) => {
+        await new Promise<void>((resolve) => ((globalThis as any).letItCome = resolve))
+        handlers.set('library:read-book', read)
+        return read(...args)
+      })
+    })
+    const opening = open('Wonderland')
+    await expect.poll(() => ctx.app.evaluate(() => !!(globalThis as any).letItCome)).toBe(true)
+    writeFileSync(join(folder, 'data', `${id}.json`), JSON.stringify({ ...onDisk(id), annotations: [words('mine', 0), words('theirs', 5)] }))
+    await expect.poll(() => ctx.library.evaluate(async (book) => (await window.folio.getBookData(book)).annotations.length, id)).toBe(2)
+    await ctx.app.evaluate(() => (globalThis as any).letItCome())
+    const reader = await opening
+    expect(await reader.evaluate(() => (window as any).__folioReader.useReader.getState().data.annotations.map((a: { id: string }) => a.id))).toEqual(['mine', 'theirs'])
+    // (and with the next change of the reader's, which saves the list as this window has it)
+    await reader.evaluate(() => (window as any).__folioReader.useReader.setState({ notesOpen: true, notesTab: 'notes' }))
+    const card = reader.locator('.note-card', { hasText: 'mine' })
+    await card.hover()
+    await card.getByRole('button', { name: '移除畫線' }).click()
+    await closeWindow(reader, id)
+    expect(onDisk(id).annotations.map((a: { id: string }) => a.id)).toEqual(['theirs'])
+  })
+
   test('a highlight made as the window closes is kept, though the page was not turned', async () => {
     const id = await bookId('Wonderland')
     const reader = await open('Wonderland')

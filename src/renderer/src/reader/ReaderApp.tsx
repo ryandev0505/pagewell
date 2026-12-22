@@ -696,22 +696,30 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
       document.title = record.title
       // only the engine the book needs, with its library (pdf.js or epub.js): fetched while the file is read
       void (record.format === 'pdf' ? import('./engine/pdf-engine') : import('./engine/epub-engine')).catch(() => undefined)
-      let data = await window.folio.getBookData(bookId)
+      const data = await window.folio.getBookData(bookId)
+      // (at once: what another PC changes while the file is read goes onto it, see takeMarks)
+      useReader.setState({ data })
       sentPlace = placeOf(data)
       const { file, made } = await readBook(record, data)
       // a book its publisher set in vertical lines opens in them, until the reader says otherwise
       const layout = record.format === 'epub' || made ? await publishedLayout(made ?? file).catch(() => REFLOWABLE) : REFLOWABLE
       // fixed pages turn the way the reader chose for this book, or else as the book says
       const rightToLeft = layout.fixed ? (data.rightToLeft ?? layout.rightToLeft) : layout.rightToLeft
-      if (layout.vertical && data.chinese?.vertical === undefined) data = { ...data, chinese: { ...data.chinese, vertical: true } }
-      useReader.setState({ data, verticalBook: layout.vertical, fixedLayout: layout.fixed, onePage: !!layout.onePage, rtlBook: rightToLeft })
+      const chinese = layout.vertical && data.chinese?.vertical === undefined ? { ...data.chinese, vertical: true } : data.chinese
+      useReader.setState((s) => ({
+        data: { ...s.data, chinese },
+        verticalBook: layout.vertical,
+        fixedLayout: layout.fixed,
+        onePage: !!layout.onePage,
+        rtlBook: rightToLeft
+      }))
       // the first page is laid out in the reader's installed font, not again once it is found
       await Promise.race([fonts, new Promise((resolve) => setTimeout(resolve, LONGEST_FONT_WAIT))])
       if (disposed || !viewportRef.current) return
       const app = useAppStore.getState()
       const kind = record.format === 'pdf' ? 'pdf' : 'epub'
       const shown = bookSettings(app.settings.reader, isChineseStyled(useReader.getState()))
-      const readerSettings = engineSettings(shown, kind, data.chinese, pageScript(), pixelRatio(), layout.fixed)
+      const readerSettings = engineSettings(shown, kind, chinese, pageScript(), pixelRatio(), layout.fixed)
       const th = readerThemeColors(app.settings.reader, app.systemDark)
       const events = makeEvents(bookId)
       const container = viewportRef.current
@@ -775,9 +783,9 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
       useReader.setState({ engineKind: created.kind })
       await created.open()
       if (disposed) return
-      created.setAnnotations(drawable(data.annotations))
+      created.setAnnotations(drawable(useReader.getState().data.annotations))
       useReader.setState({ status: 'ready', toc: created.getToc() })
-      void detectChinese(created, data.chinese)
+      void detectChinese(created, chinese)
       if (isPdf(created)) useReader.setState({ pdfZoom: created.scalePercent })
       if (!record.metadataReady) {
         const md = created.getMetadata()
