@@ -635,7 +635,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
     return m ? Number(m[1]) / 2 - 1 : -1
   })
   useEffect(() => {
-    if (status === 'ready' && shownChapter >= 0) void anchorMarks(shownChapter)
+    if (status === 'ready') void anchorMarks(shownChapter)
   }, [status, shownChapter])
   const viewportRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)

@@ -325,7 +325,10 @@ export interface Annotation {
   cfi?: string
   /** EPUB: its words (taken once its CFI is seen to hold the words it was made on) */
   quote?: TextQuote
-  /** the book file, and our version of its chapters' markup, `cfi` was last seen to hold `quote` in */
+  /**
+   * the book file, and our version of its chapters' markup, `cfi` was last seen to hold its words
+   * in (without a quote: was left as it is in, its words not surely the same)
+   */
   anchoredIn?: string
   /** the book file (as anchoredIn) in which its words were looked for and not found */
   lostIn?: string
