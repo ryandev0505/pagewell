@@ -55,7 +55,7 @@ const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 0))
 function open(data: Partial<BookData>): void {
   engine = new Engine()
   saves.length = 0
-  useReader.setState({ bookId: 'b', book: { id: 'b', hash: 'file-b' } as BookRecord, data: { annotations: [], bookmarks: [], ...data } })
+  useReader.setState({ bookId: 'b', status: 'loading', book: { id: 'b', hash: 'file-b' } as BookRecord, data: { annotations: [], bookmarks: [], ...data } })
   store.setEngine(engine as unknown as ReaderEngine)
   engine.setAnnotations(store.drawable(useReader.getState().data.annotations))
 }
@@ -178,10 +178,10 @@ describe('anchorMarks', () => {
     expect(now.noted.updatedAt).toBeGreaterThan(1)
     expect(now.left.cfi).toBe(cfi(7))
     expect(useReader.getState().data.bookmarks).toEqual([])
-    // the one made meanwhile is seen to next
+    // the one made meanwhile is seen to next, and the one put elsewhere from there
     engine.answers[0].end()
     await settle()
-    expect(engine.asked[1]).toMatchObject([{ id: added.id, made: true }])
+    expect(engine.asked[1]).toMatchObject([{ id: 'left', cfi: cfi(7), made: false }, { id: added.id, made: true }])
     engine.answers[1].end()
     await done
   })
@@ -296,6 +296,47 @@ describe('anchorMarks', () => {
     expect(engine.drawn).toEqual(['lost 1', added.id])
     for (const chapter of [1, 4, 5]) await store.anchorMarks(chapter)
     expect(engine.asked.flatMap((x) => x.map(({ id }) => id)).filter((id) => id.startsWith('lost ') || id === 'from-a')).toHaveLength(102)
+  })
+
+  it('has the marks of the other PC’s list in place, whatever that knows of this copy', async () => {
+    const list = [mark('moved', { quote, anchoredIn: OTHER }), mark('lost', { quote, anchoredIn: OTHER }), mark('old'), mark('unread', { quote, anchoredIn: OTHER })]
+    open({ annotations: list })
+    useReader.setState({ status: 'ready' })
+    const done = store.anchorMarks()
+    engine.answers[0].tell({ moved: { state: 'moved', cfi: cfi(3) }, lost: { state: 'lost' }, old: { state: 'same', quote }, unread: { state: 'unread' } })
+    engine.answers[0].end()
+    await done
+    const known = annotations()
+    saves.length = 0
+    // it comes as it was before this window found them, but for a colour; and with one that is new
+    store.takeMarks({ annotations: [{ ...list[0], color: 'blue', updatedAt: 5 }, ...list.slice(1), mark('new', { quote, anchoredIn: OTHER, cfi: cfi(6) })], bookmarks: [] })
+    expect(engine.drawn).toEqual(['moved', 'old'])
+    expect(annotations()).toMatchObject({ ...known, moved: { ...known.moved, color: 'blue', updatedAt: 5 } })
+    // only what isn't known is looked for, and saved
+    expect(engine.asked[1].map((x) => x.id)).toEqual(['new'])
+    engine.answers[1].tell({ new: { state: 'same' } })
+    engine.answers[1].end()
+    await settle()
+    expect(saves.map((s) => s.annotations.map((a) => a.id))).toEqual([['new']])
+    expect(engine.drawn).toEqual(['moved', 'old', 'new'])
+  })
+
+  it('looks for one the other PC has put elsewhere from there, and answers it no more than once', async () => {
+    const [here, there] = [mark('a', { quote, anchoredIn: KEY }), mark('a', { quote, anchoredIn: OTHER, cfi: cfi(5) })]
+    open({ annotations: [here] })
+    useReader.setState({ status: 'ready' })
+    for (let turn = 0; turn < 3; turn++) {
+      store.takeMarks({ annotations: [there], bookmarks: [] })
+      if (!turn) {
+        expect(engine.asked[0]).toMatchObject([{ id: 'a', cfi: cfi(5) }])
+        engine.answers[0].tell({ a: { state: 'moved', cfi: cfi(1) } })
+        engine.answers[0].end()
+      }
+      await settle()
+      expect(annotations().a).toMatchObject({ cfi: cfi(1), anchoredIn: KEY, earlierCfi: cfi(5) })
+    }
+    expect(engine.asked).toHaveLength(1)
+    expect(saves).toHaveLength(1)
   })
 
   it('looks for the others whatever one of them has in it: the file can hold anything', async () => {

@@ -338,15 +338,25 @@ function takeAnchors(found: MarkAnchor[]): void {
   if (anchors.annotations.length) engine?.setAnnotations(drawable(annotations))
   // (when the book has another file by now, where they are in this one is for this window only,
   // but for those made in it)
-  const toSave = (list: MarkAnchor[]): MarkAnchor[] => (book?.hash === opened ? list : list.filter(({ id }) => placingNow().made.has(id)))
+  const toSave = (list: MarkAnchor[]): MarkAnchor[] => (book?.hash === opened ? list : list.filter(({ id, was }) => placingNow().made.has(placeOf({ id, cfi: was }))))
   const saved = { annotations: toSave(anchors.annotations), bookmarks: toSave(anchors.bookmarks) }
   if (saved.annotations.length || saved.bookmarks.length) void window.folio.saveAnchors(bookId, saved)
 }
 
-/** The book's highlights and bookmarks as another PC, or another window, has left them. */
-export function takeMarks({ annotations, bookmarks }: Pick<BookData, 'annotations' | 'bookmarks'>): void {
+/**
+ * The book's highlights and bookmarks as another PC, or another window, has left them: with what
+ * was found out about them here, if that list is from before it; the others are looked for now.
+ * (What is known already isn't saved again: with two files of the book open on two PCs, each
+ * would answer the other's for ever.)
+ */
+export function takeMarks(marks: Pick<BookData, 'annotations' | 'bookmarks'>): void {
+  const { lookedFor } = placingNow()
+  const key = fileKey()
+  const known = <T extends Annotation | Bookmark>(x: T): T => (x.anchoredIn === key || x.lostIn === key ? x : withAnchor(x, lookedFor.get(placeOf(x)) ?? undefined))
+  const [annotations, bookmarks] = [marks.annotations.map(known), marks.bookmarks.map(known)]
   useReader.setState((s) => ({ data: { ...s.data, annotations, bookmarks } }))
   engine?.setAnnotations(drawable(annotations))
+  if (useReader.getState().status === 'ready') void anchorMarks()
 }
 
 function newId(): string {
@@ -388,7 +398,7 @@ export function addHighlight(sel: SelectionInfo, color: HighlightColor): Annotat
   setAnnotations([...useReader.getState().data.annotations, annotation])
   engine?.clearSelection()
   useReader.setState({ selection: null })
-  placeMade(annotation.id)
+  placeMade(annotation)
   return annotation
 }
 
@@ -436,12 +446,12 @@ export async function toggleBookmark(): Promise<void> {
   }
   // (onto the list as it is now: the others may have been placed meanwhile)
   setBookmarks([...useReader.getState().data.bookmarks, bookmark])
-  placeMade(bookmark.id)
+  placeMade(bookmark)
 }
 
 /** Takes the quote of a highlight or a bookmark just made. */
-function placeMade(id: string): void {
-  placingNow().made.add(id)
+function placeMade(mark: Annotation | Bookmark): void {
+  placingNow().made.add(placeOf(mark))
   void anchorMarks()
 }
 
@@ -490,20 +500,23 @@ interface Placing {
   /** chapters shown, whose marks are looked at once more (each once) as they are */
   toCheck: Set<number>
   checked: Set<number>
-  /** those looked for: not again at every chapter, whatever came of it */
-  lookedFor: Set<string>
+  /** those looked for (placeOf), and what was found out: not again at every chapter, whatever came of it */
+  lookedFor: Map<string, MarkAnchor | null>
   /** ...and those not found when this copy was open before, once the others are seen to */
   lostToo: boolean
-  /** those made since */
+  /** those made since (placeOf) */
   made: Set<string>
 }
+
+/** A highlight or a bookmark where it is: another PC may put it elsewhere, and it is looked for from there. */
+const placeOf = ({ id, cfi }: Pick<Mark, 'id' | 'cfi'>): string => `${id} ${cfi}`
 
 let placing: Placing | null = null
 
 /** The search in the book as it is open now (opened again, it starts anew). */
 function placingNow(): Placing {
   if (placing?.engine !== engine) {
-    placing = { engine, running: null, again: false, toCheck: new Set(), checked: new Set(), lookedFor: new Set(), lostToo: false, made: new Set() }
+    placing = { engine, running: null, again: false, toCheck: new Set(), checked: new Set(), lookedFor: new Map(), lostToo: false, made: new Set() }
   }
   return placing!
 }
@@ -557,7 +570,8 @@ async function placeOnce(now: Placing): Promise<void> {
     const here = anchoredIn === key
     const notFound = x.lostIn === key
     const shown = chapters.has(sectionOfCfi(cfi)) && (quote || !here)
-    if (notFound ? !now.lostToo || now.lookedFor.has(x.id) : !shown && (here || now.lookedFor.has(x.id))) return null
+    const lookedFor = now.lookedFor.has(placeOf(x))
+    if (notFound ? !now.lostToo || lookedFor : !shown && (here || lookedFor)) return null
     return {
       id: x.id,
       cfi,
@@ -566,7 +580,7 @@ async function placeOnce(now: Placing): Promise<void> {
       quote,
       progress: typeof x.progress === 'number' ? x.progress : undefined,
       here,
-      made: now.made.has(x.id),
+      made: now.made.has(placeOf(x)),
       exact: notFound && ++lost > LOST_LOOKED_FOR,
       // (the book's locations are taken again when its file is replaced, or our conversion changes)
       changed: anchoredIn ? (anchoredIn.startsWith(`${key.split('/')[0]}/`) ? 'maybe' : 'file') : locationsVersion === LOCATIONS_VERSION && !notFound ? undefined : 'maybe'
@@ -574,11 +588,13 @@ async function placeOnce(now: Placing): Promise<void> {
   }
   const items = [...annotations.map((a) => request(a, false, a.text)), ...bookmarks.map((b) => request(b, true, b.excerpt))].filter((x): x is PlaceRequest => !!x)
   if (!items.length) return
-  for (const { id } of items) now.lookedFor.add(id)
+  for (const item of items) now.lookedFor.set(placeOf(item), null)
   const asked = new Map([...annotations, ...bookmarks].map((x: Mark) => [x.id, x]))
   await e.placeMarks(items, (placed) => {
     if (engine !== e || fileKey() !== key) return
-    takeAnchors([...placed].flatMap(([id, where]) => anchorOf(asked.get(id)!, where, key) ?? []))
+    const found = [...placed].flatMap(([id, where]) => anchorOf(asked.get(id)!, where, key) ?? [])
+    for (const anchor of found) now.lookedFor.set(placeOf({ id: anchor.id, cfi: anchor.was }), anchor)
+    takeAnchors(found)
   })
 }
 
