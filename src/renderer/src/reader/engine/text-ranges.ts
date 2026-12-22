@@ -214,7 +214,8 @@ function wordsOf(range: Range, lines: boolean): string {
   for (let node: Node | null = root.nodeType === 3 ? root : walker.nextNode(); node; node = walker.nextNode()) {
     if (!range.intersectsNode(node)) continue
     if (node.nodeType === 1) {
-      if (lines && (node as Element).localName === 'br') endLine('\n')
+      // (the end of a line of prose, wrapped at a set width in the file, is hidden)
+      if (lines && (node as Element).localName === 'br' && (node as Element).checkVisibility()) endLine('\n')
       continue
     }
     const el = node.parentElement
@@ -230,8 +231,9 @@ function wordsOf(range: Range, lines: boolean): string {
     block = own
     // (a program's lines are kept as they are)
     if (!lines || !/^(pre|break)/.test(style.whiteSpaceCollapse)) {
-      text = text.replace(/\s+/g, ' ')
-      if (/\s/.test(words.slice(-1))) text = text.trimStart()
+      // (as a page has it: the wide space of Chinese and Japanese is a character of its own)
+      text = text.replace(/[ \t\r\n]+/g, ' ')
+      if (/[ \t\n]/.test(words.slice(-1))) text = text.replace(/^ /, '')
     }
     words += text
   }
