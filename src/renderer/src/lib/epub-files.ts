@@ -102,19 +102,22 @@ interface Packaging {
 
 interface PlacedBook {
   path: { relative(path: string): string }
-  spine: { get(target: string): unknown }
+  spine: { get(target: string): { href: string } | null }
 }
 
 /**
  * Where a link in one of a book's files leads, as the book's chapters are known: the file's path
- * from the package document, and the name of the place in it.
+ * from the package document, and the name of the place in it. (A chapter's address is given as
+ * the book lists it: epub.js takes another spelling of it for a place in the chapter.)
  *
  * @param from the file the link is in, its path in the book
  */
 export function linkTarget(book: unknown, from: string, href: string): string | null {
   try {
+    const { path, spine } = book as PlacedBook
     const url = new URL(href, new URL(from, 'http://book/'))
-    return (book as PlacedBook).path.relative(decodeURIComponent(url.pathname)) + url.hash
+    const file = path.relative(decodeURIComponent(url.pathname))
+    return (spine.get(file)?.href ?? file) + url.hash
   } catch {
     return null
   }
