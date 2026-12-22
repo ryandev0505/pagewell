@@ -20,17 +20,20 @@ export function folded(text: string): string {
     .replace(/ς/g, 'σ')
 }
 
-/** Where a text holds the words looked for: the first letter of each place, and the one after its last. */
-export function placesOf(text: string, query: string): [start: number, end: number][] {
-  const wanted = folded(query).trim()
-  if (!wanted || !folded(text).includes(wanted)) return []
+/**
+ * Where a text holds the words looked for: the first letter of each place, and the one after its
+ * last. `oneForm` (chinese.ts), to find Chinese in either set of characters.
+ */
+export function placesOf(text: string, query: string, oneForm: (text: string) => string = (same) => same): [start: number, end: number][] {
+  const wanted = oneForm(folded(query).trim())
+  if (!wanted || !oneForm(folded(text)).includes(wanted)) return []
   // (which letter of the text each folded one comes from: only worked out for a text that has the words)
   let all = ''
   const from: number[] = []
   let space = false
   for (let i = 0; i < text.length; ) {
     const char = String.fromCodePoint(text.codePointAt(i)!)
-    const letters = folded(char)
+    const letters = oneForm(folded(char))
     // (of a run of white space, one)
     if (letters && !(space && letters === ' ')) {
       all += letters

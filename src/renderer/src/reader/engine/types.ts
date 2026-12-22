@@ -86,6 +86,8 @@ export interface SearchResult {
   /** index of the match inside excerpt */
   matchIndex: number
   matchLength: number
+  /** what a PDF's page is asked for: Chinese may be typed in the other characters */
+  words?: string
   chapter?: string
   page?: number
 }

@@ -88,12 +88,18 @@ export class ShownText {
     private readonly room: number
   ) {}
 
-  /** Each place a chapter shows words at, as a reader types them (search-match.ts). */
-  async find(chapter: SearchedChapter, query: string): Promise<Found[]> {
+  /**
+   * Each place a chapter shows words at, as a reader types them (search-match.ts).
+   * @param oneForm given to find Chinese in either set of characters
+   * @param asShown the characters the page shows for the book's, as many as those
+   */
+  async find(chapter: SearchedChapter, query: string, oneForm?: (text: string) => string, asShown?: (text: string) => string): Promise<Found[]> {
     const doc = chapter.document
     const holding: { run: Run; start: number; end: number; first: number; last: number }[] = []
     for (const run of runsOf(doc.body ?? doc.documentElement)) {
-      for (const [start, end] of placesOf(run.text, query)) {
+      const places = new Map(placesOf(run.text, query, oneForm))
+      if (asShown) for (const [start, end] of placesOf(asShown(run.text), query, oneForm)) places.set(start, end)
+      for (const [start, end] of [...places].sort(([a], [b]) => a - b)) {
         // the nodes its first and its last letter are in
         let last = run.nodes.length - 1
         while (run.starts[last] >= end) last--
