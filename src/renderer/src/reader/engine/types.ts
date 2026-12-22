@@ -159,6 +159,8 @@ export interface PlaceRequest {
   progress?: number
   /** made a moment ago: its CFI is right, whatever it holds */
   made?: boolean
+  /** without a quote: whether the book changed since its CFI was right. It may have; or this is another file */
+  changed?: 'maybe' | 'file'
 }
 
 /**

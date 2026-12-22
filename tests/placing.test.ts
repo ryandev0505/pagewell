@@ -1,7 +1,8 @@
 import { DOMParser } from '@xmldom/xmldom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { type Convert, loadDisplayConverter } from '../src/renderer/src/reader/chinese'
 import { placeMarks, type PlacingBook } from '../src/renderer/src/reader/engine/placing'
-import { type ChapterText, chapterText, chapterTextWithGlosses, fold, pageQuoteAt, quoteAt } from '../src/renderer/src/reader/engine/quotes'
+import { type ChapterText, chapterText, chapterTextWithGlosses, fold, pageExcerpt, pageQuoteAt, quoteAt } from '../src/renderer/src/reader/engine/quotes'
 import type { Placed, PlaceRequest } from '../src/renderer/src/reader/engine/types'
 
 afterEach(() => vi.restoreAllMocks())
@@ -23,6 +24,7 @@ function pointAt({ nodes, starts }: ChapterText, offset: number, ending = false)
 class Book implements PlacingBook {
   bodies: (Node | Error)[]
   shown: number[] = []
+  display: Convert | null = null
   isClosed = false
   /** the chapters read, one after another */
   reads: number[] = []
@@ -106,7 +108,95 @@ function prose(seed: number, n = 12): string {
   return Array.from({ length: n }, (_, i) => `<p>${Array.from({ length: 11 }, () => WORDS[next() % WORDS.length]).join(' ')} ${seed}x${i}.</p>`).join('\n')
 }
 
-describe('a highlight made before quotes were kept', () => {
+describe('a highlight made before quotes were kept, in the same file', () => {
+  const HANS = ['这个软件的信息安全做得很好，网络连接也很稳定，程序员每天检查服务器。', '打印机和鼠标都坏了，他只好用手机发短信，把数据存到硬盘里。', '他们在后面发现了一只干净的杯子，里面还有头发。']
+  const HANT = ['這個軟體的資訊安全做得很好，網路連線也很穩定，程式設計師每天檢查伺服器。', '印表機和滑鼠都壞了，他只好用手機發簡訊，把資料存到硬碟裡。', '他們在後面發現了一只乾淨的杯子，裡面還有頭髮。']
+  const p = (lines: string[]): string => lines.map((l) => `<p>${l}</p>`).join('')
+  const display = { traditional: false, taiwanTerms: false, simplified: false, mainlandTerms: false }
+
+  it.each([
+    ['Simplified, shown in Traditional', HANS, { ...display, traditional: true }],
+    ['Simplified, in Traditional with Taiwan terms', HANS, { ...display, traditional: true, taiwanTerms: true }],
+    ['Traditional, shown in Simplified', HANT, { ...display, simplified: true }],
+    ['Traditional, in Simplified with mainland terms', HANT, { ...display, simplified: true, mainlandTerms: true }]
+  ])('keeps its place whatever characters and terms its words were shown in: %s', async (_name, lines, shownIn) => {
+    const book = new Book([p(lines)])
+    const convert = (await loadDisplayConverter(shownIn))!
+    // every two letters, and longer passages: as the page showed them (each paragraph converted whole)
+    const requests: PlaceRequest[] = []
+    const inBook: Record<string, string> = {}
+    for (const line of lines) {
+      const shown = convert(line)
+      for (const length of [1, 2, 4, 9]) {
+        for (let from = 0; from + length <= line.length; from++) {
+          const id = `${line[0]}${length}-${from}`
+          requests.push({ id, cfi: book.at(0, line).replace(/(\d+):\d+\)$/, (_, start) => `${+start + from}:${+start + from + length})`), text: shown.slice(from, from + length) })
+          inBook[id] = line.slice(from, from + length)
+        }
+      }
+    }
+    expect(requests.some((r) => r.text !== inBook[r.id]), 'shown otherwise than the book has them').toBe(true)
+    // (the book is shown as it is by now, in other terms, or as it was)
+    for (const now of [null, (await loadDisplayConverter({ ...display, traditional: true }))!, convert]) {
+      book.display = now
+      const placed = await place(book, requests)
+      for (const { id, text } of requests) {
+        expect(placed[id], `${text} on ${inBook[id]}`).toMatchObject({ state: 'same', quote: { exact: inBook[id] } })
+      }
+    }
+  })
+
+  it.each([
+    ['with parentheses for readers without ruby', '<rp>(</rp>', '<rp>)</rp>'],
+    ['without them', '', '']
+  ])('keeps its place in ruby %s', async (_name, open, close) => {
+    const ruby = (c: string, gloss: string): string => `<ruby>${c}${open}<rt>${gloss}</rt>${close}</ruby>`
+    const book = new Book([`<p>窗外的${ruby('雨', 'ㄩˇ')}${ruby('聲', 'ㄕㄥ')}漸漸停了，孩子們還在夢裡數著${ruby('花', 'ㄏㄨㄚ')}瓣，${ruby('不', 'ㄅㄨˋ')}${ruby('知', 'ㄓ')}道昨夜。</p>`])
+    const own = (words: string): string => (open ? words : words.replace(/[()]/g, ''))
+    const placed = await place(book, [
+      // the selection's own text has the glosses, not their parentheses
+      { id: 'across', cfi: book.at(0, own('雨(ㄩˇ)聲(ㄕㄥ)漸漸停了')), text: '雨ㄩˇ聲ㄕㄥ漸漸停了' },
+      { id: 'one', cfi: book.at(0, '知'), text: '知' },
+      // Chrome gives a selection that starts just after a ruby from the start of its line on
+      { id: 'after', cfi: book.at(0, '道昨'), text: '花ㄏㄨㄚ瓣，不ㄅㄨˋ知ㄓ道昨' },
+      { id: 'base', cfi: book.at(0, own('知(ㄓ)道')), text: '花ㄏㄨㄚ瓣，不ㄅㄨˋ知ㄓ道' },
+      { id: 'gloss', cfi: book.at(0, 'ㄏㄨㄚ'), text: 'ㄏㄨㄚ' }
+    ])
+    expect(placed.across).toMatchObject({ state: 'same', quote: { exact: '雨聲漸漸停了' } })
+    expect(placed.one).toMatchObject({ state: 'same', quote: { exact: '知' } })
+    expect(placed.after).toMatchObject({ state: 'same', quote: { exact: '道昨' } })
+    expect(placed.base).toMatchObject({ state: 'same', quote: { exact: '知道' } })
+    // (nothing of the text itself: no quote to take)
+    expect(placed.gloss).toEqual({ state: 'kept' })
+  })
+
+  it('keeps its place where the page hides words, or shows them in capitals', async () => {
+    const book = new Book([
+      '<p>It was a bright day <span class="pagenum">[Pg 12]</span>in the harbour, and every boat <i>(3)</i> had its sails in.</p>' +
+        '<p class="caps">Die Straße war groß. Ο λόγος ήταν στους δρόμους.</p>'
+    ])
+    const placed = await place(book, [
+      { id: 'short', cfi: book.at(0, 'day [Pg 12]in'), text: 'day in' },
+      { id: 'long', cfi: book.at(0, 'bright day [Pg 12]in the harbour, and every boat (3) had'), text: 'bright day in the harbour, and every boat  had' },
+      { id: 'caps', cfi: book.at(0, 'Straße war groß'), text: 'STRASSE WAR GROSS' },
+      { id: 'word', cfi: book.at(0, 'groß'), text: 'GROSS' },
+      { id: 'greek', cfi: book.at(0, 'στους'), text: 'ΣΤΟΥΣ' }
+    ])
+    for (const [id, where] of Object.entries(placed)) expect(where.state, id).toBe('same')
+  })
+
+  it('is kept, without a quote, when its words can not be told from those there', async () => {
+    const book = new Book([`<p>The keeper of the lighthouse wrote a letter to his sister in the spring.</p>${prose(1)}`, prose(2)])
+    // half of them are there: from another version of the app, or a sheet of styles not thought of
+    const text = 'the lighthouse wrote four long letters, unanswered'
+    const cfi = book.at(0, 'the lighthouse wrote a letter to his sister')
+    expect(await place(book, [{ id: 'a', cfi, text }])).toEqual({ a: { state: 'kept' } })
+    // the book may have changed since: looked for, and kept all the same when it is nowhere else
+    expect(await place(book, [{ id: 'a', cfi, text, changed: 'maybe' }])).toEqual({ a: { state: 'kept' } })
+    // in another file, nothing says that it is the one
+    expect(await place(book, [{ id: 'a', cfi, text, changed: 'file' }])).toEqual({ a: { state: 'lost' } })
+  })
+
   it('is looked for when quite other words are at its CFI, and found only where they are once', async () => {
     const words = 'the pear trees behind the church'
     const book = new Book([prose(1), prose(2), `<p>Who had planted ${words}, nobody knew.</p>${prose(3)}`, `<p>Nobody. Nobody.</p>${prose(4)}`])
@@ -128,7 +218,7 @@ describe('a highlight made before quotes were kept', () => {
     const a = new Book([...titles.map((t) => `<h2>${t}</h2>`), ...titles.map((t, i) => `<h2>${t}</h2>${prose(i + 1, 90)}`)])
     // and as it is now: the contents one chapter
     const b = new Book([`<h1>Contents</h1>${titles.map((t) => `<p>${t}</p>`).join('')}`, ...titles.map((t, i) => `<h2>${t}</h2>${prose(i + 1, 90)}`)])
-    const old = (id: string, index: number, progress?: number): PlaceRequest => ({ id, cfi: a.at(index, titles[2]), text: titles[2], progress })
+    const old = (id: string, index: number, progress?: number): PlaceRequest => ({ id, cfi: a.at(index, titles[2]), text: titles[2], changed: 'maybe', progress })
     // (its old CFI is on the title of another chapter now: partly alike)
     const stale = { ...old('contents', 2, 0.034), cfi: b.cfi(2, 0, titles[1].length) }
     const placed = await place(b, [stale, old('chapter', 6, 0.5), old('between', 2, 0.2), old('unknown', 2)])
@@ -255,11 +345,16 @@ describe('a bookmark', () => {
   const a = new Book(chapters)
   const chapter = chapterText(a.bodies[1] as Node)
   const from = chapter.text.indexOf('The harbour')
-  const excerpt = `${start} Nobody was about, and the boats lay asleep.`
+  const excerpt = pageExcerpt(...pointAt(chapter, from))
   const cfi = a.cfi(1, from, from)
 
   it('made before quotes were kept has the words its page starts with taken', async () => {
+    expect(excerpt).toBe(`${start} Nobody was about, and the boats lay asleep.`)
     expect(await place(a, [{ id: 'b', cfi, text: excerpt, page: true }])).toEqual({ b: { state: 'same', quote: pageQuoteAt(chapter, from) } })
+    // a title of a few letters, then a paragraph that starts with a ruby
+    const ruby = new Book(['<h1>第二課</h1><p><ruby>夜<rp>(</rp><rt>ㄧㄝˋ</rt><rp>)</rp></ruby>來風雨聲，花落知多少？</p>'])
+    const shown = pageExcerpt(...pointAt(chapterText(ruby.bodies[0] as Node), 0))
+    expect((await place(ruby, [{ id: 'b', cfi: ruby.cfi(0, 0, 0), text: shown, page: true }])).b.state).toBe('same')
   })
 
   it('is found in another copy, or lost', async () => {

@@ -2,7 +2,7 @@
 // the chapter on the screen first, and each told as it is known, so that a book of a thousand
 // highlights shows those of the page being read at once.
 
-import { hasHan, loadSimplified } from '../chinese'
+import { type Convert, hasHan, loadSimplified, loadSimplifiedDisplay, loadTraditional } from '../chinese'
 import {
   type ChapterText,
   chapterText,
@@ -12,11 +12,13 @@ import {
   fold,
   type FoldedText,
   foldWithPlaces,
+  type Held,
+  pageExcerpt,
+  pageHeld,
   pageQuoteAt,
   quoteAt,
-  sameStart,
-  sameWords,
-  textOffset
+  textOffset,
+  wordsHeld
 } from './quotes'
 import type { Placed, PlaceRequest } from './types'
 import type { TextQuote } from '@shared/types'
@@ -47,6 +49,8 @@ export interface PlacingBook {
   cfiAt(index: number, chapter: ChapterText, start: number, end?: number): string | null
   /** what the notes say of a place: its chapter's name, and how far into the book it is */
   describe(index: number, cfi: string): { chapter?: string; progress?: number }
+  /** how the page shows the book's Chinese now, or null: as it is */
+  display: Convert | null
   /** the book was closed */
   closed(): boolean
 }
@@ -73,13 +77,21 @@ interface Mark {
   at: number
   /** where its CFI is in that chapter's text */
   expected?: number
-  /** its CFI was looked at */
-  looked?: boolean
+  /** looked at: its words aren't at its CFI, for certain or as far as can be told */
+  held?: Held
   /** its words, as they are looked for */
   quote: TextQuote
   /** ...folded */
   exact: string
 }
+
+/** The other ways the page can have shown a Chinese book when the words of a highlight were taken from it. */
+const DISPLAYS: (() => Promise<Convert>)[] = [
+  () => loadTraditional(false),
+  () => loadTraditional(true),
+  () => loadSimplifiedDisplay(false),
+  () => loadSimplifiedDisplay(true)
+]
 
 /** Letters of a bookmark's excerpt looked for, when it has no quote (the excerpt runs into the next paragraph). */
 const EXCERPT_LOOKED_FOR = 40
@@ -215,24 +227,31 @@ export async function placeMarks(book: PlacingBook, requests: PlaceRequest[], on
     else decide(mark, { state: 'moved', cfi, quote, ...book.describe(index, cfi) })
   }
 
-  /** Whether the words of a mark without a quote are at its CFI: as the book has them, or in the other Chinese characters. */
-  const held = async (mark: Mark, own: Read, points: Points, start: number, end: number): Promise<boolean> => {
+  /** Whether the words of a mark without a quote are at its CFI, in any way the page can have shown them. */
+  const held = async (mark: Mark, own: Read, points: Points, start: number): Promise<Held> => {
     const { text, page } = mark.request
-    const simplified = hasHan(text) ? await loadSimplified() : null
-    const same = (book: string, compare: (a: string, b: string) => boolean): boolean =>
-      compare(book, text) || (!!simplified && compare(simplified(book), simplified(text)))
-    if (page) return same(own.chapter.text.slice(start, start + 400), sameStart)
-    // (words taken with a ruby's gloss in them, or without)
+    if (page) return pageHeld(text, own.chapter, start, pageExcerpt(points.startContainer, points.startOffset))
     const glossed = (own.glossed ??= chapterTextWithGlosses(own.body))
     const from = textOffset(glossed, points.startContainer, points.startOffset)
     const to = textOffset(glossed, points.endContainer, points.endOffset)
-    return same(glossed.text.slice(from, to), sameWords) || same(own.chapter.text.slice(start, end), sameWords)
+    let best: Held = 'other'
+    const look = (words: string, display?: Convert | null): boolean => {
+      const now = wordsHeld(words, glossed, from, to, display ?? undefined)
+      if (now === 'same' || best === 'other') best = now
+      return best === 'same'
+    }
+    if (look(text, book.display) || !hasHan(text) || (book.display && look(text))) return best
+    for (const load of DISPLAYS) if (look(text, await load())) return best
+    // (as another version of the converters had them: both in Simplified)
+    const simplified = await loadSimplified()
+    look(simplified(text), simplified)
+    return best
   }
 
   /** Whether a mark's words are at its CFI. */
   const atCfi = async (mark: Mark): Promise<void> => {
     const { request, at } = mark
-    mark.looked = true
+    mark.held = 'other'
     if (at < 0 || at >= book.count) return
     const own = await read(at)
     if (!own) return decide(mark, { state: 'unread' })
@@ -244,12 +263,17 @@ export async function placeMarks(book: PlacingBook, requests: PlaceRequest[], on
     const start = textOffset(own.chapter, points.startContainer, points.startOffset)
     const end = textOffset(own.chapter, points.endContainer, points.endOffset)
     mark.expected = start
-    const quote = request.page ? pageQuoteAt(own.chapter, start) : quoteAt(own.chapter, start, end)
     if (request.quote) {
-      const [there, exact] = [fold(quote.exact), mark.exact]
-      if (request.page ? there.startsWith(exact) : there === exact) decide(mark, { state: 'same' })
-    } else if (quote.exact && (await held(mark, own, points, start, end))) decide(mark, { state: 'same', quote })
-    else if (request.made) decide(mark, { state: 'kept' })
+      const there = fold((request.page ? pageQuoteAt(own.chapter, start) : quoteAt(own.chapter, start, end)).exact)
+      if (request.page ? there.startsWith(mark.exact) : there === mark.exact) decide(mark, { state: 'same' })
+      return
+    }
+    mark.held = await held(mark, own, points, start)
+    const quote = request.page ? pageQuoteAt(own.chapter, start) : quoteAt(own.chapter, start, end)
+    // (a few letters the same, in another file, may be anything there)
+    const same = mark.held === 'same' && (request.changed !== 'file' || fold(quote.exact).length >= FIND.alone)
+    if ((same || (request.made && mark.held === 'alike')) && quote.exact) decide(mark, { state: 'same', quote })
+    else if (same || request.made || (mark.held === 'alike' && !request.changed)) decide(mark, { state: 'kept' })
   }
 
   /** The chapters near a mark: by its CFI, and by how far into the book it was. */
@@ -275,7 +299,7 @@ export async function placeMarks(book: PlacingBook, requests: PlaceRequest[], on
   }
 
   const look = async (mark: Mark): Promise<void> => {
-    if (!mark.looked) await step(mark, atCfi)
+    if (!mark.held) await step(mark, atCfi)
   }
 
   const rest = async (): Promise<void> => {
@@ -379,6 +403,10 @@ export async function placeMarks(book: PlacingBook, requests: PlaceRequest[], on
       if (there) found(mark, place.index, text, there.start, there.end)
     })
   }
-  for (const mark of [...waiting.values()]) decide(mark, { state: unread ? 'unread' : 'lost' })
+  for (const mark of [...waiting.values()]) {
+    // (words partly alike are still there, for all that can be told, unless the file is another)
+    if (!mark.request.quote && mark.held === 'alike' && mark.request.changed !== 'file') decide(mark, { state: 'kept' })
+    else decide(mark, { state: unread ? 'unread' : 'lost' })
+  }
   tell()
 }
