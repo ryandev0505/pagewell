@@ -209,6 +209,8 @@ export interface ReaderEngine {
   /** gives how many of the book's chapters (or pages) could not be read, and so were not searched */
   search(query: string, onResults: (results: SearchResult[]) => void, signal: AbortSignal): Promise<number>
   showSearchResult(result: SearchResult): Promise<void>
+  /** where the words of the result gone to are in the window, once they are marked */
+  foundWords(): DOMRect | null
   clearSearchHighlight(): void
   currentBookmark(): Promise<BookmarkSnapshot | null>
   /** where the words of highlights and bookmarks are in this copy of the book, told as it is known (a book that reflows) */
