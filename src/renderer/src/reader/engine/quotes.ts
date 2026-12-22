@@ -79,6 +79,19 @@ export function textOffset(chapter: ChapterText, container: Node, offset: number
   return chapter.text.length
 }
 
+/** The point of the document a place in a chapter's text is at (`ending`: as the end of a range, so of the text before it). */
+export function pointAt({ starts, nodes }: ChapterText, offset: number, ending = false): [Node, number] | null {
+  if (!nodes.length) return null
+  let lo = 0
+  let hi = starts.length - 1
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1
+    if (starts[mid] < offset || (!ending && starts[mid] === offset)) lo = mid
+    else hi = mid - 1
+  }
+  return [nodes[lo], Math.max(0, Math.min(offset - starts[lo], (nodes[lo].nodeValue ?? '').length))]
+}
+
 /** The node that follows a node and all it holds. */
 function after(node: Node): Node | null {
   for (let at: Node | null = node; at; at = at.parentNode) if (at.nextSibling) return at.nextSibling
@@ -193,18 +206,22 @@ export function sameStart(pageText: string, excerpt: string): boolean {
 }
 
 /**
- * How sure it is that the words at a CFI are the ones a highlight was made on: the `same`;
- * partly `alike`, which tells neither way; or `other` words.
+ * How sure it is that the words at a CFI are the ones a highlight was made on: the `same`, letter
+ * for letter; `nearly` those, so the same in a file that didn't change (in one that did, they
+ * may begin a few letters on); partly `alike`, which tells neither way; or `other` words.
  */
-export type Held = 'same' | 'alike' | 'other'
+export type Held = 'same' | 'nearly' | 'alike' | 'other'
 
 /**
  * How much of a highlight's words are at its CFI, or of the words there in the highlight's, for
- * them to be the same, or alike. (Text of the same length anywhere else in a book has 0.8 of
- * them once in 10,000 places, from 8 letters on, and 0.6 of them once in 1,000; "Chapter VII. A
- * Mad Tea-Party" has 0.4 of "Chapter VIII. The Queen's Croquet-Ground".)
+ * them to be nearly the same, or alike. (Text of the same length anywhere else in a book has 0.8
+ * of them once in 10,000 places, from 8 letters on, and 0.6 of them once in 1,000; "Chapter VII.
+ * A Mad Tea-Party" has 0.4 of "Chapter VIII. The Queen's Croquet-Ground".)
  */
-const HELD = { same: 0.8, sameFrom: 8, alike: 0.6 }
+const HELD = { nearly: 0.8, nearlyFrom: 8, alike: 0.6 }
+
+/** Letters a line holds, at most. */
+const A_LINE = 200
 
 /** How far before a range its line is looked back over: more than a line holds. */
 const LINE_BACK = 1000
@@ -212,21 +229,29 @@ const LINE_BACK = 1000
 /** fold(), and whatever a style sheet makes of the letters: capitals (straße: STRASSE), in Greek without their accents. */
 const loose = (text: string): string => fold(text.toUpperCase().normalize('NFD').replace(/\p{M}/gu, ''))
 
-/** How much of a text is in another, in runs of letters: 0 to 1. (Two Chinese characters are a word, three other letters rarely chance.) */
+const runsOf = (text: string, n: number): Set<string> => new Set(Array.from({ length: Math.max(0, text.length - n + 1) }, (_, i) => text.slice(i, i + n)))
+
+/**
+ * How much of a text is in another, in runs of letters: 0 to 1. (Two Chinese characters are a
+ * word, three other letters rarely chance; but most such runs of a language are somewhere in a
+ * few pages of it: a letter more for each four times as many as a line or two holds.) A row of
+ * dashes is in every other: that says nothing.
+ */
 function shareIn(text: string, other: string): number {
-  const n = Math.min(hasHan(text) ? 2 : 3, text.length)
+  const n = Math.min((hasHan(text) ? 2 : 3) + Math.max(0, Math.floor(Math.log2(other.length / 100) / 2)), text.length)
   if (!n) return 0
-  const runs = new Set<string>()
-  for (let i = 0; i + n <= other.length; i++) runs.add(other.slice(i, i + n))
-  let held = 0
-  for (let i = 0; i + n <= text.length; i++) if (runs.has(text.slice(i, i + n))) held++
-  return held / (text.length - n + 1)
+  const [runs, there] = [runsOf(text, n), runsOf(other, n)]
+  if (text.length >= HELD.nearlyFrom && runs.size < HELD.nearlyFrom / 2) return 0
+  return [...runs].filter((run) => there.has(run)).length / runs.size
 }
 
-/** How sure it is that two texts, folded alike, are the same words, by how much of them they share. */
+/**
+ * How sure it is that the words a mark is known by are those of a place, both folded alike, by how
+ * much of them they share. (The words can have more than the place by a line: see wordsHeld.)
+ */
 function heldByShare(a: string, b: string): Held {
-  const share = Math.max(shareIn(a, b), shareIn(b, a))
-  if (share >= HELD.same && Math.min(a.length, b.length) >= HELD.sameFrom) return 'same'
+  const share = Math.max(shareIn(a, b), a.length - b.length < A_LINE ? shareIn(b, a) : 0)
+  if (share >= HELD.nearly && Math.min(a.length, b.length) >= HELD.nearlyFrom) return 'nearly'
   return share >= HELD.alike ? 'alike' : 'other'
 }
 
@@ -267,6 +292,26 @@ export function wordsHeld(shown: string, chapter: ChapterText, start: number, en
     else if (text.endsWith(left)) left = ''
   }
   return startsThere && !left ? 'same' : heldByShare(words, there)
+}
+
+/**
+ * Where a highlight's words are now, letter for letter, when the file changed a little before
+ * them: over the text from `start` to `end`, where they were, or no further from it than `reach`
+ * letters. Of `several` such places, the one clearly nearest; too few letters are anywhere.
+ */
+export function slidTo(shown: string, { text, from, to }: FoldedText, start: number, end: number, reach: number): [start: number, end: number] | 'several' | null {
+  const words = fold(shown)
+  if (words.length < FIND.alone) return null
+  const places: [number, number][] = []
+  for (let k = text.indexOf(words); k >= 0; k = text.indexOf(words, k + 1)) {
+    const place: [number, number] = [from[k], to[k + words.length - 1]]
+    if (place[0] < end + reach && place[1] > start - reach) places.push(place)
+  }
+  const by = ([at]: [number, number]): number => Math.abs(at - start)
+  const [first, ...others] = places.sort((a, b) => by(a) - by(b))
+  // (in a row of dashes they are at every letter of it)
+  const second = others.find((place) => place[0] >= first[1] || place[1] <= first[0])
+  return second && by(first) > FIND.nearer * by(second) ? 'several' : (first ?? null)
 }
 
 /** The same of a bookmark: whether the page from `start` on is the one its excerpt was taken from (`excerpt`: as one taken there now). */
