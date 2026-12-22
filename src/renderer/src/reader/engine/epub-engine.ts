@@ -92,6 +92,8 @@ const CHARS_PER_LOCATION = 1024
  * drops the line break that starts a <pre>: a CFI of the page leads elsewhere in the XML.
  */
 const asOnThePage = (doc: Document): Document => new DOMParser().parseFromString(new XMLSerializer().serializeToString(doc), 'text/html')
+/** What a chapter has when that structure may be another than its own (most have none of it). */
+const OTHERWISE_ON_THE_PAGE = 'table, pre, p :is(address, article, aside, blockquote, div, dl, figure, footer, form, h1, h2, h3, h4, h5, h6, header, hr, nav, ol, p, section, ul)'
 /** The background page count waits this long after the pages in view move (a turn, a jump). */
 const PAUSE_AFTER_TURN_MS = 1000
 /** How often what is counted so far is saved, so a window closed halfway resumes from it. */
@@ -2280,7 +2282,8 @@ export class EpubEngine implements ReaderEngine {
       for (const item of items) {
         if (stopped()) return unread
         try {
-          const document = await this.ownDocument(item)
+          const own = await this.ownDocument(item)
+          const document = own.querySelector(OTHERWISE_ON_THE_PAGE) ? asOnThePage(own) : own
           const chapter = { document, url: item.url, cfiFromRange: (range: Range): string => item.cfiFromRange(range) }
           for (const f of await shownText.find(chapter, q, oneForm, asShown)) {
             results.push({
