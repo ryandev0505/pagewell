@@ -55,19 +55,21 @@ async function select(page: Page, phrase: string, part = phrase): Promise<void> 
                 range.setEnd(node, whole.index + inner.index + inner[0].length)
                 const r = range.getBoundingClientRect()
                 if (at.left + r.left < 0 || at.left + r.right > innerWidth) continue
-                // epub.js tells of a selection 250 ms after its last change, on a busy PC much
-                // later. Wait for that, by this page's own clock: selecting again sooner has it
-                // told of twice, and the second time puts away what the test has opened since.
+                // epub.js tells of a selection 250 ms after its last change, or a second and more
+                // in a window off screen, whose timers Chrome holds back. Wait for that as long as
+                // the selection stands: made again, it is told of twice, and the second time puts
+                // away what the test has opened since.
                 return new Promise<string | null>((resolve) => {
+                  const selection = doc.getSelection()!
                   const done = (text: string | null): void => {
                     stop()
-                    clearTimeout(lost)
+                    clearInterval(watch)
                     resolve(text)
                   }
-                  const stop = useReader.subscribe((s: any) => s.selection && done(s.selection.text))
-                  const lost = setTimeout(() => done(null), 1000)
-                  doc.getSelection()!.removeAllRanges()
-                  doc.getSelection()!.addRange(range)
+                  const stop = useReader.subscribe((s: any, was: any) => s.selection && s.selection !== was.selection && done(s.selection.text))
+                  selection.removeAllRanges()
+                  selection.addRange(range)
+                  const watch = setInterval(() => (frame.contentDocument !== doc || selection.isCollapsed) && done(null), 100)
                 })
               }
             }
