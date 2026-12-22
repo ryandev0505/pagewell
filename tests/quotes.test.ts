@@ -10,7 +10,8 @@ import {
   QUOTE_CONTEXT,
   quoteAt,
   sameStart,
-  textOffset
+  textOffset,
+  wordsHeld
 } from '../src/renderer/src/reader/engine/quotes'
 
 /** A chapter's body, parsed as a chapter is. */
@@ -18,6 +19,29 @@ function body(xhtml: string): Element {
   const doc = new DOMParser().parseFromString(`<html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title></head><body>${xhtml}</body></html>`, 'application/xhtml+xml')
   return doc.getElementsByTagName('body')[0] as unknown as Element
 }
+
+describe('wordsHeld', () => {
+  const held = (words: string, there: string): string => wordsHeld(words, chapterText(body(`<p>${there}</p>`) as unknown as Node), 0, there.length)
+  const line = 'It was a bright cold day in April, and the clocks were striking thirteen.'
+
+  it('tells the same words, letter for letter, from nearly the same, and from others', () => {
+    expect(held(line, line)).toBe('same')
+    expect(held(line, line.replace('bright cold', 'cold bright'))).toBe('nearly')
+    expect(held(line, 'The keeper of the lighthouse wrote a letter to his sister in the spring.')).toBe('other')
+  })
+
+  it('takes a few words of them for them only when no more than a line is missing', () => {
+    // (they begin at the start of their line, after a ruby; and something else of them is changed)
+    const few = 'day in April, and the clocks were stricken'
+    expect(held(`${line} ${line}`, few)).toBe('nearly')
+    expect(held(`${line} `.repeat(6), few)).toBe('other')
+  })
+
+  it('takes no row of dashes for words with one in them', () => {
+    expect(held(`${'—'.repeat(30)} 話說寶玉走了進來`, '—'.repeat(20))).toBe('other')
+    expect(held('—'.repeat(20), '—'.repeat(20))).toBe('same')
+  })
+})
 
 describe('chapterText', () => {
   it('reads the text in order, without ruby glosses, scripts or styles', () => {
