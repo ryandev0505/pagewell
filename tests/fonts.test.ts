@@ -613,6 +613,26 @@ describe('an installed font', () => {
     expect(list({ chinese: true, script: 'hans', language: 'zh-CN', chosen: 'SimSun' })[0]).toBe('宋体')
   })
 
+  it('is not listed under a name another row has', () => {
+    const list = (fonts: PageFont[], language: 'zh-TW' | 'zh-CN' | 'en', script: 'hant' | 'hans' = 'hant'): string[] =>
+      installedChoices(new Map(fonts.map((f) => [f.family, f])), { chinese: true, script, language, chosen: null }).map((f) => f.label)
+    // our own list has 微軟正黑體 and Georgia, whatever else the font is called and in whichever language
+    const named = [
+      font('Some Hei', { ...chinese, names: { 'zh-TW': '微軟正黑體' } }),
+      font('Other Hei', { ...chinese, names: { 'zh-CN': '微软正黑体' } }),
+      font('標楷體', chinese),
+      font('GEORGIA'),
+      font('Ｇｅｏｒｇｉａ')
+    ]
+    for (const language of ['zh-TW', 'zh-CN', 'en'] as const) expect(list(named, language)).toEqual([])
+    // a Simplified book is offered 微软雅黑 in its place
+    expect(list(named.slice(0, 1), 'zh-TW', 'hans')).toEqual(['微軟正黑體'])
+    // two fonts of the same Chinese name: their English names tell them apart
+    const twins = [font('MingLiU', { ...chinese, names: { 'zh-TW': '細明體' } }), font('Old Ming', { ...chinese, names: { 'zh-TW': '細明體' } }), font('Lone', { ...chinese, names: { 'zh-TW': '獨' } })]
+    expect(list(twins, 'zh-TW').sort()).toEqual(['MingLiU', 'Old Ming', '獨'])
+    expect(list(twins.slice(1), 'zh-TW').sort()).toEqual(['獨', '細明體'].sort())
+  })
+
   it("writes a font's name into the page's CSS as a name, whatever is in it", () => {
     expect(cssFamily('標楷體')).toBe('"標楷體"')
     expect(cssFamily('AniMe Vision - MB_EN')).toBe('"AniMe Vision - MB_EN"')

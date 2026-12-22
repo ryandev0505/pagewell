@@ -1,4 +1,4 @@
-import type { ChineseScript } from '@shared/language'
+import { LANGUAGES, type ChineseScript } from '@shared/language'
 import type { ChineseDisplay, HighlightColor, Language, PaperId, ReaderSettings, ScrollMode, Typography, TypeStyleId } from '@shared/types'
 import { isDarkPage, PageColors, PAPER_COLORS, PAPERS, TYPE_STYLE_TYPOGRAPHY, TYPE_STYLES } from '@shared/reader-themes'
 import type { I18nKey } from '../lib/i18n'
@@ -511,17 +511,25 @@ export function installedLabel(font: PageFont, language: Language): string {
 /**
  * The installed fonts the font list offers after our own, by name: those for the book's
  * characters first, for a Chinese book. Not the ones in the list already (新細明體, Georgia),
- * unless one of them is the reader's choice, made for a book in the other characters.
+ * by any of their names, unless one of them is the reader's choice, made for a book in the
+ * other characters. A name that two of them have is no help: those go by their English names.
  */
 export function installedChoices(
   looked: ReadonlyMap<string, PageFont | null>,
   { chinese, script, language, chosen }: { chinese: boolean; script: ChineseScript; language: Language; chosen: string | null }
 ): { family: string; label: string }[] {
-  const listed = new Set(FONT_CHOICES.map((f) => fontLabel(f, 'en', script)))
+  // (CSS finds a font whatever the case of its name)
+  const plain = (name: string): string => name.normalize('NFKC').toLowerCase()
+  const listed = new Set(FONT_CHOICES.flatMap((f) => LANGUAGES.map((l) => plain(fontLabel(f, l, script)))))
+  const offered = [...looked.values()]
+    .filter((f) => f !== null)
+    .filter((f) => f.family === chosen || ![f.family, ...Object.values(f.names)].some((name) => listed.has(plain(name))))
+    .map((f) => ({ family: f.family, label: installedLabel(f, language), first: chinese && f[script] }))
+  const having = new Map<string, number>()
+  for (const { label } of offered) having.set(plain(label), (having.get(plain(label)) ?? 0) + 1)
   const collator = new Intl.Collator(language)
-  return [...looked.values()]
-    .filter((f) => f !== null && (f.family === chosen || !listed.has(f.family)))
-    .map((f) => ({ family: f!.family, label: installedLabel(f!, language), first: chinese && f![script] }))
+  return offered
+    .map((f) => (having.get(plain(f.label))! > 1 ? { ...f, label: f.family } : f))
     .sort((a, b) => Number(b.first) - Number(a.first) || collator.compare(a.label, b.label))
     .map(({ family, label }) => ({ family, label }))
 }
