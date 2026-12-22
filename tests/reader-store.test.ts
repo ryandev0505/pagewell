@@ -217,4 +217,26 @@ describe('anchorMarks', () => {
     engine.answers[0].end()
     await settle()
   })
+
+  it('looks once more at those of a chapter shown, and saves nothing when they are where they were', async () => {
+    const found = mark('found', { quote, anchoredIn: KEY, cfi: cfi(3), earlierCfi: cfi(1) })
+    open({ annotations: [found, mark('elsewhere', { quote, anchoredIn: KEY, cfi: cfi(8) })] })
+    const done = store.anchorMarks(3)
+    expect(engine.asked[0]).toMatchObject([{ id: 'found', here: true }])
+    engine.answers[0].tell({ found: { state: 'same' } })
+    engine.answers[0].end()
+    await done
+    await store.anchorMarks(3)
+    expect(engine.asked).toHaveLength(1)
+    expect(saves).toEqual([])
+  })
+
+  it('remembers where the reader made it, however often it moves', async () => {
+    open({ annotations: [mark('a', { quote, anchoredIn: OTHER, cfi: cfi(3), earlierCfi: cfi(1) })] })
+    const done = store.anchorMarks()
+    engine.answers[0].tell({ a: { state: 'moved', cfi: cfi(5) } })
+    engine.answers[0].end()
+    await done
+    expect(annotations().a).toMatchObject({ cfi: cfi(5), earlierCfi: cfi(1) })
+  })
 })

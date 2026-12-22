@@ -529,6 +529,7 @@ async function placeOnce(now: Placing): Promise<void> {
       page,
       quote: x.quote,
       progress: x.progress,
+      here,
       made: now.made.has(x.id),
       // (the book's locations are taken again when its file is replaced, or our conversion changes)
       changed: x.anchoredIn ? (x.anchoredIn.startsWith(`${key.split('/')[0]}/`) ? 'maybe' : 'file') : locationsVersion === LOCATIONS_VERSION ? undefined : 'maybe'
@@ -569,7 +570,8 @@ function anchoredAt<T extends Mark>(x: T, where: Placed, key: string): T {
     ...rest,
     ...quote,
     cfi: where.cfi,
-    earlierCfi: x.cfi,
+    // (the first one: where the reader made it)
+    earlierCfi: x.earlierCfi ?? x.cfi,
     anchoredIn: key,
     ...(where.chapter ? { chapter: where.chapter } : {}),
     ...(where.progress !== undefined ? { progress: where.progress } : {})
