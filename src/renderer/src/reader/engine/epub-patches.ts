@@ -420,6 +420,7 @@ interface ScrollingManager {
   goneTo?: GoneTo
   createView(section: unknown, forceRight?: boolean): ScrolledView
   counter(size: unknown): void
+  onScroll(): void
   display(section: { index: number }, target?: unknown): Promise<unknown>
   erase(view: ScrolledView, above?: unknown): void
   fill(): Promise<unknown>
@@ -467,7 +468,7 @@ function atRest({ container }: ScrollingManager, { scrollTop }: GoneTo): boolean
  */
 function patchChaptersAbove(): void {
   const proto = (ContinuousViewManager as unknown as { prototype: ScrollingManager }).prototype
-  const { createView, counter, erase } = proto
+  const { createView, counter, erase, onScroll } = proto
   proto.counter = function (this: ScrollingManager, size) {
     if (this.settings.axis !== 'vertical') counter.call(this, size)
   }
@@ -483,6 +484,12 @@ function patchChaptersAbove(): void {
     // (chapters can have come in around it meanwhile, asked for by the place before)
     if (this.settings.axis === 'vertical') backTo(this)
     return this.fill()
+  }
+  // What the reader has scrolled away from is left for good. (Only looked at when a chapter came
+  // in, the view could be as far down again by then, among other chapters, and went back to it.)
+  proto.onScroll = function (this: ScrollingManager) {
+    if (this.goneTo && !atRest(this, this.goneTo)) this.goneTo = undefined
+    onScroll.call(this)
   }
   // (a chapter let go of above the view takes its height along)
   proto.erase = function (this: ScrollingManager, view, above) {
