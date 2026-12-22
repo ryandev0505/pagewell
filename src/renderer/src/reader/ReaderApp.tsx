@@ -35,6 +35,7 @@ import {
   anchorMarks,
   drawable,
   setEngine,
+  takeMarks,
   toggleBookmark,
   toggleNotes,
   togglePanel,
@@ -806,9 +807,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
   useEffect(() => {
     const offSettings = window.folio.onSettingsChanged((s) => useAppStore.getState().setSettings(s))
     const offData = window.folio.onBookDataChanged((id, data) => {
-      if (id !== bookId) return
-      useReader.setState((s) => ({ data: { ...s.data, annotations: data.annotations, bookmarks: data.bookmarks } }))
-      getEngine()?.setAnnotations(drawable(data.annotations))
+      if (id === bookId) takeMarks(data)
     })
     const offLibrary = window.folio.onLibraryChanged((state) => {
       useAppStore.getState().setSettings(state.settings)

@@ -46,7 +46,6 @@ import {
   Annotation,
   AppSettings,
   BookData,
-  BookDataSave,
   bookExtension,
   BookFormat,
   BookRecord,
@@ -67,6 +66,7 @@ import {
   TypeStyleId,
   Typography
 } from '../shared/types'
+import { type MarkAnchors, withAnchors } from '../shared/anchors'
 import { storedFontKey } from '../shared/font-name'
 import { isLanguage } from '../shared/language'
 import { PAPERS, TYPE_STYLE_TYPOGRAPHY, TYPE_STYLES } from '../shared/reader-themes'
@@ -116,11 +116,6 @@ const LONGEST_TEXT: Partial<Record<keyof BookRecord, number>> = { title: 300, au
 
 /** The most of a book's file that is read for its tags: they come first, a large cover with them. */
 export const MAX_BOOK_HEAD = 16 * 1024 * 1024
-
-/** The options of a save of a book's data, as a window sends them: anything else is no option. */
-export function bookDataSave(value: unknown): BookDataSave {
-  return value && typeof value === 'object' && (value as BookDataSave).derived === true ? { derived: true } : {}
-}
 
 export function formatFromPath(path: string): BookFormat | null {
   return formatOfFile(basename(path))
@@ -1696,11 +1691,7 @@ export class LibraryStore {
     return out
   }
 
-  /**
-   * Changes a book's data. A change `derived` from the book file (BookDataSave) is saved as any
-   * other for now; a sync that merges (C2) will stamp none.
-   */
-  saveBookData(id: string, patch: Partial<BookData>, _options: BookDataSave = {}): BookData | undefined {
+  saveBookData(id: string, patch: Partial<BookData>): BookData | undefined {
     if (!this.getBook(id)) return undefined
     // (a window closing with nothing to save: nothing is changed, nor written)
     if (!Object.keys(patch).length) return this.getBookData(id)
@@ -1709,6 +1700,23 @@ export class LibraryStore {
     this.dataChangedAt.set(id, Date.now())
     this.scheduleDataSave(id)
     return data
+  }
+
+  /**
+   * Where a window found the words of a book's highlights and bookmarks, put onto them as they
+   * are here by now: another PC's may have been taken in since. No change the reader made, so
+   * the data isn't changed later for it (dataChangedAt). Undefined when it is nothing new.
+   */
+  saveAnchors(id: string, anchors: MarkAnchors): BookData | undefined {
+    if (!this.getBook(id)) return undefined
+    const data = this.getBookData(id)
+    const annotations = withAnchors(data.annotations, anchors.annotations)
+    const bookmarks = withAnchors(data.bookmarks, anchors.bookmarks)
+    if (annotations === data.annotations && bookmarks === data.bookmarks) return undefined
+    const next = { ...data, annotations, bookmarks }
+    this.bookData.set(id, next)
+    this.scheduleDataSave(id)
+    return next
   }
 
   private scheduleDataSave(id: string): void {

@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Annotation, BookData, BookDataSave, Bookmark, BookRecord } from '../src/shared/types'
+import type { MarkAnchors } from '../src/shared/anchors'
+import type { Annotation, BookData, Bookmark, BookRecord } from '../src/shared/types'
 import type { Placed, PlaceRequest, ReaderEngine, SelectionInfo } from '../src/renderer/src/reader/engine/types'
 
 // What the reader does with where the words of highlights and bookmarks are (C1): which it draws
 // and which it takes for the page's bookmark, what it saves of them, and that no edit made
 // meanwhile is lost to it.
 
-const saves: { patch: Partial<BookData>; options?: BookDataSave }[] = []
+const saves: MarkAnchors[] = []
 vi.hoisted(() => {
   const kept = new Map<string, string>()
   Object.assign(globalThis, {
@@ -17,7 +18,8 @@ vi.hoisted(() => {
 })
 Object.assign(globalThis, {
   folio: {
-    saveBookData: async (_id: string, patch: Partial<BookData>, options?: BookDataSave) => void saves.push({ patch: structuredClone(patch), options })
+    saveBookData: async () => undefined,
+    saveAnchors: async (_id: string, anchors: MarkAnchors) => void saves.push(structuredClone(anchors))
   }
 })
 
@@ -142,11 +144,19 @@ describe('anchorMarks', () => {
     expect(now.unread).toEqual(mark('unread', { quote, anchoredIn: OTHER }))
     expect(now.old).toEqual(mark('old', { quote, anchoredIn: KEY }))
     expect(engine.drawn).toEqual(['same', 'moved', 'old'])
-    // (a list that didn't change isn't sent, and no key with nothing in it: it would empty the list)
-    for (const { patch, options } of saves) {
-      expect(Object.keys(patch)).toEqual(['annotations'])
-      expect(options).toEqual({ derived: true })
-    }
+    // (each by itself, with the place it was looked for from, and only what is new)
+    const set = { anchoredIn: KEY, lostIn: null }
+    expect(saves).toEqual([
+      { annotations: [{ id: 'same', was: cfi(1), set }], bookmarks: [] },
+      {
+        annotations: [
+          { id: 'moved', was: cfi(1), set: { ...set, cfi: cfi(3), earlierCfi: cfi(1), chapter: 'Three', progress: 0.5 } },
+          { id: 'gone', was: cfi(1), set: { lostIn: KEY } },
+          { id: 'old', was: cfi(1), set: { ...set, quote } }
+        ],
+        bookmarks: []
+      }
+    ])
   })
 
   it('keeps what the reader does while the words are looked for', async () => {
