@@ -1,7 +1,8 @@
 import { create } from 'zustand'
+import { type MarkAnchor, withAnchor, withAnchors } from '@shared/anchors'
 import type { DictionaryId } from '@shared/dictionary'
 import type { ChineseScript } from '@shared/language'
-import type { Annotation, BookData, BookDataSave, Bookmark, BookRecord, ChineseDisplay, HighlightColor } from '@shared/types'
+import type { Annotation, BookData, Bookmark, BookRecord, ChineseDisplay, HighlightColor } from '@shared/types'
 import { useAppStore } from '../lib/app-store'
 import { getLanguage } from '../lib/i18n'
 import { shownScript } from './chinese'
@@ -221,9 +222,9 @@ export function togglePanel(panel: Exclude<ReaderPanel, null>): void {
 
 // ------------------------------------------------------------- persistence
 
-function persist(patch: Partial<BookData>, options?: BookDataSave): void {
+function persist(patch: Partial<BookData>): void {
   const { bookId } = useReader.getState()
-  if (bookId) void window.folio.saveBookData(bookId, patch, options)
+  if (bookId) void window.folio.saveBookData(bookId, patch)
 }
 
 /** Opens the card maker on a passage. */
@@ -313,19 +314,27 @@ function setBookmarks(bookmarks: Bookmark[]): void {
 }
 
 /**
- * Saves what is taken from the book file about highlights and bookmarks (their quotes, where
- * they lie): every such change, and only those, is saved here. It is no edit of them
- * (BookDataSave.derived): their updatedAt stays as it is.
+ * Takes in, and saves, what was found out about highlights and bookmarks (their quotes, where
+ * they lie), onto the lists as they are now: one may have been changed or removed meanwhile.
+ * It is no edit of them: their updatedAt stays as it is. And it is saved of each mark by itself:
+ * the library's lists may have more in them by now than these.
  */
-function setAnchors(annotations: Annotation[] | null, bookmarks: Bookmark[] | null): void {
-  // (a list not changed is not sent: an empty key would empty it)
-  const patch: Partial<BookData> = {}
-  if (annotations) patch.annotations = annotations
-  if (bookmarks) patch.bookmarks = bookmarks
-  if (!annotations && !bookmarks) return
-  useReader.setState((s) => ({ data: { ...s.data, ...patch } }))
-  if (annotations) engine?.setAnnotations(drawable(annotations))
-  persist(patch, { derived: true })
+function takeAnchors(found: MarkAnchor[]): void {
+  const { bookId, data } = useReader.getState()
+  const byId = new Map(found.map((anchor) => [anchor.id, anchor]))
+  const news = (marks: (Annotation | Bookmark)[]): MarkAnchor[] => marks.filter((x) => withAnchor(x, byId.get(x.id)) !== x).map((x) => byId.get(x.id)!)
+  const anchors = { annotations: news(data.annotations), bookmarks: news(data.bookmarks) }
+  if (!anchors.annotations.length && !anchors.bookmarks.length) return
+  const annotations = withAnchors(data.annotations, anchors.annotations)
+  useReader.setState({ data: { ...data, annotations, bookmarks: withAnchors(data.bookmarks, anchors.bookmarks) } })
+  if (anchors.annotations.length) engine?.setAnnotations(drawable(annotations))
+  void window.folio.saveAnchors(bookId, anchors)
+}
+
+/** The book's highlights and bookmarks as another PC, or another window, has left them. */
+export function takeMarks({ annotations, bookmarks }: Pick<BookData, 'annotations' | 'bookmarks'>): void {
+  useReader.setState((s) => ({ data: { ...s.data, annotations, bookmarks } }))
+  engine?.setAnnotations(drawable(annotations))
 }
 
 function newId(): string {
@@ -491,7 +500,7 @@ function placingNow(): Placing {
  * known to be at their CFI in it: made in another copy, or before our conversion of the book
  * changed, or before quotes were kept (theirs are taken now). Each once, after the book opens.
  * `chapter`: a chapter being shown, whose marks are looked at once more. Nothing here is an edit
- * of them: updatedAt stays (setAnchors).
+ * of them: updatedAt stays (takeAnchors).
  */
 export function anchorMarks(chapter = -1): Promise<void> {
   const now = placingNow()
@@ -537,45 +546,35 @@ async function placeOnce(now: Placing): Promise<void> {
   }
   const items = [...annotations.map((a) => request(a, false, a.text)), ...bookmarks.map((b) => request(b, true, b.excerpt))].filter((x): x is PlaceRequest => !!x)
   if (!items.length) return
-  const asked = new Map(items.map((item) => [item.id, item.cfi]))
-  for (const id of asked.keys()) now.lookedFor.add(id)
+  for (const { id } of items) now.lookedFor.add(id)
+  const asked = new Map([...annotations, ...bookmarks].map((x: Mark) => [x.id, x]))
   await e.placeMarks(items, (placed) => {
     if (engine !== e || fileKey() !== key) return
-    // (onto the lists as they are now: one may have been changed or removed meanwhile)
-    const anchored = <T extends Mark>(list: T[]): T[] | null => {
-      let changed = false
-      const next = list.map((x) => {
-        const where = placed.get(x.id)
-        if (!where || x.cfi !== asked.get(x.id)) return x
-        const out = anchoredAt(x, where, key)
-        if (JSON.stringify(out) === JSON.stringify(x)) return x
-        changed = true
-        return out
-      })
-      return changed ? next : null
-    }
-    const data = useReader.getState().data
-    setAnchors(anchored(data.annotations), anchored(data.bookmarks))
+    takeAnchors([...placed].flatMap(([id, where]) => anchorOf(asked.get(id)!, where, key) ?? []))
   })
 }
 
-/** A highlight or a bookmark, now that it is known where its words are in the copy `key`. */
-function anchoredAt<T extends Mark>(x: T, where: Placed, key: string): T {
-  if (where.state === 'unread') return x
-  if (where.state === 'lost') return { ...x, lostIn: key }
-  const { lostIn: _lost, ...rest } = x
+/** What is known of a highlight or a bookmark, as it was asked for, now that its words were looked for in the copy `key`. */
+function anchorOf({ id, cfi, earlierCfi }: Mark, where: Placed, key: string): MarkAnchor | null {
+  if (where.state === 'unread') return null
+  const was = cfi!
+  if (where.state === 'lost') return { id, was, set: { lostIn: key } }
   const quote = 'quote' in where && where.quote ? { quote: where.quote } : {}
-  if (where.state !== 'moved') return { ...rest, ...quote, anchoredIn: key } as T
+  if (where.state !== 'moved') return { id, was, set: { ...quote, anchoredIn: key, lostIn: null } }
   return {
-    ...rest,
-    ...quote,
-    cfi: where.cfi,
-    // (the first one: where the reader made it)
-    earlierCfi: x.earlierCfi ?? x.cfi,
-    anchoredIn: key,
-    ...(where.chapter ? { chapter: where.chapter } : {}),
-    ...(where.progress !== undefined ? { progress: where.progress } : {})
-  } as T
+    id,
+    was,
+    set: {
+      ...quote,
+      cfi: where.cfi,
+      // (the first one: where the reader made it)
+      earlierCfi: earlierCfi ?? was,
+      anchoredIn: key,
+      lostIn: null,
+      ...(where.chapter ? { chapter: where.chapter } : {}),
+      ...(where.progress !== undefined ? { progress: where.progress } : {})
+    }
+  }
 }
 
 export function removeBookmark(id: string): void {

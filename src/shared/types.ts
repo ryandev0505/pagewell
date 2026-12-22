@@ -1,3 +1,4 @@
+import type { MarkAnchors } from './anchors'
 import type { CardSpec } from './quote-card'
 import type { DictionaryId, DictionaryState, LookupRequest, LookupResult } from './dictionary'
 import type {
@@ -386,16 +387,6 @@ export interface BookData {
   pageCounts?: PageCounts[]
 }
 
-/** How a change to a book's data is saved. */
-export interface BookDataSave {
-  /**
-   * The change is taken from the book file, not made by the reader: a highlight's or a
-   * bookmark's quote (TextQuote), and where it lies (C1). Not an edit of them: their updatedAt
-   * stays, and a sync that merges stamps no such change (C2).
-   */
-  derived?: boolean
-}
-
 /** A book's pages counted in one layout, so they aren't counted again when it is read so again. */
 export interface PageCounts {
   /** the window size, type and settings they were counted in (reader/pages.ts paginationKey) */
@@ -489,7 +480,9 @@ export interface FolioApi {
   removeFromCollection(collectionId: string, bookIds: string[]): Promise<void>
   updateSettings(patch: Partial<AppSettings>): Promise<AppSettings>
   getBookData(id: string): Promise<BookData>
-  saveBookData(id: string, patch: Partial<BookData>, options?: BookDataSave): Promise<void>
+  saveBookData(id: string, patch: Partial<BookData>): Promise<void>
+  /** where the words of highlights and bookmarks were found in the book file */
+  saveAnchors(id: string, anchors: MarkAnchors): Promise<void>
   saveBookDataSync(id: string, patch: Partial<BookData>): void
   openBook(id: string): Promise<void>
   showLibrary(): Promise<void>
@@ -614,6 +607,7 @@ export const IPC = {
   getBookData: 'bookdata:get',
   saveBookData: 'bookdata:save',
   saveBookDataSync: 'bookdata:save-sync',
+  saveAnchors: 'bookdata:save-anchors',
   openBook: 'window:open-book',
   showLibrary: 'window:show-library',
   showInFolder: 'shell:show-in-folder',
