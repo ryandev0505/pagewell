@@ -1,8 +1,9 @@
 import { createElement, ReactNode, useCallback } from 'react'
+import { bookSettings } from '@shared/reader-themes'
 import { Popover } from '../components/Popover'
 import { useAppStore, useT } from '../lib/app-store'
 import { NOTE_TAGS, NoteNode } from './engine/notes'
-import { getEngine, recordJump, usePageScript, useReader } from './reader-store'
+import { getEngine, isChineseStyled, recordJump, usePageScript, useReader } from './reader-store'
 import { placeSlip, usePutAway } from './slip'
 import { BOOK_FONT, fontCss, textStyle } from './themes'
 
@@ -31,11 +32,12 @@ export function BookNotePopover(): React.JSX.Element | null {
   const note = useReader((s) => s.bookNote)
   const reader = useAppStore((s) => s.settings.reader)
   const script = usePageScript()
+  const chineseStyled = useReader(isChineseStyled)
   const place = useCallback((el: HTMLElement) => placeSlip(el, note), [note])
   usePutAway(!!note, close)
   if (!note) return null
   // the type the page is set in (a book in its publisher's fonts: the book face)
-  const fontFamily = fontCss(textStyle(reader).fontFamily, script) || fontCss(BOOK_FONT, script)
+  const fontFamily = fontCss(textStyle(bookSettings(reader, chineseStyled)).fontFamily, script) || fontCss(BOOK_FONT, script)
   return (
     // opened from the keyboard, the slip takes the focus, on Go to note (Tab keeps to the slip,
     // Esc gives the focus back to the page); opened with the mouse, the keys stay with the page
