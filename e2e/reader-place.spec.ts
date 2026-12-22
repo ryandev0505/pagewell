@@ -686,8 +686,8 @@ test.describe.serial('The place a reader is at', () => {
   })
 
   test('highlights on ruby and in a table, as 1.10.2 kept them, stay on their words', async () => {
-    // What the browser gives of a selection in ruby isn't the text of the book: it has the glosses
-    // and not their parentheses, and just after a ruby it starts where the line does. And the
+    // What the browser gives of a selection in ruby, and 1.10.2 kept, isn't the text of the book: it
+    // has the glosses and not their parentheses, and just after a ruby it starts where the line does. And the
     // page's markup is read as HTML, which puts a <tbody> in the path of a table's CFIs.
     const zip = await JSZip.loadAsync(readFileSync(join(FIXTURES, 'alice-one-file.epub')))
     const ruby = (c: string, gloss: string): string => `<ruby>${c}<rp>(</rp><rt>${gloss}</rt><rp>)</rp></ruby>`
@@ -740,12 +740,13 @@ test.describe.serial('The place a reader is at', () => {
     const quotes = ['雨聲漸漸停了', '道昨夜', '知', '天晴']
     await expect.poll(async () => (await data()).annotations.map((a: any) => a.quote?.exact), { timeout: 15_000 }).toEqual(quotes)
     const made = (await data()).annotations
-    expect(made[0].text, 'with the glosses, without their parentheses').toBe('雨ㄩˇ聲ㄕㄥ漸漸停了')
+    expect(made.map((a: any) => a.text), 'taken without the glosses').toEqual(quotes)
     await reader.close()
     // the same highlights as 1.10.2 kept them, and the book opened again
+    const kept = ['雨ㄩˇ聲ㄕㄥ漸漸停了', '花ㄏㄨㄚ瓣，不ㄅㄨˋ知ㄓ道昨夜', '知', '天晴']
     await ctx.library.evaluate(
       ([book, list]) => window.folio.saveBookData(book as string, { annotations: list } as never),
-      [id, made.map(({ quote: _q, anchoredIn: _a, ...rest }: any) => rest)] as const
+      [id, made.map(({ quote: _q, anchoredIn: _a, ...rest }: any, i: number) => ({ ...rest, text: kept[i] }))] as const
     )
     reader = await openReader(ctx.app, ctx.library, '注音的書')
     await waitReady(reader)
