@@ -772,13 +772,21 @@ test.describe.serial('The place a reader is at', () => {
     await waitReady(reader)
     await clear(reader, 'vertical lines')
     await reader.close()
+    // said once for this copy, answered or not: the book was closed
+    reader = await openReader(ctx.app, ctx.library, '直排本')
+    await waitReady(reader)
+    await settled(reader)
+    await expect(reader.locator('.lost-notice')).toHaveCount(0)
+    await reader.close()
 
     const book = await idOf('西遊記')
     await lose(book)
     reader = (await openAt('西遊記', 3, 1)).reader
     await clear(reader, 'pages')
+    // (not said yet, and found missing again, so that the notice comes once the book is laid out,
+    // as the first time)
+    await reader.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('folio:lost-notice:')).forEach((k) => localStorage.removeItem(k)))
     await reader.close()
-    // (found missing again, so that the notice comes once the book is laid out, as the first time)
     await lose(book)
     await ctx.library.evaluate(() => window.folio.updateSettings({ reader: { scrollMode: 'vertical' } } as never))
     try {
