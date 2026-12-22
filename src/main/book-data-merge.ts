@@ -19,16 +19,19 @@ function sameRects(a: Note, b: Note): boolean {
 }
 
 /**
- * One highlight marked in both libraries: the copy changed last, with what was written in the
- * other under it, unless that is there already. Which of two texts was meant to replace the
- * other can't be known: words too many can be deleted, words lost can't be got back.
+ * One highlight of both libraries: the copy changed last, with its note. One without a note
+ * keeps the other's: a note taken out can't be told from a new colour. Two made apart at one
+ * place (their ids differ) keep what was written in each, the later first; that makes a copy
+ * later than either.
  */
 function oneNote<T extends Note>(mine: T, theirs: T): T {
   const [later, earlier] = changedAt(theirs) > changedAt(mine) ? [theirs, mine] : [mine, theirs]
   const [note, other] = [(later as Annotation).note, (earlier as Annotation).note]
   const kept = { ...later, id: mine.id } as T
-  if (!other || (note && `\n\n${note}\n\n`.includes(`\n\n${other}\n\n`))) return kept
-  return { ...kept, note: note ? `${note}\n\n${other}` : other }
+  if (!other) return kept
+  if (!note) return { ...kept, note: other }
+  if (mine.id === theirs.id || `\n\n${note}\n\n`.includes(`\n\n${other}\n\n`)) return kept
+  return { ...kept, note: `${note}\n\n${other}`, updatedAt: changedAt(later) + 1 }
 }
 
 /**

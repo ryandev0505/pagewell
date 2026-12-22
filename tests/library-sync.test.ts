@@ -233,6 +233,20 @@ describe('turning sync on where both libraries have the book', () => {
     expect(ids(JSON.parse(readFileSync(join(src, day, 'data', `${id}.json`), 'utf8')).annotations)).toEqual(['1', '2'])
   })
 
+  it('a note edited each time sync was off is what was written last, four times over', async () => {
+    const id = await library(pcB, { annotations: [mark('1', { note: 'first thought' })] }, 1)
+    const texts = ['first thought, better', 'first thought, better still', 'x', 'another']
+    for (const [i, note] of texts.entries()) {
+      // index.ts syncDisable: the folder is copied to this PC
+      rmSync(pcA, { recursive: true, force: true })
+      cpSync(pcB, pcA, { recursive: true })
+      const store = new LibraryStore(pcA)
+      store.saveBookData(id, { annotations: store.getBookData(id).annotations.map((n) => ({ ...n, note, updatedAt: 10 + i })) })
+      store.flushAll()
+      expect(turnOn().getBookData(id).annotations.map((n) => n.note)).toEqual([note])
+    }
+  })
+
   it('what was chosen for the book on one side only is kept, and the newer file’s where both chose', async () => {
     const id = await library(pcB, { location: 'folder', progress: 0.6, readAloud: 'sentence', chinese: { vertical: true, traditional: false, asked: true }, rightToLeft: true, pdfScale: '1.5' }, 1)
     await library(pcA, { location: 'PC', progress: 0.1, chinese: { traditional: true, asked: true }, pdfScale: 'auto' }, 2)

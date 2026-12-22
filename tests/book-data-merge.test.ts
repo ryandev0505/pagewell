@@ -17,15 +17,21 @@ describe('one highlight in both libraries', () => {
     expect(notes([mark('1', { color: 'blue', updatedAt: 3 })], [mark('1', { color: 'pink', updatedAt: 2 })])).toEqual([mark('1', { color: 'blue', updatedAt: 3 })])
   })
 
-  it('has both notes, the later first, and one written on one side only', () => {
-    expect(notes([mark('1', { note: 'mine', updatedAt: 2 })], [mark('1', { note: 'theirs', updatedAt: 3 })])[0].note).toBe('theirs\n\nmine')
+  it('has the note written last, whole, or the only one there is', () => {
+    expect(notes([mark('1', { note: 'mine', updatedAt: 2 })], [mark('1', { note: 'theirs', updatedAt: 3 })])[0].note).toBe('theirs')
+    expect(notes([mark('1', { note: 'mine', updatedAt: 3 })], [mark('1', { note: 'theirs', updatedAt: 2 })])[0].note).toBe('mine')
+    // (a note taken out can't be told from a new colour)
     expect(notes([mark('1', { note: 'mine', updatedAt: 2 })], [mark('1', { color: 'blue', updatedAt: 3 })])[0]).toMatchObject({ note: 'mine', color: 'blue' })
     expect(notes([mark('1')], [mark('1', { note: 'theirs' })])[0].note).toBe('theirs')
     expect(notes([mark('1', { note: 'same' })], [mark('1', { note: 'same', updatedAt: 3 })])[0].note).toBe('same')
   })
 
-  it('a short note is not taken for part of a longer one', () => {
-    expect(notes([mark('1', { note: 'no', updatedAt: 2 })], [mark('1', { note: 'I know', updatedAt: 3 })])[0].note).toBe('I know\n\nno')
+  it('two made apart at one place have both notes, the later first', () => {
+    const [mine, theirs] = [mark('a', { cfi: 'one place', note: 'no', updatedAt: 2 }), mark('b', { cfi: 'one place', note: 'I know', updatedAt: 3 })]
+    const [both] = notes([mine], [theirs])
+    expect(both).toMatchObject({ id: 'a', note: 'I know\n\nno' })
+    // and still do where one of the two, as it was, is merged with it the other way round
+    for (const one of [{ ...mine }, { ...theirs, id: 'a' }]) expect(mergeBookData(data([one]), data([both]), true, true).annotations).toEqual([both])
   })
 
   it('is one still where its place was found anew in one library: the later copy, whole', () => {
