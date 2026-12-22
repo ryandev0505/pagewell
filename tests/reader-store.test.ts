@@ -269,6 +269,35 @@ describe('anchorMarks', () => {
     expect(store.fileKey()).toBe(KEY)
   })
 
+  it('looks once an opening, last of all, for those that were not found in this copy before', async () => {
+    const lost = Array.from({ length: 101 }, (_, i) => mark(`lost ${i}`, { quote, anchoredIn: OTHER, lostIn: KEY }))
+    open({ annotations: [...lost, mark('from-a', { quote, anchoredIn: OTHER })], bookmarks: [page('page', { lostIn: KEY })], locationsVersion: LOCATIONS_VERSION })
+    const done = store.anchorMarks(1)
+    expect(engine.asked[0].map((x) => x.id)).toEqual(['from-a'])
+    // (one the reader makes meanwhile goes before them)
+    const added = store.addHighlight({ cfi: cfi(2), text: 'new' } as SelectionInfo, 'pink')
+    engine.answers[0].tell({ 'from-a': { state: 'lost' } })
+    engine.answers[0].end()
+    await settle()
+    expect(engine.asked[1].map((x) => x.id)).toEqual([added.id])
+    engine.answers[1].end()
+    await settle()
+    expect(engine.asked[2].map((x) => x.id)).toEqual([...lost.map((a) => a.id), 'page'])
+    // (with letters changed, only so many; and the file may not be the one a mark without a quote was made in)
+    expect(engine.asked[2].filter((x) => !x.exact).map((x) => x.id)).toEqual(lost.slice(0, 100).map((a) => a.id))
+    expect(engine.asked[2].at(-1)).toMatchObject({ id: 'page', changed: 'maybe' })
+    saves.length = 0
+    engine.answers[2].tell({ 'lost 1': { state: 'moved', cfi: cfi(3) }, 'lost 2': { state: 'lost' }, 'lost 3': { state: 'unread' }, page: { state: 'same', quote } })
+    engine.answers[2].end()
+    await done
+    // what is still not found is no news
+    expect(saves.map((s) => [...s.annotations, ...s.bookmarks].map((a) => a.id))).toEqual([['lost 1', 'page']])
+    expect(annotations()['lost 1']).toEqual(mark('lost 1', { quote, anchoredIn: KEY, cfi: cfi(3), earlierCfi: cfi(1) }))
+    expect(engine.drawn).toEqual(['lost 1', added.id])
+    for (const chapter of [1, 4, 5]) await store.anchorMarks(chapter)
+    expect(engine.asked.flatMap((x) => x.map(({ id }) => id)).filter((id) => id.startsWith('lost ') || id === 'from-a')).toHaveLength(102)
+  })
+
   it('remembers where the reader made it, however often it moves', async () => {
     open({ annotations: [mark('a', { quote, anchoredIn: OTHER, cfi: cfi(3), earlierCfi: cfi(1) })] })
     const done = store.anchorMarks()
