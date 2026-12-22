@@ -1,3 +1,4 @@
+import { showsApostrophes, takenText } from '../apostrophes'
 import { lineFlow, type LineFlow } from './notes'
 
 // CJK ideographs, kana, hangul, full-width forms and CJK punctuation are
@@ -49,8 +50,24 @@ export function snapSelectionToWords(doc: Document): void {
   const { startContainer, endContainer, startOffset, endOffset } = range
   // text nodes only (3): a selection that starts or ends between elements is left alone
   if (startContainer.nodeType !== 3 || endContainer.nodeType !== 3) return
-  const b = wordBounds((startContainer as Text).data, startOffset, (endContainer as Text).data, endOffset)
+  // (the ʼ an apostrophe is shown as is a letter; the book's ’ at a word's end is not)
+  const text = (node: Node): string => takenText(doc, (node as Text).data)
+  const b = wordBounds(text(startContainer), startOffset, text(endContainer), endOffset)
   if (b.start !== startOffset || b.end !== endOffset) selection.setBaseAndExtent(startContainer, b.start, endContainer, b.end)
+}
+
+/**
+ * A word chosen by a double click, without the apostrophe at its start or its end: the ʼ it is
+ * shown as is a letter to the browser, the book's ’ is not (boys’, ’90s).
+ */
+export function dropOuterApostrophes(doc: Document): void {
+  const selection = doc.getSelection()
+  if (!showsApostrophes(doc) || !selection?.rangeCount || selection.isCollapsed) return
+  const { startContainer, endContainer, startOffset, endOffset } = selection.getRangeAt(0)
+  const first = startContainer.nodeType === 3 && (startContainer as Text).data[startOffset] === 'ʼ' ? 1 : 0
+  // (on Windows the space after a word is chosen with it)
+  const last = endContainer.nodeType === 3 ? (/ʼ\s*$/.exec((endContainer as Text).data.slice(0, endOffset))?.[0].length ?? 0) : 0
+  if (first || last) selection.setBaseAndExtent(startContainer, startOffset + first, endContainer, endOffset - last)
 }
 
 /** How far around a character its word is looked for: further than any word is long. */

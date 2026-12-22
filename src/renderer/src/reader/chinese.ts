@@ -10,6 +10,7 @@
 
 import { type ChineseScript, languageScript } from '@shared/language'
 import type { ChineseDisplay, Language } from '@shared/types'
+import { changeMarkupText } from './apostrophes'
 
 export type Convert = (text: string) => string
 
@@ -453,7 +454,7 @@ export function curlyQuotes(text: string): string {
  * markup it is about to load rather than on the page.
  */
 export function verticalMarkup(xhtml: string): string {
-  return withStyle(xhtml, VERTICAL_CSS).replace(/>([^<]+)</g, (_, text: string) => `>${cornerQuotes(text)}<`)
+  return withStyle(changeMarkupText(xhtml, cornerQuotes), VERTICAL_CSS)
 }
 
 // Every element: a book made in vertical lines sets them on its body, or on blocks in it.

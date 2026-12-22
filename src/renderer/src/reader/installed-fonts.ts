@@ -14,6 +14,8 @@ import type { InstalledFont, InstalledFontList, ReaderSettings } from '@shared/t
 export interface PageFont extends InstalledFont {
   /** for text in each script, its own ellipsis and dash (and “ in Simplified) are a Chinese font's: a character wide, the dots in the middle */
   ownMarks: Record<ChineseScript, boolean>
+  /** a Chinese font that draws ’ as a quotation mark, a character wide, in an English word too (apostrophes.ts) */
+  wideApostrophe: boolean
   /** a Chinese font's whole sizes, in screen pixels, to keep off where another is near: those drawn from bitmaps, or a character wider than the size (oddSizes) */
   avoid: number[]
 }
@@ -84,13 +86,14 @@ function measured(font: InstalledFont): PageFont | null {
   // (dots on the baseline rise to about a tenth of the size; in the middle of the line, to 0.38 or more)
   const hant = font.han && wide('…') && wide('—') && context.measureText('…').actualBoundingBoxAscent > 0.25 * MEASURED
   const ownMarks = { hant, hans: hant && wide('“') }
+  const wideApostrophe = font.han && context.measureText('’').width > 0.75 * MEASURED
   const odd = !font.han
     ? []
     : oddSizes((px) => {
         context.font = `${px}px ${name}`
         return Math.round(context.measureText('國').width * 100) / 100
       })
-  return { ...font, ownMarks, avoid: [...new Set([...font.bitmaps, ...odd])].sort((a, b) => a - b) }
+  return { ...font, ownMarks, wideApostrophe, avoid: [...new Set([...font.bitmaps, ...odd])].sort((a, b) => a - b) }
 }
 
 let listed: Promise<InstalledFontList> | null = null

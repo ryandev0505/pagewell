@@ -2,10 +2,11 @@ import { createElement, ReactNode, useCallback } from 'react'
 import { bookSettings } from '@shared/reader-themes'
 import { Popover } from '../components/Popover'
 import { useAppStore, useT } from '../lib/app-store'
+import { apostropheFont, copyBookText, shownNote } from './apostrophes'
 import { NOTE_TAGS, NoteNode } from './engine/notes'
 import { getEngine, isChineseStyled, recordJump, usePageScript, useReader } from './reader-store'
 import { placeSlip, usePutAway } from './slip'
-import { BOOK_FONT, fontCss, textStyle } from './themes'
+import { BOOK_FONT, fontChoice, fontCss, textStyle } from './themes'
 
 function close(): void {
   useReader.setState({ bookNote: null })
@@ -37,13 +38,19 @@ export function BookNotePopover(): React.JSX.Element | null {
   usePutAway(!!note, close)
   if (!note) return null
   // the type the page is set in (a book in its publisher's fonts: the book face)
-  const fontFamily = fontCss(textStyle(bookSettings(reader, chineseStyled)).fontFamily, script) || fontCss(BOOK_FONT, script)
+  const key = textStyle(bookSettings(reader, chineseStyled)).fontFamily
+  const fonts = fontCss(key, script) || fontCss(BOOK_FONT, script)
+  // an English apostrophe that a Chinese font would draw as a quotation mark
+  const wide = chineseStyled && !!fontChoice(key).wideApostrophe
+  const content = wide ? shownNote(note.content) : note.content
+  const changed = content !== note.content
+  const fontFamily = changed ? apostropheFont(fonts) : fonts
   return (
     // opened from the keyboard, the slip takes the focus, on Go to note (Tab keeps to the slip,
     // Esc gives the focus back to the page); opened with the mouse, the keys stay with the page
     <Popover anchorRect={note.rect} onClose={close} className="book-note" place={place} label={t('bookNote')} takeFocus={!!note.byKeyboard}>
-      <div className="book-note-text" aria-label={t('bookNote')} style={{ fontFamily }}>
-        {pieces(note.content)}
+      <div className="book-note-text" aria-label={t('bookNote')} style={{ fontFamily }} onCopy={(e) => changed && copyBookText(e.nativeEvent, document)}>
+        {pieces(content)}
       </div>
       <div className="book-note-actions">
         <button

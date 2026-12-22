@@ -216,6 +216,8 @@ interface Bitmaps {
  */
 export interface FontChoice {
   key: string
+  /** a Chinese font: it draws ’ as a quotation mark, a character wide, in an English word too (apostrophes.ts) */
+  wideApostrophe?: boolean
   hant: FontFace
   hans: FontFace
 }
@@ -370,26 +372,31 @@ export const FONT_CHOICES: FontChoice[] = [
   latin('fira', 'Fira Sans', "'Folio Fira Sans'", 'sans', 'sans'),
   {
     key: 'jhenghei',
+    wideApostrophe: true,
     hant: { label: names('微軟正黑體', '微软正黑体', 'Microsoft JhengHei'), css: SANS.hant },
     hans: { label: names('微軟雅黑', '微软雅黑', 'Microsoft YaHei'), css: SANS.hans }
   },
   {
     key: 'notoserif',
+    wideApostrophe: true,
     hant: { label: names('思源宋體', '思源宋体', 'Noto Serif TC'), css: SERIF.hant },
     hans: { label: names('思源宋體', '思源宋体', 'Noto Serif SC'), css: SERIF.hans, horizontalCss: `${SERIF_PUNCTUATION_SC}, ${SERIF.hans}` }
   },
   {
     key: 'mingliu',
+    wideApostrophe: true,
     hant: { label: names('新細明體', '新细明体', 'PMingLiU'), css: 'PMingLiU, MingLiU, serif' },
     hans: { label: names('宋體', '宋体', 'SimSun'), css: 'SimSun, NSimSun, serif' }
   },
   {
     key: 'kai',
+    wideApostrophe: true,
     hant: { label: names('標楷體', '标楷体', 'DFKai-SB'), css: 'DFKai-SB, KaiTi, serif' },
     hans: { label: names('楷體', '楷体', 'KaiTi'), css: 'KaiTi, STKaiti, DFKai-SB, serif' }
   },
   {
     key: 'notosans',
+    wideApostrophe: true,
     hant: { label: names('思源黑體', '思源黑体', 'Noto Sans TC'), css: `'Folio Noto Sans TC', ${SANS.hant}` },
     hans: { label: names('思源黑體', '思源黑体', 'Noto Sans SC'), css: `'Folio Noto Sans SC', ${SANS.hans}` }
   },
@@ -474,7 +481,7 @@ function installedChoice(font: PageFont, style: TypeStyleId): FontChoice {
         : bitmaps?.without && { bitmaps: { px: bitmaps.px, without: stacks(bitmaps.without.css, 'serif') } })
     }
   }
-  return { key: installedKey(font.family), hant: face('hant'), hans: face('hans') }
+  return { key: installedKey(font.family), wideApostrophe: font.wideApostrophe, hant: face('hant'), hans: face('hans') }
 }
 
 export function fontChoice(key: string | undefined): FontChoice {
@@ -553,7 +560,9 @@ export const BUNDLED_FAMILIES: readonly string[] = [
   'Folio Punctuation Sans SC',
   'Folio Punctuation Kai TC',
   'Folio Punctuation Ming TC',
-  'Folio Punctuation Song SC'
+  'Folio Punctuation Song SC',
+  'Folio Apostrophe Serif',
+  'Folio Apostrophe Sans'
 ]
 
 /** A family's part of its stylesheet's name (folio-fonts-<slug>.css): letters, digits and dashes, or null. */
@@ -817,6 +826,13 @@ export function isImagePage(doc: Document): boolean {
 /** A label shown on one line: runs of whitespace (line breaks in a contents entry) become one space. */
 export function singleLine(text: string | undefined): string | undefined {
   return text?.replace(/\s+/g, ' ').trim()
+}
+
+/** The reader's style for a chapter of a Chinese book with this text: with the faces of ʼ if it may show one (apostrophes.ts). */
+export function withApostrophes(css: string, text: string): string {
+  if (!/[’ʼ]/.test(text)) return css
+  const faces = ['Folio Apostrophe Serif', 'Folio Apostrophe Sans'].map((family) => `@import url("${bundledFamilyCssUrl(family)}");`)
+  return [...faces, css].join('\n')
 }
 
 /**

@@ -265,7 +265,10 @@ function loadTextFonts(doc: Document | undefined): Promise<unknown> {
   // wide, which must not arrive after the page is placed (themes.ts)
   const sample = [...new Set((doc.body.textContent ?? '').replace(/\s+/g, ''))].join('') + '…'
   const faces = ['normal', 'italic'].flatMap((slant) => [style.fontWeight, '700'].map((weight) => `${slant} ${weight}`))
-  return Promise.all(faces.map((face) => doc.fonts.load(`${face} ${style.fontSize} ${style.fontFamily}`, sample).catch(() => [])))
+  const wanted = faces.map((face) => `${face} ${style.fontSize} ${style.fontFamily}`)
+  // (an English word's apostrophe may be in another paragraph only, and has a face of its own there: apostrophes.ts)
+  if (sample.includes('ʼ')) for (const kind of ['Serif', 'Sans']) wanted.push(...faces.map((face) => `${face} ${style.fontSize} 'Folio Apostrophe ${kind}'`))
+  return Promise.all(wanted.map((font) => doc.fonts.load(font, sample).catch(() => [])))
 }
 
 /** The next frame, or 100 ms on, whichever comes first: a hidden or minimised window draws no frames. */

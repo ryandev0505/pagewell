@@ -2,7 +2,8 @@ import { useLayoutEffect, useRef } from 'react'
 import { languageScript, scriptLang } from '@shared/language'
 import { TYPE_STYLE_TYPOGRAPHY } from '@shared/reader-themes'
 import { CARD_SIZES, QuoteCardSpec } from '@shared/quote-card'
-import { fontCss, paperColors } from '../reader/themes'
+import { apostropheFont, shownApostrophes } from '../reader/apostrophes'
+import { fontChoice, fontCss, paperColors } from '../reader/themes'
 import { PageFrame, Seal, VERMILION } from './parts'
 import { typographic } from './review-text'
 import '../styles/card.css'
@@ -62,22 +63,29 @@ export function QuoteCard({ spec, onReady }: { spec: QuoteCardSpec; onReady?(): 
     }
   }, [spec, vertical, onReady])
 
+  // an English word's apostrophe in Chinese text: a Chinese font draws it as a quotation mark, a
+  // character wide, and vertical lines stand it upright in any font (apostrophes.ts)
+  const fonts = fontCss(typography.fontFamily, script, cjk) || 'serif'
+  const apart = cjk && (vertical || !!fontChoice(typography.fontFamily).wideApostrophe)
+  const shown = (s: string): string => (apart ? shownApostrophes(s) : s)
+
   const style = {
     width,
     height,
     background: colors.bg,
     color: colors.text,
-    fontFamily: fontCss(typography.fontFamily, script, cjk) || 'serif',
+    fontFamily: apart ? apostropheFont(fonts) : fonts,
     '--ink': colors.text,
     '--ink-soft': colors.secondary,
     '--vermilion': vermilion
   } as React.CSSProperties
 
-  const title = cjk ? `《${spec.title}》` : typographic(spec.title)
-  const author = spec.author && (cjk ? spec.author : typographic(spec.author))
+  const title = cjk ? shown(`《${spec.title}》`) : typographic(spec.title)
+  const author = spec.author && (cjk ? shown(spec.author) : typographic(spec.author))
+  const note = spec.note && shown(spec.note)
   const seal = <Seal height={vertical ? 120 : 104} color={vermilion} paper={colors.bg} />
   // an opening quote mark hangs in the margin, so the words line up (Latin text only)
-  const text = cjk ? spec.quote : typographic(spec.quote)
+  const text = cjk ? shown(spec.quote) : typographic(spec.quote)
   const hang = !cjk && /^[“‘]/.test(text)
   const quote = hang ? (
     <>
@@ -96,8 +104,8 @@ export function QuoteCard({ spec, onReady }: { spec: QuoteCardSpec; onReady?(): 
             <div className="qc-box" ref={boxRef}>
               <div className="qc-rules" aria-hidden="true" />
               <div className="qc-text" ref={textRef} style={{ fontWeight: typography.bold ? 700 : 400 }}>
-                <p className="qc-quote">{spec.quote}</p>
-                {spec.note && <p className="qc-note">{spec.note}</p>}
+                <p className="qc-quote">{text}</p>
+                {note && <p className="qc-note">{note}</p>}
               </div>
             </div>
             <div className="qc-colophon">
@@ -121,7 +129,7 @@ export function QuoteCard({ spec, onReady }: { spec: QuoteCardSpec; onReady?(): 
             <div className="qc-box" ref={boxRef}>
               <div className="qc-text" ref={textRef} style={{ fontWeight: typography.bold ? 700 : 400 }}>
                 <p className="qc-quote">{quote}</p>
-                {spec.note && <p className="qc-note">{spec.note}</p>}
+                {note && <p className="qc-note">{note}</p>}
               </div>
             </div>
             <div className="qc-foot">

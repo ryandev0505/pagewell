@@ -500,10 +500,11 @@ describe('an installed font', () => {
     vertical: false,
     bitmaps: [],
     ownMarks: { hant: false, hans: false },
+    wideApostrophe: false,
     avoid: facts.bitmaps ?? [],
     ...facts
   })
-  const chinese = { han: true, hant: true, vertical: true, ownMarks: { hant: true, hans: true } }
+  const chinese = { han: true, hant: true, vertical: true, ownMarks: { hant: true, hans: true }, wideApostrophe: true }
   const FONTS = [
     font('Courier New'),
     font('DFLiSong', chinese),
