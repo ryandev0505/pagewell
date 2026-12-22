@@ -2989,6 +2989,35 @@ test.describe.serial('Pagewell home-made books', () => {
     await reader.close()
   })
 
+  test('a book added to the library leaves none of its files in memory', async () => {
+    const { library } = opened
+    const file = await writeBook('Let go 書', { 'OEBPS/book.css': '@font-face { font-family: x; src: url(none.ttf) }' })
+    const zip = await JSZip.loadAsync(readFileSync(file))
+    const opf = await zip.file('OEBPS/content.opf')!.async('string')
+    zip.file('OEBPS/content.opf', opf.replace('</manifest>', '<item id="p" href="p.png" media-type="image/png" properties="cover-image"/><item id="css" href="book.css" media-type="text/css"/></manifest>'))
+    zip.file('OEBPS/p.png', blackPng(60))
+    writeFileSync(file, await zip.generateAsync({ type: 'nodebuffer' }))
+    await library.evaluate(() => {
+      const { createObjectURL, revokeObjectURL } = URL
+      const seen = { made: 0, held: new Set<string>() }
+      ;(window as any).__files = { seen, restore: () => Object.assign(URL, { createObjectURL, revokeObjectURL }) }
+      URL.createObjectURL = (blob: Blob) => {
+        const address = createObjectURL.call(URL, blob)
+        seen.made++
+        seen.held.add(address)
+        return address
+      }
+      URL.revokeObjectURL = (address: string) => {
+        seen.held.delete(address)
+        revokeObjectURL.call(URL, address)
+      }
+    })
+    await importBooks([file])
+    await expect.poll(() => library.evaluate(async () => (await window.folio.getLibrary()).books.some((b) => b.title === 'Let go 書' && b.metadataReady && b.hasCover))).toBe(true)
+    await expect.poll(() => library.evaluate(() => [(window as any).__files.seen.made > 0, (window as any).__files.seen.held.size])).toEqual([true, 0])
+    await library.evaluate(() => (window as any).__files.restore())
+  })
+
   // 11.png had the address of 1.png put into its own, and wasn't shown; and after a file that the
   // book lists and doesn't have, each picture was the one after it
   test('each picture of a book is its own, whatever the files are named and whichever is missing', async () => {
