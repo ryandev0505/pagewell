@@ -517,7 +517,7 @@ async function placeOnce(now: Placing): Promise<void> {
   const chapters = now.toCheck
   now.toCheck = new Set()
   for (const c of chapters) now.checked.add(c)
-  const { annotations, bookmarks } = useReader.getState().data
+  const { annotations, bookmarks, locationsVersion } = useReader.getState().data
   const request = (x: Mark, page: boolean, text: string | undefined): PlaceRequest | null => {
     if (!x.cfi || !text || x.lostIn === key) return null
     const here = x.anchoredIn === key
@@ -529,7 +529,9 @@ async function placeOnce(now: Placing): Promise<void> {
       page,
       quote: x.quote,
       progress: x.progress,
-      made: now.made.has(x.id)
+      made: now.made.has(x.id),
+      // (the book's locations are taken again when its file is replaced, or our conversion changes)
+      changed: x.anchoredIn ? (x.anchoredIn.startsWith(`${key.split('/')[0]}/`) ? 'maybe' : 'file') : locationsVersion === LOCATIONS_VERSION ? undefined : 'maybe'
     }
   }
   const items = [...annotations.map((a) => request(a, false, a.text)), ...bookmarks.map((b) => request(b, true, b.excerpt))].filter((x): x is PlaceRequest => !!x)

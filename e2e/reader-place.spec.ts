@@ -685,6 +685,76 @@ test.describe.serial('The place a reader is at', () => {
     for (const id of [a, b]) await ctx.library.evaluate((x) => window.folio.removeBooks([x]), id)
   })
 
+  test('highlights on ruby, as 1.10.2 kept them, stay on their words', async () => {
+    // What the browser gives of a selection in ruby isn't the text of the book: it has the glosses
+    // and not their parentheses, and just after a ruby it starts where the line does.
+    const zip = await JSZip.loadAsync(readFileSync(join(FIXTURES, 'alice-one-file.epub')))
+    const ruby = (c: string, gloss: string): string => `<ruby>${c}<rp>(</rp><rt>${gloss}</rt><rp>)</rp></ruby>`
+    const line = `窗外的${ruby('雨', 'ㄩˇ')}${ruby('聲', 'ㄕㄥ')}漸漸停了，孩子們還在夢裡數著${ruby('花', 'ㄏㄨㄚ')}瓣，${ruby('不', 'ㄅㄨˋ')}${ruby('知', 'ㄓ')}道昨夜的風有多大。`
+    const xhtml = await zip.file('OEBPS/chapters.xhtml')!.async('string')
+    zip.file('OEBPS/chapters.xhtml', xhtml.replace(/<body[^>]*>[\s\S]*<\/body>/, `<body><h1>第一課</h1>${Array.from({ length: 6 }, (_, i) => `<p>${line}第${i + 1}段。</p>`).join('')}</body>`))
+    const opf = await zip.file('OEBPS/content.opf')!.async('string')
+    zip.file('OEBPS/content.opf', opf.replaceAll('Alice in One File', '注音的書').replace(/(<dc:identifier[^>]*>)/, '$1ruby-').replace(/<dc:language>[^<]*</, '<dc:language>zh-TW<'))
+    const path = join(mkdtempSync(join(tmpdir(), 'pagewell-ruby-')), 'ruby.epub')
+    writeFileSync(path, await zip.generateAsync({ type: 'nodebuffer' }))
+    await ctx.library.evaluate((p) => window.folio.importFiles([p]), path)
+    await expect.poll(() => ctx.library.evaluate(async () => (await window.folio.getLibrary()).books.find((b) => b.title === '注音的書' && b.metadataReady)?.id ?? null), { timeout: 30_000 }).not.toBeNull()
+    const id = await ctx.library.evaluate(async () => (await window.folio.getLibrary()).books.find((b) => b.title === '注音的書')!.id)
+    const data = (): Promise<any> => ctx.library.evaluate((b) => window.folio.getBookData(b), id)
+
+    let reader = await openReader(ctx.app, ctx.library, '注音的書')
+    await waitReady(reader)
+    await settled(reader)
+    /** Highlights some letters of the n-th paragraph, from one text node of it to another, as the reader does. */
+    const highlight = async (n: number, [from, a]: [string, number], [to, b]: [string, number]): Promise<void> => {
+      const before = (await data()).annotations.length
+      await expect
+        .poll(
+          async () => {
+            await reader.evaluate(
+              ([n, from, a, to, b]) => {
+                const contents = (window as any).__folioReader.getEngine().rendition.getContents()[0]
+                const texts: Text[] = []
+                const walker = contents.document.createTreeWalker(contents.document.querySelectorAll('p')[n], NodeFilter.SHOW_TEXT)
+                for (let t = walker.nextNode(); t; t = walker.nextNode()) texts.push(t)
+                const find = (words: string): Text => texts.find((t) => t.data.startsWith(words))!
+                contents.window.getSelection().setBaseAndExtent(find(from), a, find(to), b)
+                contents.document.dispatchEvent(new Event('selectionchange'))
+              },
+              [n, from, a, to, b] as const
+            )
+            await reader.waitForTimeout(400)
+            return reader.locator('.selection-menu').isVisible()
+          },
+          { timeout: 30_000 }
+        )
+        .toBe(true)
+      await reader.click('.sel-color >> nth=1')
+      await expect.poll(async () => (await data()).annotations.length).toBe(before + 1)
+    }
+    await highlight(0, ['雨', 0], ['漸漸停了', 4])
+    await highlight(1, ['道昨夜', 0], ['道昨夜', 3])
+    await highlight(2, ['知', 0], ['知', 1])
+    const quotes = ['雨聲漸漸停了', '道昨夜', '知']
+    await expect.poll(async () => (await data()).annotations.map((a: any) => a.quote?.exact), { timeout: 15_000 }).toEqual(quotes)
+    const made = (await data()).annotations
+    expect(made[0].text, 'with the glosses, without their parentheses').toBe('雨ㄩˇ聲ㄕㄥ漸漸停了')
+    await reader.close()
+    // the same highlights as 1.10.2 kept them, and the book opened again
+    await ctx.library.evaluate(
+      ([book, list]) => window.folio.saveBookData(book as string, { annotations: list } as never),
+      [id, made.map(({ quote: _q, anchoredIn: _a, ...rest }: any) => rest)] as const
+    )
+    reader = await openReader(ctx.app, ctx.library, '注音的書')
+    await waitReady(reader)
+    await expect.poll(async () => (await data()).annotations.map((a: any) => a.quote?.exact), { timeout: 15_000 }).toEqual(quotes)
+    const now = (await data()).annotations
+    expect(now.map((a: any) => [a.cfi, a.lostIn])).toEqual(made.map((a: any) => [a.cfi, undefined]))
+    await expect(reader.locator('g[ref="folio-hl"]')).toHaveCount(3)
+    await reader.close()
+    await ctx.library.evaluate((x) => window.folio.removeBooks([x]), id)
+  })
+
   test('a lost highlight’s card by the keyboard, and the bookmark button where a lost bookmark falls', async () => {
     const book = await ctx.library.evaluate(async () => (await window.folio.getLibrary()).books.find((b) => b.title.includes('Wonderland'))!)
     const data = (): Promise<any> => ctx.library.evaluate((id) => window.folio.getBookData(id), book.id)

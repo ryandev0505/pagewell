@@ -10,7 +10,6 @@ import {
   QUOTE_CONTEXT,
   quoteAt,
   sameStart,
-  sameWords,
   textOffset
 } from '../src/renderer/src/reader/engine/quotes'
 
@@ -91,13 +90,13 @@ describe('quoteAt and pageQuoteAt', () => {
   })
 })
 
-describe('fold, sameWords and sameStart', () => {
+describe('fold and sameStart', () => {
   it('compares words, not how they are set', () => {
     expect(fold('“Don’t—go,” she said.')).toBe(fold('"Don\'t-go," she\nsaid.'))
-    expect(sameWords('ＡＢＣ，１２３', 'abc,123')).toBe(true)
-    expect(sameWords('「你好」——他說', '“你好”──他說')).toBe(true)
-    expect(sameWords('be\u00adgin\u200bning', 'beginning')).toBe(true)
-    expect(sameWords('the cat', 'the hat')).toBe(false)
+    expect(fold('ＡＢＣ，１２３')).toBe(fold('abc,123'))
+    expect(fold('「你好」——他說')).toBe(fold('“你好”──他說'))
+    expect(fold('be\u00adgin\u200bning')).toBe(fold('beginning'))
+    expect(fold('the cat')).not.toBe(fold('the hat'))
   })
 
   it('tells a page by the start of its excerpt', () => {

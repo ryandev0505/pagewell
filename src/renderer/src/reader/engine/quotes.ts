@@ -5,6 +5,7 @@
 
 import search from 'approx-string-match'
 import type { TextQuote } from '@shared/types'
+import { hasHan } from '../chinese'
 
 /** Letters of the text kept on each side of a quote. */
 export const QUOTE_CONTEXT = 32
@@ -177,9 +178,6 @@ export function fold(text: string): string {
   return out
 }
 
-/** Whether two texts are the same words, as fold() compares them. */
-export const sameWords = (a: string, b: string): boolean => fold(a) === fold(b)
-
 /** Letters of a page's start compared with a bookmark's excerpt, at most. */
 const PAGE_START_COMPARED = 12
 
@@ -192,6 +190,101 @@ export function sameStart(pageText: string, excerpt: string): boolean {
   const b = fold(pageText)
   const n = Math.min(PAGE_START_COMPARED, a.length, b.length)
   return n >= 4 && a.slice(0, n) === b.slice(0, n)
+}
+
+/** What a bookmark keeps of the page it is made on: its text from a point on, and the next element's. */
+export function pageExcerpt(node: Node, offset: number): string {
+  const text = (node.textContent ?? '').slice(offset)
+  let next = node.parentNode?.nextSibling ?? null
+  while (next && next.nodeType !== 1) next = next.nextSibling
+  return `${text} ${next?.textContent ?? ''}`.replace(/\s+/g, ' ').trim().slice(0, 140)
+}
+
+/**
+ * How sure it is that the words at a CFI are the ones a highlight was made on: the `same`;
+ * partly `alike`, which tells neither way; or `other` words.
+ */
+export type Held = 'same' | 'alike' | 'other'
+
+/**
+ * How much of a highlight's words are at its CFI, or of the words there in the highlight's, for
+ * them to be the same, or alike. (Text of the same length anywhere else in a book has 0.8 of
+ * them once in 10,000 places, from 8 letters on, and 0.6 of them once in 1,000; "Chapter VII. A
+ * Mad Tea-Party" has 0.4 of "Chapter VIII. The Queen's Croquet-Ground".)
+ */
+const HELD = { same: 0.8, sameFrom: 8, alike: 0.6 }
+
+/** How far before a range its line is looked back over: more than a line holds. */
+const LINE_BACK = 1000
+
+/** fold(), and whatever a style sheet makes of the letters: capitals (straße: STRASSE), in Greek without their accents. */
+const loose = (text: string): string => fold(text.toUpperCase().normalize('NFD').replace(/\p{M}/gu, ''))
+
+/** How much of a text is in another, in runs of letters: 0 to 1. (Two Chinese characters are a word, three other letters rarely chance.) */
+function shareIn(text: string, other: string): number {
+  const n = Math.min(hasHan(text) ? 2 : 3, text.length)
+  if (!n) return 0
+  const runs = new Set<string>()
+  for (let i = 0; i + n <= other.length; i++) runs.add(other.slice(i, i + n))
+  let held = 0
+  for (let i = 0; i + n <= text.length; i++) if (runs.has(text.slice(i, i + n))) held++
+  return held / (text.length - n + 1)
+}
+
+/** How sure it is that two texts, folded alike, are the same words, by how much of them they share. */
+function heldByShare(a: string, b: string): Held {
+  const share = Math.max(shareIn(a, b), shareIn(b, a))
+  if (share >= HELD.same && Math.min(a.length, b.length) >= HELD.sameFrom) return 'same'
+  return share >= HELD.alike ? 'alike' : 'other'
+}
+
+/**
+ * Whether the words `shown` when a highlight was made are those of the chapter (with its glosses)
+ * from `start` to `end`. They were taken as the browser gives a selection, which is not the
+ * range's own text: it leaves out what the page hides (a gloss's parentheses, a printer's page
+ * number); starting just after a ruby, it goes back to where that line begins; and it has the
+ * letters the page shows (`display`: the book in the other Chinese characters, each text node
+ * converted whole, its length kept). So they are read back from the range's end, a text node at
+ * a time, past those that aren't in them, to its start or beyond.
+ */
+export function wordsHeld(shown: string, chapter: ChapterText, start: number, end: number, display?: (text: string) => string): Held {
+  const words = loose(shown)
+  const { nodes, starts } = chapter
+  const piece = (i: number, from: number, to: number): string => {
+    const text = nodes[i].nodeValue ?? ''
+    return loose((display ? display(text) : text).slice(Math.max(0, from - starts[i]), Math.max(0, to - starts[i])))
+  }
+  let i = nodes.length - 1
+  while (i >= 0 && starts[i] >= end) i--
+  let left = words
+  let there = ''
+  let startsThere = false
+  for (; i >= 0 && starts[i] + (nodes[i].nodeValue ?? '').length > start; i--) {
+    const text = piece(i, start, end)
+    if (!text) continue
+    there = text + there
+    startsThere = left.endsWith(text)
+    if (startsThere) left = left.slice(0, -text.length)
+  }
+  if (!words || !there) return 'other'
+  // (what is left of them, if anything, is that line's text before the range)
+  for (let k = i + 1; startsThere && left && k >= 0 && start - starts[k] < LINE_BACK; k--) {
+    const text = piece(k, 0, start)
+    if (!text) continue
+    if (left.endsWith(text)) left = left.slice(0, -text.length)
+    else if (text.endsWith(left)) left = ''
+  }
+  return startsThere && !left ? 'same' : heldByShare(words, there)
+}
+
+/** The same of a bookmark: whether the page from `start` on is the one its excerpt was taken from (`excerpt`: as one taken there now). */
+export function pageHeld(shown: string, chapter: ChapterText, start: number, excerpt: string): Held {
+  if (fold(shown) === fold(excerpt)) return 'same'
+  const text = chapter.text.slice(start, start + REACH)
+  if (sameStart(text, shown)) return 'same'
+  // (an excerpt of a few letters tells nothing of another page)
+  const words = loose(shown).slice(0, PAGE_QUOTE)
+  return words.length < 4 || heldByShare(words, loose(text).slice(0, 2 * words.length)) !== 'other' ? 'alike' : 'other'
 }
 
 // ------------------------------------------------------------- finding them again (C1 step 2)
