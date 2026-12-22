@@ -262,6 +262,12 @@ export function openLookup(sel: SelectionInfo): void {
   useReader.setState({ lookup, selection: null, activeAnnotation: null, bookNote: null, panel: null })
 }
 
+/** Whether a selection is the words whose entry is open. */
+export function isLookedUp({ text, around }: SelectionInfo): boolean {
+  const { lookup } = useReader.getState()
+  return !!lookup && lookup.text === text && lookup.before === (around?.before ?? '') && lookup.after === (around?.after ?? '')
+}
+
 export function closeLookup(): void {
   engine?.clearSelection()
   useReader.setState({ lookup: null })

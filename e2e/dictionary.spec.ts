@@ -241,6 +241,17 @@ test.describe.serial('Looking a word up (1.10)', () => {
     await reader.evaluate(() => document.querySelector<HTMLIFrameElement>('.reader-viewport iframe')!.contentWindow!.focus())
     await reader.keyboard.press('d')
     await expect(reader.locator('.dict-choices')).toBeVisible()
+    // told once more of what is selected, as when only the window's focus changed: it stays open
+    // (epub.js tells of it 250 ms later, or up to a second more in a window off screen)
+    await reader.evaluate(() => {
+      const doc = document.querySelector<HTMLIFrameElement>('.reader-viewport iframe')!.contentDocument!
+      return new Promise<void>((resolve) => {
+        const contents = (window as any).__folioReader.getEngine().rendition.getContents().find((c: any) => c.document === doc)
+        contents.on('selected', () => setTimeout(resolve, 100))
+        doc.dispatchEvent(new Event('selectionchange'))
+      })
+    })
+    await expect(reader.locator('.dict-choices')).toBeVisible()
     // the first of the words offered
     await expect.poll(() => focused(reader)).toBe('猴王')
     await reader.keyboard.press('Enter')

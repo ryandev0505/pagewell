@@ -27,6 +27,7 @@ import {
   getEngine,
   isChineseStyled,
   isEpub,
+  isLookedUp,
   isPdf,
   openLookup,
   pageScript,
@@ -420,7 +421,12 @@ function makeEvents(bookId: string): EngineEvents {
       useReader.setState({ selection: null, activeAnnotation: null, panel: null })
       openMenu(info.x, info.y, contextMenuItems(info, t))
     },
-    onSelection: (sel) => useReader.setState({ selection: sel, activeAnnotation: null, panel: null, lookup: null, chromeVisible: true }),
+    onSelection: (sel) => {
+      // (told once more of the words being looked up, as when the window was only given the focus:
+      // their entry stays open)
+      if (sel && isLookedUp(sel)) return
+      useReader.setState({ selection: sel, activeAnnotation: null, panel: null, lookup: null, chromeVisible: true })
+    },
     onAnnotationClick: (id, rect) => {
       // a click that ends a text selection is not a highlight click
       if (useReader.getState().selection) return
