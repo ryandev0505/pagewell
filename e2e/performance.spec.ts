@@ -159,6 +159,8 @@ test.describe.serial('Pagewell background work', () => {
     await watchCounting(reader)
     // the count has started (after the book's locations are taken)
     await expect.poll(async () => (await counting(reader)).displays.length, { timeout: 60_000 }).toBeGreaterThan(0)
+    // (the chapter waited for can have started in the very millisecond of the first turn)
+    const started = (await counting(reader)).displays.length
     const turns: number[] = []
     for (let i = 0; i < 8; i++) {
       turns.push(Date.now())
@@ -166,7 +168,7 @@ test.describe.serial('Pagewell background work', () => {
       await reader.waitForTimeout(300)
     }
     await reader.waitForTimeout(2500)
-    const { displays } = await counting(reader)
+    const displays = (await counting(reader)).displays.slice(started)
     // it went on once the pages were still...
     expect(displays.some((d) => d > turns[turns.length - 1])).toBe(true)
     // ...and never started a chapter just after a turn
