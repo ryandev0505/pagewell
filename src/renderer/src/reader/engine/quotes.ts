@@ -380,6 +380,20 @@ function around(text: string, start: number, end: number, prefix: string, suffix
   }
 }
 
+/**
+ * Whether a quote's words are in a chapter from `start` to `end` (a page's: from `start` on), with
+ * the text that was around them: a letter, or a line of a refrain, is in many places.
+ */
+export function isAt(quote: TextQuote, chapter: ChapterText, start: number, end: number, page?: boolean): boolean {
+  const there = page ? pageQuoteAt(chapter, start) : quoteAt(chapter, start, end)
+  const exact = fold(quote.exact)
+  const words = fold(there.exact)
+  if (page ? !words.startsWith(exact) : words !== exact) return false
+  const [prefix, suffix, before, after] = [quote.prefix, quote.suffix, there.prefix, there.suffix].map(fold)
+  const { agrees } = around(before + exact + after, before.length, before.length + exact.length, prefix, suffix)
+  return agrees < 0 ? exact.length >= FIND.alone || (before === prefix && after === suffix) : agrees >= FIND.contextAgrees
+}
+
 /** One place of each group of places that overlap: the one whose context agrees best. */
 function apart(places: Place[]): Place[] {
   const sorted = [...places].sort((a, b) => a.chapter - b.chapter || a.start - b.start)
