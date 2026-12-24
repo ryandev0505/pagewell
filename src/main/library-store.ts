@@ -41,6 +41,7 @@ import {
 import { booksInFolder, copyWhole, firstLine, MAX_FOLDER_FILES, SAVE_EVERY_FILES } from './import-files'
 import { mergeBookData } from './book-data-merge'
 import { bookKind } from './book-kind'
+import { atOnce, inTurns } from './in-turns'
 import { closeAllComics, closeComic, comicContents, comicPage, zippedFb2 } from './comic'
 import {
   Annotation,
@@ -643,12 +644,29 @@ export class LibraryStore {
   }
 
   private snapshotAt = 0
+  /** the day's copies are being made a little at a time (snapshotInTurns) */
+  private snapshotting = false
 
   /**
    * Refreshes today's copy of library.json and of the changed data files, and keeps the
-   * last seven days. Run after saves (at most every two minutes) and when the app quits.
+   * last seven days. Run when the app quits, and after saves (at most every two minutes).
    */
   snapshot(): void {
+    atOnce(this.snapshotSteps())
+  }
+
+  /**
+   * The same after a save, while the app goes on: the first of a day copies the data of every
+   * book, which took seconds in a library of thousands. Quitting meanwhile does the rest.
+   */
+  private async snapshotInTurns(): Promise<void> {
+    if (this.snapshotting) return
+    this.snapshotting = true
+    await inTurns(this.snapshotSteps())
+    this.snapshotting = false
+  }
+
+  private *snapshotSteps(): Generator<void> {
     if (!this.backupDir || this.readOnly || this.closed) return
     this.snapshotAt = Date.now()
     const dir = join(this.backupDir, dayKey())
@@ -660,6 +678,9 @@ export class LibraryStore {
       }
       for (const name of readdirSync(this.dataDir)) {
         if (!/^[\w-]+\.json$/.test(name)) continue
+        yield
+        // (the library was closed meanwhile: a restore replaces its folder)
+        if (this.closed) return
         const from = join(this.dataDir, name)
         const to = join(dir, 'data', name)
         try {
@@ -673,6 +694,11 @@ export class LibraryStore {
         if (data.kind === 'ok' && isBookDataShape(parseJson(data.text))) this.refreshCopy(to, data.text, bookDataItemCount)
       }
       for (const old of backupsToPrune(this.backupDays(), BACKUP_DAYS)) {
+        const data = join(this.backupDir, old, 'data')
+        for (const name of existsSync(data) ? readdirSync(data) : []) {
+          yield
+          rmSync(join(data, name), { recursive: true, force: true })
+        }
         rmSync(join(this.backupDir, old), { recursive: true, force: true })
       }
     } catch (err) {
@@ -760,7 +786,7 @@ export class LibraryStore {
     if (failure && before === undefined) this.written.delete(path)
     else if (failure) this.written.set(path, before!)
     this.setSaveFailure(path, failure)
-    if (!failure && Date.now() - this.snapshotAt > SNAPSHOT_EVERY_MS) this.snapshot()
+    if (!failure && Date.now() - this.snapshotAt > SNAPSHOT_EVERY_MS) void this.snapshotInTurns()
     return !failure
   }
 
