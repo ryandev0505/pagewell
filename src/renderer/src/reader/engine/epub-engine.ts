@@ -32,7 +32,7 @@ import {
   tidyDocumentSpaces,
   verticalMarkup
 } from '../chinese'
-import { applyEpubPatches, READER_STYLE_ID as STYLE_ID } from './epub-patches'
+import { applyEpubPatches, layOutText, READER_STYLE_ID as STYLE_ID } from './epub-patches'
 import { isLockedEpub, LOCKED_BOOK } from './drm'
 import { aroundRange, copyWords, dropOuterApostrophes, selectCjkWordAt, selectedText, snapSelectionToWords } from './text-ranges'
 import { holdDocumentDashes } from './dashes'
@@ -899,6 +899,8 @@ export class EpubEngine implements ReaderEngine {
     if (this.opts.fixedLayout) return
     doc.documentElement.style.setProperty(PAGE_HEIGHT_VAR, `${this.opts.container.clientHeight}px`)
     const onePicture = isImagePage(doc)
+    // (whether its few words are seen is told from the page laid out)
+    if (onePicture) layOutText(doc)
     doc.documentElement.classList.toggle(IMAGE_PAGE_CLASS, onePicture)
     doc.documentElement.classList.toggle(PICTURE_CAPTION_CLASS, onePicture && hasCaption(doc))
     this.markPage(doc)

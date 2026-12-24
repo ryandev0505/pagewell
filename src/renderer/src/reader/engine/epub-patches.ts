@@ -18,6 +18,7 @@ import Views from 'epubjs/src/managers/helpers/views'
 import IframeView from 'epubjs/src/managers/views/iframe'
 import Locations from 'epubjs/src/locations'
 import Mapping from 'epubjs/src/mapping'
+import { Highlight, Underline } from 'marks-pane'
 import { firstDrawn, targetIn } from './chapter-starts'
 import { insertedIn } from './dashes'
 import { rawOffset, SHY, visibleOffset } from './hyphenation'
@@ -271,6 +272,24 @@ function loadTextFonts(doc: Document | undefined): Promise<unknown> {
   return Promise.all(wanted.map((font) => doc.fonts.load(font, sample).catch(() => [])))
 }
 
+/**
+ * A chapter's text is laid out once, when its type is in. It was laid out as it loaded, again in
+ * the reader's style, and a third time in its own fonts: of the 2.3 s that a Chinese novel took to
+ * open, 1.9 went to a chapter of 70,000 characters laid out three times. Its styles can be read
+ * meanwhile (a margin of a share of the page's width has the text laid out to be known, as ever);
+ * whether it can be seen can't, it is all hidden. (Only a chapter in pages: scrolled, its height is
+ * that of its text, and epub.js sets how high a picture may be by it.)
+ */
+function holdText(doc: Document | undefined): void {
+  doc?.body?.style.setProperty('content-visibility', 'hidden', 'important')
+}
+
+export function layOutText(doc: Document | undefined): void {
+  doc?.body?.style.removeProperty('content-visibility')
+}
+
+const isHeld = (doc: Document): boolean => doc.body?.style.getPropertyValue('content-visibility') === 'hidden'
+
 /** The next frame, or 100 ms on, whichever comes first: a hidden or minimised window draws no frames. */
 function nextFrameOrSoon(done: () => void): void {
   let called = false
@@ -297,6 +316,11 @@ interface ViewProto {
   takeAway?: () => void
   /** the showing on its way, while it is */
   showing?: Promise<ViewProto>
+  layout: { name: string }
+  settings: { flow?: string }
+  /** the marks drawn over the chapter, if it has any */
+  pane?: { render(): void }
+  onLoad(event: unknown, promise: unknown): void
 }
 
 /**
@@ -315,7 +339,19 @@ interface ViewProto {
  */
 function patchPlaceAfterFonts(): void {
   const proto = (IframeView as unknown as { prototype: ViewProto }).prototype
-  const display = proto.display
+  const { display, onLoad } = proto
+  // (its marks are put on before that, and drawn after: where they are isn't known till then)
+  for (const { prototype } of [Highlight, Underline]) {
+    const { render } = prototype
+    prototype.render = function () {
+      const doc = this.range?.startContainer.ownerDocument
+      if (!doc || !isHeld(doc)) render.call(this)
+    }
+  }
+  proto.onLoad = function (this: ViewProto, event, promise) {
+    onLoad.call(this, event, promise)
+    if (this.layout.name !== 'pre-paginated' && this.settings.flow === 'paginated') holdText(this.document)
+  }
   proto.display = function (this: ViewProto, request) {
     if (this.displayed) return display.call(this, request)
     if (this.showing) return this.showing
@@ -330,13 +366,18 @@ function patchPlaceAfterFonts(): void {
       const doc = this.document
       // the faces are known only once the stylesheet that declares them is in
       const style = (): CSSStyleSheet | null | undefined => (doc?.getElementById(READER_STYLE_ID) as HTMLStyleElement | null)?.sheet
-      const loading = doc ? whenImportsArrive(style, nextFrameOrSoon).then(() => loadTextFonts(doc)) : undefined
-      await fontsSettled(doc?.fonts, nextFrameOrSoon, loading && Promise.race([loading, gone]))
+      const loading = whenImportsArrive(style, nextFrameOrSoon)
+        .then(() => loadTextFonts(doc))
+        .finally(() => layOutText(doc))
+      await fontsSettled(doc?.fonts, nextFrameOrSoon, Promise.race([loading, gone]))
       if (this.takenAway) return this
+      // (fonts that never came were given up)
+      layOutText(doc)
       // the chapter is set in its type: what depends on where its text falls is done now
       this.contents?.onTypeSet?.()
       // the chapter is wider now; size its frame before the page is placed in it
       this.expand()
+      this.pane?.render()
       return this
     })
     const showing = Promise.race([set, gone.then(() => this)])
@@ -602,11 +643,18 @@ interface ContentsProto {
   document: Document
   content?: HTMLElement
   textWidth(): number
+  textHeight(): number
 }
 
 function patchTextWidth(): void {
   const proto = (Contents as unknown as { prototype: ContentsProto }).prototype
+  const { textHeight } = proto
+  // (one page, of a chapter whose text waits for its type: to measure it would lay it out)
+  proto.textHeight = function (this: ContentsProto) {
+    return isHeld(this.document) ? Math.round(this.document.body.getBoundingClientRect().height) : textHeight.call(this)
+  }
   proto.textWidth = function (this: ContentsProto) {
+    if (isHeld(this.document)) return Math.round(this.document.body.getBoundingClientRect().width)
     const content = this.content || this.document.body
     const range = this.document.createRange()
     range.selectNodeContents(content)
