@@ -5,7 +5,7 @@ import JSZip from 'jszip'
 
 const COMMON_HANT = '的一是不了在人有我他這個們中來上大為和國地到以說時要就出會可也你對生能而子那得於著下自之年過發後作裡用道行所然家種事成方多經麼去法學如都同現當沒動面起看定天分還進好小部其些主樣理心她本前開但因只從想實'
 const COMMON_HANS = '的一是不了在人有我他这个们中来上大为和国地到以说时要就出会可也你对生能而子那得于着下自之年过发后作里用道行所然家种事成方多经么去法学如都同现当没动面起看定天分还进好小部其些主样理心她本前开但因只从想实'
-const COMMON_SET = new Set([...COMMON_HANT, ...COMMON_HANS])
+const COMMON_SET = new Set([...COMMON_HANT, ...COMMON_HANS].map((ch) => ch.charCodeAt(0)))
 
 const CANDIDATES = ['big5', 'gbk', 'shift_jis', 'euc-kr', 'windows-1252'] as const
 
@@ -15,10 +15,11 @@ function scoreDecoded(text: string, encoding: string): number {
   let kana = 0
   let hangul = 0
   let letters = 0
-  for (const ch of text) {
-    const code = ch.codePointAt(0)!
+  // (by code units: none of what is counted takes two)
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i)
     if (code === 0xfffd) replacement++
-    else if (COMMON_SET.has(ch)) common++
+    else if (COMMON_SET.has(code)) common++
     else if (code >= 0x3040 && code <= 0x30ff) kana++
     else if (code >= 0xac00 && code <= 0xd7a3) hangul++
     else if ((code >= 0x41 && code <= 0x5a) || (code >= 0x61 && code <= 0x7a)) letters++
@@ -126,10 +127,18 @@ function isWide(code: number): boolean {
  * have them.
  */
 function columns(line: string, cjk: boolean): number {
-  let n = 0
-  for (const ch of line) {
-    const code = ch.codePointAt(0)!
-    n += isWide(code) || (cjk && code >= 0x2000 && code < 0x2e80) ? 2 : 1
+  // (by code units, not characters: a novel has millions of them)
+  let n = line.length
+  for (let i = 0; i < line.length; i++) {
+    const code = line.charCodeAt(i)
+    if (code < 0x1100) continue
+    if (code >= 0xd800 && code <= 0xdbff) {
+      // two units for one character: its two columns, or one too many
+      const whole = line.codePointAt(i)!
+      if (whole <= 0xffff) continue
+      if (!isWide(whole)) n--
+      i++
+    } else if (isWide(code) || (cjk && code >= 0x2000 && code < 0x2e80)) n++
   }
   return n
 }
@@ -150,34 +159,61 @@ const MIN_WRAPPED_LINES = 20
  * the next word did not fit, so most are nearly as wide as the widest.
  */
 export function wrapWidth(lines: string[]): number {
+  return widthOf(measured(lines))
+}
+
+/** Lines without the blanks at their ends, and the columns each takes. */
+interface Measured {
+  cjk: boolean
+  lines: string[]
+  widths: number[]
+}
+
+function measured(lines: string[]): Measured {
   const cjk = isCjkText(lines.slice(0, 400).join('\n'))
-  const written = lines.map((line) => line.trimEnd()).filter(Boolean)
-  if (written.length < MIN_WRAPPED_LINES) return 0
-  const widths = written.map((line) => columns(line, cjk))
-  const sorted = [...widths].sort((a, b) => a - b)
-  const widest = sorted[Math.floor((sorted.length - 1) * 0.98)]
+  const ended = lines.map((line) => line.trimEnd())
+  // (too few to say anything of a width: not measured)
+  if (ended.filter(Boolean).length < MIN_WRAPPED_LINES) return { cjk, lines: ended, widths: [] }
+  return { cjk, lines: ended, widths: ended.map((line) => columns(line, cjk)) }
+}
+
+/** Some of the lines measured: as they are if their language is that of the whole, or measured by their own. */
+function partOf(whole: Measured, lines: string[], from: number, to: number): Measured {
+  if (isCjkText(lines.slice(from, Math.min(to, from + 400)).join('\n')) !== whole.cjk) return measured(lines.slice(from, to))
+  return { cjk: whole.cjk, lines: whole.lines.slice(from, to), widths: whole.widths.slice(from, to) }
+}
+
+function widthOf({ cjk, lines, widths }: Measured): number {
+  // how many lines there are of each width (a blank line has none)
+  const count: number[] = []
+  let written = 0
+  for (const w of widths) {
+    if (!w) continue
+    count[w] = (count[w] ?? 0) + 1
+    written++
+  }
+  if (written < MIN_WRAPPED_LINES) return 0
+  const wider = (than: number): number => count.reduce((n, lines, w) => (w >= than ? n + lines : n), 0)
+  let widest = 0
+  for (let n = 0; n <= Math.floor((written - 1) * 0.98); widest++) n += count[widest + 1] ?? 0
   if (widest > MAX_WRAP_WIDTH) return 0
   if (!cjk) {
     if (widest < 60) return 0
-    const full = widths.filter((w) => w >= widest * 0.8).length
-    return full >= widths.length / 2 ? widest : 0
+    return wider(widest * 0.8) >= written / 2 ? widest : 0
   }
-  const count = new Map<number, number>()
-  for (const w of widths) count.set(w, (count.get(w) ?? 0) + 1)
   let width = 0
   let most = 0
   // (a line ends a character early where punctuation may not start the next)
   for (let w = 40; w <= MAX_WRAP_WIDTH; w++) {
-    const n = (count.get(w) ?? 0) + (count.get(w - 1) ?? 0) + (count.get(w - 2) ?? 0)
+    const n = (count[w] ?? 0) + (count[w - 1] ?? 0) + (count[w - 2] ?? 0)
     if (n > most) {
       most = n
       width = w
     }
   }
-  if (most < widths.length / 10) return 0
-  const full = written.filter((_, i) => widths[i] >= width - 2)
-  const stopped = full.filter((line) => LINE_END_MARK.test(line)).length
-  return stopped > full.length * 0.6 ? 0 : width
+  if (most < written / 10) return 0
+  const stopped = lines.filter((line, i) => widths[i] >= width - 2 && LINE_END_MARK.test(line)).length
+  return stopped > wider(width - 2) * 0.6 ? 0 : width
 }
 
 /** The widest a fixed-width screen is: 80 columns, and some to spare. */
@@ -186,6 +222,7 @@ const MAX_WRAP_WIDTH = 100
 const LINE_END_MARK = /[，。、；：？！．,.;:?!」』”’）)〉》…—]$/
 
 function indentOf(line: string): number {
+  if (line.charCodeAt(0) > 32 && line[0] !== '　') return 0
   return columns(/^[ \t　]*/.exec(line)![0], true)
 }
 
@@ -233,12 +270,15 @@ const MAX_UNWRAPPED = 8000
  * MAX_UNWRAPPED characters.
  */
 export function unwrapLines(lines: string[]): string[] {
-  const whole = wrapWidth(lines)
+  const all = measured(lines)
+  const whole = widthOf(all)
   if (!whole) return lines
-  const cjk = isCjkText(lines.slice(0, 400).join('\n'))
+  const { cjk } = all
   // (Chinese lines typed by hand end a character or two early here and there)
   const slack = cjk ? 4 : 0
-  const written = lines.filter((line) => line.trim())
+  const texts = all.lines.map((line) => line.trim())
+  const heading = texts.map(isChapterHeading)
+  const written = all.lines.filter((_, i) => texts[i])
   const indentStarts = written.filter((line) => indentOf(line) > 0).length < written.length / 2
   const out: string[] = []
   // the lines of the paragraph being put together, joined once it ends (appending to one
@@ -248,36 +288,36 @@ export function unwrapLines(lines: string[]): string[] {
   let open = false
   let width = whole
   for (let i = 0; i < lines.length; i++) {
-    const line = lines[i].trimEnd()
-    const text = line.trim()
+    const line = all.lines[i]
+    const text = texts[i]
     // A chapter may have a width of its own: a long book was typed by several hands
     // (Project Gutenberg's 紅樓夢: 33 characters to the line in the first chapter, 35 after).
-    if (i === 0 || isChapterHeading(text)) {
+    if (i === 0 || heading[i]) {
       let end = i + 1
-      while (end < lines.length && !isChapterHeading(lines[end].trim())) end++
-      width = wrapWidth(lines.slice(i, end)) || whole
+      while (end < lines.length && !heading[end]) end++
+      width = widthOf(partOf(all, lines, i, end)) || whole
     }
     if (open) {
-      parts.push(between(lines[i - 1].trimEnd(), text), text)
+      parts.push(between(all.lines[i - 1], text), text)
     } else {
       if (parts.length) out.push(parts.join(''))
       parts = [line]
       length = 0
     }
     length += text.length
-    const next = lines[i + 1]?.trimEnd() ?? ''
-    const nextText = next.trim()
+    const next = all.lines[i + 1] ?? ''
+    const nextText = texts[i + 1] ?? ''
     open =
       !!text &&
       !!nextText &&
-      !isChapterHeading(text) &&
-      !isChapterHeading(nextText) &&
+      !heading[i] &&
+      !heading[i + 1] &&
       WORD.test(text) &&
       WORD.test(nextText) &&
       indentOf(next) <= indentOf(line) &&
       !(indentStarts && indentOf(next) > 0) &&
       length < MAX_UNWRAPPED &&
-      columns(line, cjk) + (isWide(nextText.codePointAt(0)!) ? 0 : 1) + columns(firstUnit(nextText), cjk) > width - slack
+      all.widths[i] + (isWide(nextText.codePointAt(0)!) ? 0 : 1) + columns(firstUnit(nextText), cjk) > width - slack
   }
   if (parts.length) out.push(parts.join(''))
   return out
@@ -312,8 +352,8 @@ export function isCjkText(text: string): boolean {
   const sample = text.slice(0, 20000)
   let cjk = 0
   let letters = 0
-  for (const ch of sample) {
-    const c = ch.codePointAt(0)!
+  for (let i = 0; i < sample.length; i++) {
+    const c = sample.charCodeAt(i)
     if ((c >= 0x4e00 && c <= 0x9fff) || (c >= 0x3040 && c <= 0x30ff) || (c >= 0xac00 && c <= 0xd7a3)) cjk++
     else if ((c >= 0x41 && c <= 0x5a) || (c >= 0x61 && c <= 0x7a)) letters++
   }
@@ -740,7 +780,9 @@ export async function txtToEpub(
   zip.file('OEBPS/style.css', css + 'hr{border:0;border-top:1px solid;opacity:.4;width:30%;margin:calc(var(--folio-leading,1.6)*0.5em - 0.5px) auto;}')
 
   const ids = chapters.map((_, i) => `ch${String(i + 1).padStart(4, '0')}`)
-  chapters.forEach((ch, i) => zip.file(`OEBPS/text/${ids[i]}.xhtml`, chapterXhtml(ch, lang)))
+  // (as bytes: JSZip turns text into them a character at a time)
+  const utf8 = new TextEncoder()
+  chapters.forEach((ch, i) => zip.file(`OEBPS/text/${ids[i]}.xhtml`, utf8.encode(chapterXhtml(ch, lang))))
 
   const listed = chapters.map((ch, i) => ({ ch, id: ids[i] })).filter(({ ch }) => ch.role !== 'notice')
   const navItems = listed.map(({ ch, id }) => `<li><a href="text/${id}.xhtml">${escapeXml(ch.title)}</a></li>`).join('\n')
