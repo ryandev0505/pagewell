@@ -150,11 +150,17 @@ test.describe('The place saved as a window closes', () => {
     const data = JSON.stringify({ ...onDisk(id), ...later, annotations: [mark] })
     const library = readFileSync(libraryFile, 'utf8').replace('Lewis Carroll', 'Changed on the other PC')
     expect(library).toContain('Changed on the other PC')
+    // (the time read, counted every 15 s in a window with the focus, waits to be saved; no
+    // hidden window has it)
+    const secondsRead = (text: string): number => Object.values(JSON.parse(text).stats.days as Record<string, number>).reduce((a, b) => a + b, 0)
+    await reader.evaluate((book) => window.folio.addReadingTime(15, book), id)
     writeFileSync(join(folder, 'data', `${id}.json`), data)
     writeFileSync(libraryFile, library)
     await closeWindow(reader, id)
     expect(readFileSync(join(folder, 'data', `${id}.json`), 'utf8')).toBe(data)
-    expect(readFileSync(libraryFile, 'utf8')).toBe(library)
+    const now = readFileSync(libraryFile, 'utf8')
+    expect(JSON.parse(now).books).toEqual(JSON.parse(library).books)
+    expect(secondsRead(now)).toBeGreaterThanOrEqual(secondsRead(library) + 15)
     expect(await kept(id)).toEqual(later)
     // the shelf follows the book's own data
     expect(await ctx.library.evaluate(async (book) => (await window.folio.getLibrary()).books.find((b) => b.id === book)!.progress, id)).toBe(later.progress)

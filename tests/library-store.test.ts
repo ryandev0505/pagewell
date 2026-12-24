@@ -321,6 +321,66 @@ describe('LibraryStore reading saves', () => {
     expect(JSON.parse(readFileSync(path, 'utf8')).books[0].title).toBe('Renamed on the other PC')
   })
 
+  describe("when another PC's library.json has just come, and isn't told of yet", () => {
+    const path = (): string => join(dir, 'library.json')
+    const read = (): any => JSON.parse(readFileSync(path(), 'utf8')) // eslint-disable-line @typescript-eslint/no-explicit-any
+    /** The other PC renames the first book, and its file comes. */
+    function renamedElsewhere(): void {
+      const json = read()
+      json.books[0].title = 'Renamed on the other PC'
+      writeFileSync(path(), JSON.stringify(json))
+    }
+
+    for (const how of ['its time comes', 'a reader closes', 'the app quits']) {
+      it(`reading saved as ${how} is added to it, not written over it`, async () => {
+        const { store, id } = await oneBook()
+        const told = vi.fn()
+        store.watchExternalChanges(told)
+        vi.useFakeTimers()
+        store.updateProgress(id, 0.6)
+        store.addReadingTime(15, new Date(2026, 11, 13), id)
+        renamedElsewhere()
+        if (how === 'its time comes') vi.advanceTimersByTime(READING_SAVE_MS)
+        else if (how === 'a reader closes') store.flushReading()
+        else store.flushAll()
+        expect(read().books[0]).toMatchObject({ title: 'Renamed on the other PC', progress: 0.6 })
+        expect(read().stats.days['2026-12-13']).toBe(15)
+        expect(store.getBook(id)?.title).toBe('Renamed on the other PC')
+        // (the windows are told: the watcher would find nothing new in the file)
+        expect(told).toHaveBeenCalledWith({ library: true })
+        store.stopWatching()
+      })
+    }
+
+    it("the size of a window that closes doesn't write over it either", async () => {
+      const { store, id } = await oneBook()
+      store.watchExternalChanges(() => undefined)
+      renamedElsewhere()
+      store.takeWhatCame()
+      store.updateSettings({ readerBounds: { x: 0, y: 0, width: 900, height: 700 } } as never)
+      store.flushReading()
+      expect(read().books[0].title).toBe('Renamed on the other PC')
+      expect(read().settings.readerBounds.width).toBe(900)
+      expect(store.getBook(id)?.title).toBe('Renamed on the other PC')
+      store.stopWatching()
+    })
+
+    it('books being added meanwhile are kept', async () => {
+      const { store, id } = await oneBook()
+      store.watchExternalChanges(() => undefined)
+      const more = ['a', 'b', 'c', 'd'].map((name) => file(`${name}.epub`, name))
+      const adding = store.importFiles(more)
+      await vi.waitUntil(() => store.getState().books.length === 2, { interval: 0 })
+      renamedElsewhere()
+      store.updateProgress(id, 0.6)
+      store.flushReading()
+      expect((await adding).added).toHaveLength(4)
+      expect(read().books).toHaveLength(5)
+      expect(store.getState().books).toHaveLength(5)
+      store.stopWatching()
+    })
+  })
+
   it('writes reading time within a while too', async () => {
     const { store } = await oneBook()
     vi.useFakeTimers()

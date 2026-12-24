@@ -436,6 +436,8 @@ export class LibraryStore {
   private state: LibraryFile
   private bookData = new Map<string, BookData>()
   private saveTimer: NodeJS.Timeout | null = null
+  /** books added that library.json doesn't have yet (importFilesNow) */
+  private addedUnsaved = 0
   /** a write of library.json for reading alone (READING_SAVE_MS) */
   private readingTimer: NodeJS.Timeout | null = null
   /** how far books are read, as not written yet: kept when another PC's library.json is taken */
@@ -687,12 +689,26 @@ export class LibraryStore {
   private scheduleReadingSave(): void {
     // (a write already waiting takes it along)
     if (this.closed || this.saveTimer || this.readingTimer) return
-    this.readingTimer = setTimeout(() => this.flushLibrary(), READING_SAVE_MS)
+    this.readingTimer = setTimeout(() => this.flushReading(), READING_SAVE_MS)
+  }
+
+  /**
+   * Another PC's library.json that has come and isn't told of yet (watchExternalChanges waits
+   * a moment), taken in before what only follows from reading is saved, or all of it as the
+   * app quits: written over it, how long a book was read took away what the other PC had just
+   * done. (An edit made here that waits is still written over it: reloadLibrary.)
+   */
+  takeWhatCame(): void {
+    // (without a watcher the library is this PC's alone; and what couldn't be saved must be)
+    if (!this.watcher || this.saveFailures.has(this.libraryFile)) return
+    if (this.reloadLibrary()) this.onExternalChange?.({ library: true })
   }
 
   /** Writes library.json now if a change waits for it (a reader window closed: its place, its size), or couldn't be written. */
   flushReading(): void {
-    if (this.readingTimer || this.saveTimer || this.saveFailures.has(this.libraryFile)) this.flushLibrary()
+    if (!this.readingTimer && !this.saveTimer && !this.saveFailures.has(this.libraryFile)) return
+    this.takeWhatCame()
+    this.flushLibrary()
   }
 
   flushLibrary(): void {
@@ -706,6 +722,7 @@ export class LibraryStore {
     }
     // the file on disk couldn't be read: it may hold more than this session knows
     if (this.readOnly || this.closed) return
+    this.addedUnsaved = 0
     // the progress not written yet is kept over another PC's library.json until it is
     if (this.writeJson(this.libraryFile, this.state)) this.pendingProgress.clear()
   }
@@ -786,7 +803,8 @@ export class LibraryStore {
 
   /** Re-reads library.json after an external change; false when nothing changed. */
   reloadLibrary(): boolean {
-    if (this.saveTimer) return false
+    // (an edit made here, or a book just added, waits to be written)
+    if (this.saveTimer || this.addedUnsaved) return false
     let json: string
     try {
       json = readFileSync(this.libraryFile, 'utf8')
@@ -1010,6 +1028,7 @@ export class LibraryStore {
   flushAll(): void {
     // book data first: it holds the most recent edits (position, highlights)
     for (const id of new Set([...this.dataTimers.keys(), ...this.unsavedBooks()])) this.flushBookData(id)
+    this.takeWhatCame()
     this.flushLibrary()
     this.snapshot()
   }
@@ -1124,7 +1143,6 @@ export class LibraryStore {
       result.rejected.push(path)
       result.reasons![path] = reason
     }
-    let unsaved = 0
     const capped = (): void => {
       result.limited = MAX_FOLDER_FILES
     }
@@ -1179,10 +1197,7 @@ export class LibraryStore {
         this.state.books.push(record)
         result.added.push(record)
         // a crash or a power cut in a long import loses at most the last few books
-        if (++unsaved >= SAVE_EVERY_FILES) {
-          unsaved = 0
-          this.flushLibrary()
-        }
+        if (++this.addedUnsaved >= SAVE_EVERY_FILES) this.flushLibrary()
       } catch (err) {
         console.error('Import failed for', path, err)
         reject(path, fileErrorReason(errorCode(err)))
