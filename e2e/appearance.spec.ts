@@ -73,3 +73,46 @@ test('a note in a Chinese book is set in the font chosen for Chinese books, as i
     await app.close()
   }
 })
+
+// The page was taken apart half set, which could fail: it then stayed as it was, turned page by page
+// where the reader had just chosen to scroll
+test('a setting changed again while the page is still being set: it shows the last one, at the same words', async () => {
+  const { app, library } = await launchApp()
+  try {
+    await importFixtures(library, ['alice.epub'])
+    const reader = await openReader(app, library, 'Alice')
+    await reader.waitForFunction(() => (window as any).__folioReader?.useReader.getState().status === 'ready', null, { timeout: 60_000 })
+    const words = 'epubcfi(/6/16!/4/2[pgepubid00008]/60/1:97)'
+    await reader.evaluate((place) => (window as any).__folioReader.getEngine().goTo(place), words)
+    await expect.poll(() => reader.evaluate(() => (window as any).__folioReader.useReader.getState().relocation?.place)).toBe(words)
+    const set = (change: object): Promise<unknown> => library.evaluate((reader) => window.folio.updateSettings({ reader } as any), change)
+    const shown = (): Promise<unknown> =>
+      reader.evaluate(() => {
+        const engine = (window as any).__folioReader.getEngine()
+        const view = engine.rendition?.manager?.views?.all().find((v: any) => v.contents)
+        return {
+          flow: engine.rendition?.settings.flow,
+          pages: document.querySelectorAll('.reader-viewport .epub-container').length,
+          text: engine.visibleText().trim().length > 0,
+          size: view && getComputedStyle(view.contents.document.querySelector('p')).fontSize,
+          place: (window as any).__folioReader.useReader.getState().relocation?.place
+        }
+      })
+    await expect.poll(async () => ((await shown()) as { size: string }).size).toBe('19.2px')
+    let scrolled = false
+    for (const gap of [0, 3, 6, 10, 15, 20, 25, 30, 40, 60, 90, 140]) {
+      const changes = [{ scrollMode: scrolled ? 'paged' : 'vertical' }, { fontSize: 120 }, { scrollMode: scrolled ? 'vertical' : 'paged' }, { fontSize: 100 }, { scrollMode: scrolled ? 'paged' : 'vertical' }]
+      for (const change of changes) {
+        await set(change)
+        await reader.waitForTimeout(gap)
+      }
+      scrolled = !scrolled
+      await expect.poll(shown, { message: `${gap} ms apart` }).toEqual({ flow: scrolled ? 'scrolled' : 'paginated', pages: 1, text: true, size: '19.2px', place: words })
+      // (and stays so once the chapter has its height)
+      await reader.waitForTimeout(500)
+      expect(await shown(), `${gap} ms apart, a moment later`).toEqual({ flow: scrolled ? 'scrolled' : 'paginated', pages: 1, text: true, size: '19.2px', place: words })
+    }
+  } finally {
+    await app.close()
+  }
+})

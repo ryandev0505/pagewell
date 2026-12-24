@@ -100,6 +100,8 @@ const OTHERWISE_ON_THE_PAGE = 'table, pre, p :is(address, article, aside, blockq
 const PAUSE_AFTER_TURN_MS = 1000
 /** How long after the reader has turned a page it may still be told of (readerMoving). */
 const READER_MOVE_MS = 1500
+/** How long a change of settings may take before the next is applied all the same. */
+const APPLY_LIMIT_MS = 10_000
 /** How often what is counted so far is saved, so a window closed halfway resumes from it. */
 const PAGE_COUNTS_SAVE_MS = 10_000
 const XML_NS = 'http://www.w3.org/XML/1998/namespace'
@@ -1217,6 +1219,8 @@ export class EpubEngine implements ReaderEngine {
    */
   private placeScrolled(loc: EpubLocation): string {
     const place = this.place
+    // (another change of settings waits: the page's margins are its already, and moved the text)
+    if (place && this.wanted && !this.moved) return place
     if (place && this.placing) {
       // (once: a place whose chapter never comes into view must not stay put for good)
       this.placing = false
@@ -2018,7 +2022,34 @@ export class EpubEngine implements ReaderEngine {
 
   // --------------------------------------------------------------- settings
 
-  async applySettings(settings: EngineSettings, theme: ThemeColors): Promise<void> {
+  /** the settings asked for as others are being applied: of several, only the last counts */
+  private wanted: { settings: EngineSettings; theme: ThemeColors } | null = null
+  private applying: Promise<void> | null = null
+
+  /**
+   * Shows the book as the settings say, one change at a time. A page still being set for one
+   * change was taken apart for the next: epub.js could fail at that, and the page then stayed as
+   * it was, turned page by page where the reader had just chosen to scroll.
+   */
+  applySettings(settings: EngineSettings, theme: ThemeColors): Promise<void> {
+    this.wanted = { settings, theme }
+    this.applying ??= this.applyWanted().finally(() => {
+      this.applying = null
+    })
+    return this.applying
+  }
+
+  private async applyWanted(): Promise<void> {
+    while (this.wanted && !this.destroyed) {
+      const { settings, theme } = this.wanted
+      this.wanted = null
+      const applied = this.applyNow(settings, theme).catch((err) => console.warn('Could not apply the settings', err))
+      // (one that never ends keeps none after it waiting for good)
+      await Promise.race([applied, new Promise((late) => setTimeout(late, APPLY_LIMIT_MS))])
+    }
+  }
+
+  private async applyNow(settings: EngineSettings, theme: ThemeColors): Promise<void> {
     const prev = this.settings
     const prevTheme = this.theme
     // Library broadcasts re-send identical settings on every page turn.
@@ -2030,7 +2061,11 @@ export class EpubEngine implements ReaderEngine {
 
     if (prev.scrolled !== settings.scrolled || prev.multipleColumns !== settings.multipleColumns || prev.vertical !== settings.vertical) {
       const place = this.placeToShow()
-      this.rendition.destroy()
+      try {
+        this.rendition.destroy()
+      } catch (err) {
+        console.warn('The page shown before could not be taken apart', err)
+      }
       this.rendition = null
       this.drawn.clear()
       this.searchMark = null
