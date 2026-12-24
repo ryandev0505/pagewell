@@ -42,6 +42,8 @@ import { booksInFolder, copyWhole, firstLine, MAX_FOLDER_FILES, SAVE_EVERY_FILES
 import { mergeBookData } from './book-data-merge'
 import { bookKind } from './book-kind'
 import { atOnce, inTurns } from './in-turns'
+import { sleepSync } from './while-held'
+import type { CopiedAhead, FileToCopy } from './copy-ahead'
 import { closeAllComics, closeComic, comicContents, comicPage, zippedFb2 } from './comic'
 import {
   Annotation,
@@ -132,10 +134,6 @@ function hashFile(path: string): Promise<string> {
   })
 }
 
-function sleepSync(ms: number): void {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
-}
-
 /**
  * Write JSON via a temp file + rename. On Windows the rename can fail with
  * EPERM/EBUSY while antivirus or the indexer holds the target, so retry and
@@ -170,6 +168,14 @@ function writeJsonSafe(path: string, json: string, changedAt = 0): SaveFailure |
   } catch (err) {
     console.error('Failed to save', path, err)
     return saveFailureOf(errorCode(err))
+  }
+}
+
+function copyIfThere({ from, to }: FileToCopy): void {
+  try {
+    copyFileSync(from, to)
+  } catch (err) {
+    if (errorCode(err) !== 'ENOENT' || existsSync(from)) throw err
   }
 }
 
@@ -460,6 +466,8 @@ export class LibraryStore {
   private health: LibraryHealth = {}
   /** books whose data file couldn't be read: their data is never written this session */
   private bookDataIssues = new Map<string, BookDataIssue>()
+  /** the library.json this library was read from at start-up, if it was */
+  private loadedFrom: string | null = null
   /** called when the health of the library's files changes (a save fails or works again) */
   onHealthChange: (() => void) | null = null
 
@@ -566,6 +574,7 @@ export class LibraryStore {
     if (read.kind === 'ok') {
       const main = this.libraryFromText(read.text)
       if (main) {
+        this.loadedFrom = read.text
         // the last good copy, for the day this one is damaged
         this.refreshCopy(`${file}.bak`, read.text, libraryBookCount)
         return main
@@ -918,15 +927,23 @@ export class LibraryStore {
   }
 
   /**
-   * Merges another library folder into this one (turning sync on or off).
+   * Merges another library folder into this one (turning sync on).
    * Books missing here are copied with their cover and data; a book on both
    * sides (same id, file hash or store source) keeps the more recently opened
    * record, a mark as finished on either, and the highlights of both (mergeBookData).
    * Collections are united and daily reading time keeps the larger value. Returns the number of books added.
    * Throws when either library, or a book's data, can't be read or written: nothing was
-   * lost on either side, and it can be merged again.
+   * lost on either side, and it can be merged again. `ahead`: book files copied before it
+   * (filesToTake).
    */
-  mergeFrom(otherRoot: string, options: { takeSettings: boolean }): number {
+  mergeFrom(otherRoot: string, options: { takeSettings: boolean; ahead?: CopiedAhead }): number {
+    const added = atOnce(this.mergeSteps(otherRoot, options))
+    this.saveMerged()
+    return added
+  }
+
+  /** The same a book at a time, not saved yet (saveMerged). */
+  *mergeSteps(otherRoot: string, options: { takeSettings: boolean; ahead?: CopiedAhead }): Generator<void, number> {
     const otherFile = join(otherRoot, 'library.json')
     const other = this.parseLibrary(otherFile)
     if (!other) {
@@ -936,11 +953,13 @@ export class LibraryStore {
     const idMap = new Map<string, string>()
     let added = 0
     for (const book of other.books) {
-      const mine =
-        this.getBook(book.id) ??
-        this.state.books.find((b) => (!!b.hash && b.hash === book.hash) || (!!b.source && b.source === book.source))
+      yield
+      const mine = this.ownOf(book)
       const otherData = join(otherRoot, 'data', `${book.id}.json`)
       const otherCover = join(otherRoot, 'covers', `${book.id}.jpg`)
+      const file = this.fileToTake(otherRoot, book, mine)
+      // (missing there too: the book keeps its record and its highlights, as it did there)
+      if (file && !options.ahead?.take(file)) copyIfThere(file)
       if (mine) {
         idMap.set(book.id, mine.id)
         // (finished on either side: opened again since on the other, it is no less read)
@@ -959,12 +978,6 @@ export class LibraryStore {
         }
         continue
       }
-      if (book.fileName) {
-        if (/[\\/]/.test(book.fileName)) continue
-        const from = join(otherRoot, 'books', book.fileName)
-        if (!existsSync(from)) continue
-        copyFileSync(from, join(this.booksDir, book.fileName))
-      }
       if (existsSync(otherCover)) copyFileSync(otherCover, this.coverPath(book.id))
       this.takeBookData(book.id, otherData, true)
       this.state.books.push({ ...book })
@@ -979,9 +992,70 @@ export class LibraryStore {
     }
     mergeStats(this.state.stats, other.stats, (id) => idMap.get(id))
     if (options.takeSettings) this.state.settings = other.settings
+    return added
+  }
+
+  /** Saves what was merged; throws when it can't be. */
+  saveMerged(): void {
     this.flushLibrary()
     if (this.readOnly || this.health.saveFailure) throw new Error(`Cannot save ${this.libraryFile}`)
-    return added
+  }
+
+  /** Whether library.json is another than this library was read from: another PC has saved it since (or is saving it). */
+  changedSinceRead(): boolean {
+    const now = readTextFile(this.libraryFile)
+    return now.kind === 'unreadable' || (now.kind === 'ok' ? now.text : null) !== this.loadedFrom
+  }
+
+  /** The library as library.json holds it. */
+  libraryText(): string {
+    if (this.readOnly) throw new Error(`Cannot read ${this.libraryFile}`)
+    return JSON.stringify(this.state)
+  }
+
+  /**
+   * Puts the library (libraryText) into a copy of its folder, with what could not be saved in
+   * its own: a cloud drive that is full is a reason to stop syncing.
+   */
+  saveInto(root: string, library: string): void {
+    const write = (path: string, json: string): void => {
+      const failure = writeJsonSafe(path, json)
+      if (failure) throw new Error(`Cannot write ${path}: ${failure}`)
+    }
+    for (const id of this.unsavedBooks()) {
+      const data = this.bookData.get(id)
+      if (data && !this.bookDataIssues.has(id)) write(join(root, 'data', `${id}.json`), JSON.stringify(data))
+    }
+    write(join(root, 'library.json'), library)
+  }
+
+  /** This library's record of another's book: the same id, file or store source. */
+  private ownOf(book: BookRecord): BookRecord | undefined {
+    return (
+      this.getBook(book.id) ??
+      this.state.books.find((b) => (!!b.hash && b.hash === book.hash) || (!!b.source && b.source === book.source))
+    )
+  }
+
+  /** Where the file of another library's book goes: one this library has no such book of, or has it without its file. */
+  private fileToTake(otherRoot: string, book: BookRecord, mine = this.ownOf(book)): FileToCopy | null {
+    if (!book.fileName) return null
+    const from = join(otherRoot, 'books', book.fileName)
+    if (!mine) return { from, to: join(this.booksDir, book.fileName) }
+    if (!mine.fileName || !mine.hash || mine.hash !== book.hash) return null
+    const to = join(this.booksDir, mine.fileName)
+    return existsSync(to) ? null : { from, to }
+  }
+
+  /** The book files a merge of another library (mergeSteps) copies, to be copied before it. */
+  *filesToTake(otherRoot: string): Generator<void, FileToCopy[]> {
+    const files: FileToCopy[] = []
+    for (const book of this.parseLibrary(join(otherRoot, 'library.json'))?.books ?? []) {
+      yield
+      const file = this.fileToTake(otherRoot, book)
+      if (file) files.push(file)
+    }
+    return files
   }
 
   /**
@@ -1059,11 +1133,16 @@ export class LibraryStore {
   }
 
   flushAll(): void {
+    this.saveAll()
+    this.snapshot()
+  }
+
+  /** Writes all that waits to be written (flushAll makes the day's copies too). */
+  saveAll(): void {
     // book data first: it holds the most recent edits (position, highlights)
     for (const id of new Set([...this.dataTimers.keys(), ...this.unsavedBooks()])) this.flushBookData(id)
     this.takeWhatCame()
     this.flushLibrary()
-    this.snapshot()
   }
 
   userName = ''
@@ -1123,6 +1202,11 @@ export class LibraryStore {
   }
 
   private importChain: Promise<unknown> = Promise.resolve()
+
+  /** Waits for the books being added. */
+  async importsDone(): Promise<void> {
+    await this.importChain
+  }
 
   importFiles(paths: string[]): Promise<ImportResult> {
     if (this.closing) return Promise.resolve({ added: [], duplicates: [], rejected: [] })
