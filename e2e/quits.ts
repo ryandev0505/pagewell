@@ -53,7 +53,7 @@ void (async () => {
   await first.app.close()
   while (Date.now() < until && bad < 3) {
     rounds++
-    const file = join(dir, `quit-${rounds}.log`)
+    const file = join(made, `quit-${rounds}.log`)
     // (a book never opened before, as in the test that hung: its pages are being counted)
     const dir = mkdtempSync(join(tmpdir(), 'pagewell-quits-'))
     cpSync(made, dir, { recursive: true })
