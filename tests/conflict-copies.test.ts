@@ -323,6 +323,25 @@ describe('what only a conflicted copy holds', () => {
     quit(laptop, desktop)
   })
 
+  it('is when a book was last opened, and how far it was read then: Home goes on with it', async () => {
+    const { laptop, desktop, base } = await twoPcs()
+    laptop.open()
+    laptop.store.updateBook(laptop.id('Alice'), { lastOpenedAt: 2000 })
+    laptop.store.updateProgress(laptop.id('Alice'), 0.8)
+    laptop.store.updateBook(laptop.id('Emma'), { lastOpenedAt: 1000 })
+    laptop.store.updateProgress(laptop.id('Emma'), 0.1)
+    desktop.open()
+    desktop.store.updateBook(desktop.id('Emma'), { lastOpenedAt: 3000 })
+    desktop.store.updateProgress(desktop.id('Emma'), 0.5)
+    quit(laptop, desktop)
+    settle(laptop, desktop, sync(desktop, laptop, base))
+    for (const pc of [laptop, desktop]) {
+      expect(pc.store.getBook(pc.id('Alice')), pc.name).toMatchObject({ lastOpenedAt: 2000, progress: 0.8 })
+      expect(pc.store.getBook(pc.id('Emma')), pc.name).toMatchObject({ lastOpenedAt: 3000, progress: 0.5 })
+    }
+    quit(laptop, desktop)
+  })
+
   it('changes nothing that is there: the title, the place, the note as the file under the name has them', async () => {
     const { laptop, desktop, base } = await twoPcs()
     laptop.open()

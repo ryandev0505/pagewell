@@ -1130,6 +1130,11 @@ export class LibraryStore {
         // (dropped a moment ago, with another PC's library.json: a change made in it waits)
         if (this.bookData.has(book.id)) this.scheduleDataSave(book.id)
       } else {
+        // (of these two it is known which is the later)
+        if (!rest && Number(book.lastOpenedAt) > (mine.lastOpenedAt ?? 0)) {
+          mine.lastOpenedAt = Number(book.lastOpenedAt)
+          if (book.progress >= 0 && book.progress <= 1) mine.progress = book.progress
+        }
         if (!rest && book.finished && !mine.finished && !this.wasTaken(`finished ${mine.id}`, copy.removed)) Object.assign(mine, { finished: true, finishedAt: book.finishedAt })
         // the same book added on both PCs: under the id it has there it has data of its own
         if (mine.id !== book.id && !this.addNotes(mine.id, join(this.dataDir, `${book.id}.json`), mine.hash === book.hash, told)) left.notesOf.push(book.id)
