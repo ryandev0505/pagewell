@@ -552,6 +552,10 @@ export interface FolioApi {
   enableSync(): Promise<boolean>
   /** copy the synced library back to this PC and relaunch */
   disableSync(): Promise<void>
+  /** the books copied before either; null once none are */
+  onSyncProgress(cb: (progress: SyncProgress | null) => void): () => void
+  /** stop copying them: sync stays as it was */
+  cancelSync(): void
   /** open Settings in the library window (Ctrl+, from any window) */
   openSettings(): void
   onOpenSettings(cb: () => void): () => void
@@ -653,6 +657,8 @@ export const IPC = {
   syncInfo: 'sync:info',
   syncEnable: 'sync:enable',
   syncDisable: 'sync:disable',
+  syncCancel: 'sync:cancel',
+  syncProgress: 'event:sync-progress',
   // your data is safe and yours
   libraryHealth: 'data:health',
   libraryHealthChanged: 'event:data-health',
@@ -675,6 +681,14 @@ export interface SyncInfo {
   path: string
   /** the synced folder could not be reached at startup (the local library is shown) */
   unavailable?: string
+}
+
+/** Sync being turned on or off: bytes of the library copied, of all (0 before they are counted). */
+export interface SyncProgress {
+  done: number
+  total: number
+  /** all is copied, and the library moves: it can't be stopped any more */
+  moving?: true
 }
 
 /** The licence (LICENSE) or the third-party notices (THIRD_PARTY_NOTICES.md). */

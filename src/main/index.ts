@@ -20,7 +20,7 @@ import {
   shell
 } from 'electron'
 import { createHash } from 'crypto'
-import { cpSync, createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'fs'
+import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs'
 import { rm } from 'fs/promises'
 import { release, userInfo } from 'os'
 import { Readable } from 'stream'
@@ -39,6 +39,7 @@ import {
   LegalDocument,
   StoreGetRequest,
   SyncInfo,
+  type SyncProgress,
   SUPPORTED_EXTENSIONS,
   TitleBarColors,
   WindowBounds
@@ -60,6 +61,7 @@ import { LATEST_RELEASE_API } from '../shared/updates'
 import { UpdateChecker } from './updates'
 import { migrateLegacyData, syncTarget } from './legacy-data'
 import { formatFromPath, LibraryStore } from './library-store'
+import { bringHome, clearUnfinished, finishBringingHome, moveToFolder, type Switching } from './sync-switch'
 import { allowedFileUrl } from './file-guard'
 import { closeAllComics } from './comic'
 import { keepsCrashDumps, noteGone, windowOf } from './gone-log'
@@ -168,7 +170,8 @@ function bookPathsFromArgv(argv: string[], cwd = process.cwd()): string[] {
 let openReports: ImportResult[] = []
 
 async function openPaths(paths: string[]): Promise<void> {
-  if (!store) {
+  // (the library moves as sync is turned on or off: opened once it is in its new place)
+  if (!store || syncSwitch?.moving) {
     pendingOpenPaths.push(...paths)
     return
   }
@@ -339,7 +342,7 @@ function showLibraryWindow(): void {
 
 function openReader(bookId: string): void {
   // a restore is replacing the library: books open again once it is done
-  if (restoring) return
+  if (libraryMoves()) return
   const existing = readerWindows.get(bookId)
   if (existing && !existing.isDestroyed()) {
     if (hiddenWindows) return
@@ -456,13 +459,90 @@ function syncedLibraryPath(): string | null {
 async function settleForSwitch(): Promise<void> {
   await closeWindows(allWindows().filter((w) => w !== libraryWindow))
   await closeAllComics()
-  store.flushAll()
+  await store.importsDone()
+  store.saveAll()
   store.stopWatching()
 }
 
 function relaunch(): void {
-  app.relaunch()
+  // (a test starts the app again itself)
+  if (!isTest) app.relaunch({ args: [...process.argv.slice(1), ...pendingOpenPaths] })
   app.quit()
+}
+
+/** Opens the files that were opened from File Explorer when they couldn't be. */
+async function openPending(): Promise<void> {
+  if (!pendingOpenPaths.length) return
+  const paths = pendingOpenPaths
+  pendingOpenPaths = []
+  await openPaths(paths)
+}
+
+interface SyncSwitch {
+  stop: AbortController
+  /** the books are copied and the library moves: nothing is imported and no book opens */
+  moving: boolean
+}
+
+/** Sync is being turned on or off (switchSync). */
+let syncSwitch: SyncSwitch | null = null
+
+/** What a switch of sync the app was ended in has left is being deleted. */
+let syncLeftovers: Promise<unknown> = Promise.resolve()
+
+/** Where the unfinished copies of books being made in a sync folder are written down, to be deleted at the next start. */
+function unfinishedCopiesPath(): string {
+  return join(app.getPath('userData'), 'unfinished-copies.json')
+}
+
+/**
+ * Turns sync on or off, told of in the library window from the start until the app starts
+ * again; false when the reader stopped it. Quitting waits until it is stopped, or done.
+ */
+async function switchSync(run: (switching: Switching) => Promise<void>): Promise<boolean> {
+  const stop = new AbortController()
+  const current: SyncSwitch = { stop, moving: false }
+  syncSwitch = current
+  const tell = (progress: SyncProgress | null): void => {
+    if (libraryWindow && !libraryWindow.isDestroyed()) libraryWindow.webContents.send(IPC.syncProgress, progress)
+  }
+  let toldAt = 0
+  let done = false
+  tell({ done: 0, total: 0 })
+  try {
+    await syncLeftovers
+    await run({
+      signal: stop.signal,
+      onProgress: (bytes, total) => {
+        if (Date.now() - toldAt < 100) return
+        toldAt = Date.now()
+        tell({ done: bytes, total })
+      },
+      settle: async () => {
+        current.moving = true
+        tell({ done: 1, total: 1, moving: true })
+        await settleForSwitch()
+      }
+    })
+    done = true
+    return true
+  } catch (err) {
+    // the library stays where it is (a sync folder is watched again)
+    if (syncState.enabled) watchSyncedLibrary()
+    if (stop.signal.aborted) return false
+    throw err
+  } finally {
+    syncSwitch = null
+    if (!done) tell(null)
+    if (quitWhenDone) setTimeout(() => app.quit(), 0)
+    else if (done) relaunch()
+    else void openPending()
+  }
+}
+
+/** The library is being replaced (a restore), or moves (sync turned on or off): it must not be changed, nor its books opened. */
+function libraryMoves(): boolean {
+  return restoring || !!syncSwitch?.moving
 }
 
 function suggestedSyncFolder(): string {
@@ -803,38 +883,34 @@ function registerIpc(): void {
       defaultPath: suggestedSyncFolder(),
       properties: ['openDirectory', 'createDirectory']
     }
-    const res = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
-    if (res.canceled || !res.filePaths[0]) return false
-    const chosen = res.filePaths[0]
-    const target = syncTarget(chosen)
+    const testFolder = isTest ? process.env.PAGEWELL_SYNC_FOLDER : undefined
+    const res = testFolder
+      ? { canceled: false, filePaths: [testFolder] }
+      : win
+        ? await dialog.showOpenDialog(win, options)
+        : await dialog.showOpenDialog(options)
+    if (syncSwitch || restoring || res.canceled || !res.filePaths[0]) return false
+    const target = syncTarget(res.filePaths[0])
     if (resolve(target).toLowerCase() === resolve(store.root).toLowerCase()) return false
-    await settleForSwitch()
-    try {
-      const dest = new LibraryStore(target, store.getSettings().language)
-      dest.mergeFrom(store.root, { takeSettings: dest.isEmpty })
-      dest.flushAll()
-    } catch (err) {
-      // the library stays where it is (a sync folder being left is watched again)
-      if (syncState.enabled) watchSyncedLibrary()
-      throw err
-    }
-    writeFileSync(locationFile(), JSON.stringify({ path: target }), 'utf8')
-    relaunch()
-    return true
+    const { language } = store.getSettings()
+    return switchSync(async (switching) => {
+      await moveToFolder(store, target, { note: unfinishedCopiesPath(), language }, switching)
+      writeFileSync(locationFile(), JSON.stringify({ path: target }), 'utf8')
+    })
   })
   ipcMain.handle(IPC.syncDisable, async () => {
     if (!syncState.enabled) {
       rmSync(locationFile(), { force: true })
       return
     }
-    await settleForSwitch()
-    // keep the pre-sync local copy aside and take the current synced library
-    const local = localLibraryPath()
-    if (existsSync(local)) renameSync(local, `${local}.before-sync-${Date.now()}`)
-    // (with the times of its files: which PC read a book last is told by them when sync is on again)
-    cpSync(store.root, local, { recursive: true, preserveTimestamps: true, filter: (src) => !/\.(tmp|corrupt-\d+)$/.test(src) })
-    rmSync(locationFile(), { force: true })
-    relaunch()
+    if (syncSwitch || restoring) return
+    await switchSync(async (switching) => {
+      await bringHome(store, localLibraryPath(), {}, switching)
+      rmSync(locationFile(), { force: true })
+    })
+  })
+  ipcMain.on(IPC.syncCancel, () => {
+    if (!syncSwitch?.moving) syncSwitch?.stop.abort()
   })
   ipcMain.handle(IPC.clearReadingStats, () => {
     store.clearStats()
@@ -868,7 +944,7 @@ function registerIpc(): void {
   })
 
   ipcMain.handle(IPC.importFiles, async (event, paths?: unknown) => {
-    if (restoring) return { added: [], duplicates: [], rejected: [] }
+    if (libraryMoves()) return { added: [], duplicates: [], rejected: [] }
     let files: string[]
     if (paths === undefined || paths === null) {
       const win = senderWindow(event)
@@ -1124,7 +1200,7 @@ let restoredInfo: LibraryHealth['restored']
  * imported, no book opens, and quitting waits until the restore is done.
  */
 let restoring = false
-let quitAfterRestore = false
+let quitWhenDone = false
 
 /** A restore cut short was undone at start-up. */
 let restoreUndone = false
@@ -1317,6 +1393,7 @@ function registerDataIpc(): void {
   ipcMain.handle(IPC.restoreBackup, async (_e, token: unknown) => {
     const file = picked.get(str(token))
     if (!file) return { error: 'notBackup' }
+    if (syncSwitch) return { error: 'busy' }
     picked.delete(str(token))
     const root = store.root
     const language = store.getSettings().language
@@ -1351,7 +1428,7 @@ function registerDataIpc(): void {
       return { books: restoredInfo.books, aside }
     } finally {
       restoring = false
-      if (quitAfterRestore) setTimeout(() => app.quit(), 0)
+      if (quitWhenDone) setTimeout(() => app.quit(), 0)
     }
   })
 }
@@ -1394,6 +1471,7 @@ if (gotLock) {
     // a restore cut short (a crash, a power cut): finish it, or put the library back
     const recovery = finishInterruptedRestore(restoreJournalPath())
     const stuckAt = (root: string): boolean => recovery?.outcome === 'stuck' && resolve(recovery.root).toLowerCase() === resolve(root).toLowerCase()
+    syncLeftovers = Promise.all([finishBringingHome(localLibraryPath()), clearUnfinished(unfinishedCopiesPath())])
     const synced = syncedLibraryPath()
     // a first start speaks the system's language; a library that has one keeps it
     const language = languageFromLocales([app.getLocale(), ...app.getPreferredSystemLanguages()])
@@ -1459,11 +1537,7 @@ if (gotLock) {
       for (const win of allWindows()) win.webContents.send(IPC.settingsChanged, store.getSettings())
     })
 
-    if (pendingOpenPaths.length) {
-      const paths = pendingOpenPaths
-      pendingOpenPaths = []
-      await openPaths(paths)
-    }
+    await openPending()
   })
 
   app.on('window-all-closed', () => {
@@ -1483,10 +1557,12 @@ if (gotLock) {
   })
 
   app.on('before-quit', (event) => {
-    // a restore is replacing the library: quit once it is done, never halfway
-    if (restoring) {
+    // a restore is replacing the library, or it moves: quit once that is done, never halfway
+    // (books being copied are stopped, and their unfinished copies deleted)
+    if (restoring || syncSwitch) {
       event.preventDefault()
-      quitAfterRestore = true
+      quitWhenDone = true
+      syncSwitch?.stop.abort()
       return
     }
     try {

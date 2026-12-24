@@ -10,6 +10,7 @@ import { createBrotliDecompress } from 'zlib'
 import { errorCode, saveFailureOf } from '../shared/data-safety'
 import type { DictionaryError, DictionaryFile, DictionaryId, DictionaryState, LookupResult } from '../shared/dictionary'
 import { type Dictionary, isDamaged, openDictionary } from './dictionary-lookup'
+import { whileHeld } from './while-held'
 
 /** A download that has stopped coming for this long is given up. */
 const STALLED_MS = 30_000
@@ -20,19 +21,6 @@ const HELD_MS = 5000
 
 /** Error codes of a file that can't be written, read or replaced (the others are the network's). */
 const FILE_ERROR = /^E(ACCES|PERM|ROFS|NOSPC|DQUOT|BUSY|MFILE|NFILE|NOENT|EXIST|NOTDIR|ISDIR|IO)$/
-
-/** Does something to a file, and again while another program holds it. */
-async function whileHeld(act: () => Promise<void>, ms: number): Promise<void> {
-  const until = Date.now() + ms
-  for (let wait = 50; ; wait *= 2) {
-    try {
-      return await act()
-    } catch (err) {
-      if (!/^E(BUSY|PERM|ACCES)$/.test(errorCode(err)) || Date.now() + wait > until) throw err
-      await new Promise((done) => setTimeout(done, wait))
-    }
-  }
-}
 
 class DictionaryFailure extends Error {
   constructor(readonly reason: DictionaryError, message: string) {
