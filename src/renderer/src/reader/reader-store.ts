@@ -315,16 +315,19 @@ export function setRightToLeft(rightToLeft: boolean): void {
   persist({ rightToLeft, ...(data.location ? { location: data.location, progress: data.progress } : {}) })
 }
 
-function setAnnotations(annotations: Annotation[]): void {
+/** `removed`: the one of them the reader has just deleted. */
+function setAnnotations(annotations: Annotation[], removed?: string): void {
   useReader.setState((s) => ({ data: { ...s.data, annotations } }))
   engine?.setAnnotations(drawable(annotations))
-  persist({ annotations })
+  persist({ annotations, ...deleted(removed) })
 }
 
-function setBookmarks(bookmarks: Bookmark[]): void {
+function setBookmarks(bookmarks: Bookmark[], removed?: string): void {
   useReader.setState((s) => ({ data: { ...s.data, bookmarks } }))
-  persist({ bookmarks })
+  persist({ bookmarks, ...deleted(removed) })
 }
+
+const deleted = (id: string | undefined): Pick<BookData, 'removedNotes'> => (id ? { removedNotes: { [id]: Date.now() } } : {})
 
 /**
  * Takes in, and saves, what was found out about highlights and bookmarks (their quotes, where
@@ -417,7 +420,10 @@ export function updateAnnotation(id: string, patch: Partial<Annotation>): void {
 }
 
 export function removeAnnotation(id: string): void {
-  setAnnotations(useReader.getState().data.annotations.filter((a) => a.id !== id))
+  setAnnotations(
+    useReader.getState().data.annotations.filter((a) => a.id !== id),
+    id
+  )
   useReader.setState((s) => ({
     activeAnnotation: s.activeAnnotation?.id === id ? null : s.activeAnnotation,
     noteEditor: s.noteEditor?.id === id ? null : s.noteEditor
@@ -435,7 +441,10 @@ export async function toggleBookmark(): Promise<void> {
   const existing = visibleBookmark()
   const { bookmarks } = useReader.getState().data
   if (existing) {
-    setBookmarks(bookmarks.filter((b) => b.id !== existing.id))
+    setBookmarks(
+      bookmarks.filter((b) => b.id !== existing.id),
+      existing.id
+    )
     return
   }
   const snap = await engine.currentBookmark()
@@ -638,7 +647,10 @@ function anchorOf({ id, cfi, earlierCfi }: Mark, where: Placed, key: string): Ma
 }
 
 export function removeBookmark(id: string): void {
-  setBookmarks(useReader.getState().data.bookmarks.filter((b) => b.id !== id))
+  setBookmarks(
+    useReader.getState().data.bookmarks.filter((b) => b.id !== id),
+    id
+  )
 }
 
 export function saveLocation(location: string, progress: number): void {

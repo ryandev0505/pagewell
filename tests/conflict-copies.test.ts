@@ -51,6 +51,11 @@ class PC {
   id(title: string): string {
     return this.store.getState().books.find((b) => b.title === title)!.id
   }
+  /** Deletes highlights as the reader's window does. */
+  unmark(title: string, ...ids: string[]): void {
+    const { annotations } = this.store.getBookData(this.id(title))
+    this.store.saveBookData(this.id(title), { annotations: annotations.filter((a) => !ids.includes(a.id)), removedNotes: Object.fromEntries(ids.map((id) => [id, Date.now()])) })
+  }
   /** The copies still to be read, and those that were. */
   copies(): string[] {
     return filesOf(this.root).filter((path) => conflictCopyOf(basename(path)))
@@ -189,7 +194,7 @@ describe('what only a conflicted copy holds', () => {
     quit(laptop, desktop)
     settle(laptop, desktop, sync(desktop, laptop, base))
     expect(desktop.marks('Alice')).toEqual(['desktop', 'laptop'])
-    desktop.store.saveBookData(desktop.id('Alice'), { annotations: [] })
+    desktop.unmark('Alice', 'desktop', 'laptop')
     desktop.store.deleteCollection(desktop.store.getState().collections[0].id)
     const at = contents(laptop)
     quit(laptop, desktop)
@@ -220,7 +225,7 @@ describe('what only a conflicted copy holds', () => {
     // the laptop reads the copies; then much is deleted on it, and it all syncs
     laptop.open()
     expect(laptop.marks('Alice')).toEqual(['desktop', 'laptop', 'old'])
-    laptop.store.saveBookData(laptop.id('Alice'), { annotations: [highlight('laptop')] })
+    laptop.unmark('Alice', 'old', 'desktop')
     laptop.store.deleteCollection(laptop.store.getState().collections[0].id)
     laptop.store.updateBook(laptop.id('Emma'), { finished: false })
     quit(laptop)
@@ -300,11 +305,60 @@ describe('what only a conflicted copy holds', () => {
     const at = sync(laptop, desktop, base)
     // both read the copy; the laptop has deleted some by then
     laptop.open()
-    laptop.store.saveBookData(laptop.id('Alice'), { annotations: [highlight('laptop')] })
+    laptop.unmark('Alice', 'old', 'desktop')
     desktop.open()
     quit(laptop, desktop)
     settle(laptop, desktop, sync(laptop, desktop, at))
     for (const pc of [laptop, desktop]) expect(pc.marks('Alice'), pc.name).toEqual(['laptop'])
+    quit(laptop, desktop)
+  })
+
+  it('is a note written into a highlight after it was deleted on the other PC', async () => {
+    const { laptop, desktop, base } = await twoPcs()
+    laptop.open()
+    laptop.unmark('Alice', 'old')
+    laptop.quit()
+    desktop.open()
+    desktop.store.saveBookData(desktop.id('Alice'), { annotations: [highlight('old', { note: 'much thought', updatedAt: Date.now() + 1000 })] })
+    desktop.quit()
+    settle(laptop, desktop, sync(laptop, desktop, base))
+    for (const pc of [laptop, desktop]) expect(pc.store.getBookData(pc.id('Alice')).annotations, pc.name).toMatchObject([{ id: 'old', note: 'much thought' }])
+    quit(laptop, desktop)
+  })
+
+  it('a book restored from a backup is not dropped, though the copy says it was removed and its file is late', async () => {
+    const { laptop, desktop, base } = await twoPcs()
+    const backup = readFileSync(join(laptop.root, 'library.json'), 'utf8')
+    laptop.open()
+    const { id, fileName } = laptop.store.getState().books.find((b) => b.title === 'Emma')!
+    const book = readFileSync(join(laptop.root, 'books', fileName))
+    await laptop.store.removeBooks([id])
+    laptop.quit()
+    const at = sync(laptop, desktop, base)
+    desktop.open()
+    desktop.store.createCollection('Made on the desktop')
+    desktop.quit()
+    // the laptop is restored (index.ts restoreBackup): the library of the backup, with what was removed since known
+    laptop.open()
+    const { removed } = laptop.store
+    laptop.store.stopWatching()
+    writeFileSync(join(laptop.root, 'library.json'), backup)
+    laptop.open()
+    laptop.store.knowsOfRemoved(removed)
+    laptop.quit()
+    // the desktop's goes aside, and is read on both before the restored file has come
+    let now = sync(laptop, desktop, at)
+    desktop.open()
+    expect(desktop.titles()).toEqual(['Alice', 'Emma'])
+    desktop.quit()
+    writeFileSync(join(laptop.root, 'books', fileName), book)
+    now = sync(desktop, laptop, now)
+    settle(laptop, desktop, now)
+    for (const pc of [laptop, desktop]) {
+      expect(pc.titles(), pc.name).toEqual(['Alice', 'Emma'])
+      expect(pc.store.getState().collections.map((c) => c.name), pc.name).toEqual(['Made on the desktop'])
+      expect(existsSync(join(pc.root, 'books', fileName)), pc.name).toBe(true)
+    }
     quit(laptop, desktop)
   })
 
@@ -519,7 +573,7 @@ describe('a copy that comes while the app is open', () => {
       execFileSync('icacls', [join(laptop.root, 'data'), '/remove:d', '*S-1-1-0'])
       execFileSync('icacls', [copy, '/remove:d', '*S-1-1-0'])
     }
-    laptop.store.saveBookData(alice, { annotations: [] })
+    laptop.unmark('Alice', 'old', 'theirs')
     laptop.quit()
     laptop.open()
     expect(laptop.copies()).toEqual([])
@@ -558,6 +612,11 @@ describe('a copy that comes while the app is open', () => {
     writeFileSync(join(laptop.root, 'data', `${laptop.id('Emma')}-DESKTOP.json`), JSON.stringify({ annotations: [highlight('theirs')], bookmarks: [] }))
     laptop.store.takeConflictCopies()
     expect(laptop.marks('Emma')).toEqual(['theirs'])
+    // nor one another that waits: the book of the last has come
+    const last = { ...laptop.store.getState().books[0], id: id(13), title: 'Come later', hash: 'later', fileName: '', source: 'librivox:9' }
+    writeFileSync(join(laptop.root, 'library-DESKTOP.json'), JSON.stringify({ version: 1, books: [last], collections: [], settings: {}, stats: { days: {} } }))
+    for (let n = 0; n < 3; n++) laptop.store.takeConflictCopies()
+    expect(laptop.marks('Come later')).toEqual(['a'])
     laptop.quit()
   })
 
