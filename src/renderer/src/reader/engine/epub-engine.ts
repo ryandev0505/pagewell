@@ -41,6 +41,7 @@ import { apostropheFont, bookApostrophes, showApostrophes, takenText, wideInPubl
 import { FixedPageManager } from './fixed-pages'
 import { InkPictures } from './ink-pictures'
 import { chapterStartAt, chapterStartFrom, DrawnThing, firstDrawn, PICTURES, sectionPage, targetIn } from './chapter-starts'
+import { lendFonts } from './lent-fonts'
 import { linkKind, markedLine, markNoteLinks, noteContent, noteElement, NoteNode } from './notes'
 import { cfiOfLetter, placeOfCfi, rangeOf } from './reader-place'
 import { ShownText } from './search-text'
@@ -863,6 +864,7 @@ export class EpubEngine implements ReaderEngine {
    */
   private chapterCss(doc: Document, css: string): string {
     if (this.opts.fixedLayout) return css
+    lendFonts(doc, css)
     const text = doc.body?.textContent ?? ''
     if (this.chinese) return withApostrophes(css, text)
     return this.cjk ? css : withMoreLetters(css, text)

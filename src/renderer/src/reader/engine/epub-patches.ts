@@ -22,6 +22,7 @@ import { Highlight, Underline } from 'marks-pane'
 import { firstDrawn, targetIn } from './chapter-starts'
 import { insertedIn } from './dashes'
 import { rawOffset, SHY, visibleOffset } from './hyphenation'
+import { fontsLent, returnFonts } from './lent-fonts'
 import { tokenOffsets } from './text-ranges'
 
 function splitTextNodeIntoRanges(node: Node): Range[] {
@@ -364,7 +365,7 @@ function patchPlaceAfterFonts(): void {
       const doc = this.document
       // the faces are known only once the stylesheet that declares them is in
       const style = (): CSSStyleSheet | null | undefined => (doc?.getElementById(READER_STYLE_ID) as HTMLStyleElement | null)?.sheet
-      const loading = whenImportsArrive(style, nextFrameOrSoon)
+      const loading = Promise.all([whenImportsArrive(style, nextFrameOrSoon), doc && fontsLent(doc)])
         .then(() => loadTextFonts(doc))
         .finally(() => layOutText(doc))
       await fontsSettled(doc?.fonts, nextFrameOrSoon, Promise.race([loading, gone]))
@@ -388,14 +389,18 @@ function patchPlaceAfterFonts(): void {
   }
   const destroyView = proto.destroy
   proto.destroy = function (this: ViewProto) {
+    const doc = this.document
     destroyView.call(this)
+    returnFonts(doc)
     this.takeAway?.()
     this.showing = undefined
   }
   const views = (Views as unknown as { prototype: { destroy(view: ViewProto): void } }).prototype
   const destroy = views.destroy
   views.destroy = function (view) {
+    const doc = view.document
     destroy.call(this, view)
+    returnFonts(doc)
     view.takeAway?.()
   }
 }
