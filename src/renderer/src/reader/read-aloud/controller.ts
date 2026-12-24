@@ -661,7 +661,8 @@ class ReadAloudController {
   private follow(block: number, at: number): void {
     const engine = epub()
     const chapter = this.chapter
-    if (!engine || !chapter || this.moving || !this.refresh()) return
+    // (a page the reader is turning to is theirs: turned back to these words, it never stayed)
+    if (!engine || !chapter || this.moving || engine.readerMoving || !this.refresh()) return
     const range = blockRange(this.chapter!, block, at, at + 1)
     if (!range) return
     // a scrolled page is scrolled on before the words read reach its last quarter (and the bar)
@@ -698,10 +699,11 @@ class ReadAloudController {
     }
     const went = place !== this.lastPlace
     this.lastPlace = place
-    if (this.moving) return
+    const byReader = !!epub()?.readerMoving
+    if (this.moving && !byReader) return
     // a page turned or scrolled by reading aloud tells where it is a moment later (scrolling, a
     // while later: as the book's pages actually are, vertical lines turning even in scroll view)
-    if (Date.now() - this.movedAt < (epub()?.scrolled ? 1500 : 400)) return
+    if (!byReader && Date.now() - this.movedAt < (epub()?.scrolled ? 1500 : 400)) return
     if (went) this.strayed = true
     if (useReadAloud.getState().phase !== 'playing' || !this.chapter || this.inView(this.index)) return
     void this.start(this.startAgain())

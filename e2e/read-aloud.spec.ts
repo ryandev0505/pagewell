@@ -388,6 +388,32 @@ test.describe.serial('Pagewell read aloud', () => {
     await reader.close()
   })
 
+  // The page is told of a moment after it is turned; a word read in that moment, no longer on the
+  // page, turned it back
+  test('pages turned while it reads stay turned, however often and whenever', async () => {
+    const reader = await openBook('Wonderland', { msPerChar: 4 })
+    await goToChapter(reader, 'CHAPTER II.')
+    await reader.keyboard.press('Control+Shift+U')
+    await expect.poll(async () => (await aloud(reader)).sentence?.index ?? -1).toBeGreaterThanOrEqual(0)
+    const at = (): Promise<{ section: number; left: number }> =>
+      reader.evaluate(() => {
+        const engine = (window as any).__folioReader.getEngine()
+        return { section: engine.pagesInView().start.index, left: engine.rendition.manager.container.scrollLeft }
+      })
+    const back: string[] = []
+    for (let i = 0; i < 24; i++) {
+      const before = await at()
+      await reader.keyboard.press('ArrowRight')
+      // (the voice, quick as it is, can only have gone on from there)
+      await reader.waitForTimeout(60 + ((i * 37) % 200))
+      const after = await at()
+      if (after.section < before.section || (after.section === before.section && after.left <= before.left)) back.push(`${i}: ${JSON.stringify([before, after])}`)
+    }
+    expect(back).toEqual([])
+    expect((await aloud(reader)).phase).toBe('playing')
+    await reader.close()
+  })
+
   test('type made larger, which moves the sentence being read to a later page: it is read on from, not the top of the page', async () => {
     const reader = await openBook('Wonderland', { msPerChar: 60 })
     await goToChapter(reader, 'CHAPTER I.')
