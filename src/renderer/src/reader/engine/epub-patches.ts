@@ -326,14 +326,26 @@ interface ViewProto {
   takeAway?: () => void
   /** the showing on its way, while it is */
   showing?: Promise<ViewProto>
-  layout: { name: string }
+  layout: PageLayout
+  /** the size of page its text was last set for, once it has been */
+  setFor?: string
   settings: { flow?: string }
   /** the marks drawn over the chapter, if it has any */
   pane?: { render(): void }
   load(contents: string): Promise<unknown>
   onLoad(event: unknown, promise: unknown): void
-  setLayout(layout: { name: string }): void
+  setLayout(layout: PageLayout): void
 }
+
+/** epub.js's layout: the columns a chapter is set in. */
+interface PageLayout {
+  name: string
+  columnWidth?: number
+  gap?: number
+  height?: number
+  divisor?: number
+}
+const sizeOf = ({ columnWidth, gap, height, divisor }: PageLayout): string => [columnWidth, gap, height, divisor].join()
 
 /**
  * A chapter is shown once its text is set in its fonts. One that is taken away before that
@@ -356,8 +368,10 @@ function patchPlaceAfterFonts(): void {
   // follow the window: what depends on where its text falls is done again for it.
   proto.setLayout = function (this: ViewProto, layout) {
     setLayout.call(this, layout)
-    if (!this.contents?.onTypeSet || !this.document || isHeld(this.document)) return
-    this.contents.onTypeSet()
+    // (epub.js sets the layout anew at every turn of a page, too)
+    if (!this.setFor || this.setFor === sizeOf(layout)) return
+    this.setFor = sizeOf(layout)
+    this.contents?.onTypeSet?.()
     this.expand()
   }
   // (its marks are put on before that, and drawn after: where they are isn't known till then)
@@ -399,6 +413,7 @@ function patchPlaceAfterFonts(): void {
       layOutText(doc)
       // the chapter is set in its type: what depends on where its text falls is done now
       this.contents?.onTypeSet?.()
+      this.setFor = sizeOf(this.layout)
       // the chapter is wider now; size its frame before the page is placed in it
       this.expand()
       this.pane?.render()

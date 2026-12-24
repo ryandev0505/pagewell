@@ -211,6 +211,38 @@ test.describe.serial('Pagewell background work', () => {
     await closeReader(marked.page)
   })
 
+  // epub.js gives a chapter its layout anew at every turn, and where its text falls was worked out
+  // again each time (another size of page does need that: reader-place.spec)
+  test('turning a page works nothing out again', async () => {
+    const id = await ctx.library.evaluate(async () => (await window.folio.getLibrary()).books.find((b) => b.title.includes('西遊記'))!.id)
+    await ctx.library.evaluate((id) => window.folio.saveBookData(id, { chinese: { asked: true } } as never), id)
+    const reader = await openReader(ctx.app, ctx.library, '西遊記')
+    await waitReady(reader)
+    const place = (): Promise<string> => reader.evaluate(() => (window as any).__folioReader.useReader.getState().relocation.location)
+    await reader.evaluate(async () => {
+      const { getEngine, useReader } = (window as any).__folioReader
+      await getEngine().goToToc(useReader.getState().toc[0])
+    })
+    await reader.waitForTimeout(500)
+    await reader.evaluate(() => {
+      const [contents] = (window as any).__folioReader.getEngine().rendition.getContents()
+      const set = contents.onTypeSet
+      ;(window as any).__set = 0
+      contents.onTypeSet = () => {
+        ;(window as any).__set++
+        set.call(contents)
+      }
+    })
+    const times = (): Promise<number> => reader.evaluate(() => (window as any).__set)
+    for (let i = 0; i < 4; i++) {
+      const here = await place()
+      await reader.keyboard.press('ArrowRight')
+      await expect.poll(place).not.toBe(here)
+    }
+    expect(await times()).toBe(0)
+    await closeReader(reader)
+  })
+
   // Read anew for each chapter, the faces had the size of every character worked out again: half a
   // second at every chapter of a Chinese novel. What a chapter keeps after it is gone, all its
   // text would be kept by.
