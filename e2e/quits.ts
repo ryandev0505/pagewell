@@ -1,7 +1,7 @@
 // Opens a book, closes its window and quits, over and over; tells how far a quit that never ends got.
 // npx tsx quits.ts <root> <seconds> <lane> [wait ms between the reader's close and the quit]
 import { execSync } from 'child_process'
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'fs'
+import { cpSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 const [, seconds, lane, gap = '0'] = process.argv.slice(2)
@@ -47,13 +47,16 @@ function askAgain(dir: string): void {
 }
 void (async () => {
   let rounds = 0, bad = 0
-  const dir = mkdtempSync(join(tmpdir(), 'pagewell-quits-'))
-  const first = await launchApp(dir, env)
+  const made = mkdtempSync(join(tmpdir(), 'pagewell-quits-'))
+  const first = await launchApp(made, env)
   await importFixtures(first.library, ['alice.epub'])
   await first.app.close()
   while (Date.now() < until && bad < 3) {
     rounds++
     const file = join(dir, `quit-${rounds}.log`)
+    // (a book never opened before, as in the test that hung: its pages are being counted)
+    const dir = mkdtempSync(join(tmpdir(), 'pagewell-quits-'))
+    cpSync(made, dir, { recursive: true })
     askAgain(dir)
     const { app, library } = await launchApp(dir, env)
     const pid = app.process().pid
