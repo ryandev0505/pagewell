@@ -86,6 +86,23 @@ function asked(question: () => Promise<unknown>): Promise<string> {
 }
 
 /**
+ * Has an app quit by its own message, as its menu does. Playwright gives the order over Node's
+ * debugger, which breaks into whatever the main process is doing: begun inside a clearTimeout, it
+ * left Node's timers broken, and the app behind an error box that waits for a click (one quit in
+ * 300; of 2,900 by the app's own message, none).
+ */
+async function quitByMessage(app: ElectronApplication, byPlaywright: () => Promise<void>): Promise<void> {
+  const page = app.windows().find((p) => !p.isClosed())
+  if (page) {
+    const gone = new Promise<true>((done) => app.once('close', () => done(true)))
+    // (the page goes with the app, and may not answer)
+    void page.evaluate(() => (window as any).folio.quit()).catch(() => undefined)
+    if (await Promise.race([gone, new Promise<false>((done) => setTimeout(done, 5000, false))])) return
+  }
+  await byPlaywright()
+}
+
+/**
  * An app that doesn't quit would keep its test, then the worker, until both run out of time, and
  * what went wrong before it would never be said. It is ended instead, its test fails, and what of
  * it still answered is told: a page that hangs keeps its window, a main process that hangs all.
@@ -94,7 +111,7 @@ function endIfItStays(app: ElectronApplication): void {
   const quit = app.close.bind(app)
   app.close = async () => {
     const pages = app.windows()
-    const gone = quit()
+    const gone = quitByMessage(app, quit)
     let timer: NodeJS.Timeout | undefined
     const late = new Promise<true>((done) => (timer = setTimeout(done, QUIT_MS, true)))
     const stays = await Promise.race([gone, late]).finally(() => clearTimeout(timer))
