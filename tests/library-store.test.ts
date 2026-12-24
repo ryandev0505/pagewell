@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -319,6 +319,155 @@ describe('LibraryStore reading saves', () => {
     vi.advanceTimersByTime(READING_SAVE_MS)
     expect(saved()).toBe(0.6)
     expect(JSON.parse(readFileSync(path, 'utf8')).books[0].title).toBe('Renamed on the other PC')
+  })
+
+  describe("when another PC's library.json has just come, and isn't told of yet", () => {
+    const path = (): string => join(dir, 'library.json')
+    const read = (): any => JSON.parse(readFileSync(path(), 'utf8')) // eslint-disable-line @typescript-eslint/no-explicit-any
+    /** The other PC renames the first book, and its file comes. */
+    function renamedElsewhere(): void {
+      const json = read()
+      json.books[0].title = 'Renamed on the other PC'
+      writeFileSync(path(), JSON.stringify(json))
+    }
+
+    for (const how of ['its time comes', 'a reader closes', 'the app quits']) {
+      it(`reading saved as ${how} is added to it, not written over it`, async () => {
+        const { store, id } = await oneBook()
+        const told = vi.fn()
+        store.watchExternalChanges(told)
+        vi.useFakeTimers()
+        store.updateProgress(id, 0.6)
+        store.addReadingTime(15, new Date(2026, 11, 13), id)
+        renamedElsewhere()
+        if (how === 'its time comes') vi.advanceTimersByTime(READING_SAVE_MS)
+        else if (how === 'a reader closes') store.flushReading()
+        else store.flushAll()
+        expect(read().books[0]).toMatchObject({ title: 'Renamed on the other PC', progress: 0.6 })
+        expect(read().stats.days['2026-12-13']).toBe(15)
+        expect(store.getBook(id)?.title).toBe('Renamed on the other PC')
+        // (the windows are told: the watcher would find nothing new in the file)
+        expect(told).toHaveBeenCalledWith({ library: true })
+        store.stopWatching()
+      })
+    }
+
+    it("the size of a window that closes doesn't write over it either", async () => {
+      const { store, id } = await oneBook()
+      store.watchExternalChanges(() => undefined)
+      renamedElsewhere()
+      store.takeWhatCame()
+      store.updateSettings({ readerBounds: { x: 0, y: 0, width: 900, height: 700 } } as never)
+      store.flushReading()
+      expect(read().books[0].title).toBe('Renamed on the other PC')
+      expect(read().settings.readerBounds.width).toBe(900)
+      expect(store.getBook(id)?.title).toBe('Renamed on the other PC')
+      store.stopWatching()
+    })
+
+    it('books being added meanwhile are kept', async () => {
+      const { store, id } = await oneBook()
+      store.watchExternalChanges(() => undefined)
+      const more = ['a', 'b', 'c', 'd'].map((name) => file(`${name}.epub`, name))
+      const adding = store.importFiles(more)
+      await vi.waitUntil(() => store.getState().books.length === 2, { interval: 0 })
+      renamedElsewhere()
+      store.updateProgress(id, 0.6)
+      store.flushReading()
+      expect((await adding).added).toHaveLength(4)
+      expect(read().books).toHaveLength(5)
+      expect(store.getState().books).toHaveLength(5)
+      // ...and so is what came
+      expect(store.getBook(id)?.title).toBe('Renamed on the other PC')
+      expect(read().books.find((b: { id: string }) => b.id === id).title).toBe('Renamed on the other PC')
+      store.stopWatching()
+    })
+  })
+
+  describe('a folder of books is added', () => {
+    const path = (): string => join(dir, 'library.json')
+    const names = Array.from({ length: 45 }, (_, i) => `Book ${String(i).padStart(2, '0')}`)
+    /** The folder's import, and what the other PC does once so many of its books are in. */
+    async function add(store: LibraryStore, after: number, elsewhere: () => void): Promise<void> {
+      const adding = store.importFiles(names.map((name) => file(`${name}.epub`, name)))
+      const have = store.getState().books.length
+      await vi.waitUntil(() => store.getState().books.length >= have + after, { interval: 0 })
+      elsewhere()
+      store.takeWhatCame()
+      expect((await adding).added).toHaveLength(names.length)
+    }
+    const added = (store: LibraryStore): string[] =>
+      store
+        .getState()
+        .books.filter((b) => names.includes(b.title))
+        .sort((a, b) => a.order - b.order)
+        .map((b) => b.title)
+
+    it('an older library.json that comes meanwhile takes none away, and they stand in their order', async () => {
+      const { store } = await oneBook()
+      store.watchExternalChanges(() => undefined)
+      const older = JSON.parse(readFileSync(path(), 'utf8'))
+      older.collections = [{ id: 'theirs', name: 'Theirs', bookIds: [], createdAt: 1 }]
+      await add(store, 30, () => writeFileSync(path(), JSON.stringify(older)))
+      expect(added(store)).toEqual(names)
+      expect(new Set(store.getState().books.map((b) => b.order)).size).toBe(names.length + 1)
+      const saved = JSON.parse(readFileSync(path(), 'utf8'))
+      expect(saved.books).toHaveLength(names.length + 1)
+      expect(saved.collections).toHaveLength(1)
+      // ...and once they are in, one the other PC removes stays removed
+      saved.books = saved.books.filter((b: { title: string }) => b.title !== 'Book 44')
+      writeFileSync(path(), JSON.stringify(saved))
+      store.takeWhatCame()
+      expect(added(store)).toHaveLength(names.length - 1)
+      store.stopWatching()
+    })
+
+    it('one the other PC has added too is there once', async () => {
+      const { store } = await oneBook()
+      store.watchExternalChanges(() => undefined)
+      await add(store, 10, () => {
+        const json = JSON.parse(readFileSync(path(), 'utf8'))
+        const mine = store.getState().books.find((b) => b.title === 'Book 03')!
+        json.books.push({ ...mine, id: '11111111-1111-4111-8111-111111111111', fileName: '11111111-1111-4111-8111-111111111111.epub' })
+        writeFileSync(path(), JSON.stringify(json))
+      })
+      expect(store.getState().books.filter((b) => b.title === 'Book 03')).toHaveLength(1)
+      store.stopWatching()
+    })
+
+    it("a library.json that can't be written is tried now and then, not at every book", async () => {
+      const { store } = await oneBook()
+      const write = vi.spyOn(store as unknown as { writeJson(path: string, data: unknown): boolean }, 'writeJson').mockReturnValue(false)
+      await store.importFiles(names.map((name) => file(`${name}.epub`, name)))
+      expect(write.mock.calls.length).toBeLessThanOrEqual(3)
+      write.mockRestore()
+      // (kept until they are written)
+      const other = JSON.parse(readFileSync(path(), 'utf8'))
+      writeFileSync(path(), JSON.stringify({ ...other, version: 1, collections: [] }, null, 1))
+      expect(store.reloadLibrary()).toBe(true)
+      expect(added(store)).toEqual(names)
+    })
+  })
+
+  it('a library that opened read-only is written again once its file can be read, with the books added meanwhile', async () => {
+    const { store, id } = await oneBook()
+    const path = join(dir, 'library.json')
+    const good = readFileSync(path, 'utf8')
+    await store.close()
+    // (a folder in its place can't be read as a file, however long it is tried)
+    rmSync(path)
+    mkdirSync(path)
+    const again = new LibraryStore(dir, undefined, { readRetryMs: 0 })
+    await again.importFiles([file('Added.epub', 'added')])
+    rmSync(path, { recursive: true })
+    writeFileSync(path, good.replace('"Book"', '"Renamed on the other PC"'))
+    expect(again.reloadLibrary()).toBe(true)
+    expect(again.getState().books.map((b) => b.title).sort()).toEqual(['Added', 'Renamed on the other PC'])
+    again.createCollection('Shelf', [id])
+    again.flushAll()
+    const saved = JSON.parse(readFileSync(path, 'utf8'))
+    expect(saved.collections).toHaveLength(1)
+    expect(saved.books).toHaveLength(2)
   })
 
   it('writes reading time within a while too', async () => {
