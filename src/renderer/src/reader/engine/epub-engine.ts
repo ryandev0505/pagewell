@@ -1662,6 +1662,7 @@ export class EpubEngine implements ReaderEngine {
     }
     this.progress = relocation.progress
     this.opts.events.onRelocate(relocation)
+    if (!this.readerMoves) this.readerMovesUntil = 0
   }
 
   /** how far the book is read at the place shown, 0 to 1 */
@@ -1730,21 +1731,43 @@ export class EpubEngine implements ReaderEngine {
     const rendition = this.rendition
     if (!rendition) return
     if (rendition.manager) {
-      void rendition[way]()
+      void this.byReader(rendition[way]())
       return
     }
     void rendition.started.then(() => {
-      if (this.rendition === rendition && !this.destroyed) void rendition[way]()
+      if (this.rendition === rendition && !this.destroyed) void this.byReader(rendition[way]())
     })
   }
 
+  /** the reader's own moves on their way, and until when the last of them is waited for */
+  private readerMoves = 0
+  private readerMovesUntil = 0
+
+  /**
+   * Whether the reader has turned to another page, or gone to one, that hasn't been told of yet:
+   * it is a moment after it is shown. (One that goes nowhere, at the end of the book, never is.)
+   */
+  get readerMoving(): boolean {
+    return Date.now() < this.readerMovesUntil
+  }
+
+  private async byReader(move: Promise<unknown>): Promise<void> {
+    this.readerMoves++
+    this.readerMovesUntil = Date.now() + 1500
+    try {
+      await move
+    } finally {
+      this.readerMoves--
+    }
+  }
+
   async goTo(location: string): Promise<void> {
-    await this.goToPlace(location)
+    await this.byReader(this.goToPlace(location))
   }
 
   async goToToc(item: TocItem): Promise<void> {
     try {
-      await this.goToPlace(item.target)
+      await this.byReader(this.goToPlace(item.target))
     } catch {
       this.moved = true
       const index = this.spineIndexOf(item.target)
