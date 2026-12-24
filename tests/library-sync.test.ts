@@ -158,6 +158,108 @@ describe('library folder sync', () => {
   })
 })
 
+describe('what another PC saves in the moment an edit made here waits to be written', () => {
+  const note = (id: string): Annotation => ({ id, color: 'yellow', cfi: `epubcfi(/6/8!/4/${id.length}${id.charCodeAt(0)}/1:0)`, text: `words of ${id}`, createdAt: 1, updatedAt: 1 })
+  /** The library both have open, with two books, two shelves and a highlight. */
+  async function open(): Promise<{ here: LibraryStore; there: () => LibraryStore; told: string[]; one: string; two: string }> {
+    const here = new LibraryStore(pcA)
+    const { added } = await here.importFiles([file('One.epub', 'one'), file('Two.epub', 'two')])
+    const [one, two] = added.map((b) => b.id)
+    here.createCollection('Kept', [one])
+    here.createCollection('Deleted here', [one])
+    here.saveBookData(one, { annotations: [note('old'), note('deleted here')] })
+    here.flushAll()
+    const told: string[] = []
+    here.watchExternalChanges((change) => told.push(change.bookId ?? 'library'))
+    return { here, there: () => new LibraryStore(pcA), told, one, two }
+  }
+
+  it('is not written over: a book, a shelf, a book put on a shelf, a finished mark', async () => {
+    const { here, there, told, one, two } = await open()
+    // the edit here, which waits a quarter of a second
+    here.updateBook(one, { title: 'Renamed here' })
+    here.deleteCollection(here.getState().collections[1].id)
+    const other = there()
+    const { added } = await other.importFiles([file('Three.epub', 'three')])
+    other.createCollection('Made there', [two])
+    other.addToCollection(other.getState().collections[0].id, [two])
+    other.updateBook(two, { finished: true, finishedAt: 7 })
+    other.flushAll()
+    here.flushLibrary()
+    here.stopWatching()
+    for (const { books, collections } of [here.getState(), new LibraryStore(pcA).getState()]) {
+      expect(books.map((b) => b.title).sort()).toEqual(['Renamed here', 'Three', 'Two'])
+      expect(books.find((b) => b.id === two)).toMatchObject({ finished: true, finishedAt: 7 })
+      expect(collections.map((c) => [c.name, c.bookIds])).toEqual([
+        ['Kept', [one, two]],
+        ['Made there', [two]]
+      ])
+    }
+    expect(added).toHaveLength(1)
+    expect(told).toContain('library')
+  })
+
+  it('is not written over: a highlight; one deleted here stays deleted', async () => {
+    const { here, there, told, one } = await open()
+    here.saveBookData(one, { annotations: [note('old'), note('here')] })
+    const other = there()
+    other.saveBookData(one, { annotations: [...other.getBookData(one).annotations, note('there')], bookmarks: [{ id: 'b', cfi: 'epubcfi(/6/2)', createdAt: 1 }] as BookData['bookmarks'] })
+    other.flushAll()
+    here.flushBookData(one)
+    here.stopWatching()
+    for (const store of [here, new LibraryStore(pcA)]) {
+      expect(store.getBookData(one).annotations.map((a) => a.id).sort()).toEqual(['here', 'old', 'there'])
+      expect(store.getBookData(one).bookmarks).toHaveLength(1)
+    }
+    expect(told).toContain(one)
+  })
+
+  it('an edit that could not be saved is not lost to it either, and is saved with it later', async () => {
+    const { here, there, one, two } = await open()
+    // (nothing can be written: the drive is full, say)
+    mkdirSync(join(pcA, 'library.json.tmp'))
+    here.updateBook(one, { title: 'Renamed here' })
+    here.flushLibrary()
+    expect(here.getHealth().saveFailure).toBeDefined()
+    rmSync(join(pcA, 'library.json.tmp'), { recursive: true })
+    const other = there()
+    await other.importFiles([file('Three.epub', 'three')])
+    other.updateBook(two, { title: 'Renamed there' })
+    other.flushAll()
+    here.reloadLibrary()
+    expect(here.getBook(one)!.title).toBe('Renamed here')
+    expect(here.retrySave()).toBe(true)
+    here.stopWatching()
+    const titles = new LibraryStore(pcA).getState().books.map((b) => b.title)
+    expect(titles).toContain('Renamed here')
+    expect(titles).toContain('Three')
+  })
+
+  it('is not written over by the last save, once the folder is no longer watched', async () => {
+    const { here, there, one } = await open()
+    here.stopWatching()
+    const other = there()
+    await other.importFiles([file('Three.epub', 'three')])
+    other.saveBookData(one, { annotations: [note('there')] })
+    other.flushAll()
+    // (the app quits: all is saved once more)
+    here.flushAll()
+    expect(new LibraryStore(pcA).getState().books.map((b) => b.title)).toContain('Three')
+    expect(new LibraryStore(pcA).getBookData(one).annotations.map((a) => a.id)).toEqual(['there'])
+  })
+
+  it('a book removed here meanwhile stays removed', async () => {
+    const { here, there, one, two } = await open()
+    await here.removeBooks([one])
+    const other = there()
+    other.updateBook(two, { title: 'Renamed there' })
+    other.flushAll()
+    here.flushLibrary()
+    here.stopWatching()
+    expect(new LibraryStore(pcA).getState().books.map((b) => b.id)).toEqual([two])
+  })
+})
+
 describe('turning sync on where both libraries have the book', () => {
   const mark = (id: string, more: Partial<Annotation> = {}): Annotation => ({ id, color: 'yellow', cfi: `epubcfi(/6/4!/4/${id})`, text: `words of ${id}`, createdAt: 1, updatedAt: 1, ...more })
   const dataFile = (root: string, id: string): string => join(root, 'data', `${id}.json`)
