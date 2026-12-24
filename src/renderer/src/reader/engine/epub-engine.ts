@@ -70,6 +70,7 @@ import {
 import { CREDIT_ATTR, HEADING_ATTR, markUnindented, prepareChineseChapter } from '../chinese-paragraphs'
 import { type Headings, pickHeadings, type TextHeading, textHeadings } from '../text-headings'
 import { markPage } from '../page-marks'
+import { followFinger } from '../touch'
 import { PG_LICENCE_TITLE } from '../../lib/txt'
 import type {
   BookMetadata,
@@ -853,8 +854,11 @@ export class EpubEngine implements ReaderEngine {
 
   /** The reader's style for a chapter: the type and colours of a book that reflows, the ground of a fixed page. */
   private readerCss(scrolled = this.settings.scrolled): string {
-    if (this.opts.fixedLayout) return buildFixedCss(this.theme)
-    return buildEpubCss(this.settings, this.theme, scrolled, this.chineseParagraphs(), this.chinese)
+    const css = this.opts.fixedLayout
+      ? buildFixedCss(this.theme)
+      : buildEpubCss(this.settings, this.theme, scrolled, this.chineseParagraphs(), this.chinese)
+    // (a finger turns the pages: the browser, which would scroll, leaves it to the reader)
+    return scrolled ? css : `${css}\n:root { touch-action: none; }`
   }
 
   /**
@@ -999,6 +1003,7 @@ export class EpubEngine implements ReaderEngine {
       },
       { passive: false }
     )
+    followFinger(doc, (e) => this.opts.events.onTouch(e))
     doc.addEventListener('contextmenu', (e) => this.handleContextMenu(e, contents))
     doc.addEventListener('copy', (e) => copyWords(e, doc))
     // a selection made with the mouse keeps whole words ("sit|ting" → "sitting")

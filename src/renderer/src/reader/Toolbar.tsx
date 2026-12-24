@@ -1,4 +1,4 @@
-import type { RefObject } from 'react'
+import { type RefObject, useRef } from 'react'
 import { showToast } from '../components/Dialogs'
 import {
   IconBookmark,
@@ -41,6 +41,7 @@ export function Toolbar({ refs, title, bookmarked, onHoverChange }: ToolbarProps
   const panel = useReader((s) => s.panel)
   const notesOpen = useReader((s) => s.notesOpen)
   const chromeVisible = useReader((s) => s.chromeVisible)
+  const pressedHidden = useRef(false)
   const ready = useReader((s) => s.status === 'ready')
   const book = useReader((s) => s.book)
   // reading aloud: a book read on and on, or a PDF's page
@@ -113,6 +114,13 @@ export function Toolbar({ refs, title, bookmarked, onHoverChange }: ToolbarProps
       className={`reader-toolbar drag${chromeVisible ? '' : ' idle'}`}
       onMouseEnter={() => onHoverChange(true)}
       onMouseLeave={() => onHoverChange(false)}
+      // hidden, its buttons can't be seen: a finger put down on one only shows them
+      onPointerDownCapture={(e) => (pressedHidden.current = e.pointerType === 'touch' && !chromeVisible)}
+      onClickCapture={(e) => {
+        if (!pressedHidden.current) return
+        pressedHidden.current = false
+        e.stopPropagation()
+      }}
     >
       <button className="tb-btn back-btn" title={t('backToLibrary')} aria-label={t('backToLibrary')} onClick={() => void window.folio.showLibrary()}>
         <IconGoBack />

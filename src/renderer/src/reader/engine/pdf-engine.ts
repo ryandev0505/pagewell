@@ -80,6 +80,7 @@ export class PdfEngine implements ReaderEngine {
   private place = 1
   private destroyed = false
   private resizeObserver: ResizeObserver | null = null
+  private sizeObserver: ResizeObserver | null = null
   private scaleValue: string
   private texts = new Map<number, PageText>()
 
@@ -168,6 +169,10 @@ export class PdfEngine implements ReaderEngine {
     this.installInteractions()
     this.resizeObserver = new ResizeObserver(() => this.resize())
     this.resizeObserver.observe(container)
+    // (larger than the window, it is moved about under a finger, not turned: reader.css)
+    this.sizeObserver = new ResizeObserver(() => this.scroller.classList.toggle('larger', this.larger))
+    this.sizeObserver.observe(this.viewerEl)
+    this.sizeObserver.observe(this.scroller)
 
     void this.loadMetadata(pdf)
     await this.loadOutline(pdf)
@@ -616,6 +621,11 @@ export class PdfEngine implements ReaderEngine {
     return this.scroller.scrollHeight > this.scroller.clientHeight + 4
   }
 
+  /** Whether the page is larger than the window, in either direction. */
+  get larger(): boolean {
+    return this.overflows || this.scroller.scrollWidth > this.scroller.clientWidth + 4
+  }
+
   canScrollFurther(direction: 1 | -1): boolean {
     const s = this.scroller
     return direction > 0 ? s.scrollTop + s.clientHeight < s.scrollHeight - 2 : s.scrollTop > 2
@@ -747,6 +757,7 @@ export class PdfEngine implements ReaderEngine {
   destroy(): void {
     this.destroyed = true
     this.resizeObserver?.disconnect()
+    this.sizeObserver?.disconnect()
     try {
       this.viewer?.cleanup()
     } catch {
