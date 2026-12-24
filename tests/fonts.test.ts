@@ -8,6 +8,8 @@ import {
   bundledFamilyCssUrl,
   bundledFamilySlug,
   bundledFontImports,
+  LENT_FAMILIES,
+  lentFamilies,
   engineSettings,
   fontChoice,
   fontCss,
@@ -399,16 +401,17 @@ describe("a chapter's bundled fonts", () => {
     const css = buildEpubCss(settings, theme, false, false, true)
     expect(imports(css)).toEqual([
       '@import url("fonts/folio-fonts-charis.css");',
-      '@import url("fonts/folio-fonts-noto-serif-tc.css");',
       '@import url("fonts/folio-fonts-punctuation-serif-tc.css");'
     ])
-    expect(css.split('\n').slice(0, 3)).toEqual(imports(css))
-    expect(imports(buildEpubCss({ ...settings, fontFamily: 'huninn' }, theme, false, false, true))).toContain(
-      '@import url("fonts/folio-fonts-huninn.css");'
-    )
+    expect(css.split('\n').slice(0, 2)).toEqual(imports(css))
+    // the Chinese ones, a hundred files each, are the window's, lent to the chapter
+    expect(lentFamilies(css)).toEqual(['Folio Noto Serif TC'])
+    const huninn = buildEpubCss({ ...settings, fontFamily: 'huninn' }, theme, false, false, true)
+    expect(lentFamilies(huninn)).toEqual(['Folio Huninn'])
+    expect(imports(huninn).join()).not.toContain('huninn')
     // a Windows font needs none of them
     expect(imports(buildEpubCss({ ...settings, fontFamily: 'mingliu' }, theme, false, false, true))).toEqual([])
-    // every family the style names comes with Pagewell, and is imported, whatever the font and the characters
+    // every family the style names comes with Pagewell, and is imported or lent, whatever the font and the characters
     for (const choice of FONT_CHOICES) {
       for (const script of ['hant', 'hans'] as const) {
         for (const chinese of [false, true]) {
@@ -416,7 +419,9 @@ describe("a chapter's bundled fonts", () => {
           const style = buildEpubCss(reading, theme, false, chinese, chinese)
           const named = [...new Set(Array.from(style.matchAll(/'(Folio [^']+)'/g), (m) => m[1]))]
           for (const family of named) expect(BUNDLED_FAMILIES).toContain(family)
-          expect(imports(style).sort()).toEqual(named.map((family) => `@import url("${bundledFamilyCssUrl(family)}");`).sort())
+          const own = named.filter((family) => !LENT_FAMILIES.includes(family))
+          expect(imports(style).sort()).toEqual(own.map((family) => `@import url("${bundledFamilyCssUrl(family)}");`).sort())
+          expect(lentFamilies(style).sort()).toEqual(named.filter((family) => LENT_FAMILIES.includes(family)).sort())
         }
       }
     }

@@ -583,14 +583,20 @@ export function bundledFamilyCssUrl(family: string, part: '' | '-more' = ''): st
   return typeof document === 'undefined' ? file : new URL(file, document.baseURI).href
 }
 
+/** The large ones, a hundred files each: lent to each chapter (lent-fonts.ts) and not imported by it. */
+export const LENT_FAMILIES: readonly string[] = ['Folio Huninn', 'Folio Noto Sans TC', 'Folio Noto Serif TC', 'Folio Noto Sans SC', 'Folio Noto Serif SC']
+
+/** Those that a style names. */
+export const lentFamilies = (css: string): string[] => LENT_FAMILIES.filter((family) => css.includes(`'${family}'`))
+
 /**
  * The @imports of the bundled fonts the reader's style for a chapter names (never a book's
- * own CSS), and of no others: only families from BUNDLED_FAMILIES, by their names. Every
+ * own CSS), and of no others, the lent ones apart: only families from BUNDLED_FAMILIES, by their names. Every
  * family's faces in every chapter (556 of them, most slices of the Chinese fonts) left about
  * 2 MB in the reader for each chapter laid out, which no garbage collection gave back.
  */
 export function bundledFontImports(css: string): string[] {
-  return BUNDLED_FAMILIES.filter((family) => css.includes(`'${family}'`)).flatMap((family) => {
+  return BUNDLED_FAMILIES.filter((family) => css.includes(`'${family}'`) && !LENT_FAMILIES.includes(family)).flatMap((family) => {
     const url = bundledFamilyCssUrl(family)
     return url ? [`@import url("${url}");`] : []
   })
