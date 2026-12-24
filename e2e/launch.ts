@@ -1,3 +1,4 @@
+import { spawnSync } from 'child_process'
 import { crc32, deflateSync } from 'zlib'
 import { _electron as electron, ElectronApplication, expect, Page, test } from '@playwright/test'
 import { mkdtempSync, rmSync } from 'fs'
@@ -70,6 +71,48 @@ function track(app: ElectronApplication, library: Page, dir: string, ours: boole
   })
 }
 
+/** How long an app may take to quit. */
+const QUIT_MS = 30_000
+
+/** Whether something of the app answers within four seconds, and with what. */
+function asked(question: () => Promise<unknown>): Promise<string> {
+  return Promise.race([
+    question().then(
+      (answer) => String(answer),
+      (err) => `error: ${String(err).split('\n')[0]}`
+    ),
+    new Promise<string>((done) => setTimeout(done, 4000, 'no answer'))
+  ])
+}
+
+/**
+ * An app that doesn't quit would keep its test, then the worker, until both run out of time, and
+ * what went wrong before it would never be said. It is ended instead, its test fails, and what of
+ * it still answered is told: a page that hangs keeps its window, a main process that hangs all.
+ */
+function endIfItStays(app: ElectronApplication): void {
+  const quit = app.close.bind(app)
+  app.close = async () => {
+    const pages = app.windows()
+    const gone = quit()
+    let timer: NodeJS.Timeout | undefined
+    const late = new Promise<true>((done) => (timer = setTimeout(done, QUIT_MS, true)))
+    const stays = await Promise.race([gone, late]).finally(() => clearTimeout(timer))
+    if (!stays) return
+    const main = asked(() =>
+      app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => `${w.getTitle()}${w.webContents.isCrashed() ? ' (crashed)' : ''}`).join(', ') || 'no windows')
+    )
+    const each = pages.map(async (page) => `${page.url().split('?')[1] ?? page.url()}: ${page.isClosed() ? 'closed' : await asked(() => page.evaluate(() => document.readyState))}`)
+    const said = `The app had not quit after ${QUIT_MS / 1000} s. Main process: ${await main}. Pages: ${(await Promise.all(each)).join('; ')}`
+    console.log(said)
+    // (the process Playwright knows is the shell that started the app: with all under it)
+    spawnSync('taskkill', ['/PID', String(app.process().pid), '/T', '/F'])
+    await Promise.race([gone.catch(() => {}), new Promise((done) => setTimeout(done, 5000))])
+    // (soft: an error the test was already failing with is told too)
+    if (running()) expect.soft(said, 'the app quits').toBe('')
+  }
+}
+
 /**
  * Launch the built app (out/) with an isolated, empty profile, and any extra environment.
  * Playwright makes pages report a light colour scheme; `systemColors` leaves it to the app
@@ -108,6 +151,7 @@ export async function launchApp(
       ...extraEnv
     }
   })
+  endIfItStays(app)
   const library = await app.firstWindow()
   track(app, library, dir, !userData)
   await library.waitForLoadState('domcontentloaded')
