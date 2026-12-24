@@ -1,0 +1,617 @@
+import { execFileSync } from 'child_process'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'fs'
+import { tmpdir } from 'os'
+import { basename, join } from 'path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ConflictCopies, conflictCopyOf } from '../src/main/conflict-copies'
+import { LibraryStore } from '../src/main/library-store'
+import type { Annotation, BookData } from '../src/shared/types'
+
+// Two PCs change one file of a synced library before either has the other's: the cloud drive keeps
+// one under the name, and the other beside it. What only that one holds was gone from both PCs.
+
+let dir: string
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'pagewell-copies-'))
+  mkdirSync(join(dir, 'src'))
+})
+afterEach(() => rmSync(dir, { recursive: true, force: true, maxRetries: 3 }))
+
+const file = (name: string, text = name): string => {
+  const path = join(dir, 'src', name)
+  writeFileSync(path, text)
+  return path
+}
+const highlight = (id: string, more: Partial<Annotation> = {}): Annotation => ({ id, color: 'yellow', cfi: `epubcfi(/6/8!/4/${[...id].reduce((n, c) => n * 31 + c.charCodeAt(0), 7) % 9973}/1:0)`, text: `words of ${id}`, createdAt: 1, updatedAt: 1, ...more })
+
+/** A PC with its own copy of the synced folder. */
+class PC {
+  readonly root: string
+  store!: LibraryStore
+  told: { library: boolean; bookId?: string }[] = []
+  constructor(readonly name: string) {
+    this.root = join(dir, name)
+  }
+  open(): LibraryStore {
+    this.store = new LibraryStore(this.root, 'en', { seenCopies: join(dir, `${this.name}-copies.json`), copiesAfterMs: 200, readRetryMs: 0 })
+    this.store.watchExternalChanges((change) => this.told.push(change))
+    this.store.takeConflictCopies()
+    return this.store
+  }
+  quit(): void {
+    this.store.flushAll()
+    this.store.stopWatching()
+  }
+  titles(): string[] {
+    return this.store.getState().books.map((b) => b.title).sort()
+  }
+  marks(title: string): string[] {
+    return this.store.getBookData(this.id(title)).annotations.map((a) => a.id).sort()
+  }
+  id(title: string): string {
+    return this.store.getState().books.find((b) => b.title === title)!.id
+  }
+  /** The copies still to be read, and those that were. */
+  copies(): string[] {
+    return filesOf(this.root).filter((path) => conflictCopyOf(basename(path)))
+  }
+  taken(): string[] {
+    return filesOf(this.root).filter((path) => path.endsWith('.taken'))
+  }
+}
+
+const JSON_FILES = /^(library|data[\\/][\w-]+)\.json$/
+/** The files of a library, by their path in it. */
+function filesOf(root: string): string[] {
+  const inRoot = readdirSync(root).filter((name) => statSync(join(root, name)).isFile())
+  return [...inRoot, ...['books', 'covers', 'data'].flatMap((d) => readdirSync(join(root, d)).map((name) => join(d, name)))].filter((name) => !/\.(bak|tmp|part)$/.test(name))
+}
+
+/** What each file was when the two were last the same. */
+type Base = Map<string, string>
+const contents = (pc: PC): Base => new Map(filesOf(pc.root).map((rel) => [rel, readFileSync(join(pc.root, rel), 'latin1')]))
+
+/**
+ * A cloud drive brings the two folders together: `first` was sooner, so where both changed a file
+ * its version keeps the name and the other PC's is kept beside it (as OneDrive names it).
+ */
+function sync(first: PC, second: PC, base: Base): Base {
+  const [a, b] = [contents(first), contents(second)]
+  const write = (rel: string, text: string): void => {
+    for (const pc of [first, second]) {
+      if (existsSync(join(pc.root, rel)) && readFileSync(join(pc.root, rel), 'latin1') === text) continue
+      writeFileSync(join(pc.root, rel), text, 'latin1')
+    }
+  }
+  for (const rel of new Set([...a.keys(), ...b.keys(), ...base.keys()])) {
+    const [was, one, two] = [base.get(rel), a.get(rel), b.get(rel)]
+    if (one === two) continue
+    if (one === was && two === undefined) rmSync(join(first.root, rel))
+    else if (two === was && one === undefined) rmSync(join(second.root, rel))
+    else if (one === was || one === undefined) write(rel, two!)
+    else if (two === was || two === undefined) write(rel, one)
+    else {
+      let name = rel.replace(/\.json$/, `-${second.name}.json`)
+      for (let n = 2; existsSync(join(first.root, name)); n++) name = rel.replace(/\.json$/, `-${second.name}-${n}.json`)
+      write(name, two)
+      write(rel, one)
+      expect(rel).toMatch(JSON_FILES)
+    }
+  }
+  return contents(first)
+}
+
+/** Two PCs with the same library of two books, which both have opened with it before. */
+async function twoPcs(): Promise<{ laptop: PC; desktop: PC; base: Base }> {
+  const [laptop, desktop] = [new PC('LAPTOP'), new PC('DESKTOP')]
+  laptop.open()
+  await laptop.store.importFiles([file('Alice.epub'), file('Emma.epub')])
+  laptop.store.saveBookData(laptop.id('Alice'), { annotations: [highlight('old')] })
+  laptop.quit()
+  cpSync(laptop.root, desktop.root, { recursive: true })
+  desktop.open()
+  desktop.quit()
+  sync(laptop, desktop, contents(laptop))
+  laptop.open()
+  laptop.quit()
+  return { laptop, desktop, base: sync(laptop, desktop, contents(laptop)) }
+}
+/** Both open again, and again until nothing is on its way: what they show. */
+function settle(laptop: PC, desktop: PC, base: Base): void {
+  for (let n = 0; n < 6; n++) {
+    for (const pc of [laptop, desktop]) {
+      pc.open()
+      pc.quit()
+    }
+    base = sync(laptop, desktop, base)
+  }
+  laptop.open()
+  desktop.open()
+}
+const quit = (...pcs: PC[]): void => pcs.forEach((pc) => pc.quit())
+
+describe('the names cloud drives give a copy', () => {
+  it('are known for library.json and the data files, and no other file is taken for one', () => {
+    const id = '0f8fad5b-d9cb-469f-a165-70867728950e'
+    for (const name of ['library-DESKTOP-1A2B.json', 'library-DESKTOP-1A2B-2.json', "library (Ann's conflicted copy 2026-12-24).json", 'library (小明 的衝突複本 2026-12-24).json', 'library (1).json', 'library 2.json', 'library.sync-conflict-20261224-101112-ABCDEFG.json', 'library（衝突）.json', 'library[1].json', 'library~DESKTOP.json']) {
+      expect(conflictCopyOf(name), name).toBe('library')
+    }
+    for (const name of [`${id}-DESKTOP-1A2B.json`, `${id} (1).json`, `${id} (Ann's conflicted copy 2026-12-24).json`]) expect(conflictCopyOf(name), name).toEqual({ id })
+    for (const name of ['library.json', 'library.json.bak', 'library.json.tmp', 'library.json.corrupt-1798132252286', `${id}.json`, `${id}.json.bak`, 'librarything.json', 'notes.json', `${id}x.json`]) expect(conflictCopyOf(name), name).toBeNull()
+  })
+})
+
+describe('what only a conflicted copy holds', () => {
+  for (const sooner of ['LAPTOP', 'DESKTOP']) {
+    it(`is on both PCs in the end: a book added, highlights, a collection, a finished mark (${sooner} syncs first)`, async () => {
+      const { laptop, desktop, base } = await twoPcs()
+      // apart: the laptop is shut before its changes go up
+      laptop.open()
+      await laptop.store.importFiles([file('Persuasion.epub')])
+      laptop.store.saveBookData(laptop.id('Persuasion'), { annotations: [highlight('in the new book')] })
+      laptop.store.saveBookData(laptop.id('Alice'), { annotations: [highlight('old'), highlight('laptop')], bookmarks: [{ id: 'b1', cfi: 'epubcfi(/6/2)', createdAt: 3 } as BookData['bookmarks'][number]] })
+      laptop.store.updateBook(laptop.id('Emma'), { finished: true, finishedAt: 5 })
+      laptop.store.createCollection('Austen', [laptop.id('Emma'), laptop.id('Persuasion')])
+      laptop.store.addReadingTime(600, new Date(2026, 11, 24, 9))
+      desktop.open()
+      desktop.store.updateBook(desktop.id('Emma'), { lastOpenedAt: 9 })
+      desktop.store.saveBookData(desktop.id('Alice'), { annotations: [highlight('old'), highlight('desktop')] })
+      quit(laptop, desktop)
+      const [first, second] = sooner === 'LAPTOP' ? [laptop, desktop] : [desktop, laptop]
+      settle(laptop, desktop, sync(first, second, base))
+      for (const pc of [laptop, desktop]) {
+        expect(pc.titles()).toEqual(['Alice', 'Emma', 'Persuasion'])
+        expect(pc.marks('Alice')).toEqual(['desktop', 'laptop', 'old'])
+        expect(pc.marks('Persuasion')).toEqual(['in the new book'])
+        expect(pc.store.getBookData(pc.id('Alice')).bookmarks).toHaveLength(1)
+        expect(pc.store.getBook(pc.id('Emma'))).toMatchObject({ finished: true, finishedAt: 5 })
+        const [austen] = pc.store.getState().collections
+        expect(austen.bookIds.sort()).toEqual([pc.id('Emma'), pc.id('Persuasion')].sort())
+        expect(pc.store.getState().stats.days['2026-12-24']).toBe(600)
+      }
+      // one copy of library.json and one of Alice's data: taking them made no more, and none is read again
+      for (const pc of [laptop, desktop]) {
+        expect(pc.copies()).toEqual([])
+        expect(pc.taken()).toHaveLength(2)
+      }
+      quit(laptop, desktop)
+    })
+  }
+
+  it('is taken once: a highlight or a collection deleted afterwards stays deleted', async () => {
+    const { laptop, desktop, base } = await twoPcs()
+    laptop.open()
+    laptop.store.saveBookData(laptop.id('Alice'), { annotations: [highlight('laptop')] })
+    laptop.store.createCollection('Mine', [laptop.id('Emma')])
+    desktop.open()
+    desktop.store.saveBookData(desktop.id('Alice'), { annotations: [highlight('desktop')] })
+    desktop.store.updateBook(desktop.id('Emma'), { wantToRead: true })
+    quit(laptop, desktop)
+    settle(laptop, desktop, sync(desktop, laptop, base))
+    expect(desktop.marks('Alice')).toEqual(['desktop', 'laptop'])
+    desktop.store.saveBookData(desktop.id('Alice'), { annotations: [] })
+    desktop.store.deleteCollection(desktop.store.getState().collections[0].id)
+    const at = contents(laptop)
+    quit(laptop, desktop)
+    settle(laptop, desktop, sync(desktop, laptop, at))
+    for (const pc of [laptop, desktop]) {
+      expect(pc.marks('Alice')).toEqual([])
+      expect(pc.store.getState().collections).toEqual([])
+    }
+    quit(laptop, desktop)
+  })
+
+  it('is not brought back by a PC that opens days later: the first to read it reads it for all', async () => {
+    const { laptop, desktop, base } = await twoPcs()
+    laptop.open()
+    laptop.store.createCollection('Old shelf', [laptop.id('Emma')])
+    laptop.store.updateBook(laptop.id('Emma'), { finished: true, finishedAt: 1 })
+    quit(laptop)
+    let at = sync(laptop, desktop, base)
+    // apart: both change library.json and Alice's highlights
+    laptop.open()
+    laptop.store.saveBookData(laptop.id('Alice'), { annotations: [highlight('old'), highlight('laptop')] })
+    laptop.store.updateBook(laptop.id('Emma'), { lastOpenedAt: 5 })
+    desktop.open()
+    desktop.store.saveBookData(desktop.id('Alice'), { annotations: [highlight('old'), highlight('desktop')] })
+    desktop.store.updateBook(desktop.id('Emma'), { wantToRead: true })
+    quit(laptop, desktop)
+    at = sync(laptop, desktop, at)
+    // the laptop reads the copies; then much is deleted on it, and it all syncs
+    laptop.open()
+    expect(laptop.marks('Alice')).toEqual(['desktop', 'laptop', 'old'])
+    laptop.store.saveBookData(laptop.id('Alice'), { annotations: [highlight('laptop')] })
+    laptop.store.deleteCollection(laptop.store.getState().collections[0].id)
+    laptop.store.updateBook(laptop.id('Emma'), { finished: false })
+    quit(laptop)
+    at = sync(laptop, desktop, at)
+    // only now is the desktop opened
+    settle(laptop, desktop, at)
+    for (const pc of [laptop, desktop]) {
+      expect(pc.marks('Alice'), pc.name).toEqual(['laptop'])
+      expect(pc.store.getState().collections, pc.name).toEqual([])
+      expect(pc.store.getBook(pc.id('Emma'))!.finished, pc.name).toBe(false)
+    }
+    quit(laptop, desktop)
+  })
+
+  it('does not undo what the other PC took away meanwhile, though it read on and saved its library', async () => {
+    const { laptop, desktop, base } = await twoPcs()
+    laptop.open()
+    laptop.store.createCollection('Deleted', [laptop.id('Emma')])
+    laptop.store.createCollection('Kept', [laptop.id('Alice'), laptop.id('Emma')])
+    laptop.store.updateBook(laptop.id('Emma'), { finished: true, finishedAt: 1 })
+    laptop.store.addStreamingAudiobook({ source: 'librivox:1', title: 'Streamed', author: '', tracks: [{ title: 't', url: 'https://example.invalid/t.mp3', duration: 5 }] })
+    quit(laptop)
+    const at = sync(laptop, desktop, base)
+    // the laptop is offline: read on, and given a shelf of its own
+    laptop.open()
+    laptop.store.updateBook(laptop.id('Alice'), { lastOpenedAt: 5 })
+    laptop.store.createCollection('Made on the laptop', [laptop.id('Alice')])
+    desktop.open()
+    const [deleted, kept] = desktop.store.getState().collections
+    desktop.store.deleteCollection(deleted.id)
+    desktop.store.removeFromCollection(kept.id, [desktop.id('Alice')])
+    desktop.store.updateBook(desktop.id('Emma'), { finished: false })
+    await desktop.store.removeBooks([desktop.id('Streamed')])
+    quit(laptop, desktop)
+    settle(laptop, desktop, sync(desktop, laptop, at))
+    for (const pc of [laptop, desktop]) {
+      expect(pc.titles(), pc.name).toEqual(['Alice', 'Emma'])
+      expect(pc.store.getBook(pc.id('Emma'))!.finished, pc.name).toBe(false)
+      expect(pc.store.getState().collections.map((c) => [c.name, c.bookIds])).toEqual([
+        ['Kept', [pc.id('Emma')]],
+        ['Made on the laptop', [pc.id('Alice')]]
+      ])
+    }
+    quit(laptop, desktop)
+  })
+
+  it('is what the reader put back, though the other PC only knows that it was taken away', async () => {
+    const { laptop, desktop, base } = await twoPcs()
+    laptop.open()
+    const shelf = laptop.store.createCollection('Shelf', [laptop.id('Alice'), laptop.id('Emma')])
+    laptop.store.updateBook(laptop.id('Emma'), { finished: true, finishedAt: 1 })
+    laptop.store.removeFromCollection(shelf.id, [laptop.id('Alice')])
+    laptop.store.updateBook(laptop.id('Emma'), { finished: false })
+    laptop.quit()
+    const at = sync(laptop, desktop, base)
+    laptop.open()
+    laptop.store.addToCollection(shelf.id, [laptop.id('Alice')])
+    laptop.store.updateBook(laptop.id('Emma'), { finished: true })
+    desktop.open()
+    desktop.store.updateBook(desktop.id('Alice'), { lastOpenedAt: 9 })
+    quit(laptop, desktop)
+    settle(laptop, desktop, sync(desktop, laptop, at))
+    for (const pc of [laptop, desktop]) {
+      expect(pc.store.getState().collections[0].bookIds.sort(), pc.name).toEqual([pc.id('Alice'), pc.id('Emma')].sort())
+      expect(pc.store.getBook(pc.id('Emma'))!.finished, pc.name).toBe(true)
+    }
+    quit(laptop, desktop)
+  })
+
+  it('a highlight deleted on one PC stays deleted, though the other opens before it has heard of that', async () => {
+    const { laptop, desktop, base } = await twoPcs()
+    laptop.open()
+    laptop.store.saveBookData(laptop.id('Alice'), { annotations: [highlight('old'), highlight('laptop')] })
+    desktop.open()
+    desktop.store.saveBookData(desktop.id('Alice'), { annotations: [highlight('old'), highlight('desktop')] })
+    quit(laptop, desktop)
+    const at = sync(laptop, desktop, base)
+    // both read the copy; the laptop has deleted some by then
+    laptop.open()
+    laptop.store.saveBookData(laptop.id('Alice'), { annotations: [highlight('laptop')] })
+    desktop.open()
+    quit(laptop, desktop)
+    settle(laptop, desktop, sync(laptop, desktop, at))
+    for (const pc of [laptop, desktop]) expect(pc.marks('Alice'), pc.name).toEqual(['laptop'])
+    quit(laptop, desktop)
+  })
+
+  it('a book removed where the library was put aside is gone, not left behind without its file', async () => {
+    const { laptop, desktop, base } = await twoPcs()
+    laptop.open()
+    await laptop.store.removeBooks([laptop.id('Emma')])
+    desktop.open()
+    desktop.store.createCollection('Shelf', [desktop.id('Alice'), desktop.id('Emma')])
+    quit(laptop, desktop)
+    settle(laptop, desktop, sync(desktop, laptop, base))
+    for (const pc of [laptop, desktop]) {
+      expect(pc.titles(), pc.name).toEqual(['Alice'])
+      expect(pc.store.getState().collections[0].bookIds, pc.name).toEqual([pc.id('Alice')])
+    }
+    quit(laptop, desktop)
+  })
+
+  it('changes nothing that is there: the title, the place, the note as the file under the name has them', async () => {
+    const { laptop, desktop, base } = await twoPcs()
+    laptop.open()
+    laptop.store.updateBook(laptop.id('Emma'), { title: 'Emma, renamed on the laptop' })
+    laptop.store.saveBookData(laptop.id('Alice'), { location: 'laptop', progress: 0.9 })
+    desktop.open()
+    desktop.store.updateBook(desktop.id('Emma'), { title: 'Emma, renamed on the desktop' })
+    desktop.store.saveBookData(desktop.id('Alice'), { location: 'desktop', progress: 0.1 })
+    quit(laptop, desktop)
+    settle(laptop, desktop, sync(desktop, laptop, base))
+    for (const pc of [laptop, desktop]) {
+      expect(pc.titles()).toEqual(['Alice', 'Emma, renamed on the desktop'])
+      expect(pc.store.getBookData(pc.id('Alice'))).toMatchObject({ location: 'desktop', progress: 0.1 })
+    }
+    quit(laptop, desktop)
+  })
+
+  it('a book removed on the other PC does not come back', async () => {
+    const { laptop, desktop, base } = await twoPcs()
+    laptop.open()
+    await laptop.store.removeBooks([laptop.id('Emma')])
+    desktop.open()
+    desktop.store.updateBook(desktop.id('Alice'), { lastOpenedAt: 9 })
+    quit(laptop, desktop)
+    settle(laptop, desktop, sync(laptop, desktop, base))
+    for (const pc of [laptop, desktop]) expect(pc.titles()).toEqual(['Alice'])
+    quit(laptop, desktop)
+  })
+})
+
+describe('copies that are there already', () => {
+  it('as the first version that reads them starts are left alone: old ones would bring back what was deleted', async () => {
+    const { laptop } = await twoPcs()
+    rmSync(join(dir, 'LAPTOP-copies.json'))
+    cpSync(join(laptop.root, 'library.json'), join(laptop.root, 'library-OLD.json'))
+    laptop.open()
+    laptop.store.removeBooks([laptop.id('Emma')])
+    laptop.store.saveBookData(laptop.id('Alice'), { annotations: [] })
+    cpSync(join(laptop.root, 'data', `${laptop.id('Alice')}.json`), join(laptop.root, 'data', `${laptop.id('Alice')}-OLD.json`))
+    laptop.quit()
+    rmSync(join(dir, 'LAPTOP-copies.json'))
+    laptop.open()
+    expect(laptop.titles()).toEqual(['Alice'])
+    expect(laptop.marks('Alice')).toEqual([])
+    laptop.quit()
+  })
+})
+
+describe('a copy that comes while the app is open', () => {
+  it('is taken a moment later, told of, and saved', async () => {
+    const { laptop } = await twoPcs()
+    laptop.open()
+    const alice = laptop.id('Alice')
+    const theirs = JSON.parse(readFileSync(join(laptop.root, 'data', `${alice}.json`), 'utf8')) as BookData
+    writeFileSync(join(laptop.root, 'data', `${alice}-DESKTOP.json`), JSON.stringify({ ...theirs, annotations: [highlight('theirs')] }))
+    await expect.poll(() => laptop.marks('Alice'), { timeout: 4000 }).toEqual(['old', 'theirs'])
+    expect(laptop.told).toContainEqual({ library: false, bookId: alice })
+    expect(readFileSync(join(laptop.root, 'data', `${alice}.json`), 'utf8')).toContain('words of theirs')
+    laptop.quit()
+  })
+
+  it('half of it, or something else under such a name, is no copy yet; whole, it is taken', async () => {
+    const { laptop } = await twoPcs()
+    laptop.open()
+    const alice = laptop.id('Alice')
+    const copy = join(laptop.root, 'data', `${alice}-DESKTOP.json`)
+    const whole = JSON.stringify({ annotations: [highlight('theirs')], bookmarks: [] })
+    writeFileSync(copy, whole.slice(0, 40))
+    writeFileSync(join(laptop.root, 'library-notes.json'), JSON.stringify(['my own notes']))
+    laptop.store.takeConflictCopies()
+    expect(laptop.marks('Alice')).toEqual(['old'])
+    expect(laptop.titles()).toEqual(['Alice', 'Emma'])
+    writeFileSync(copy, whole)
+    laptop.store.takeConflictCopies()
+    expect(laptop.marks('Alice')).toEqual(['old', 'theirs'])
+    laptop.quit()
+  })
+
+  it('a book whose file has not come yet is added once it has', async () => {
+    const { laptop, desktop } = await twoPcs()
+    desktop.open()
+    await desktop.store.importFiles([file('Persuasion.epub')])
+    desktop.quit()
+    laptop.open()
+    const { fileName } = desktop.store.getState().books.find((b) => b.title === 'Persuasion')!
+    cpSync(join(desktop.root, 'library.json'), join(laptop.root, 'library-DESKTOP.json'))
+    laptop.store.takeConflictCopies()
+    expect(laptop.titles()).toEqual(['Alice', 'Emma'])
+    cpSync(join(desktop.root, 'books', fileName), join(laptop.root, 'books', `${fileName}.part`))
+    renameSync(join(laptop.root, 'books', `${fileName}.part`), join(laptop.root, 'books', fileName))
+    await expect.poll(() => laptop.titles(), { timeout: 4000 }).toEqual(['Alice', 'Emma', 'Persuasion'])
+    laptop.quit()
+  })
+
+  it('of a copy that waits for a book, nothing else is taken a second time', async () => {
+    const { laptop, desktop } = await twoPcs()
+    desktop.open()
+    await desktop.store.importFiles([file('Persuasion.epub')])
+    const { id, fileName } = desktop.store.getState().books.find((b) => b.title === 'Persuasion')!
+    desktop.store.createCollection('Austen', [desktop.id('Emma'), id])
+    desktop.store.createCollection('Other', [desktop.id('Alice')])
+    desktop.store.addReadingTime(60, new Date(2026, 11, 25), id)
+    desktop.quit()
+    laptop.open()
+    cpSync(join(desktop.root, 'library.json'), join(laptop.root, 'library-DESKTOP.json'))
+    laptop.store.takeConflictCopies()
+    const shelves = (): (string | string[])[][] => laptop.store.getState().collections.map((c) => [c.name, c.bookIds])
+    expect(shelves()).toEqual([['Austen', [laptop.id('Emma')]], ['Other', [laptop.id('Alice')]]])
+    // what is left to be taken is a copy of its own, for every PC
+    expect(laptop.taken()).toEqual(['library-DESKTOP.json.taken'])
+    expect(laptop.copies()).toEqual(['library-DESKTOP.rest.json'])
+    laptop.store.deleteCollection(laptop.store.getState().collections[1].id)
+    laptop.store.removeFromCollection(laptop.store.getState().collections[0].id, [laptop.id('Emma')])
+    cpSync(join(desktop.root, 'books', fileName), join(laptop.root, 'books', fileName))
+    laptop.store.takeConflictCopies()
+    expect(laptop.titles()).toEqual(['Alice', 'Emma', 'Persuasion'])
+    expect(shelves()).toEqual([['Austen', [id]]])
+    expect(laptop.store.getState().stats.books?.[id]).toEqual({ '2026-12-25': 60 })
+    expect(laptop.copies()).toEqual([])
+    laptop.quit()
+  })
+
+  it('a book whose file never comes, removed on the other PC, is waited for a week', async () => {
+    const { laptop, desktop } = await twoPcs()
+    desktop.open()
+    await desktop.store.importFiles([file('Persuasion.epub')])
+    desktop.quit()
+    laptop.open()
+    cpSync(join(desktop.root, 'library.json'), join(laptop.root, 'library-DESKTOP.json'))
+    laptop.store.takeConflictCopies()
+    const [rest] = laptop.copies()
+    laptop.store.takeConflictCopies()
+    expect(laptop.copies()).toEqual([rest])
+    vi.useFakeTimers({ now: Date.now() + 8 * 24 * 60 * 60_000, toFake: ['Date'] })
+    laptop.store.takeConflictCopies()
+    vi.useRealTimers()
+    expect(laptop.copies()).toEqual([])
+    expect(laptop.titles()).toEqual(['Alice', 'Emma'])
+    laptop.quit()
+  })
+
+  it('the same book added on both PCs has the highlights of both, though the other PC’s come later', async () => {
+    const { laptop, desktop } = await twoPcs()
+    for (const pc of [laptop, desktop]) {
+      pc.open()
+      await pc.store.importFiles([file('Persuasion.epub')])
+      pc.store.saveBookData(pc.id('Persuasion'), { annotations: [highlight(pc.name)] })
+      if (pc === desktop) pc.quit()
+      else pc.store.flushAll()
+    }
+    const theirs = desktop.store.getState().books.find((b) => b.title === 'Persuasion')!.id
+    cpSync(join(desktop.root, 'library.json'), join(laptop.root, 'library-DESKTOP.json'))
+    laptop.store.takeConflictCopies()
+    expect(laptop.titles()).toEqual(['Alice', 'Emma', 'Persuasion'])
+    cpSync(join(desktop.root, 'data', `${theirs}.json`), join(laptop.root, 'data', `${theirs}.json`))
+    await expect.poll(() => laptop.marks('Persuasion'), { timeout: 4000 }).toEqual(['DESKTOP', 'LAPTOP'])
+    // (removed here afterwards, it is not added for what was waited for)
+    expect(laptop.copies()).toEqual([])
+    laptop.quit()
+  })
+
+  it('that can not be renamed as it is read is renamed later', async () => {
+    const { laptop } = await twoPcs()
+    laptop.open()
+    const alice = laptop.id('Alice')
+    const copy = join(laptop.root, 'data', `${alice}-DESKTOP.json`)
+    writeFileSync(copy, JSON.stringify({ annotations: [highlight('theirs')], bookmarks: [] }))
+    // (as when another program holds it)
+    execFileSync('icacls', [copy, '/deny', '*S-1-1-0:(DE)'])
+    execFileSync('icacls', [join(laptop.root, 'data'), '/deny', '*S-1-1-0:(DC)'])
+    try {
+      laptop.store.takeConflictCopies()
+      expect(existsSync(copy)).toBe(true)
+    } finally {
+      execFileSync('icacls', [join(laptop.root, 'data'), '/remove:d', '*S-1-1-0'])
+      execFileSync('icacls', [copy, '/remove:d', '*S-1-1-0'])
+    }
+    laptop.store.saveBookData(alice, { annotations: [] })
+    laptop.quit()
+    laptop.open()
+    expect(laptop.copies()).toEqual([])
+    expect(laptop.taken()).toHaveLength(1)
+    expect(laptop.marks('Alice')).toEqual([])
+    laptop.quit()
+  })
+
+  it('leaves no file behind at each look while the library can not be saved', async () => {
+    const { laptop, desktop } = await twoPcs()
+    desktop.open()
+    await desktop.store.importFiles([file('Persuasion.epub')])
+    desktop.quit()
+    laptop.open()
+    const before = filesOf(laptop.root).length
+    cpSync(join(desktop.root, 'library.json'), join(laptop.root, 'library-DESKTOP.json'))
+    // (nothing can be written over library.json, and there is something to write)
+    mkdirSync(join(laptop.root, 'library.json.tmp'))
+    laptop.store.updateBook(laptop.id('Emma'), { title: 'Emma, not saved' })
+    laptop.store.flushLibrary()
+    for (let n = 0; n < 5; n++) laptop.store.takeConflictCopies()
+    expect(filesOf(laptop.root)).toHaveLength(before + 1)
+    rmSync(join(laptop.root, 'library.json.tmp'), { recursive: true })
+    laptop.store.retrySave()
+    laptop.store.takeConflictCopies()
+    expect(laptop.copies()).toEqual(['library-DESKTOP.rest.json'])
+    laptop.quit()
+  })
+
+  it('many that wait keep no other from being read', async () => {
+    const { laptop } = await twoPcs()
+    laptop.open()
+    const id = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+    for (let n = 0; n < 14; n++) writeFileSync(join(laptop.root, 'data', `${id(n)}-DESKTOP.json`), JSON.stringify({ annotations: [highlight('a')], bookmarks: [] }))
+    for (let n = 0; n < 2; n++) laptop.store.takeConflictCopies()
+    writeFileSync(join(laptop.root, 'data', `${laptop.id('Emma')}-DESKTOP.json`), JSON.stringify({ annotations: [highlight('theirs')], bookmarks: [] }))
+    laptop.store.takeConflictCopies()
+    expect(laptop.marks('Emma')).toEqual(['theirs'])
+    laptop.quit()
+  })
+
+  it('replaced by another version as it is read, it is read again', () => {
+    mkdirSync(join(dir, 'root'))
+    const copies = new ConflictCopies(join(dir, 'root'), join(dir, 'notes.json'))
+    const copy = join(dir, 'root', 'library-X.json')
+    writeFileSync(copy, '{}')
+    expect(copies.fresh(['library-X.json'])).toEqual(['library-X.json'])
+    writeFileSync(copy, '{"books":[]}')
+    copies.putAway('library-X.json')
+    expect(copies.fresh(['library-X.json'])).toEqual(['library-X.json'])
+    copies.putAway('library-X.json')
+    expect(readdirSync(join(dir, 'root'))).toEqual(['library-X.json.taken'])
+  })
+
+  it('one made to do harm is left alone, and the library is saved as before', async () => {
+    const { laptop } = await twoPcs()
+    laptop.open()
+    const deep = `${'{"a":'.repeat(5000)}1${'}'.repeat(5000)}`
+    const book = { ...laptop.store.getState().books[0], id: 'deep', hash: 'other' }
+    writeFileSync(join(laptop.root, 'library-DEEP.json'), JSON.stringify({ version: 1, books: [book], collections: [] }).replace('"originalPath":', `"more":${deep},"originalPath":`))
+    writeFileSync(join(laptop.root, 'library-REST.json'), JSON.stringify({ version: 1, books: [{ ...book, id: 'rest' }], collections: [], rest: 5 }))
+    expect(() => laptop.store.takeConflictCopies()).not.toThrow()
+    laptop.store.updateBook(laptop.id('Emma'), { title: 'Emma, saved' })
+    laptop.store.flushLibrary()
+    expect(laptop.store.getHealth().saveFailure).toBeUndefined()
+    expect(readFileSync(join(laptop.root, 'library.json'), 'utf8')).toContain('Emma, saved')
+    laptop.quit()
+  })
+
+  it('a folder that can not be looked into for a moment makes no copy new again', async () => {
+    const { laptop } = await twoPcs()
+    laptop.open()
+    const copy = join(laptop.root, 'library-notes.json')
+    writeFileSync(copy, '["not a library"]')
+    laptop.store.takeConflictCopies()
+    renameSync(laptop.store.dataDir, `${laptop.store.dataDir}-away`)
+    laptop.store.takeConflictCopies()
+    renameSync(`${laptop.store.dataDir}-away`, laptop.store.dataDir)
+    const notes = readFileSync(join(dir, 'LAPTOP-copies.json'), 'utf8')
+    expect(notes).toContain('library-notes.json')
+    laptop.quit()
+  })
+
+  it('what could not be saved is tried again: the copy counts as taken only once it is', async () => {
+    const { laptop } = await twoPcs()
+    laptop.open()
+    const alice = laptop.id('Alice')
+    const data = join(laptop.root, 'data', `${alice}.json`)
+    laptop.store.getBookData(alice)
+    writeFileSync(join(laptop.root, 'data', `${alice}-DESKTOP.json`), JSON.stringify({ annotations: [highlight('theirs')], bookmarks: [] }))
+    const was = readFileSync(data)
+    rmSync(data)
+    mkdirSync(data)
+    laptop.store.takeConflictCopies()
+    laptop.store.stopWatching()
+    // (the app is ended before it could)
+    rmSync(data, { recursive: true })
+    writeFileSync(data, was)
+    laptop.open()
+    expect(laptop.marks('Alice')).toEqual(['old', 'theirs'])
+    laptop.quit()
+  })
+})
+
+it('a library that is not synced has no copies to take: its files are only its own', async () => {
+  const store = new LibraryStore(join(dir, 'own'), 'en')
+  await store.importFiles([file('Alice.epub')])
+  store.flushAll()
+  writeFileSync(join(dir, 'own', 'library-X.json'), readFileSync(join(dir, 'own', 'library.json'), 'utf8').replace('Alice', 'Not mine'))
+  store.takeConflictCopies()
+  expect(store.getState().books.map((b) => b.title)).toEqual(['Alice'])
+  expect(statSync(join(dir, 'own', 'library-X.json')).isFile()).toBe(true)
+  expect(basename(dir)).toMatch(/^pagewell-copies-/)
+})
