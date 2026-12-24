@@ -14,10 +14,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
-    name: Tests on Windows
+  checks:
+    name: Types, unit tests, notices
     runs-on: windows-latest
-    timeout-minutes: 50
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -40,19 +40,52 @@ jobs:
       - name: Third-party notices are up to date
         run: npm run notices:check
 
+  e2e:
+    name: End-to-end tests, part ${{ matrix.part }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      # (each part says what it found, whatever the others did)
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
       - name: Build
         run: npm run build
 
       # The free-books test depends on Project Gutenberg and LibriVox being up,
       # so CI leaves it out; run it locally with `npx playwright test --grep network`.
+      # Playwright shares the test files out among the parts, new ones too.
       - name: End-to-end tests
-        run: npx playwright test --grep-invert "\(network\)"
+        run: npx playwright test --grep-invert "\(network\)" --shard=${{ matrix.part }}/5
 
       - name: Upload test results
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-results
+          name: playwright-results-${{ matrix.part }}
           path: test-results
           retention-days: 7
           if-no-files-found: ignore
+
+  # The check that main asks for. It always runs: one that was skipped would count as passed.
+  test:
+    name: Tests on Windows
+    needs: [checks, e2e]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every part has passed
+        run: test "${{ needs.checks.result }} ${{ needs.e2e.result }}" = "success success"
