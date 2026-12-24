@@ -320,6 +320,7 @@ interface ViewProto {
   /** the marks drawn over the chapter, if it has any */
   pane?: { render(): void }
   onLoad(event: unknown, promise: unknown): void
+  setLayout(layout: { name: string }): void
 }
 
 /**
@@ -338,7 +339,15 @@ interface ViewProto {
  */
 function patchPlaceAfterFonts(): void {
   const proto = (IframeView as unknown as { prototype: ViewProto }).prototype
-  const { display, onLoad } = proto
+  const { display, onLoad, setLayout } = proto
+  // A chapter in place can be laid out for another size of page, as when the page's margins
+  // follow the window: what depends on where its text falls is done again for it.
+  proto.setLayout = function (this: ViewProto, layout) {
+    setLayout.call(this, layout)
+    if (!this.contents?.onTypeSet || !this.document || isHeld(this.document)) return
+    this.contents.onTypeSet()
+    this.expand()
+  }
   // (its marks are put on before that, and drawn after: where they are isn't known till then)
   for (const { prototype } of [Highlight, Underline]) {
     const { render } = prototype
