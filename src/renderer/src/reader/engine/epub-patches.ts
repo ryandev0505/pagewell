@@ -283,7 +283,17 @@ function loadTextFonts(doc: Document | undefined): Promise<unknown> {
  */
 function holdText(doc: Document | undefined): void {
   doc?.body?.style.setProperty('content-visibility', 'hidden', 'important')
+  doc?.getElementById(HELD_ID)?.remove()
 }
+
+/**
+ * The same, in the chapter's markup, till its load event: that waits for its style sheets and
+ * pictures, and a frame drawn meanwhile, as on a busy PC, laid all of it out for nothing.
+ */
+const HELD_ID = 'folio-held'
+const heldFromTheStart = (markup: string): string =>
+  // (the one before the body: a style sheet's comment can have one)
+  markup.replace(/<\/head\s*>(?=\s*<body)/i, (end) => `<style id="${HELD_ID}">body { content-visibility: hidden !important; }</style>${end}`)
 
 export function layOutText(doc: Document | undefined): void {
   doc?.body?.style.removeProperty('content-visibility')
@@ -321,6 +331,7 @@ interface ViewProto {
   settings: { flow?: string }
   /** the marks drawn over the chapter, if it has any */
   pane?: { render(): void }
+  load(contents: string): Promise<unknown>
   onLoad(event: unknown, promise: unknown): void
   setLayout(layout: { name: string }): void
 }
@@ -341,7 +352,7 @@ interface ViewProto {
  */
 function patchPlaceAfterFonts(): void {
   const proto = (IframeView as unknown as { prototype: ViewProto }).prototype
-  const { display, onLoad, setLayout } = proto
+  const { display, load, onLoad, setLayout } = proto
   // A chapter in place can be laid out for another size of page, as when the page's margins
   // follow the window: what depends on where its text falls is done again for it.
   proto.setLayout = function (this: ViewProto, layout) {
@@ -358,9 +369,13 @@ function patchPlaceAfterFonts(): void {
       if (!doc || !isHeld(doc)) render.call(this)
     }
   }
+  const waits = (view: ViewProto): boolean => view.layout.name !== 'pre-paginated' && view.settings.flow === 'paginated'
+  proto.load = function (this: ViewProto, contents) {
+    return load.call(this, waits(this) ? heldFromTheStart(contents) : contents)
+  }
   proto.onLoad = function (this: ViewProto, event, promise) {
     onLoad.call(this, event, promise)
-    if (this.layout.name !== 'pre-paginated' && this.settings.flow === 'paginated') holdText(this.document)
+    if (waits(this)) holdText(this.document)
   }
   proto.display = function (this: ViewProto, request) {
     if (this.displayed) return display.call(this, request)
