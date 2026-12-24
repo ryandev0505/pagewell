@@ -2,7 +2,7 @@ import { execFileSync } from 'child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { basename, join } from 'path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { booksInFolder } from '../src/main/import-files'
 import { dayKey, LibraryStore, MAX_BOOK_HEAD } from '../src/main/library-store'
 import { writeZip } from '../src/main/zip'
@@ -201,6 +201,57 @@ describe('daily copies', () => {
     const days = readdirSync(backups).sort()
     expect(days).toHaveLength(7)
     expect(days[days.length - 1]).toBe(dayKey())
+  })
+
+  /** A library of many books with highlights, and how many of them have a copy of today. */
+  function manyBooks(count = 400): { copied: () => number; count: number } {
+    const id = (i: number): string => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`
+    for (const d of ['books', 'covers', 'data']) mkdirSync(join(dir, d), { recursive: true })
+    const books = Array.from({ length: count }, (_, i) => {
+      writeFileSync(join(dir, 'data', `${id(i)}.json`), JSON.stringify({ annotations: [highlight(i)], bookmarks: [] }))
+      return { id: id(i), title: `Book ${i}`, author: '', format: 'epub', fileName: `${id(i)}.epub`, originalPath: '', fileSize: 1, hash: `h${i}`, addedAt: 1, progress: 0, finished: false, wantToRead: false, hasCover: false, coverVersion: 0, metadataReady: true, order: i }
+    })
+    writeFileSync(join(dir, 'library.json'), JSON.stringify({ version: 1, books, collections: [], settings: {}, stats: { days: {} } }))
+    const data = join(backups, dayKey(), 'data')
+    return { count, copied: () => (existsSync(data) ? readdirSync(data).filter((name) => name.endsWith('.json')).length : 0) }
+  }
+
+  it('are made after the first save of a day while the app goes on', async () => {
+    const { copied, count } = manyBooks()
+    // (a day that goes, with copies of its own)
+    for (let d = 1; d <= 7; d++) mkdirSync(join(backups, `2026-11-0${d}`, 'data'), { recursive: true })
+    writeFileSync(join(backups, '2026-11-01', 'data', 'old.json'), '{}')
+    const store = open()
+    store.addReadingTime(30)
+    store.flushReading()
+    // the save itself waited for none of them, or for a few
+    expect(copied()).toBeLessThan(count / 2)
+    await expect.poll(copied, { timeout: 20_000 }).toBe(count)
+    await expect.poll(() => readdirSync(backups).length).toBe(7)
+    expect(existsSync(join(backups, '2026-11-01'))).toBe(false)
+  })
+
+  it('are all made when the app quits before they are', () => {
+    const { copied, count } = manyBooks()
+    const store = open()
+    store.addReadingTime(30)
+    store.flushReading()
+    store.flushAll()
+    expect(copied()).toBe(count)
+  })
+
+  it('stop when the library is closed: another is about to take its place', async () => {
+    const { copied, count } = manyBooks()
+    const store = open()
+    store.addReadingTime(30)
+    store.flushReading()
+    const closing = vi.spyOn(store, 'snapshot').mockImplementation(() => undefined)
+    await store.close()
+    const then = copied()
+    await new Promise((done) => setTimeout(done, 100))
+    expect(copied()).toBe(then)
+    expect(then).toBeLessThan(count)
+    closing.mockRestore()
   })
 
   it('a damaged data file with no copy of its own comes back from a daily copy', async () => {
