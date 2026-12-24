@@ -385,6 +385,11 @@ export interface BookData {
   readAloud?: string
   /** the pages of each chapter file in the last few layouts the book was read in, newest first */
   pageCounts?: PageCounts[]
+  /**
+   * the highlights and bookmarks deleted, by their ids, and when: in a library other PCs share,
+   * they aren't added again from what another PC saved without knowing of it
+   */
+  removedNotes?: Record<string, number>
 }
 
 /** A book's pages counted in one layout, so they aren't counted again when it is read so again. */
