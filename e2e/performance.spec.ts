@@ -153,6 +153,64 @@ test.describe.serial('Pagewell background work', () => {
     await closeReader(reader)
   })
 
+  // A Chinese novel's chapter runs to 70,000 characters, and to lay it out is most of what opening
+  // the book takes: it was laid out as it loaded, in the reader's style, and in its own fonts
+  test('a long chapter is laid out once as its book opens, with highlights in it too', async () => {
+    const id = await ctx.library.evaluate(async () => (await window.folio.getLibrary()).books.find((b) => b.title.includes('西遊記'))!.id)
+    await ctx.library.evaluate((id) => window.folio.saveBookData(id, { chinese: { asked: true } } as never), id)
+    /** Opens the book: how much of the layouts of its chapter was done again, and the chapter's marks. */
+    const layouts = async (): Promise<{ whole: number; page: Page }> => {
+      const events: any[] = []
+      const [page] = await Promise.all([
+        ctx.app.waitForEvent('window', (p) => p.url().includes(id)),
+        ctx.library.evaluate((id) => window.folio.openBook(id), id)
+      ])
+      const cdp = await page.context().newCDPSession(page)
+      cdp.on('Tracing.dataCollected', ({ value }) => events.push(...value))
+      await cdp.send('Tracing.start', { transferMode: 'ReportEvents', traceConfig: { includedCategories: ['devtools.timeline'] } })
+      await waitReady(page)
+      const done = new Promise((resolve) => cdp.once('Tracing.tracingComplete', resolve))
+      await cdp.send('Tracing.end')
+      await done
+      // (the chapter has over 1,000 things to lay out, the window around it a few hundred)
+      const whole = events.filter((e) => e.name === 'Layout' && e.args?.beginData?.dirtyObjects > 1000).length
+      return { whole, page }
+    }
+    const first = await layouts()
+    expect(first.whole, 'layouts of the whole chapter').toBe(1)
+    const cfis: string[] = await first.page.evaluate(() => {
+      const contents = (window as any).__folioReader.getEngine().rendition.getContents()[0]
+      const paragraphs = [...contents.document.querySelectorAll('p')].filter((p: any) => p.textContent.length > 100)
+      return [0, 1].map((n) => {
+        const text = contents.document.createTreeWalker(paragraphs[n], NodeFilter.SHOW_TEXT).nextNode()
+        const range = contents.document.createRange()
+        range.setStart(text, 0)
+        range.setEnd(text, 12)
+        return contents.cfiFromRange(range)
+      })
+    })
+    await closeReader(first.page)
+    const now = Date.now()
+    const annotations = cfis.map((cfi, n) => ({ id: `once-${n}`, color: 'yellow', cfi, text: '', createdAt: now, updatedAt: now }))
+    await ctx.library.evaluate(([id, annotations]) => window.folio.saveBookData(id as string, { annotations } as never), [id, annotations] as const)
+    const marked = await layouts()
+    expect(marked.whole, 'layouts of the whole chapter, with highlights').toBe(1)
+    // ...and they are drawn on their words
+    await expect
+      .poll(() =>
+        marked.page.evaluate((cfi) => {
+          const contents = (window as any).__folioReader.getEngine().rendition.getContents()[0]
+          const frame = contents.window.frameElement.getBoundingClientRect()
+          const words = contents.range(cfi).getClientRects()[0]
+          const mark = document.querySelector('.reader-viewport g.epubjs-hl rect, .reader-viewport g[data-epubcfi] rect')?.getBoundingClientRect()
+          return mark ? [Math.round(mark.left - frame.left - words.left), Math.round(mark.top - frame.top - words.top)].map(Math.abs) : null
+        }, cfis[0])
+      )
+      .toEqual([0, 0])
+    await ctx.library.evaluate((id) => window.folio.saveBookData(id, { annotations: [] } as never), id)
+    await closeReader(marked.page)
+  })
+
   test('the page count stands aside while pages turn: no chapter is laid out in the second after a turn', async () => {
     const reader = await openReader(ctx.app, ctx.library, '西遊記')
     await waitReady(reader)

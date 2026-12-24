@@ -265,6 +265,24 @@ test.describe.serial('The place in a scrolled book', () => {
     await reader.close()
   })
 
+  // (epub.js lets a picture be as high as nearly all of its chapter: nothing, of a chapter whose
+  // text was kept back until its type was in)
+  test('pictures have their size in the scrolling view', async () => {
+    const reader = await open('Short Chapters')
+    for (const n of [1, 2]) {
+      await jump(reader, n)
+      const picture = await reader.evaluate((n) => {
+        const { manager } = (window as any).__folioReader.getEngine().rendition
+        const view = manager.views.all().find((v: any) => v.section.index === n && v.contents)
+        const box = view.contents.document.querySelector('img').getBoundingClientRect()
+        return { width: box.width, height: box.height }
+      }, n)
+      expect(picture.width, `chapter ${n}`).toBeGreaterThan(200)
+      expect(picture.height, `chapter ${n}`).toBeGreaterThan(300)
+    }
+    await reader.close()
+  })
+
   // (what was gone to is kept in place by how far down the view is: as far down again, among other
   // chapters, the view went back to it)
   test('a chapter gone to and scrolled away from is left for good', async () => {
