@@ -302,6 +302,7 @@ function keepBounds(win: BrowserWindow, key: 'libraryBounds' | 'readerBounds', m
   const opened = JSON.stringify({ ...now(), maximized })
   win.on('close', () => {
     if (win.isDestroyed() || win.isFullScreen() || JSON.stringify(now()) === opened) return
+    store.takeWhatCame()
     store.updateSettings({ [key]: now() } as Partial<AppSettings>)
   })
 }
@@ -455,8 +456,8 @@ function syncedLibraryPath(): string | null {
 async function settleForSwitch(): Promise<void> {
   await closeWindows(allWindows().filter((w) => w !== libraryWindow))
   await closeAllComics()
-  store.stopWatching()
   store.flushAll()
+  store.stopWatching()
 }
 
 function relaunch(): void {
