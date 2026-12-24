@@ -1192,7 +1192,9 @@ function restoreJournalPath(): string {
 
 /** `frozen`: nothing is written (a restore could neither finish nor put the library back). */
 function openStore(root: string, language: Language, frozen = false): LibraryStore {
-  const opened = new LibraryStore(root, language, { backupDir: backupDirFor(root), frozen })
+  const backupDir = backupDirFor(root)
+  const synced = resolve(root).toLowerCase() !== resolve(localLibraryPath()).toLowerCase()
+  const opened = new LibraryStore(root, language, { backupDir, frozen, ...(synced ? { seenCopies: join(backupDir, 'conflict-copies.json') } : {}) })
   try {
     opened.userName = userInfo().username
   } catch {
@@ -1208,6 +1210,8 @@ function watchSyncedLibrary(): void {
     if (change.library) broadcastLibrary()
     if (change.bookId) broadcastBookData(change.bookId, store.getBookData(change.bookId))
   })
+  // what a cloud drive put aside while this PC was off: once it has brought what other PCs did since
+  store.readCopiesSoon(isTest ? undefined : 30_000)
 }
 
 /** The library was restored from a backup this session (shown once, in the library). */

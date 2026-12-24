@@ -44,6 +44,7 @@ import { bookKind } from './book-kind'
 import { atOnce, inTurns } from './in-turns'
 import { sleepSync } from './while-held'
 import type { CopiedAhead, FileToCopy } from './copy-ahead'
+import { ConflictCopies, conflictCopyOf, restOf, WAITS_FOR_MS } from './conflict-copies'
 import { closeAllComics, closeComic, comicContents, comicPage, zippedFb2 } from './comic'
 import {
   Annotation,
@@ -80,6 +81,25 @@ interface LibraryFile {
   collections: Collection[]
   settings: AppSettings
   stats: ReadingStats
+  /**
+   * What the reader took away in a library other PCs share, and when: a book or a shelf (its id),
+   * a book from a shelf ("<shelf> <book>"), a mark as finished ("finished <book>"). It isn't
+   * added again from a conflicted copy, which another PC saved without knowing of it.
+   */
+  removed?: Record<string, number>
+}
+
+/** How long what was taken away is remembered: a PC may be away as long before it syncs. */
+const REMOVED_FOR_MS = 90 * 24 * 60 * 60_000
+
+/** What was taken away, from library.json: only what is known by an id, and not longer than that. */
+function parseRemoved(value: unknown): Record<string, number> {
+  const out: Record<string, number> = {}
+  if (!value || typeof value !== 'object') return out
+  for (const [key, at] of Object.entries(value)) {
+    if (/^[\w-]{1,64}( [\w-]{1,64})?$/.test(key) && !(key in Object.prototype) && typeof at === 'number' && at > Date.now() - REMOVED_FOR_MS) out[key] = at
+  }
+  return out
 }
 
 const EMPTY_BOOK_DATA = (): BookData => ({ annotations: [], bookmarks: [] })
@@ -204,10 +224,21 @@ export interface LibraryStoreOptions {
    * neither finish nor put the library back, and the next start tries again.
    */
   frozen?: boolean
+  /** Where the conflicted copies in a synced library's folder that are read are written down (ConflictCopies). */
+  seenCopies?: string
+  /** how long after a conflicted copy has come it is read */
+  copiesAfterMs?: number
 }
 
 /** How long a library.json held by another program is tried again at start-up. */
 const READ_RETRY_MS = 5000
+/**
+ * How long after a conflicted copy has come it is read: the rest of what the cloud drive brings
+ * comes with it, such as the removal of a book's file.
+ */
+const COPIES_AFTER_MS = 5000
+/** How many copies are read at once: a PC that was away for long may find many. */
+const COPIES_AT_ONCE = 10
 /** How often the day's copy of the library is refreshed after a save. */
 const SNAPSHOT_EVERY_MS = 2 * 60_000
 /** How many days of copies are kept. */
@@ -460,6 +491,9 @@ export class LibraryStore {
   /** the interface language for a library that has none yet: the system's */
   private readonly defaultLanguage: Language
   private readonly backupDir: string | null
+  /** the conflicted copies in the folder; null in a library that isn't synced */
+  private readonly copies: ConflictCopies | null
+  private readonly copiesAfterMs: number
   private readonly readRetryMs: number
 
   /**
@@ -479,6 +513,8 @@ export class LibraryStore {
     this.root = root
     this.defaultLanguage = defaultLanguage
     this.backupDir = options.backupDir ?? null
+    this.copies = options.seenCopies ? new ConflictCopies(root, options.seenCopies) : null
+    this.copiesAfterMs = options.copiesAfterMs ?? COPIES_AFTER_MS
     this.readRetryMs = options.readRetryMs ?? READ_RETRY_MS
     if (options.frozen) {
       this.closing = this.closed = this.readOnly = true
@@ -547,8 +583,23 @@ export class LibraryStore {
         .map(withoutSampleMark),
       collections: (Array.isArray(parsed!.collections) ? parsed!.collections : []).filter(isCollection),
       settings: mergeSettings(parsed!.settings, this.defaultLanguage),
-      stats: parseStats(parsed!.stats)
+      stats: parseStats(parsed!.stats),
+      removed: parseRemoved(parsed!.removed)
     }
+  }
+
+  /** Remembers what the reader takes away (LibraryFile.removed), or puts back. */
+  private took(away: boolean, ...keys: string[]): void {
+    if (away && !this.shared) return
+    const removed = (this.state.removed ??= {})
+    for (const key of keys) {
+      if (away) removed[key] = Date.now()
+      else delete removed[key]
+    }
+  }
+
+  private wasTaken(key: string): boolean {
+    return !!this.state.removed && Object.hasOwn(this.state.removed, key)
   }
 
   private parseLibrary(path: string): LibraryFile | null {
@@ -579,6 +630,7 @@ export class LibraryStore {
       const main = this.libraryFromText(read.text)
       if (main) {
         this.loadedFrom = read.text
+        this.written.set(file, read.text)
         // the last good copy, for the day this one is damaged
         this.refreshCopy(`${file}.bak`, read.text, libraryBookCount)
         return main
@@ -740,8 +792,8 @@ export class LibraryStore {
    * done. (An edit made here that waits is still written over it: reloadLibrary.)
    */
   takeWhatCame(): void {
-    // (without a watcher the library is this PC's alone; and what couldn't be saved must be)
-    if (!this.watcher || this.saveFailures.has(this.libraryFile)) return
+    // (what couldn't be saved must be)
+    if (!this.shared || this.saveFailures.has(this.libraryFile)) return
     if (this.reloadLibrary()) this.onExternalChange?.({ library: true })
   }
 
@@ -787,6 +839,8 @@ export class LibraryStore {
   /** JSON this process last wrote to each file, or read in a book's, so the sync watcher tells another PC's. */
   private written = new Map<string, string>()
   private watcher: FSWatcher | null = null
+  /** other PCs write to this library too, also once it is no longer watched (the app quits, the library moves) */
+  private shared = false
   private onExternalChange: ((change: { library: boolean; bookId?: string }) => void) | undefined
   private watchTimers = new Map<string, NodeJS.Timeout>()
 
@@ -810,11 +864,13 @@ export class LibraryStore {
    */
   watchExternalChanges(onChange: (change: { library: boolean; bookId?: string }) => void): void {
     if (this.watcher) return
+    this.shared = true
     this.onExternalChange = onChange
     try {
       this.watcher = watch(this.root, { recursive: true }, (_event, name) => {
         if (!name) return
         const rel = String(name).replace(/\\/g, '/')
+        if (conflictCopyOf(rel.replace(/^data\//, '')) || (this.copiesWait && /^(books\/|data\/|library\.json$)/.test(rel))) this.readCopiesSoon()
         const bookData = /^data\/([\w-]+)\.json$/.exec(rel)
         if (rel !== 'library.json' && !bookData) return
         const prev = this.watchTimers.get(rel)
@@ -834,6 +890,172 @@ export class LibraryStore {
     } catch (err) {
       console.error('Cannot watch library folder', err)
     }
+  }
+
+  /** a copy holds a book whose file, or data whose book, hasn't come yet */
+  private copiesWait = false
+  private copiesFrom = 0
+
+  /** Reads the conflicted copies there are, or that have just come, in a moment: never sooner than asked before. */
+  readCopiesSoon(afterMs = this.copiesAfterMs): void {
+    if (!this.copies || !this.watcher) return
+    this.copiesFrom = Math.max(this.copiesFrom, Date.now() + afterMs)
+    clearTimeout(this.watchTimers.get('copies'))
+    this.watchTimers.set(
+      'copies',
+      setTimeout(() => {
+        this.watchTimers.delete('copies')
+        this.takeConflictCopies()
+      }, this.copiesFrom - Date.now())
+    )
+  }
+
+  /**
+   * Adds what only a conflicted copy holds (conflictCopyOf): books, whose file is there,
+   * collections, marks as finished, reading time, highlights and bookmarks. Nothing that is here
+   * is changed or removed for it, for which of two titles, or places, is the later can't be told.
+   * Books and shelves taken away on one PC stay away (LibraryFile.removed); a highlight deleted
+   * as the other PC changed the same book's data comes back.
+   */
+  takeConflictCopies(): void {
+    const { copies } = this
+    if (!copies || !this.watcher || this.readOnly || this.closed) return
+    let paths: string[]
+    try {
+      // (library.json's first: they bring the books that data is of)
+      paths = [...readdirSync(this.root), ...readdirSync(this.dataDir).map((name) => `data/${name}`)].filter((path) => conflictCopyOf(basename(path)))
+    } catch (err) {
+      console.warn('Cannot look for conflicted copies', err)
+      return
+    }
+    this.copiesWait = false
+    const fresh = copies.fresh(paths)
+    if (!fresh.length) return
+    this.takeWhatCame()
+    const before = JSON.stringify(this.state)
+    const told = new Set<string>()
+    const taken = fresh.slice(0, COPIES_AT_ONCE).filter((path) => {
+      try {
+        return this.takeCopy(path, told)
+      } catch (err) {
+        console.warn('Could not take what a conflicted copy holds', path, err)
+        copies.leave(path)
+        return false
+      }
+    })
+    if (JSON.stringify(this.state) !== before) {
+      this.flushLibrary()
+      this.onExternalChange?.({ library: true })
+    }
+    for (const bookId of told) this.onExternalChange?.({ library: false, bookId })
+    // (not saved, it is all taken again)
+    if (!this.saveFailures.has(this.libraryFile)) for (const path of taken) copies.putAway(path)
+    copies.save()
+    if (fresh.length > COPIES_AT_ONCE) this.readCopiesSoon()
+  }
+
+  /** Takes what a copy holds; false when it is to be read again: it isn't whole, or waits for a file. */
+  private takeCopy(path: string, told: Set<string>): boolean {
+    const copies = this.copies!
+    const file = join(this.root, path)
+    const read = readTextFile(file)
+    if (read.kind !== 'ok') return false
+    const value = parseJson(read.text)
+    // (throws for one nested so deeply that no library with it could be saved)
+    JSON.stringify(value)
+    const of = conflictCopyOf(basename(path))
+    const waits = (): boolean => {
+      if (copies.ageOf(path) > WAITS_FOR_MS) return true
+      this.copiesWait = true
+      return false
+    }
+    if (of && of !== 'library') {
+      if (!isBookDataShape(value)) {
+        copies.leave(path)
+        return false
+      }
+      return this.getBook(of.id) && this.addNotes(of.id, file, true, told) ? true : waits()
+    }
+    const copy = this.libraryFromText(read.text)
+    if (!copy) {
+      copies.leave(path)
+      return false
+    }
+    // what is left of a copy that was taken but for these books, and the notes of those
+    const { rest } = value as { rest?: { notesOf: string[] } }
+    const left = this.addFrom(copy, { told, rest })
+    if (!left.books.length && !left.notesOf.length) return true
+    if (rest) return waits()
+    const missing = new Set([...left.books, ...left.notesOf])
+    const json: LibraryFile & { rest: { notesOf: string[] } } = {
+      ...copy,
+      books: copy.books.filter((b) => missing.has(b.id)),
+      collections: copy.collections.map((c) => ({ ...c, bookIds: c.bookIds.filter((id) => left.books.includes(id)) })).filter((c) => c.bookIds.length),
+      stats: { days: {}, hours: {}, books: Object.fromEntries(Object.entries(copy.stats.books ?? {}).filter(([id]) => left.books.includes(id))) },
+      rest: { notesOf: left.notesOf }
+    }
+    this.copiesWait = true
+    return !writeJsonSafe(join(this.root, restOf(this.root, path)), JSON.stringify(json))
+  }
+
+  /**
+   * Adds what another library.json holds. Returns the ids of the books whose file isn't there,
+   * which aren't added, and of those this library has under another id, whose
+   * notes can't be read (yet). `rest`: it is what was left of a copy, of which nothing else is
+   * taken a second time. `told`: the books whose data has changed.
+   */
+  private addFrom(
+    copy: LibraryFile,
+    { told, rest }: { told: Set<string>; rest?: { notesOf: string[] } }
+  ): { books: string[]; notesOf: string[] } {
+    const left = { books: [] as string[], notesOf: [] as string[] }
+    const idMap = new Map<string, string>()
+    for (const book of copy.books) {
+      const mine = this.ownOf(book)
+      if (!mine) {
+        if (this.wasTaken(book.id) || rest?.notesOf.includes(book.id)) continue
+        if (book.fileName && !existsSync(join(this.booksDir, book.fileName))) {
+          left.books.push(book.id)
+          continue
+        }
+        this.state.books.push({ ...book })
+        // (dropped a moment ago, with another PC's library.json: a change made in it waits)
+        if (this.bookData.has(book.id)) this.scheduleDataSave(book.id)
+      } else {
+        if (!rest && book.finished && !mine.finished && !this.wasTaken(`finished ${mine.id}`)) Object.assign(mine, { finished: true, finishedAt: book.finishedAt })
+        // the same book added on both PCs: under the id it has there it has data of its own
+        if (mine.id !== book.id && !this.addNotes(mine.id, join(this.dataDir, `${book.id}.json`), mine.hash === book.hash, told)) left.notesOf.push(book.id)
+      }
+      idMap.set(book.id, mine?.id ?? book.id)
+    }
+    for (const c of copy.collections) {
+      const ids = c.bookIds.map((id) => idMap.get(id)).filter((id): id is string => !!id)
+      const mine = this.state.collections.find((x) => x.id === c.id)
+      if (mine) mine.bookIds = [...new Set([...mine.bookIds, ...ids.filter((id) => !this.wasTaken(`${c.id} ${id}`))])]
+      else if (!rest && !this.wasTaken(c.id)) this.state.collections.push({ ...c, bookIds: ids })
+    }
+    mergeStats(this.state.stats, copy.stats, (id) => idMap.get(id))
+    return left
+  }
+
+  /** Adds the highlights and bookmarks of another file of a book's data to its own; false when they can't be, now. */
+  private addNotes(id: string, path: string, sameFile: boolean, told: Set<string>): boolean {
+    const read = readTextFile(path)
+    const theirs = read.kind === 'ok' ? parseJson(read.text) : undefined
+    if (!isBookDataShape(theirs)) return false
+    // (what another PC has saved since comes first)
+    if (this.reloadBookData(id)) told.add(id)
+    const mine = this.getBookData(id)
+    if (this.bookDataIssues.has(id)) return false
+    const both = mergeBookData(mine, bookDataFrom(theirs), false, sameFile)
+    if (JSON.stringify(both) === JSON.stringify(mine)) return true
+    this.bookData.set(id, both)
+    told.add(id)
+    const book = this.getBook(id)
+    if (book && typeof both.progress === 'number') book.progress = Math.min(1, Math.max(0, both.progress))
+    this.scheduleDataSave(id)
+    this.flushBookData(id)
+    return !this.saveFailures.has(join(this.dataDir, `${id}.json`))
   }
 
   stopWatching(): void {
@@ -860,8 +1082,9 @@ export class LibraryStore {
     for (const book of this.addedUnsaved) {
       if (!next.books.some((b) => b.id === book.id || b.hash === book.hash)) next.books.push(book)
     }
-    // reading time from either PC is never lost
+    // reading time from either PC is never lost, nor what either took away
     mergeStats(next.stats, this.state.stats)
+    next.removed = { ...this.state.removed, ...next.removed }
     // nor how far a book was read here, waiting to be written; one whose own data is known is
     // read as far as that says (another PC's library.json can be older than it)
     for (const book of next.books) {
@@ -1467,6 +1690,7 @@ export class LibraryStore {
     book.progress = Math.min(1, Math.max(0, book.progress))
     if (patch.finished === true && !book.finishedAt) book.finishedAt = Date.now()
     if (patch.finished === false) book.finishedAt = undefined
+    if (typeof patch.finished === 'boolean') this.took(!patch.finished, `finished ${id}`)
     this.scheduleSave()
     return book
   }
@@ -1480,6 +1704,7 @@ export class LibraryStore {
     for (const c of this.state.collections) c.bookIds = c.bookIds.filter((id) => !set.has(id))
     // a removed book takes its reading time with it; the daily totals stay
     for (const id of set) delete this.state.stats.books?.[id]
+    this.took(true, ...removed.map((b) => b.id))
     this.scheduleSave()
     // (a page asked for just now opens its comic once more: the file is let go after that)
     await Promise.allSettled(this.partReads)
@@ -1709,6 +1934,7 @@ export class LibraryStore {
 
   deleteCollection(id: string): void {
     this.state.collections = this.state.collections.filter((c) => c.id !== id)
+    this.took(true, id)
     this.scheduleSave()
   }
 
@@ -1716,6 +1942,7 @@ export class LibraryStore {
     const c = this.state.collections.find((x) => x.id === collectionId)
     if (!c) return
     for (const id of bookIds) if (!c.bookIds.includes(id) && this.getBook(id)) c.bookIds.push(id)
+    this.took(false, ...c.bookIds.map((id) => `${c.id} ${id}`))
     this.scheduleSave()
   }
 
@@ -1724,6 +1951,7 @@ export class LibraryStore {
     if (!c) return
     const set = new Set(bookIds)
     c.bookIds = c.bookIds.filter((id) => !set.has(id))
+    this.took(true, ...bookIds.map((id) => `${c.id} ${id}`))
     this.scheduleSave()
   }
 

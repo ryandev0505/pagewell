@@ -3327,6 +3327,36 @@ test.describe.serial('Pagewell sync folder', () => {
       rmSync(cloud, { recursive: true, force: true })
     }
   })
+
+  test('a highlight that is only in the copy a cloud drive put aside comes to the open book, and stays', async () => {
+    const userData = mkdtempSync(join(tmpdir(), 'pagewell-e2e-sync-'))
+    const cloud = mkdtempSync(join(tmpdir(), 'pagewell-e2e-cloud-'))
+    const shared = join(cloud, 'Pagewell Library')
+    mkdirSync(shared)
+    writeFileSync(join(userData, 'library-location.json'), JSON.stringify({ path: shared }))
+    const { app, library } = await launchApp(userData)
+    try {
+      await importFixtures(library, ['alice.epub'])
+      const reader = await openReader(app, library, 'Alice')
+      await waitReady(reader)
+      const id = await library.evaluate(async () => (await window.folio.getLibrary()).books[0].id)
+      const quotes = (): Promise<string[]> => reader.evaluate(() => (window as any).__folioReader.useReader.getState().data.annotations.map((a: any) => a.text))
+      const highlight = (n: number): object => ({ id: `other${n}`, cfi: `epubcfi(/6/8!/4/${2 * n},/1:0,/1:4)`, text: `marked on PC ${n}`, color: 'pink', createdAt: n, updatedAt: n })
+      writeFileSync(join(shared, 'data', `${id}-LAPTOP.json`), JSON.stringify({ location: 'epubcfi(/6/20)', annotations: [highlight(2)], bookmarks: [] }))
+      await expect.poll(quotes, { timeout: 20_000 }).toEqual(['marked on PC 2'])
+      // the place is this PC's, and what the window saves next keeps the highlight
+      const before = (await readerState(reader)).relocation.location
+      await reader.keyboard.press('ArrowRight')
+      await expect.poll(async () => (await readerState(reader)).relocation.location).not.toBe(before)
+      const saved = (): any => JSON.parse(readFileSync(join(shared, 'data', `${id}.json`), 'utf8'))
+      await expect.poll(() => saved().location).toBe((await readerState(reader)).relocation.location)
+      expect(saved().annotations.map((a: any) => a.text)).toEqual(['marked on PC 2'])
+      await reader.close()
+    } finally {
+      await app.close()
+      for (const dir of [userData, cloud]) rmSync(dir, { recursive: true, force: true, maxRetries: 3 })
+    }
+  })
 })
 
 test.describe.serial('Pagewell upgrade from Folio', () => {
