@@ -44,6 +44,7 @@ import { bookKind } from './book-kind'
 import { atOnce, inTurns } from './in-turns'
 import { sleepSync } from './while-held'
 import type { CopiedAhead, FileToCopy } from './copy-ahead'
+import { conflictCopyOf, SeenCopies } from './conflict-copies'
 import { closeAllComics, closeComic, comicContents, comicPage, zippedFb2 } from './comic'
 import {
   Annotation,
@@ -204,10 +205,19 @@ export interface LibraryStoreOptions {
    * neither finish nor put the library back, and the next start tries again.
    */
   frozen?: boolean
+  /** Where the conflicted copies in a synced library's folder that were dealt with are written down (SeenCopies). */
+  seenCopies?: string
+  /** how long after a conflicted copy has come it is read */
+  copiesAfterMs?: number
 }
 
 /** How long a library.json held by another program is tried again at start-up. */
 const READ_RETRY_MS = 5000
+/**
+ * How long after a conflicted copy has come it is read: the rest of what the cloud drive brings
+ * comes with it, such as the removal of a book's file.
+ */
+const COPIES_AFTER_MS = 5000
 /** How often the day's copy of the library is refreshed after a save. */
 const SNAPSHOT_EVERY_MS = 2 * 60_000
 /** How many days of copies are kept. */
@@ -456,6 +466,9 @@ export class LibraryStore {
   /** the interface language for a library that has none yet: the system's */
   private readonly defaultLanguage: Language
   private readonly backupDir: string | null
+  /** the conflicted copies dealt with; null in a library that isn't synced */
+  private readonly copies: SeenCopies | null
+  private readonly copiesAfterMs: number
   private readonly readRetryMs: number
 
   /**
@@ -475,6 +488,8 @@ export class LibraryStore {
     this.root = root
     this.defaultLanguage = defaultLanguage
     this.backupDir = options.backupDir ?? null
+    this.copies = options.seenCopies ? new SeenCopies(options.seenCopies) : null
+    this.copiesAfterMs = options.copiesAfterMs ?? COPIES_AFTER_MS
     this.readRetryMs = options.readRetryMs ?? READ_RETRY_MS
     if (options.frozen) {
       this.closing = this.closed = this.readOnly = true
@@ -811,6 +826,7 @@ export class LibraryStore {
       this.watcher = watch(this.root, { recursive: true }, (_event, name) => {
         if (!name) return
         const rel = String(name).replace(/\\/g, '/')
+        if (conflictCopyOf(rel.replace(/^data\//, '')) || (this.copies?.waitingForMore && /^(books\/|library\.json$)/.test(rel))) this.readCopiesSoon()
         const bookData = /^data\/([\w-]+)\.json$/.exec(rel)
         if (rel !== 'library.json' && !bookData) return
         const prev = this.watchTimers.get(rel)
@@ -830,6 +846,116 @@ export class LibraryStore {
     } catch (err) {
       console.error('Cannot watch library folder', err)
     }
+    // (those there at the first start are only written down, before any can come)
+    if (this.copies?.first) this.takeConflictCopies()
+  }
+
+  /** Reads the conflicted copies there are, or that have just come, in a moment (COPIES_AFTER_MS). */
+  readCopiesSoon(): void {
+    if (!this.copies || !this.watcher) return
+    clearTimeout(this.watchTimers.get('copies'))
+    this.watchTimers.set(
+      'copies',
+      setTimeout(() => {
+        this.watchTimers.delete('copies')
+        this.takeConflictCopies()
+      }, this.copiesAfterMs)
+    )
+  }
+
+  /**
+   * Adds what only a conflicted copy holds (conflictCopyOf): books, whose file is there,
+   * collections, marks as finished, reading time, highlights and bookmarks. Nothing that is here
+   * is changed or removed for it, for which of two titles, or places, is the later can't be told;
+   * so what was deleted on one PC as the other changed the same file comes back.
+   */
+  takeConflictCopies(): void {
+    const { copies } = this
+    if (!copies || !this.watcher || this.readOnly || this.closed) return
+    const listed = (folder: string): string[] => {
+      try {
+        return readdirSync(join(this.root, folder)).filter((name) => conflictCopyOf(name))
+      } catch {
+        return []
+      }
+    }
+    // (library.json's first: they bring the books that data is of)
+    const fresh = copies.fresh(this.root, [...listed('.'), ...listed('data').map((name) => `data/${name}`)])
+    if (!fresh.length) return
+    this.takeWhatCame()
+    const before = JSON.stringify(this.state)
+    const told = new Set<string>()
+    for (const path of fresh) {
+      const of = conflictCopyOf(basename(path))
+      const id = of && of !== 'library' ? of.id : null
+      if (id) {
+        if (this.getBook(id) && this.addNotes(id, join(this.root, path), true, told)) copies.taken(path)
+        else copies.waits(path)
+        continue
+      }
+      const read = readTextFile(join(this.root, path))
+      const copy = read.kind === 'ok' ? this.libraryFromText(read.text) : null
+      const missing = copy && this.addFrom(copy, copies.waitedFor(path), told)
+      if (missing && !missing.length) copies.taken(path)
+      else copies.waits(path, missing ?? undefined)
+    }
+    if (JSON.stringify(this.state) !== before) {
+      this.flushLibrary()
+      this.onExternalChange?.({ library: true })
+    }
+    for (const bookId of told) this.onExternalChange?.({ library: false, bookId })
+    // (not saved, it is all taken again by the next start)
+    if (!this.saveFailures.has(this.libraryFile)) copies.save()
+  }
+
+  /** Adds what a copy of library.json holds, or `only` these books of it; the ids of the books whose file isn't there. */
+  private addFrom(copy: LibraryFile, only: Set<string> | null, told: Set<string>): string[] {
+    const missing: string[] = []
+    const idMap = new Map<string, string>()
+    for (const book of copy.books) {
+      if (only && !only.has(book.id)) continue
+      const mine = this.ownOf(book)
+      if (!mine && book.fileName && !existsSync(join(this.booksDir, book.fileName))) {
+        missing.push(book.id)
+        continue
+      }
+      idMap.set(book.id, mine?.id ?? book.id)
+      if (!mine) {
+        this.state.books.push({ ...book })
+        continue
+      }
+      if (book.finished && !mine.finished) Object.assign(mine, { finished: true, finishedAt: book.finishedAt })
+      // the same book added on both PCs: under the id it has there it has data of its own
+      if (mine.id !== book.id) this.addNotes(mine.id, join(this.dataDir, `${book.id}.json`), mine.hash === book.hash, told)
+    }
+    for (const c of copy.collections) {
+      const ids = c.bookIds.map((id) => idMap.get(id)).filter((id): id is string => !!id)
+      const mine = this.state.collections.find((x) => x.id === c.id)
+      if (mine) mine.bookIds = [...new Set([...mine.bookIds, ...ids])]
+      else if (!only) this.state.collections.push({ ...c, bookIds: ids })
+    }
+    if (!only) mergeStats(this.state.stats, copy.stats, (id) => idMap.get(id))
+    return missing
+  }
+
+  /** Adds the highlights and bookmarks of another file of a book's data to its own; false when they can't be, now. */
+  private addNotes(id: string, path: string, sameFile: boolean, told: Set<string>): boolean {
+    const read = readTextFile(path)
+    const theirs = read.kind === 'ok' ? parseJson(read.text) : undefined
+    if (!isBookDataShape(theirs)) return false
+    // (what another PC has saved since comes first)
+    if (this.reloadBookData(id)) told.add(id)
+    const mine = this.getBookData(id)
+    if (this.bookDataIssues.has(id)) return false
+    const both = mergeBookData(mine, bookDataFrom(theirs), false, sameFile)
+    if (JSON.stringify(both) === JSON.stringify(mine)) return true
+    this.bookData.set(id, both)
+    told.add(id)
+    const book = this.getBook(id)
+    if (book && typeof both.progress === 'number') book.progress = Math.min(1, Math.max(0, both.progress))
+    this.scheduleDataSave(id)
+    this.flushBookData(id)
+    return !this.saveFailures.has(join(this.dataDir, `${id}.json`))
   }
 
   stopWatching(): void {
