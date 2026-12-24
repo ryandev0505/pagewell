@@ -1585,7 +1585,8 @@ if (gotLock) {
       return
     }
     try {
-      store?.flushAll()
+      // (the day's copies are made once the windows have closed: will-quit)
+      store?.saveAll()
     } catch (err) {
       console.error('Failed to flush library on quit', err)
     }
