@@ -151,6 +151,26 @@ describe('importsArrived', () => {
   })
 })
 
+describe('lettersOfStyles', () => {
+  /** A rule of a style sheet with these properties, or a group with these rules. */
+  const rule = (values: Record<string, string>): CSSRule => ({ style: { getPropertyValue: (name: string) => values[name] ?? '' } }) as unknown as CSSRule
+  const group = (...cssRules: CSSRule[]): CSSRule => ({ cssRules }) as unknown as CSSRule
+
+  it('finds the words and marks that style sheets put in, wherever they are', async () => {
+    const { lettersOfStyles } = await import('../src/renderer/src/reader/engine/epub-patches')
+    expect(lettersOfStyles([rule({ content: '"第" counter(n) "回"' }), group(group(rule({ quotes: '"「" "」"' })))])).toBe('第回「」')
+    for (const numbered of [{ 'list-style-type': 'cjk-ideographic' }, { content: 'counter(n, trad-chinese-informal)' }, { 'list-style-type': 'cjk-earthly-branch' }]) {
+      const letters = lettersOfStyles([rule(numbered)])
+      for (const letter of '一十百子亥') expect(letters).toContain(letter)
+    }
+  })
+
+  it("asks for no Chinese for an English book's numbered headings", async () => {
+    const { lettersOfStyles } = await import('../src/renderer/src/reader/engine/epub-patches')
+    expect(lettersOfStyles([rule({ content: 'counter(section) ". "' }), rule({ 'list-style-type': 'decimal' }), rule({ content: '"\u00a0Chapter "' })])).toBe('')
+  })
+})
+
 describe('whenImportsArrive', () => {
   it('waits, frame by frame, for the imported stylesheet', async () => {
     const { whenImportsArrive } = await import('../src/renderer/src/reader/engine/epub-patches')
