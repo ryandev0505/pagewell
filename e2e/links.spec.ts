@@ -76,6 +76,34 @@ test.afterAll(() => app.close())
 
 const shown = (): Promise<string> => reader.evaluate(() => (window as any).__folioReader.getEngine().visibleText())
 
+// (The first place's chapter was still being set as the second was found in it: once done, it
+// moved the page to the first. Each pair is in a chapter that isn't open.)
+test('of two places gone to one right after the other, the second is where the book rests', async () => {
+  const rests: string[] = []
+  for (const [n, gap] of [0, 15, 40, 80, 120, 180].entries()) {
+    const chapter = n % 2
+    const [first, second] = n % 4 < 2 ? [3, 0] : [0, 3]
+    await reader.evaluate((other) => {
+      const { getEngine } = (window as any).__folioReader
+      return getEngine().goTo(getEngine().book.spine.spineItems[other].href)
+    }, 1 - chapter)
+    await reader.waitForTimeout(200)
+    await reader.evaluate(
+      async ([a, b, gap]) => {
+        const { getEngine, useReader } = (window as any).__folioReader
+        const { toc } = useReader.getState()
+        void getEngine().goToToc(toc[a])
+        await new Promise((resolve) => setTimeout(resolve, gap))
+        void getEngine().goToToc(toc[b])
+      },
+      [chapter * PLACES.length + first, chapter * PLACES.length + second, gap]
+    )
+    await reader.waitForTimeout(700)
+    if (!(await shown()).includes(PLACES[second].words)) rests.push(`${gap} ms apart`)
+  }
+  expect(rests, 'pairs that rest elsewhere').toEqual([])
+})
+
 // (epub.js took an address spelled in another way for a place in the chapter, at its left edge)
 test('a book from right to left opens a chapter at its start, however its address is spelled', async () => {
   const names = ['פרק 1.xhtml', 'פרק 2.xhtml', 'פרק 3.xhtml']

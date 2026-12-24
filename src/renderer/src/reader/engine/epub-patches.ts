@@ -588,8 +588,8 @@ interface PlacingView {
   locationOf(target: unknown): Spot
 }
 
-/** Where a place lies in its chapter, and (patchScrollToPlace) the chapter. */
-type Spot = { left: number; top: number; view?: PlacingView }
+/** Where a place lies in its chapter, and (patchLastPlace) the chapter and what was asked for. */
+type Spot = { left: number; top: number; view?: PlacingView; target?: unknown }
 
 interface ScrollToManager {
   isPaginated: boolean
@@ -598,6 +598,47 @@ interface ScrollToManager {
   goneTo?: GoneTo
   moveTo(offset: Spot, width?: number): void
   scrollTo(x: number, y: number, silent: boolean): void
+}
+
+interface PlacingManager {
+  /** the place in a chapter last asked for (undefined: a whole chapter) */
+  asked?: { target: unknown }
+  views: { all(): { section: unknown; showing?: Promise<unknown> }[] }
+  display(section: { href: string }, target?: unknown): Promise<unknown>
+  moveTo(offset: Spot, width?: number): void
+}
+
+/**
+ * Of two places gone to one soon after the other (results of a search clicked through), the
+ * second is where the book rests. The first can take longer, its chapter still being set when
+ * the second is found in it, and moved the page to where it was itself once it was done: of
+ * pairs in the same file within 0.6 s, nearly half ended at the first. And a place in a chapter
+ * that is still being set isn't where it will be: it is looked for when the chapter is done.
+ */
+function patchLastPlace(): void {
+  const view = (IframeView as unknown as { prototype: PlacingView }).prototype
+  const locationOf = view.locationOf
+  view.locationOf = function (this: PlacingView, target) {
+    return Object.defineProperties(locationOf.call(this, target), { view: { value: this }, target: { value: target } })
+  }
+  const base = (DefaultViewManager as unknown as { prototype: PlacingManager }).prototype
+  const display = base.display
+  base.display = async function (this: PlacingManager, section, target) {
+    // (as epub.js: a chapter's own address, or its number, is no place in it)
+    const asked = (this.asked = { target: target === section.href || typeof target === 'number' ? undefined : target })
+    const setting = this.views.all().find((view) => view.section === section)?.showing
+    if (setting) {
+      await setting.catch(() => undefined)
+      if (this.asked !== asked) return undefined
+    }
+    return display.call(this, section, target)
+  }
+  for (const proto of [base, (ContinuousViewManager as unknown as { prototype: PlacingManager }).prototype]) {
+    const moveTo = proto.moveTo
+    proto.moveTo = function (this: PlacingManager, offset, width) {
+      if (offset.target === undefined || offset.target === this.asked?.target) moveTo.call(this, offset, width)
+    }
+  }
 }
 
 /**
@@ -609,11 +650,6 @@ interface ScrollToManager {
  * now goes to where the place lies.
  */
 function patchScrollToPlace(): void {
-  const view = (IframeView as unknown as { prototype: PlacingView }).prototype
-  const locationOf = view.locationOf
-  view.locationOf = function (this: PlacingView, target) {
-    return Object.defineProperty(locationOf.call(this, target), 'view', { value: this })
-  }
   const manager = (ContinuousViewManager as unknown as { prototype: ScrollToManager }).prototype
   const moveTo = manager.moveTo
   manager.moveTo = function (this: ScrollToManager, offset, width) {
@@ -829,8 +865,10 @@ export function applyEpubPatches(): void {
   patchSoftHyphenOffsets()
   patchPlaceAfterFonts()
   patchTakenAwayChapter()
-  patchChaptersAbove()
   patchScrollToPlace()
+  // (after those that change how the page is moved, before the scrolling view's own showing)
+  patchLastPlace()
+  patchChaptersAbove()
   patchScrolledPage()
   ;(Mapping as unknown as { prototype: { splitTextNodeIntoRanges: typeof splitTextNodeIntoRanges } }).prototype.splitTextNodeIntoRanges =
     splitTextNodeIntoRanges
