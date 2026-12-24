@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, IpcRendererEvent, webUtils } from 'electron'
 import { IPC } from '../shared/types'
-import type { AppSettings, BookData, FolioApi, LibraryState, ReadingStats, UpdateStatus } from '../shared/types'
+import type { AppSettings, BookData, FolioApi, LibraryState, ReadingStats, SyncProgress, UpdateStatus } from '../shared/types'
 import type { LibraryHealth } from '../shared/data-safety'
 import type { DictionaryState } from '../shared/dictionary'
 
@@ -87,6 +87,8 @@ const api: FolioApi = {
   getSyncInfo: () => ipcRenderer.invoke(IPC.syncInfo),
   enableSync: () => ipcRenderer.invoke(IPC.syncEnable),
   disableSync: () => ipcRenderer.invoke(IPC.syncDisable),
+  onSyncProgress: (cb) => subscribe<[SyncProgress | null]>(IPC.syncProgress, cb),
+  cancelSync: () => ipcRenderer.send(IPC.syncCancel),
   // your data is safe and yours
   getLibraryHealth: () => ipcRenderer.invoke(IPC.libraryHealth),
   onLibraryHealth: (cb) => subscribe<[LibraryHealth]>(IPC.libraryHealthChanged, cb),
