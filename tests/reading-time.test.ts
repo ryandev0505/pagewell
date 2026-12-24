@@ -97,3 +97,32 @@ describe('reading time per book and per hour', () => {
     expect(parseStats(null)).toEqual({ days: {}, books: {}, hours: {} })
   })
 })
+
+describe('a library.json made to do harm, in a shared folder or a backup', () => {
+  it('a book named as a part of every object adds nothing to them', async () => {
+    const book = (id: string): object => ({ id, title: id, fileName: '', source: 'librivox:1', format: 'audio', hash: 'h', order: 0 })
+    const library = (id: string, stats: object): string => JSON.stringify({ version: 1, books: [book(id)], collections: [], settings: {}, stats })
+    const names = ['__proto__', 'constructor', 'toString']
+    for (const name of names) {
+      writeFileSync(join(pcA, 'library.json'), library(name, { days: {} }))
+      writeFileSync(join(pcB, 'library.json'), library('theirs', { days: {}, books: { theirs: { '2026-12-25': 600, polluted: 7 } } }))
+      const store = new LibraryStore(pcA)
+      store.mergeFrom(pcB, { takeSettings: false })
+      store.addReadingTime(60, new Date(2026, 11, 25), name)
+      expect(({} as Record<string, unknown>)['2026-12-25'], name).toBeUndefined()
+      expect(({} as Record<string, unknown>).polluted, name).toBeUndefined()
+      expect(Object.keys(Object), name).toEqual([])
+      expect(Object.keys(Object.prototype.toString), name).toEqual([])
+      // (the other PC's book is one of its own)
+      expect(store.getState().books.map((b) => b.id)).toEqual(['theirs'])
+    }
+    for (const at of [Object.prototype, Object, Object.prototype.toString] as unknown as Record<string, unknown>[]) for (const key of ['2026-12-25', 'polluted']) delete at[key]
+  })
+
+  it('days and months that are none are dropped', () => {
+    const stats = parseStats(JSON.parse('{"days":{"2026-12-25":60,"__proto__":5,"today":5},"books":{"a":{"2026-12-25":60,"x":1},"no id/":{"2026-12-25":1}},"hours":{"2026-12":[' + '1,'.repeat(23) + '1],"always":[' + '1,'.repeat(23) + '1]}}'))
+    expect(stats.days).toEqual({ '2026-12-25': 60 })
+    expect(stats.books).toEqual({ a: { '2026-12-25': 60 } })
+    expect(Object.keys(stats.hours!)).toEqual(['2026-12'])
+  })
+})

@@ -226,6 +226,8 @@ export const READING_SAVE_MS = 10_000
  * reach outside the library.
  */
 const SAFE_BOOK_ID = /^[\w-]{1,64}$/
+/** Whether a string can be a book's id: what is kept by book is kept under it, so no name every object has (__proto__). */
+const isBookId = (id: unknown): id is string => typeof id === 'string' && SAFE_BOOK_ID.test(id) && !(id in Object.prototype)
 
 function isSafeFileName(name: string): boolean {
   return name === '' || (!/[\\/:]/.test(name) && name !== '.' && name !== '..')
@@ -247,8 +249,7 @@ function isBookRecord(value: unknown): value is BookRecord {
   return (
     !!b &&
     typeof b === 'object' &&
-    typeof b.id === 'string' &&
-    SAFE_BOOK_ID.test(b.id) &&
+    isBookId(b.id) &&
     typeof b.fileName === 'string' &&
     isSafeFileName(b.fileName)
   )
@@ -373,11 +374,14 @@ function emptyStats(): ReadingStats {
   return { days: {}, books: {}, hours: {} }
 }
 
-/** Positive numbers from a stored map; anything else is dropped. */
-function numberMap(value: unknown): Record<string, number> {
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+const MONTH = /^\d{4}-\d{2}$/
+
+/** The seconds of each day from a stored map; anything else is dropped. */
+function daysMap(value: unknown): Record<string, number> {
   const out: Record<string, number> = {}
   if (!value || typeof value !== 'object') return out
-  for (const [key, n] of Object.entries(value)) if (typeof n === 'number' && Number.isFinite(n) && n > 0) out[key] = n
+  for (const [day, n] of Object.entries(value)) if (DAY.test(day) && typeof n === 'number' && Number.isFinite(n) && n > 0) out[day] = n
   return out
 }
 
@@ -386,16 +390,16 @@ export function parseStats(value: unknown): ReadingStats {
   const stats = emptyStats()
   if (!value || typeof value !== 'object') return stats
   const raw = value as Partial<Record<keyof ReadingStats, unknown>>
-  stats.days = numberMap(raw.days)
+  stats.days = daysMap(raw.days)
   if (raw.books && typeof raw.books === 'object') {
     for (const [id, days] of Object.entries(raw.books)) {
-      const map = numberMap(days)
-      if (Object.keys(map).length) stats.books![id] = map
+      const map = daysMap(days)
+      if (isBookId(id) && Object.keys(map).length) stats.books![id] = map
     }
   }
   if (raw.hours && typeof raw.hours === 'object') {
     for (const [month, hours] of Object.entries(raw.hours)) {
-      if (Array.isArray(hours) && hours.length === 24) stats.hours![month] = hours.map((n) => (typeof n === 'number' && n > 0 ? n : 0))
+      if (MONTH.test(month) && Array.isArray(hours) && hours.length === 24) stats.hours![month] = hours.map((n) => (typeof n === 'number' && n > 0 ? n : 0))
     }
   }
   return stats
@@ -1400,7 +1404,7 @@ export class LibraryStore {
           continue
         }
         const stem = name.slice(0, -bookExtension(name).length || undefined)
-        const id = SAFE_BOOK_ID.test(stem) && !this.getBook(stem) ? stem : randomUUID()
+        const id = isBookId(stem) && !this.getBook(stem) ? stem : randomUUID()
         const minOrder = this.state.books.reduce((m, b) => Math.min(m, b.order), 0)
         const hasCover = existsSync(this.coverPath(id))
         this.state.books.push({
