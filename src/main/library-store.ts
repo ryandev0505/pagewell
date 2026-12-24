@@ -827,6 +827,53 @@ export class LibraryStore {
     if (this.reloadLibrary()) this.onExternalChange?.({ library: true })
   }
 
+  /**
+   * Another PC's library.json that came as an edit made here waited, and is about to be written
+   * over: what it added to the one this PC knew is kept. (What that one had and this library
+   * hasn't was deleted here.)
+   */
+  private keepWhatCame(): void {
+    if (!this.shared) return
+    const read = readTextFile(this.libraryFile)
+    const known = this.written.get(this.libraryFile)
+    if (read.kind !== 'ok' || read.text === known) return
+    // (none was there when this PC looked: all of it is new)
+    const [theirs, base] = [this.libraryFromText(read.text), known === undefined ? this.emptyLibrary() : this.libraryFromText(known)]
+    if (!theirs || !base) return
+    const books = new Map(base.books.map((b) => [b.id, b]))
+    const shelves = new Map(base.collections.map((c) => [c.id, c]))
+    const added: LibraryFile = {
+      ...theirs,
+      books: theirs.books.filter((b) => !books.has(b.id) || (b.finished && !books.get(b.id)!.finished)),
+      collections: theirs.collections.flatMap((c) => {
+        const was = shelves.get(c.id)
+        if (!was) return c
+        const bookIds = c.bookIds.filter((id) => !was.bookIds.includes(id))
+        return bookIds.length && this.state.collections.some((mine) => mine.id === c.id) ? { ...c, bookIds } : []
+      })
+    }
+    const before = JSON.stringify(this.state)
+    const told = new Set<string>()
+    this.addFrom(added, { told, anyway: true })
+    if (JSON.stringify(this.state) !== before) this.onExternalChange?.({ library: true })
+    for (const bookId of told) this.onExternalChange?.({ library: false, bookId })
+  }
+
+  /** The same for a book's data: the highlights and bookmarks that came as a change made here waited. */
+  private keepNotesThatCame(id: string): void {
+    const file = join(this.dataDir, `${id}.json`)
+    const known = this.written.get(file)
+    const read = this.shared ? readTextFile(file) : null
+    if (read?.kind !== 'ok' || read.text === known) return
+    const [theirs, base] = [parseJson(read.text), parseJson(known ?? '{}')].map((data) => (isBookDataShape(data) ? bookDataFrom(data) : null))
+    if (!theirs || !base) return
+    const since = <T extends Annotation | BookData['bookmarks'][number]>(list: T[], was: T[]): T[] => list.filter((n) => !was.some((w) => w.id === n.id))
+    const added = { annotations: since(theirs.annotations, base.annotations), bookmarks: since(theirs.bookmarks, base.bookmarks) }
+    if (!added.annotations.length && !added.bookmarks.length) return
+    this.bookData.set(id, mergeBookData(this.getBookData(id), added, false, true))
+    this.onExternalChange?.({ library: false, bookId: id })
+  }
+
   /** Writes library.json now if a change waits for it (a reader window closed: its place, its size), or couldn't be written. */
   flushReading(): void {
     if (!this.readingTimer && !this.saveTimer && !this.saveFailures.has(this.libraryFile)) return
@@ -845,6 +892,7 @@ export class LibraryStore {
     }
     // the file on disk couldn't be read: it may hold more than this session knows
     if (this.readOnly || this.closed) return
+    this.keepWhatCame()
     // what isn't written yet is kept over another PC's library.json until it is
     if (!this.writeJson(this.libraryFile, this.state)) return
     this.pendingProgress.clear()
@@ -1060,13 +1108,13 @@ export class LibraryStore {
 
   /**
    * Adds what another library.json holds. Returns the ids of the books whose file isn't there,
-   * which aren't added, and of those this library has under another id, whose
+   * which aren't added (but `anyway`), and of those this library has under another id, whose
    * notes can't be read (yet). `rest`: it is what was left of a copy, of which nothing else is
    * taken a second time. `told`: the books whose data has changed.
    */
   private addFrom(
     copy: LibraryFile,
-    { told, rest }: { told: Set<string>; rest?: { notesOf: string[] } }
+    { told, rest, anyway }: { told: Set<string>; rest?: { notesOf: string[] }; anyway?: boolean }
   ): { books: string[]; notesOf: string[] } {
     const left = { books: [] as string[], notesOf: [] as string[] }
     const idMap = new Map<string, string>()
@@ -1074,7 +1122,7 @@ export class LibraryStore {
       const mine = this.ownOf(book)
       if (!mine) {
         if (this.wasTaken(book.id, copy.removed) || rest?.notesOf.includes(book.id)) continue
-        if (book.fileName && !existsSync(join(this.booksDir, book.fileName))) {
+        if (!anyway && book.fileName && !existsSync(join(this.booksDir, book.fileName))) {
           left.books.push(book.id)
           continue
         }
@@ -1089,7 +1137,7 @@ export class LibraryStore {
       idMap.set(book.id, mine?.id ?? book.id)
     }
     for (const c of copy.collections) {
-      const ids = c.bookIds.map((id) => idMap.get(id)).filter((id): id is string => !!id)
+      const ids = c.bookIds.map((id) => idMap.get(id) ?? (anyway ? this.getBook(id)?.id : undefined)).filter((id): id is string => !!id)
       const mine = this.state.collections.find((x) => x.id === c.id)
       if (mine) mine.bookIds = [...new Set([...mine.bookIds, ...ids.filter((id) => !this.wasTaken(`${c.id} ${id}`, copy.removed))])]
       else if (!rest && !this.wasTaken(c.id, copy.removed)) this.state.collections.push({ ...c, bookIds: ids })
@@ -1130,8 +1178,8 @@ export class LibraryStore {
 
   /** Re-reads library.json after an external change; false when nothing changed. */
   reloadLibrary(): boolean {
-    // (an edit made here waits to be written)
-    if (this.saveTimer) return false
+    // (an edit made here waits to be written, or couldn't be: it is written with what has come, see keepWhatCame)
+    if (this.saveTimer || this.saveFailures.has(this.libraryFile)) return false
     let json: string
     try {
       json = readFileSync(this.libraryFile, 'utf8')
@@ -2184,6 +2232,7 @@ export class LibraryStore {
     this.dataTimers.delete(id)
     // (what came while the save waited, if the watcher hasn't told of it: the window shows it too)
     if (failed && this.bookData.has(id) && !this.bookDataIssues.has(id) && this.mergeUnsaved(id)) this.onExternalChange?.({ library: false, bookId: id })
+    else if (!failed && this.bookData.has(id) && !this.bookDataIssues.has(id)) this.keepNotesThatCame(id)
     const data = this.bookData.get(id)
     // a data file that couldn't be read is never written over this session
     if (data && this.getBook(id) && !this.bookDataIssues.has(id)) this.writeJson(file, data)
