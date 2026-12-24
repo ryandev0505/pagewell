@@ -130,6 +130,8 @@ export interface EngineEvents {
   /** pointer activity inside the content (used to reveal the toolbar) */
   onActivity(e: MouseEvent): void
   onContentMouseDown(): void
+  /** a finger inside the content: put down, moved, lifted, taken over by the browser, or a click */
+  onTouch(e: PointerEvent): void
   /** wheel events from inside the content (iframes don't bubble to the app) */
   onWheel(e: WheelEvent): void
   onExternalLink(url: string): void

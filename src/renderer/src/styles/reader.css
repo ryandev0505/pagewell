@@ -161,6 +161,12 @@
   left: var(--margin-x);
   right: var(--margin-x);
 }
+/* a finger turns the pages (touch.ts): the browser, which would scroll, leaves it to the reader
+   (the chapters, in frames, have a rule of their own: epub-engine.ts readerCss) */
+.is-paginated .reader-stage,
+.pdf-scroller.paginated:not(.larger) {
+  touch-action: none;
+}
 .is-scrolled .reader-viewport {
   top: 0;
   bottom: 0;
@@ -219,6 +225,10 @@
 .page-arrow:hover,
 .page-arrow:focus-visible {
   opacity: 1;
+}
+/* (to the browser the mouse stays where a finger last tapped: the arrow would stay on the page) */
+:root[data-finger] .page-arrow:not(:focus-visible) {
+  opacity: 0;
 }
 .page-arrow:active svg {
   transform: scale(0.92);

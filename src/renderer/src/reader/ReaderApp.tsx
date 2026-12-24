@@ -5,7 +5,7 @@ import { withAppName } from '../components/AppName'
 import { noteKeyboardInput } from '../components/dialog-focus'
 import { DialogHost, promptDialog, showToast } from '../components/Dialogs'
 import { IconChevronLeft, IconChevronRight } from '../components/Icons'
-import { MenuHost, openMenu } from '../components/Menu'
+import { isMenuOpen, MenuHost, openMenu } from '../components/Menu'
 import { updateReaderSettings, useAppStore, useT } from '../lib/app-store'
 import { t, translate } from '../lib/i18n'
 import { txtToEpub } from '../lib/txt'
@@ -54,6 +54,7 @@ import { chosenFamilies, lookForFonts, useInstalledFonts } from './installed-fon
 import { publishedLayout, REFLOWABLE } from './published-layout'
 import { engineSettings, FIXED_PAGE_MARGIN, marginPx, readerThemeColors, readingMarginPx, singleLine, stepFontSize, textStyle, verticalPageBox } from './themes'
 import { TocPanel } from './TocPanel'
+import { Finger, followFinger, madeForTouch, type Side, sideOf } from './touch'
 import { contextMenuItems, readAloudKey, stopSpeaking } from './reader-actions'
 import { isReadingAloud, readAloud, readAloudTestApi, stopReadAloud } from './read-aloud/controller'
 import { ReadAloudBar } from './read-aloud/ReadAloudBar'
@@ -184,6 +185,9 @@ function revealChrome(): void {
 /** Reveal the toolbar when the pointer reaches the top of the window. */
 function pointerMoved(e: MouseEvent): void {
   markActivity()
+  // (a finger put down there: a tap shows the toolbar, and hides it)
+  if (madeForTouch(e)) return
+  delete document.documentElement.dataset.finger
   let y = e.clientY
   const view = e.view as Window | null
   if (view && view !== window) y += view.frameElement?.getBoundingClientRect().top ?? 0
@@ -242,6 +246,12 @@ function handleWheel(e: WheelEvent): void {
   }
 }
 
+/** Whether something is open over the page that a press on the page puts away. */
+function somethingOpen(): boolean {
+  const s = useReader.getState()
+  return !!(s.panel || s.selection || s.activeAnnotation || s.bookNote || s.lookup) || isMenuOpen()
+}
+
 function closeTransient(): boolean {
   const s = useReader.getState()
   if (s.panel || s.selection || s.activeAnnotation || s.bookNote || s.lookup) {
@@ -250,6 +260,67 @@ function closeTransient(): boolean {
     return true
   }
   return false
+}
+
+/** Vertical text, and a book whose pages turn right to left: the page on the left is the next. */
+function leftIsNext(): boolean {
+  const engine = getEngine()
+  return isEpub(engine) && (engine.vertical || useReader.getState().rtlBook)
+}
+
+/** Turns to the page on a side, as its arrow key does. */
+function turnTo(side: Side): void {
+  closeTransient()
+  clearJump()
+  if ((side === 'left') === leftIsNext()) getEngine()?.next()
+  else getEngine()?.prev()
+  hideChromeSoon()
+}
+
+const finger = new Finger()
+/** whether something was open over the page when the finger was put down */
+let pressedToClose = false
+
+/**
+ * A finger on the page or beside it. Swiped sideways it turns the page; tapped near a side it
+ * turns to that side's page, and in the middle it shows the toolbar or hides it. In the
+ * scrolling view, and over a PDF's page larger than the window, a swipe is left to the browser,
+ * which moves the page, and a tap anywhere is one in the middle.
+ */
+function touched(e: PointerEvent): void {
+  const engine = getEngine()
+  if (e.pointerType !== 'touch' || !engine || useReader.getState().status !== 'ready') return
+  markActivity()
+  const turns = useAppStore.getState().settings.reader.scrollMode === 'paged' && !(isPdf(engine) && engine.larger)
+  if (e.type === 'pointerdown') {
+    finger.down(e)
+    pressedToClose = somethingOpen()
+    document.documentElement.dataset.finger = ''
+  } else if (e.type === 'pointercancel') {
+    finger.cancel()
+  } else if (e.type === 'pointermove') {
+    finger.move(e)
+  } else if (e.type === 'pointerup') {
+    const side = finger.lift(e)
+    if (side && turns) turnTo(side)
+  } else if (finger.tapped(e) && !pressedToClose && !hasItsOwnTap(e.target as Element)) {
+    const stage = document.querySelector('.reader-stage')!.getBoundingClientRect()
+    const x = e.clientX + (e.view === window ? 0 : (e.view?.frameElement?.getBoundingClientRect().left ?? 0)) - stage.left
+    // (a highlight tapped opens its menu; a PDF looks for one a moment after the press)
+    setTimeout(() => {
+      if (somethingOpen()) return
+      const side = turns ? sideOf(x, stage.width) : null
+      if (side) turnTo(side)
+      else if (useReader.getState().chromeVisible && !chromeLocked()) useReader.setState({ chromeVisible: false })
+      else revealChrome()
+    }, 30)
+  }
+}
+
+/** A link, a control, or what stands over the page (a bar, a notice): a tap is for it. */
+function hasItsOwnTap(el: Element): boolean {
+  if (el.closest('a[href], area[href], button, input, select, textarea, label, summary, audio, video')) return true
+  return el.ownerDocument === document && !el.matches('.reader-stage') && !el.closest('.reader-viewport')
 }
 
 function handleKey(e: KeyboardEvent): void {
@@ -318,8 +389,6 @@ function handleKey(e: KeyboardEvent): void {
   if (!engine || useReader.getState().status !== 'ready') return
   if (!onThePage(e) && key !== 'F11' && key !== 'Escape') return
 
-  // vertical text, and a book whose pages turn right to left: the left arrow goes on
-  const rtl = isEpub(engine) && (engine.vertical || useReader.getState().rtlBook)
   switch (key) {
     case 'd':
     case 'D': {
@@ -331,20 +400,16 @@ function handleKey(e: KeyboardEvent): void {
       break
     }
     case 'ArrowRight':
-    case 'PageDown':
-      e.preventDefault()
-      closeTransient()
-      clearJump()
-      if (key === 'ArrowRight' && rtl) engine.prev()
-      else engine.next()
-      hideChromeSoon()
-      break
     case 'ArrowLeft':
+      e.preventDefault()
+      turnTo(key === 'ArrowRight' ? 'right' : 'left')
+      break
+    case 'PageDown':
     case 'PageUp':
       e.preventDefault()
       closeTransient()
       clearJump()
-      if (key === 'ArrowLeft' && rtl) engine.next()
+      if (key === 'PageDown') engine.next()
       else engine.prev()
       hideChromeSoon()
       break
@@ -434,6 +499,7 @@ function makeEvents(bookId: string): EngineEvents {
         useReader.setState({ panel: null, selection: null, activeAnnotation: null, bookNote: null, lookup: null })
       }
     },
+    onTouch: touched,
     onWheel: handleWheel,
     onExternalLink: (url) => void window.folio.openExternal(url),
     onNote: (note) => useReader.setState({ bookNote: note, selection: null, activeAnnotation: null, panel: null, lookup: null }),
@@ -917,11 +983,13 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
     window.addEventListener('mousemove', onMove)
     window.addEventListener('mousedown', onPointerDown)
     stage?.addEventListener('wheel', onStageWheel, { passive: false })
+    const leaveFinger = stage && followFinger(stage, touched)
     return () => {
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('mousemove', onMove)
       window.removeEventListener('mousedown', onPointerDown)
       stage?.removeEventListener('wheel', onStageWheel)
+      leaveFinger?.()
     }
   }, [])
 
