@@ -82,9 +82,11 @@ async function pageBefore(reader: Page, label: string, letters = 40): Promise<{ 
   const chapter = (await aloud(reader)).section
   const visible = (): Promise<string> => reader.evaluate(() => (window as any).__folioReader.getEngine().visibleText())
   for (let turns = 0; turns < 4; turns++) {
-    const last = await visible()
+    const from = (await aloud(reader)).location
     await reader.keyboard.press('ArrowLeft')
-    await expect.poll(async () => { const now = await visible(); return now && now !== last ? now : '' }).not.toBe('')
+    // (the turn is over when its place is told: on the way into the chapter before, the text of a
+    // page in its middle is there for a moment)
+    await expect.poll(async () => (await aloud(reader)).location).not.toBe(from)
     const text = await visible()
     if ((text.match(/\p{L}/gu)?.length ?? 0) >= letters) {
       await expect.poll(async () => (await aloud(reader)).section).toBe(chapter - 1)
