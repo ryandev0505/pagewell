@@ -22,7 +22,7 @@ import { Highlight, Underline } from 'marks-pane'
 import { firstDrawn, targetIn } from './chapter-starts'
 import { insertedIn } from './dashes'
 import { rawOffset, SHY, visibleOffset } from './hyphenation'
-import { fontsLent, returnFonts } from './lent-fonts'
+import { drawInLoaded, fontsLent, returnFonts } from './lent-fonts'
 import { tokenOffsets } from './text-ranges'
 
 function splitTextNodeIntoRanges(node: Node): Range[] {
@@ -251,26 +251,64 @@ export function whenImportsArrive(
   })
 }
 
+/** The numerals of lists and counters in Chinese and Japanese (cjk-ideographic, trad-chinese-informal…). */
+const CJK_NUMERALS = '〇一二三四五六七八九十百千萬万零壹貳參肆伍陸柒捌玖拾佰仟甲乙丙丁戊己庚辛壬癸、'
+
 /**
- * Loads the faces a chapter's text is set in, upright and italic, regular and bold (a
- * preface can be all in italics), for every character the chapter uses; resolves once they
- * are in. A Chinese chapter needs 70–100 slices of a CJK face: asked for together they
- * arrive in one wave before the page is laid out, instead of in waves while it is, each
- * laying the whole chapter out again (seconds on a long chapter).
+ * The characters a chapter's style sheets put in, beside those of its text: words before and
+ * after its parts, quotation marks, the marks and numbers of lists. Those beyond Latin only.
+ */
+export function lettersOfStyles(rules: Iterable<CSSRule>): string {
+  let letters = ''
+  for (const rule of rules) {
+    const { style, cssRules, styleSheet } = rule as Partial<CSSStyleRule & CSSImportRule>
+    if (style) {
+      for (const name of ['content', 'quotes', 'list-style-type', 'text-emphasis-style']) {
+        const value = style.getPropertyValue(name)
+        letters += value.replace(/[\0-\u2000]/g, '')
+        if (/cjk|chinese|japanese|korean|hiragana|katakana|counter/.test(value)) letters += CJK_NUMERALS
+        if (/sesame/.test(value)) letters += '﹅﹆'
+      }
+    }
+    try {
+      const inner = cssRules ?? styleSheet?.cssRules
+      if (inner?.length) letters += lettersOfStyles(Array.from(inner))
+    } catch {
+      // (a sheet whose rules may not be read)
+    }
+  }
+  return letters
+}
+
+/**
+ * Loads the faces a chapter's text is set in, every part of it in its own; resolves once they
+ * are in. A Chinese chapter needs 70–100 slices of a CJK face: asked for together they arrive
+ * in one wave before the page is laid out, instead of in waves while it is, each laying the
+ * whole chapter out again (seconds on a long chapter).
  */
 function loadTextFonts(doc: Document | undefined): Promise<unknown> {
-  const text = doc?.querySelector('p') ?? doc?.body
   const win = doc?.defaultView
-  if (!doc?.fonts || !text || !win) return Promise.resolve()
-  const style = win.getComputedStyle(text)
-  // and the ellipsis: a Chinese book in a Latin font takes it from a face of its own, 1 em
-  // wide, which must not arrive after the page is placed (themes.ts)
-  const sample = [...new Set((doc.body.textContent ?? '').replace(/\s+/g, ''))].join('') + '…'
-  const faces = ['normal', 'italic'].flatMap((slant) => [style.fontWeight, '700'].map((weight) => `${slant} ${weight}`))
-  const wanted = faces.map((face) => `${face} ${style.fontSize} ${style.fontFamily}`)
-  // (an English word's apostrophe may be in another paragraph only, and has a face of its own there: apostrophes.ts)
-  if (sample.includes('ʼ')) for (const kind of ['Serif', 'Sans']) wanted.push(...faces.map((face) => `${face} ${style.fontSize} 'Folio Apostrophe ${kind}'`))
-  return Promise.all(wanted.map((font) => doc.fonts.load(font, sample).catch(() => [])))
+  if (!doc?.fonts || !doc.body || !win) return Promise.resolve()
+  const wanted = new Map<string, Set<string>>()
+  const want = (style: CSSStyleDeclaration, text: string): void => {
+    const font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
+    const letters = wanted.get(font) ?? new Set()
+    wanted.set(font, letters)
+    for (const letter of text) letters.add(letter)
+  }
+  const texts = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT)
+  let within: Element | null = null
+  let style: CSSStyleDeclaration | undefined
+  for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+    const text = node.textContent ?? ''
+    if (!node.parentElement || !/\S/.test(text)) continue
+    if (node.parentElement !== within) style = win.getComputedStyle((within = node.parentElement))
+    want(style!, text)
+  }
+  // and the ellipsis: a Chinese book in a Latin font takes it from a face of its own, 1 em wide,
+  // which must not arrive after the page is placed (themes.ts)
+  const added = '…' + Array.from(doc.styleSheets, (sheet) => lettersOfStyles([{ styleSheet: sheet } as unknown as CSSRule])).join('')
+  return Promise.all([...wanted].map(([font, letters]) => doc.fonts.load(font, [...letters].join('') + added).catch(() => [])))
 }
 
 /**
@@ -406,6 +444,8 @@ function patchPlaceAfterFonts(): void {
       const style = (): CSSStyleSheet | null | undefined => (doc?.getElementById(READER_STYLE_ID) as HTMLStyleElement | null)?.sheet
       const loading = Promise.all([whenImportsArrive(style, nextFrameOrSoon), doc && fontsLent(doc)])
         .then(() => loadTextFonts(doc))
+        // (scrolled, its text has been drawn meanwhile)
+        .then(() => doc && !isHeld(doc) && drawInLoaded(doc))
         .finally(() => layOutText(doc))
       await fontsSettled(doc?.fonts, nextFrameOrSoon, Promise.race([loading, gone]))
       if (this.takenAway) return this
