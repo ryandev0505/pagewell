@@ -1,5 +1,15 @@
 // Internal epub.js modules used for runtime patches (see reader/engine/epub-patches.ts and
 // lib/epub-files.ts).
+/** What epub.js draws highlights with. */
+declare module 'marks-pane' {
+  interface DrawnMark {
+    range?: Range | null
+    render(): void
+  }
+  export const Highlight: { prototype: DrawnMark }
+  export const Underline: { prototype: DrawnMark }
+}
+
 declare module 'epubjs/src/archive' {
   const Archive: { prototype: Record<string, unknown> }
   export default Archive
