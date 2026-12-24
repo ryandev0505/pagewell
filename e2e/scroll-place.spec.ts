@@ -265,6 +265,30 @@ test.describe.serial('The place in a scrolled book', () => {
     await reader.close()
   })
 
+  test('of two chapters gone to one right after the other, the second is where the view rests', async () => {
+    const reader = await open('Shared Files')
+    const off: string[] = []
+    // (three chapters share a file; each pair is in one that isn't in view)
+    for (const [n, gap] of [0, 15, 40, 80, 120, 180].entries()) {
+      const file = [1, 6, 11][n % 3]
+      const [first, second] = n % 2 ? [file, file + 2] : [file + 2, file]
+      await reader.evaluate(
+        async ([first, second, gap]) => {
+          const engine = (window as any).__folioReader.getEngine()
+          void engine.goToToc(engine.flatToc[first].item)
+          await new Promise((resolve) => setTimeout(resolve, gap))
+          void engine.goToToc(engine.flatToc[second].item)
+        },
+        [first, second, gap]
+      )
+      await still(reader)
+      const top = await chapterTop(reader, second)
+      if (!landed(top)) off.push(`${gap} ms apart: ${top}`)
+    }
+    expect(off, 'pairs that rest elsewhere').toEqual([])
+    await reader.close()
+  })
+
   // (what was gone to is kept in place by how far down the view is: as far down again, among other
   // chapters, the view went back to it)
   test('a chapter gone to and scrolled away from is left for good', async () => {
