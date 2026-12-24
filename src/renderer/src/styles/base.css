@@ -617,6 +617,15 @@ input[type='range'].slider:hover::-webkit-slider-thumb {
   background: var(--control-strong);
   overflow: hidden;
 }
+.sync-progress {
+  height: 4px;
+  margin-top: 16px;
+}
+.dialog .sync-progress-count {
+  margin-top: 8px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
 .progress > div {
   position: absolute;
   inset: 0 auto 0 0;

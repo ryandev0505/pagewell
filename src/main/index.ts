@@ -20,7 +20,7 @@ import {
   shell
 } from 'electron'
 import { createHash } from 'crypto'
-import { cpSync, createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'fs'
+import { cpSync, createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'fs'
 import { rm } from 'fs/promises'
 import { release, userInfo } from 'os'
 import { Readable } from 'stream'
@@ -39,6 +39,7 @@ import {
   LegalDocument,
   StoreGetRequest,
   SyncInfo,
+  type SyncProgress,
   SUPPORTED_EXTENSIONS,
   TitleBarColors,
   WindowBounds
@@ -60,6 +61,7 @@ import { LATEST_RELEASE_API } from '../shared/updates'
 import { UpdateChecker } from './updates'
 import { migrateLegacyData, syncTarget } from './legacy-data'
 import { formatFromPath, LibraryStore } from './library-store'
+import { type CopiedAhead, copyAhead, type FileToCopy } from './copy-ahead'
 import { allowedFileUrl } from './file-guard'
 import { closeAllComics } from './comic'
 import { keepsCrashDumps, noteGone, windowOf } from './gone-log'
@@ -461,8 +463,40 @@ async function settleForSwitch(): Promise<void> {
 }
 
 function relaunch(): void {
-  app.relaunch()
+  // (a test starts the app again itself)
+  if (!isTest) app.relaunch()
   app.quit()
+}
+
+/** The books being copied before sync is turned on or off, and what stops that. */
+let syncCopy: { stop: AbortController; progress: SyncProgress } | null = null
+
+/**
+ * Copies book files before a library is merged or brought back: in the background, told of in
+ * the library window, which can cancel it (then null). The rest is done in a moment, at once.
+ */
+async function copyBooksFirst(files: FileToCopy[]): Promise<CopiedAhead | null> {
+  const stop = new AbortController()
+  const copy = (syncCopy = { stop, progress: { done: 0, total: 0 } })
+  const tell = (): void => libraryWindow?.webContents.send(IPC.syncProgress, syncCopy?.progress ?? null)
+  let toldAt = 0
+  try {
+    return await copyAhead(files, {
+      signal: stop.signal,
+      onProgress: (done, total) => {
+        copy.progress = { done, total }
+        if (Date.now() - toldAt < 100) return
+        toldAt = Date.now()
+        tell()
+      }
+    })
+  } catch (err) {
+    if (stop.signal.aborted) return null
+    throw err
+  } finally {
+    syncCopy = null
+    if (libraryWindow && !libraryWindow.isDestroyed()) tell()
+  }
 }
 
 function suggestedSyncFolder(): string {
@@ -803,20 +837,32 @@ function registerIpc(): void {
       defaultPath: suggestedSyncFolder(),
       properties: ['openDirectory', 'createDirectory']
     }
-    const res = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
-    if (res.canceled || !res.filePaths[0]) return false
+    const testFolder = isTest ? process.env.PAGEWELL_SYNC_FOLDER : undefined
+    const res = testFolder
+      ? { canceled: false, filePaths: [testFolder] }
+      : win
+        ? await dialog.showOpenDialog(win, options)
+        : await dialog.showOpenDialog(options)
+    if (syncCopy || res.canceled || !res.filePaths[0]) return false
     const chosen = res.filePaths[0]
     const target = syncTarget(chosen)
     if (resolve(target).toLowerCase() === resolve(store.root).toLowerCase()) return false
+    const { language } = store.getSettings()
+    store.flushAll()
+    const ahead = await copyBooksFirst(new LibraryStore(target, language).booksToTake(store.root))
+    if (!ahead) return false
     await settleForSwitch()
     try {
-      const dest = new LibraryStore(target, store.getSettings().language)
-      dest.mergeFrom(store.root, { takeSettings: dest.isEmpty })
+      // (read anew: another PC can have written to it meanwhile)
+      const dest = new LibraryStore(target, language)
+      dest.mergeFrom(store.root, { takeSettings: dest.isEmpty, ahead })
       dest.flushAll()
     } catch (err) {
       // the library stays where it is (a sync folder being left is watched again)
       if (syncState.enabled) watchSyncedLibrary()
       throw err
+    } finally {
+      ahead.discard()
     }
     writeFileSync(locationFile(), JSON.stringify({ path: target }), 'utf8')
     relaunch()
@@ -827,15 +873,40 @@ function registerIpc(): void {
       rmSync(locationFile(), { force: true })
       return
     }
-    await settleForSwitch()
-    // keep the pre-sync local copy aside and take the current synced library
+    if (syncCopy) return
     const local = localLibraryPath()
-    if (existsSync(local)) renameSync(local, `${local}.before-sync-${Date.now()}`)
-    // (with the times of its files: which PC read a book last is told by them when sync is on again)
-    cpSync(store.root, local, { recursive: true, preserveTimestamps: true, filter: (src) => !/\.(tmp|corrupt-\d+)$/.test(src) })
+    // the library is put together beside its place, and takes it once it is whole
+    const incoming = `${local}.incoming`
+    rmSync(incoming, { recursive: true, force: true })
+    try {
+      mkdirSync(join(incoming, 'books'), { recursive: true })
+      const names = readdirSync(join(store.root, 'books')).filter((name) => !name.endsWith('.part'))
+      const files = names.map((name) => ({ from: join(store.root, 'books', name), to: join(incoming, 'books', name) }))
+      const ahead = await copyBooksFirst(files)
+      if (!ahead) return
+      await settleForSwitch()
+      try {
+        const inPlace = new Set(files.filter((file) => ahead.take(file)).map((file) => file.to))
+        // (with the times of its files: which PC read a book last is told by them when sync is on again)
+        cpSync(store.root, incoming, {
+          recursive: true,
+          preserveTimestamps: true,
+          filter: (src, dest) => !/\.(tmp|part|corrupt-\d+)$/.test(src) && !inPlace.has(dest)
+        })
+        // the library from before sync is kept aside
+        if (existsSync(local)) renameSync(local, `${local}.before-sync-${Date.now()}`)
+        renameSync(incoming, local)
+      } catch (err) {
+        watchSyncedLibrary()
+        throw err
+      }
+    } finally {
+      rmSync(incoming, { recursive: true, force: true })
+    }
     rmSync(locationFile(), { force: true })
     relaunch()
   })
+  ipcMain.on(IPC.syncCancel, () => syncCopy?.stop.abort())
   ipcMain.handle(IPC.clearReadingStats, () => {
     store.clearStats()
     broadcastLibrary()
@@ -1483,6 +1554,7 @@ if (gotLock) {
   })
 
   app.on('before-quit', (event) => {
+    syncCopy?.stop.abort()
     // a restore is replacing the library: quit once it is done, never halfway
     if (restoring) {
       event.preventDefault()

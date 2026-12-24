@@ -41,6 +41,7 @@ import {
 import { booksInFolder, copyWhole, firstLine, MAX_FOLDER_FILES, SAVE_EVERY_FILES } from './import-files'
 import { mergeBookData } from './book-data-merge'
 import { bookKind } from './book-kind'
+import type { CopiedAhead, FileToCopy } from './copy-ahead'
 import { closeAllComics, closeComic, comicContents, comicPage, zippedFb2 } from './comic'
 import {
   Annotation,
@@ -891,9 +892,10 @@ export class LibraryStore {
    * record, a mark as finished on either, and the highlights of both (mergeBookData).
    * Collections are united and daily reading time keeps the larger value. Returns the number of books added.
    * Throws when either library, or a book's data, can't be read or written: nothing was
-   * lost on either side, and it can be merged again.
+   * lost on either side, and it can be merged again. `ahead`: book files copied before it
+   * (booksToTake).
    */
-  mergeFrom(otherRoot: string, options: { takeSettings: boolean }): number {
+  mergeFrom(otherRoot: string, options: { takeSettings: boolean; ahead?: CopiedAhead }): number {
     const otherFile = join(otherRoot, 'library.json')
     const other = this.parseLibrary(otherFile)
     if (!other) {
@@ -903,9 +905,7 @@ export class LibraryStore {
     const idMap = new Map<string, string>()
     let added = 0
     for (const book of other.books) {
-      const mine =
-        this.getBook(book.id) ??
-        this.state.books.find((b) => (!!b.hash && b.hash === book.hash) || (!!b.source && b.source === book.source))
+      const mine = this.ownOf(book)
       const otherData = join(otherRoot, 'data', `${book.id}.json`)
       const otherCover = join(otherRoot, 'covers', `${book.id}.jpg`)
       if (mine) {
@@ -927,10 +927,9 @@ export class LibraryStore {
         continue
       }
       if (book.fileName) {
-        if (/[\\/]/.test(book.fileName)) continue
-        const from = join(otherRoot, 'books', book.fileName)
-        if (!existsSync(from)) continue
-        copyFileSync(from, join(this.booksDir, book.fileName))
+        const file = this.fileToTake(otherRoot, book)
+        if (!file) continue
+        if (!options.ahead?.take(file)) copyFileSync(file.from, file.to)
       }
       if (existsSync(otherCover)) copyFileSync(otherCover, this.coverPath(book.id))
       this.takeBookData(book.id, otherData, true)
@@ -949,6 +948,26 @@ export class LibraryStore {
     this.flushLibrary()
     if (this.readOnly || this.health.saveFailure) throw new Error(`Cannot save ${this.libraryFile}`)
     return added
+  }
+
+  /** This library's record of another's book: the same id, file or store source. */
+  private ownOf(book: BookRecord): BookRecord | undefined {
+    return (
+      this.getBook(book.id) ??
+      this.state.books.find((b) => (!!b.hash && b.hash === book.hash) || (!!b.source && b.source === book.source))
+    )
+  }
+
+  private fileToTake(otherRoot: string, book: BookRecord): FileToCopy | null {
+    if (!book.fileName || /[\\/]/.test(book.fileName)) return null
+    const from = join(otherRoot, 'books', book.fileName)
+    return existsSync(from) ? { from, to: join(this.booksDir, book.fileName) } : null
+  }
+
+  /** The book files a merge of another library (mergeFrom) would copy, to be copied before it. */
+  booksToTake(otherRoot: string): FileToCopy[] {
+    const books = this.parseLibrary(join(otherRoot, 'library.json'))?.books ?? []
+    return books.filter((book) => !this.ownOf(book)).flatMap((book) => this.fileToTake(otherRoot, book) ?? [])
   }
 
   /**

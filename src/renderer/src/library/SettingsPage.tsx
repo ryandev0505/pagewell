@@ -75,7 +75,7 @@ export function SettingsPage(): React.JSX.Element {
       if (ok) await window.folio.enableSync().catch(() => showToast(t('syncEnableFailed'), 8000))
     } else {
       const ok = await confirmDialog({ title: t('syncDisableTitle'), body: t('syncDisableBody'), okLabel: t('stopSync') })
-      if (ok) await window.folio.disableSync()
+      if (ok) await window.folio.disableSync().catch(() => showToast(t('syncDisableFailed'), 8000))
     }
   }
 

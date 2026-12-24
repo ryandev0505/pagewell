@@ -5,6 +5,7 @@ import appIcon from '../../../../build/icon-small.svg'
 import { ChipGroup } from '../components/ChipGroup'
 import { DialogHost } from '../components/Dialogs'
 import { BookInfoDialogHost } from './BookInfoDialog'
+import { SyncCopyDialog } from './SyncCopyDialog'
 import { IconChevronDown, IconDownload, IconGrid, IconList, IconPlus, IconSearch, IconSort, IconX } from '../components/Icons'
 import { isMenuOpen, MenuHost, MenuItem, openMenuBelow } from '../components/Menu'
 import { updateSettings, useAppStore, useLibraryDark, useT } from '../lib/app-store'
@@ -419,6 +420,7 @@ export default function LibraryApp(): React.JSX.Element {
       )}
       <MenuHost />
       <DialogHost />
+      <SyncCopyDialog />
       <BookInfoDialogHost />
     </div>
   )
