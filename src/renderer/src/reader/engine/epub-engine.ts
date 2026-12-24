@@ -98,6 +98,8 @@ const asOnThePage = (doc: Document): Document => new DOMParser().parseFromString
 const OTHERWISE_ON_THE_PAGE = 'table, pre, p :is(address, article, aside, blockquote, div, dl, figure, footer, form, h1, h2, h3, h4, h5, h6, header, hr, nav, ol, p, section, ul)'
 /** The background page count waits this long after the pages in view move (a turn, a jump). */
 const PAUSE_AFTER_TURN_MS = 1000
+/** How long after the reader has turned a page it may still be told of (readerMoving). */
+const READER_MOVE_MS = 1500
 /** How often what is counted so far is saved, so a window closed halfway resumes from it. */
 const PAGE_COUNTS_SAVE_MS = 10_000
 const XML_NS = 'http://www.w3.org/XML/1998/namespace'
@@ -1078,7 +1080,7 @@ export class EpubEngine implements ReaderEngine {
       }
     }
     this.opts.events.onLinkJump?.()
-    await this.goToPlace(target)
+    await this.byReader(this.goToPlace(target))
   }
 
   /** The note a link points at, ready to show, or null when it points at something else. */
@@ -1661,6 +1663,11 @@ export class EpubEngine implements ReaderEngine {
       }
     }
     this.progress = relocation.progress
+    if (this.goingThrough) {
+      this.wentThrough = relocation
+      this.readerMovesUntil = Date.now() + READER_MOVE_MS
+      return
+    }
     this.opts.events.onRelocate(relocation)
     if (!this.readerMoves) this.readerMovesUntil = 0
   }
@@ -1753,11 +1760,31 @@ export class EpubEngine implements ReaderEngine {
 
   private async byReader(move: Promise<unknown>): Promise<void> {
     this.readerMoves++
-    this.readerMovesUntil = Date.now() + 1500
+    this.readerMovesUntil = Date.now() + READER_MOVE_MS
     try {
       await move
     } finally {
       this.readerMoves--
+    }
+  }
+
+  /** the reader is going to a page through those before it, and the last of these so far */
+  private goingThrough = 0
+  private wentThrough: Relocation | null = null
+
+  /** A move that goes through other pages: only the one it ends at is told of (a voice reading aloud began at each). */
+  private async throughPages(move: () => Promise<void>): Promise<void> {
+    this.goingThrough++
+    try {
+      await this.byReader(move())
+    } finally {
+      this.goingThrough--
+      const place = this.wentThrough
+      if (place && !this.goingThrough && !this.destroyed) {
+        this.wentThrough = null
+        this.opts.events.onRelocate(place)
+        this.readerMovesUntil = 0
+      }
     }
   }
 
@@ -1814,9 +1841,13 @@ export class EpubEngine implements ReaderEngine {
     if (this.opts.fixedLayout) {
       const pages = (this.book.spine as any).spineItems as Section[]
       const item = pages[Math.max(0, Math.min(pages.length - 1, Math.round(page) - 1))]
-      if (item) await this.goToPlace(item.href)
+      if (item) await this.byReader(this.goToPlace(item.href))
       return
     }
+    await this.throughPages(() => this.stepToPage(page))
+  }
+
+  private async stepToPage(page: number): Promise<void> {
     const est = this.estimator
     const rendition = this.rendition
     if (!est || !rendition) return
@@ -1967,7 +1998,11 @@ export class EpubEngine implements ReaderEngine {
   }
 
   async goToProgress(progress: number): Promise<void> {
-    if (progress >= 1) return this.goToEnd()
+    if (progress >= 1) return this.throughPages(() => this.goToEnd())
+    await this.byReader(this.showProgress(progress))
+  }
+
+  private async showProgress(progress: number): Promise<void> {
     this.moved = true
     if (this.locationsReady) {
       const cfi = this.book.locations.cfiFromPercentage(Math.max(0, Math.min(1, progress)))
@@ -2425,7 +2460,7 @@ export class EpubEngine implements ReaderEngine {
 
   async showSearchResult(result: SearchResult): Promise<void> {
     this.clearSearchHighlight()
-    await this.goToPlace(result.location)
+    await this.byReader(this.goToPlace(result.location))
     if (this.annotations.some((a) => a.cfi === result.location)) return
     try {
       this.rendition?.annotations.highlight(result.location, {}, undefined, 'folio-search', {

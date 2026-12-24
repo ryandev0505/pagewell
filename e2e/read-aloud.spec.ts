@@ -414,6 +414,58 @@ test.describe.serial('Pagewell read aloud', () => {
     await reader.close()
   })
 
+  // Going to a page by its number goes through the pages before it: the voice, told of each, turned back
+  test('gone elsewhere while it reads (a page by its number, a search result, Home): it stays there and reads on from there', async () => {
+    const reader = await openBook('Wonderland', { msPerChar: 6 })
+    const at = (): Promise<{ page: number; section: number; read: number }> =>
+      reader.evaluate(() => {
+        const { getEngine, useReader, readAloud } = (window as any).__folioReader
+        return { page: useReader.getState().relocation.pageLeft, section: getEngine().pagesInView().start.index, read: readAloud.state().sentence?.section ?? -1 }
+      })
+    const go = (move: string): Promise<void> => reader.evaluate(`(async () => { const engine = window.__folioReader.getEngine(); await ${move} })()`)
+    await goToChapter(reader, 'CHAPTER II.')
+    await expect.poll(() => reader.evaluate(() => (window as any).__folioReader.useReader.getState().relocation.pagesCounted), { timeout: 60_000 }).toBe(true)
+    const start = (await at()).page
+    await reader.keyboard.press('Control+Shift+U')
+    const settled = async (what: string): Promise<{ page: number; section: number }> => {
+      // (long enough for the voice to have turned back)
+      await reader.waitForTimeout(700)
+      await expect.poll(async () => { const { section, read } = await at(); return read - section }, { message: `${what}: read where it is` }).toBe(0)
+      expect((await aloud(reader)).phase).toBe('playing')
+      return at()
+    }
+    for (const page of [start + 9, start + 3, start + 14]) {
+      await expect.poll(async () => (await aloud(reader)).sentence?.index ?? -1).toBeGreaterThanOrEqual(0)
+      await go(`engine.goToPage(${page})`)
+      const now = await settled(`page ${page}`)
+      // (the voice, quick as it is, can only have gone on from there)
+      expect(now.page).toBeGreaterThanOrEqual(page - 1)
+      expect(now.page).toBeLessThanOrEqual(page + 4)
+    }
+    // just after the voice has turned a page itself, when what it is told of a move is taken for its own
+    const turned = (): Promise<void> =>
+      reader.evaluate(async () => {
+        const { useReader } = (window as any).__folioReader
+        const was = useReader.getState().relocation.location
+        while (useReader.getState().relocation.location === was) await new Promise((later) => setTimeout(later, 5))
+      })
+    await turned()
+    await go('engine.goToProgress(0)')
+    expect((await settled('Home')).section).toBeLessThanOrEqual(2)
+    await turned()
+    const found = await reader.evaluate(async () => {
+      const engine = (window as any).__folioReader.getEngine()
+      const [chapter] = engine.book.spine.spineItems.slice(-3)
+      const doc = (await chapter.load(engine.book.load.bind(engine.book))).ownerDocument
+      const words = [...doc.querySelectorAll('p')].find((p: any) => p.textContent.length > 200)!
+      const cfi = chapter.cfiFromElement(words)
+      return { cfi, section: chapter.index }
+    })
+    await go(`engine.showSearchResult({ location: ${JSON.stringify(found.cfi)} })`)
+    expect((await settled('a search result')).section).toBe(found.section)
+    await reader.close()
+  })
+
   test('type made larger, which moves the sentence being read to a later page: it is read on from, not the top of the page', async () => {
     const reader = await openBook('Wonderland', { msPerChar: 60 })
     await goToChapter(reader, 'CHAPTER I.')
