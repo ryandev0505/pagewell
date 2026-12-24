@@ -211,6 +211,37 @@ test.describe.serial('Pagewell background work', () => {
     await closeReader(marked.page)
   })
 
+  // Read anew for each chapter, the faces had the size of every character worked out again: half a
+  // second at every chapter of a Chinese novel. What a chapter keeps after it is gone, all its
+  // text would be kept by.
+  test("a chapter is lent the window's Chinese faces, and gives them back", async () => {
+    const page = await openReader(ctx.app, ctx.library, '西遊記')
+    await waitReady(page)
+    const lent = await page.evaluate(async () => {
+      const w = window as any
+      const engine = w.__folioReader.getEngine()
+      const doc = (): Document => engine.rendition.getContents()[0].document
+      const chinese = (of: Document): FontFace[] => [...of.fonts].filter((face) => /Noto Serif TC/.test(face.family))
+      const first = doc()
+      const faces = chinese(first)
+      const sections = engine.book.spine.spineItems
+      await engine.goTo(sections[Math.floor(sections.length / 2)].href)
+      const second = doc()
+      const now = chinese(second)
+      return {
+        faces: faces.length,
+        another: second !== first,
+        same: now.length === faces.length && now.every((face, i) => face === faces[i]),
+        inUse: now.filter((face) => face.status === 'loaded').length,
+        left: chinese(first).length
+      }
+    })
+    expect(lent).toMatchObject({ another: true, same: true, left: 0 })
+    expect(lent.faces).toBeGreaterThan(100)
+    expect(lent.inUse).toBeGreaterThan(20)
+    await closeReader(page)
+  })
+
   test('the page count stands aside while pages turn: no chapter is laid out in the second after a turn', async () => {
     const reader = await openReader(ctx.app, ctx.library, '西遊記')
     await waitReady(reader)
