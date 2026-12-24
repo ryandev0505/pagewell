@@ -30,6 +30,9 @@ function open(more: Partial<DictionaryStoreOptions> = {}): DictionaryStore {
 const zh = (): DictionaryState => store.states()[0]
 const inFolder = (): string[] => (existsSync(dir) ? readdirSync(dir) : [])
 
+/** The other program is a PowerShell, which can take several seconds to start on a busy PC. */
+const HOLD_LIMIT = 30_000
+
 /** Has another program read the file and share it with no one who would delete or replace it. */
 async function hold(path: string): Promise<() => Promise<void>> {
   const script = `$f = [IO.File]::Open('${path}', 'Open', 'Read', 'Read'); 'held'; [Console]::In.ReadLine() | Out-Null; $f.Close()`
@@ -214,7 +217,7 @@ describe('a dictionary on this PC', () => {
     setTimeout(letGo, 400)
     expect(await removed).toBe(true)
     expect(inFolder()).toEqual([])
-  })
+  }, HOLD_LIMIT)
 
   it('that can’t be deleted says so, and a damaged one can still be downloaded again', async () => {
     await open({ heldMs: 100 }).download('zh')
@@ -233,7 +236,7 @@ describe('a dictionary on this PC', () => {
     await store.download('zh')
     expect(zh().installed).toBe(true)
     expect(store.lookUp('zh', ['說']).kind).toBe('found')
-  })
+  }, HOLD_LIMIT)
 
   it('cut short (a full disk, a power cut) does not count as there', async () => {
     await open().download('zh')
@@ -254,5 +257,5 @@ describe('a dictionary on this PC', () => {
     await letGo()
     open()
     expect(inFolder().sort()).toEqual(['notes.txt', 'test-en.db'])
-  })
+  }, HOLD_LIMIT)
 })
