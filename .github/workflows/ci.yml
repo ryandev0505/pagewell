@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [1, 2, 3, 4]
+        lane: [1, 2, 3, 4, 5, 6, 7, 8]
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -41,7 +41,7 @@ jobs:
       # The free-books test depends on Project Gutenberg and LibriVox being up,
       # so CI leaves it out; run it locally with `npx playwright test --grep network`.
       - name: End-to-end tests
-        run: npx playwright test app.spec.ts -g "an ask left unanswered" --repeat-each=45 --reporter=list
+        run: npx --yes tsx@4 e2e/quits.ts . 330 ${{ matrix.lane }}
 
       - name: Upload test results
         if: failure()
