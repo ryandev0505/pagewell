@@ -102,8 +102,19 @@ function parseRemoved(value: unknown): Record<string, number> {
   return out
 }
 
-/** When something was taken away, as `removed` says; 0 when it wasn't. */
-const takenAt = (removed: Record<string, number> | undefined, key: string): number => (removed && Object.hasOwn(removed, key) ? removed[key] : 0)
+/** The time a list has for something (taken away, changed), or 0. A file may hold anything. */
+function timeOf(times: Record<string, number> | undefined, key: string): number {
+  const at = times && typeof times === 'object' && Object.hasOwn(times, key) ? times[key] : 0
+  return typeof at === 'number' && at > 0 && at <= Number.MAX_SAFE_INTEGER ? at : 0
+}
+
+/** When a shelf was last changed, or made. */
+const changeOf = (c: Collection): number => Math.max(...['createdAt', 'renamedAt', 'changedAt'].map((key) => timeOf(c as unknown as Record<string, number>, key)))
+
+/** Writes down that something was changed now, later than any change of it that is known. */
+function changedNow(book: BookRecord, key: string): void {
+  book.edited = { ...book.edited, [key]: laterThan(timeOf(book.edited, key)) }
+}
 
 /** Now, but later than a time that a PC whose clock is ahead may have noted. */
 const laterThan = (at: number): number => Math.max(Date.now(), at + 1)
@@ -111,7 +122,7 @@ const laterThan = (at: number): number => Math.max(Date.now(), at + 1)
 /** Both lists of what was taken away, with the later time of each. */
 function laterOf(a: Record<string, number> | undefined, b: Record<string, number> | undefined): Record<string, number> {
   const both = { ...a, ...b }
-  for (const key of Object.keys(both)) both[key] = Math.max(takenAt(a, key), takenAt(b, key))
+  for (const key of Object.keys(both)) both[key] = Math.max(timeOf(a, key), timeOf(b, key))
   return both
 }
 
@@ -121,8 +132,21 @@ const EMPTY_BOOK_DATA = (): BookData => ({ annotations: [], bookmarks: [] })
 function notesRemoved(before: BookData['removedNotes'], now: BookData['removedNotes']): BookData['removedNotes'] {
   const known = Object.entries(before ?? {}).filter(([, at]) => at > Date.now() - REMOVED_FOR_MS)
   // (later than another PC's, whose clock may be ahead)
-  const gone = Object.keys(now ?? {}).map((id) => [id, laterThan(takenAt(before, id))])
+  const gone = Object.keys(now ?? {}).map((id) => [id, laterThan(timeOf(before, id))])
   return Object.fromEntries([...known, ...gone])
+}
+
+/** Takes what was changed of a book on another PC later than here. */
+function takeEdits(mine: BookRecord, theirs: BookRecord): void {
+  for (const [key, kind] of Object.entries(EDITS) as [keyof typeof EDITS, string][]) {
+    const at = timeOf(theirs.edited, key)
+    const value = theirs[key]
+    if (at <= timeOf(mine.edited, key) || typeof value !== kind) continue
+    Object.assign(mine, { [key]: typeof value === 'string' ? value.slice(0, LONGEST_TEXT[key]) : value })
+    mine.edited = { ...mine.edited, [key]: at }
+    // (with the day it was finished, which is only written down apart when the reader changes it)
+    if (key === 'finished') mine.finishedAt = value && typeof theirs.finishedAt === 'number' ? theirs.finishedAt : undefined
+  }
 }
 
 /** A book's data as parsed from its file, with lists that hold only records. */
@@ -151,6 +175,20 @@ const EDITABLE_BOOK_FIELDS: (keyof BookRecord)[] = [
   'album',
   'part'
 ]
+
+/** What of a book the reader writes or chooses, with the time of the last change in `edited`: what each may be. */
+const EDITS = {
+  title: 'string',
+  author: 'string',
+  publisher: 'string',
+  language: 'string',
+  description: 'string',
+  album: 'string',
+  part: 'string',
+  wantToRead: 'boolean',
+  finished: 'boolean',
+  finishedAt: 'number'
+} as const satisfies Partial<Record<keyof BookRecord, string>>
 
 /**
  * What a book's file says of it, or the reader typed, and the most of it that is kept: it is
@@ -613,12 +651,12 @@ export class LibraryStore {
   private took(...keys: string[]): void {
     if (!this.shared) return
     const removed = (this.state.removed ??= {})
-    for (const key of keys) removed[key] = laterThan(takenAt(removed, key))
+    for (const key of keys) removed[key] = laterThan(timeOf(removed, key))
   }
 
   /** Whether something was taken away here that a copy has: not if the copy knows of it (`knew`), and has it put back. */
   private wasTaken(key: string, knew: Record<string, number> = {}): boolean {
-    return takenAt(this.state.removed, key) > takenAt(knew, key)
+    return timeOf(this.state.removed, key) > timeOf(knew, key)
   }
 
   /** What was taken away in this library, for the one that a restore puts in its place. */
@@ -993,8 +1031,9 @@ export class LibraryStore {
 
   /**
    * Adds what only a conflicted copy holds (conflictCopyOf): books, whose file is there,
-   * collections, marks as finished, reading time, highlights and bookmarks. Nothing that is here
-   * is changed or removed for it, for which of two titles, or places, is the later can't be told.
+   * collections, marks as finished, reading time, highlights and bookmarks. What is here is
+   * changed for it only where it was changed later on the other PC, which the times of the
+   * changes tell (BookRecord.edited, Collection.renamedAt, BookData.placeAt).
    * What was taken away here isn't added again (LibraryFile.removed, BookData.removedNotes).
    */
   takeConflictCopies(): void {
@@ -1092,14 +1131,23 @@ export class LibraryStore {
     return true
   }
 
-  /** Drops the books that the copy's PC removed, whose files are gone with them: they could not be opened. */
+  /**
+   * Drops what the copy's PC took away later than it was changed here: shelves, and the books
+   * whose files are gone with them, which could not be opened.
+   */
   private dropRemoved(copy: LibraryFile): void {
+    this.state.collections = this.state.collections.filter((c) => {
+      const at = timeOf(copy.removed, c.id)
+      if (at <= changeOf(c) || at <= timeOf(this.state.removed, c.id)) return true
+      this.state.removed = { ...this.state.removed, [c.id]: at }
+      return false
+    })
     const there = new Set(copy.books.map((b) => b.id))
     const gone = new Set(
       Object.keys(copy.removed ?? {}).filter((id) => {
         const book = there.has(id) ? undefined : this.getBook(id)
         // (as this library knows of too, but for one put back since: restored from a backup, say)
-        const known = takenAt(copy.removed, id) >= takenAt(this.state.removed, id)
+        const known = timeOf(copy.removed, id) >= timeOf(this.state.removed, id)
         return !!book?.fileName && known && !existsSync(join(this.booksDir, book.fileName))
       })
     )
@@ -1107,7 +1155,7 @@ export class LibraryStore {
     this.state.books = this.state.books.filter((b) => !gone.has(b.id))
     for (const c of this.state.collections) c.bookIds = c.bookIds.filter((id) => !gone.has(id))
     for (const id of gone) delete this.state.stats.books?.[id]
-    this.state.removed = laterOf(this.state.removed, Object.fromEntries([...gone].map((id) => [id, takenAt(copy.removed, id)])))
+    this.state.removed = laterOf(this.state.removed, Object.fromEntries([...gone].map((id) => [id, timeOf(copy.removed, id)])))
   }
 
   /**
@@ -1134,6 +1182,7 @@ export class LibraryStore {
         // (dropped a moment ago, with another PC's library.json: a change made in it waits)
         if (this.bookData.has(book.id)) this.scheduleDataSave(book.id)
       } else {
+        if (!rest) takeEdits(mine, book)
         // (of these two it is known which is the later)
         if (!rest && Number(book.lastOpenedAt) > (mine.lastOpenedAt ?? 0)) {
           mine.lastOpenedAt = Number(book.lastOpenedAt)
@@ -1148,8 +1197,12 @@ export class LibraryStore {
     for (const c of copy.collections) {
       const ids = c.bookIds.map((id) => idMap.get(id) ?? (anyway ? this.getBook(id)?.id : undefined)).filter((id): id is string => !!id)
       const mine = this.state.collections.find((x) => x.id === c.id)
+      if (mine && changeOf(c) > changeOf(mine)) mine.changedAt = changeOf(c)
+      const renamedAt = timeOf(c as unknown as Record<string, number>, 'renamedAt')
+      if (mine && typeof c.name === 'string' && renamedAt > (mine.renamedAt ?? 0)) Object.assign(mine, { name: c.name, renamedAt })
       if (mine) mine.bookIds = [...new Set([...mine.bookIds, ...ids.filter((id) => !this.wasTaken(`${c.id} ${id}`, copy.removed))])]
-      else if (!rest && !this.wasTaken(c.id, copy.removed)) this.state.collections.push({ ...c, bookIds: ids })
+      // (one deleted here, but changed after that on the other PC, is still in use there)
+      else if (!rest && (!this.wasTaken(c.id, copy.removed) || changeOf(c) > timeOf(this.state.removed, c.id))) this.state.collections.push({ ...c, bookIds: ids })
     }
     mergeStats(this.state.stats, copy.stats, (id) => idMap.get(id))
     return left
@@ -1164,13 +1217,17 @@ export class LibraryStore {
     if (this.reloadBookData(id)) told.add(id)
     const mine = this.getBookData(id)
     if (this.bookDataIssues.has(id)) return false
-    const { removedNotes: knew, ...copy } = bookDataFrom(theirs)
+    const { removedNotes: knew, placeAt, ...copy } = bookDataFrom(theirs)
     // (not one deleted here, unless the copy knows of that and has it back, or it was written in since)
     const kept = (n: Annotation | BookData['bookmarks'][number]): boolean => {
-      const at = takenAt(mine.removedNotes, n.id)
-      return at <= takenAt(knew, n.id) || ((n as Annotation).updatedAt ?? 0) > at
+      const at = timeOf(mine.removedNotes, n.id)
+      return at <= timeOf(knew, n.id) || ((n as Annotation).updatedAt ?? 0) > at
     }
     const both = mergeBookData(mine, { ...copy, annotations: copy.annotations.filter(kept), bookmarks: copy.bookmarks.filter(kept) }, false, sameFile)
+    // (a place in another edition of the book is none in this)
+    if (sameFile && typeof copy.location === 'string' && timeOf({ placeAt } as Record<string, number>, 'placeAt') > (mine.placeAt ?? 0)) {
+      Object.assign(both, { location: copy.location, progress: copy.progress, placeAt, ...(copy.readAloud ? { readAloud: copy.readAloud } : {}) })
+    }
     if (JSON.stringify(both) === JSON.stringify(mine)) return true
     this.bookData.set(id, both)
     told.add(id)
@@ -1332,7 +1389,7 @@ export class LibraryStore {
       this.takeBookData(book.id, otherData, true)
       this.state.books.push({ ...book })
       // (removed on another PC since this one was synced last: it is put back)
-      if (this.state.removed && takenAt(this.state.removed, book.id)) this.state.removed[book.id] = laterThan(this.state.removed[book.id])
+      if (this.state.removed && timeOf(this.state.removed, book.id)) this.state.removed[book.id] = laterThan(this.state.removed[book.id])
       idMap.set(book.id, book.id)
       added++
     }
@@ -1809,6 +1866,8 @@ export class LibraryStore {
       const longest = LONGEST_TEXT[key]
       // (a character of two halves is not cut in two)
       const kept = typeof value === 'string' && longest ? value.slice(0, longest).replace(/[\ud800-\udbff]$/, '') : value
+      // (what is read from the book's file, as it is added, is no change of the reader's)
+      if (key in EDITS && kept !== book[key] && !patch.metadataReady) changedNow(book, key)
       ;(book as unknown as Record<string, unknown>)[key] = kept
     }
     if (typeof book.progress !== 'number' || !Number.isFinite(book.progress)) book.progress = 0
@@ -2053,6 +2112,7 @@ export class LibraryStore {
     const c = this.state.collections.find((x) => x.id === id)
     if (c && name.trim()) {
       c.name = name.trim()
+      c.renamedAt = c.changedAt = laterThan(changeOf(c))
       this.scheduleSave()
     }
   }
@@ -2067,6 +2127,7 @@ export class LibraryStore {
     const c = this.state.collections.find((x) => x.id === collectionId)
     if (!c) return
     for (const id of bookIds) if (!c.bookIds.includes(id) && this.getBook(id)) c.bookIds.push(id)
+    c.changedAt = laterThan(changeOf(c))
     this.scheduleSave()
   }
 
@@ -2075,6 +2136,7 @@ export class LibraryStore {
     if (!c) return
     const set = new Set(bookIds)
     c.bookIds = c.bookIds.filter((id) => !set.has(id))
+    c.changedAt = laterThan(changeOf(c))
     this.took(...bookIds.map((id) => `${c.id} ${id}`))
     this.scheduleSave()
   }
@@ -2204,6 +2266,8 @@ export class LibraryStore {
     const data = { ...before, ...patch }
     if (this.shared && patch.removedNotes) data.removedNotes = notesRemoved(before.removedNotes, patch.removedNotes)
     else data.removedNotes = before.removedNotes
+    // (the place a book is only opened at again is no place gone to)
+    data.placeAt = data.location === before.location ? before.placeAt : laterThan(before.placeAt ?? 0)
     this.bookData.set(id, data)
     this.dataChangedAt.set(id, Date.now())
     this.scheduleDataSave(id)

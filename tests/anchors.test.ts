@@ -72,6 +72,7 @@ describe('in the library', () => {
     })
     expect(data).toEqual({
       location: 'x',
+      placeAt: expect.any(Number),
       annotations: [mark('same', { note: 'mine', updatedAt: 7, quote, anchoredIn: 'f/4' }), mark('moved', moved), mark('found', { quote, anchoredIn: 'f/4' }), annotations[3], annotations[4]],
       bookmarks: [page('page', { lostIn: 'f/4' }), page('same')]
     })

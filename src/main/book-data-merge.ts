@@ -109,6 +109,8 @@ export function mergeBookData(mine: BookData, theirs: BookData, theirsNewer: boo
   for (const [key, value] of Object.entries(theirs)) {
     if (!CACHES.includes(key) && (theirsNewer || !(key in mine))) merged[key] = value
   }
+  // (the time is that of the place kept)
+  merged.placeAt = merged.location === mine.location ? mine.placeAt : theirs.placeAt
   if (mine.chinese && theirs.chinese) merged.chinese = theirsNewer ? { ...mine.chinese, ...theirs.chinese } : { ...theirs.chinese, ...mine.chinese }
   return { ...(merged as unknown as BookData), annotations: bothNotes(mine.annotations, theirs.annotations, sameFile), bookmarks: bothNotes(mine.bookmarks, theirs.bookmarks, sameFile) }
 }
