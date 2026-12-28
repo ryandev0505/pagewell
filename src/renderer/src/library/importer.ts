@@ -194,7 +194,8 @@ async function extractAudio(book: BookRecord): Promise<ExtractedMetadata> {
     const tag = { title: cleanText(tags?.title), author: author || book.author, album: cleanText(tags?.album) }
     const { own, others } = albumTitles(tag, book.id, (await window.folio.getLibrary()).books)
     Object.assign(patch, own)
-    for (const other of others) await window.folio.updateBook(other.id, { title: other.title })
+    // (with what is read from their files, which is no change of the reader's)
+    for (const other of others) await window.folio.updateBook(other.id, { title: other.title, metadataReady: true })
     if (tags?.picture?.data.length) cover = await coverFrom(tags.picture.data.slice(), true)
   } catch (err) {
     console.warn('Audio tag extraction failed', err)

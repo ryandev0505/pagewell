@@ -1416,7 +1416,8 @@ function registerDataIpc(): void {
     if (!file) return { error: 'notBackup' }
     if (syncSwitch) return { error: 'busy' }
     picked.delete(str(token))
-    const { root, removed } = store
+    const before = store
+    const { root } = before
     const language = store.getSettings().language
     restoring = true
     try {
@@ -1443,7 +1444,7 @@ function registerDataIpc(): void {
       store = openStore(root, language)
       restoredInfo = { books: store.getState().books.length, aside }
       if (syncState.enabled) watchSyncedLibrary()
-      store.knowsOfRemoved(removed)
+      store.restoredOver(before)
       applyAppTheme()
       // the library window starts again on the restored library
       setTimeout(() => libraryWindow?.webContents.reload(), 100)
