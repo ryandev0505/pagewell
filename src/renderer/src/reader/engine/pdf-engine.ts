@@ -78,6 +78,8 @@ export class PdfEngine implements ReaderEngine {
   private page = 1
   /** the page the reader last turned or went to: theirs still when pages are shown two at a time, and then one again */
   private place = 1
+  /** the pages are being laid out another way: those pdf.js shows on the way are none the reader went to */
+  private layingOut = false
   private destroyed = false
   private resizeObserver: ResizeObserver | null = null
   private sizeObserver: ResizeObserver | null = null
@@ -238,6 +240,15 @@ export class PdfEngine implements ReaderEngine {
     this.flatToc = flat.sort((a, b) => (a.page ?? 0) - (b.page ?? 0))
   }
 
+  /** Two pages side by side, where the reader wants them and the window is wide enough. */
+  private spreadThatFits(): number {
+    if (this.settings.scrolled || !this.settings.multipleColumns) return SpreadMode.NONE
+    const el = this.opts.container
+    const first = this.viewer.getPageView(0) as any
+    const ratio = first?.viewport ? first.viewport.width / first.viewport.height : 0.75
+    return ratio < 1 && el.clientWidth / Math.max(1, el.clientHeight) > 1.25 ? SpreadMode.ODD : SpreadMode.NONE
+  }
+
   private applyModes(): void {
     const scrolled = this.settings.scrolled
     this.viewer.scrollMode = !scrolled
@@ -245,15 +256,7 @@ export class PdfEngine implements ReaderEngine {
       : this.settings.scrollMode === 'horizontal'
         ? ScrollMode.HORIZONTAL
         : ScrollMode.VERTICAL
-    let spread: number = SpreadMode.NONE
-    if (!scrolled) {
-      if (this.settings.multipleColumns) {
-        const el = this.opts.container
-        const first = this.viewer.getPageView(0) as any
-        const ratio = first?.viewport ? first.viewport.width / first.viewport.height : 0.75
-        if (ratio < 1 && el.clientWidth / Math.max(1, el.clientHeight) > 1.25) spread = SpreadMode.ODD
-      }
-    }
+    const spread = this.spreadThatFits()
     if (this.viewer.spreadMode !== spread) this.viewer.spreadMode = spread
     this.scroller.classList.toggle('paginated', !scrolled)
   }
@@ -463,7 +466,7 @@ export class PdfEngine implements ReaderEngine {
   }
 
   private emitRelocation(): void {
-    if (!this.pdf || this.destroyed) return
+    if (!this.pdf || this.destroyed || this.layingOut) return
     const total = this.pdf.numPages
     const current = this.viewer.currentPageNumber || this.page
     let page = current
@@ -582,17 +585,27 @@ export class PdfEngine implements ReaderEngine {
     if (!this.viewer || !this.pdf) return
     this.applyTheme()
     if (prev.scrollMode !== settings.scrollMode || prev.multipleColumns !== settings.multipleColumns) {
-      const place = this.place
-      this.applyModes()
-      if (prev.scrollMode !== settings.scrollMode) {
-        this.setScale(defaultScale(settings))
-      } else if (!settings.scrolled) {
-        this.setScale(this.scaleValue)
-      }
-      this.place = place
-      this.viewer.currentPageNumber = place
-      this.emitRelocation()
+      this.layOut(() => {
+        this.applyModes()
+        if (prev.scrollMode !== settings.scrollMode) {
+          this.setScale(defaultScale(settings))
+        } else if (!settings.scrolled) {
+          this.setScale(this.scaleValue)
+        }
+      })
     }
+  }
+
+  /** Lays the pages out another way: the reader stays at the page they were at. */
+  private layOut(change: () => void): void {
+    this.layingOut = true
+    try {
+      change()
+      this.viewer.currentPageNumber = this.place
+    } finally {
+      this.layingOut = false
+    }
+    this.emitRelocation()
   }
 
   setScale(value: string): void {
@@ -633,16 +646,7 @@ export class PdfEngine implements ReaderEngine {
 
   resize(): void {
     if (!this.viewer || !this.pdf) return
-    if (!this.settings.scrolled && this.settings.multipleColumns) {
-      const { place } = this
-      const spread = this.viewer.spreadMode
-      this.applyModes()
-      if (this.viewer.spreadMode !== spread) {
-        this.place = place
-        this.viewer.currentPageNumber = place
-        this.emitRelocation()
-      }
-    }
+    if (this.viewer.spreadMode !== this.spreadThatFits()) this.layOut(() => this.applyModes())
     if (['auto', 'page-fit', 'page-width', 'page-actual'].includes(this.scaleValue)) {
       this.viewer.currentScaleValue = this.scaleValue
     }
