@@ -91,16 +91,27 @@ async function loadEngine<T>(load: () => Promise<T>): Promise<T> {
 let saveTimer: ReturnType<typeof setTimeout> | null = null
 let lastSent = 0
 /** the place the main process has from this window: the one the book opened at, or sent since */
-let sentPlace = ''
-const placeOf = ({ location, progress }: Partial<BookData>): string => `${location} ${progress}`
+let sentPlace: Pick<BookData, 'location' | 'progress'> = {}
+/** where the main process has the book at: there, or where another PC has read on to since */
+let keptAt: string | undefined
+
+/**
+ * Whether another PC's place has come, and the window has gone nowhere since: laid out anew at the
+ * place it was left at (its size changes, or the type's), or closed there, it doesn't take that back.
+ */
+const leftBehind = (): boolean => sentPlace.location === useReader.getState().data.location && sentPlace.location !== keptAt
+
 function scheduleSave(bookId: string, place: string, progress: number): void {
   saveLocation(place, progress)
   const send = (): void => {
     saveTimer = null
     lastSent = Date.now()
-    const { data } = useReader.getState()
-    sentPlace = placeOf(data)
-    void window.folio.saveBookData(bookId, { location: data.location, progress: data.progress })
+    if (leftBehind()) return
+    const { location, progress } = useReader.getState().data
+    sentPlace = { location, progress }
+    keptAt = location
+    // (also the place it opened at: after a crash the library has the progress of a while before)
+    void window.folio.saveBookData(bookId, sentPlace)
   }
   if (saveTimer) clearTimeout(saveTimer)
   // light throttle for fast scrolling; page turns are sent immediately
@@ -776,7 +787,8 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
       const data = await window.folio.getBookData(bookId)
       // (at once: what another PC changes while the file is read goes onto it, see takeMarks)
       useReader.setState({ data })
-      sentPlace = placeOf(data)
+      sentPlace = { location: data.location, progress: data.progress }
+      keptAt = data.location
       const { file, made } = await readBook(record, data)
       const hash = hashOf(record, file).catch(() => record.hash)
       // a book its publisher set in vertical lines opens in them, until the reader says otherwise
@@ -895,7 +907,9 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
   useEffect(() => {
     const offSettings = window.folio.onSettingsChanged((s) => useAppStore.getState().setSettings(s))
     const offData = window.folio.onBookDataChanged((id, data) => {
-      if (id === bookId) takeMarks(data)
+      if (id !== bookId) return
+      keptAt = data.location
+      takeMarks(data)
     })
     const offLibrary = window.folio.onLibraryChanged((state) => {
       useAppStore.getState().setSettings(state.settings)
@@ -1025,9 +1039,10 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
   // nothing in it, it still waits until what was sent before has arrived: a highlight just made.)
   useEffect(() => {
     const flush = (): void => {
-      const { data } = useReader.getState()
-      if (!data.location) return
-      window.folio.saveBookDataSync(bookId, placeOf(data) === sentPlace ? {} : { location: data.location, progress: data.progress })
+      const { location, progress } = useReader.getState().data
+      if (!location) return
+      const sent = leftBehind() || (location === sentPlace.location && progress === sentPlace.progress)
+      window.folio.saveBookDataSync(bookId, sent ? {} : { location, progress })
     }
     window.addEventListener('beforeunload', flush)
     return () => window.removeEventListener('beforeunload', flush)
