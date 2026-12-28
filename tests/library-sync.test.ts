@@ -199,6 +199,47 @@ describe('what another PC saves in the moment an edit made here waits to be writ
     expect(told).toContain('library')
   })
 
+  it('is not written over: a title, a shelf’s name, a place changed there; what is changed here after that is the later', async () => {
+    const { here, there, told, one, two } = await open()
+    here.saveBookData(one, { location: 'where it opened', progress: 0 })
+    here.flushAll()
+    const other = there()
+    const [kept] = other.getState().collections
+    // (what waits here: other things, but for one title)
+    here.updateBook(one, { title: 'Renamed here first', wantToRead: true })
+    here.saveBookData(one, { annotations: [note('here')] })
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    other.updateBook(one, { title: 'Renamed there last' })
+    other.updateBook(two, { title: 'Renamed there' })
+    other.renameCollection(kept.id, 'Named there')
+    other.saveBookData(one, { location: 'read on there', progress: 0.5 })
+    other.flushAll()
+    here.flushAll()
+    for (const store of [here, new LibraryStore(pcA)]) {
+      expect(store.getBook(one)).toMatchObject({ title: 'Renamed there last', wantToRead: true, progress: 0.5 })
+      expect(store.getBook(two)!.title).toBe('Renamed there')
+      expect(store.getState().collections.find((c) => c.id === kept.id)!.name).toBe('Named there')
+      expect(store.getBookData(one)).toMatchObject({ location: 'read on there', progress: 0.5 })
+      expect(store.getBookData(one).annotations.map((a) => a.id)).toContain('here')
+    }
+    expect(told).toEqual(expect.arrayContaining(['library', one]))
+    // the other way round
+    const again = there()
+    again.updateBook(one, { title: 'Renamed there, before' })
+    again.saveBookData(one, { location: 'before', progress: 0.6 })
+    again.flushAll()
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    here.updateBook(one, { title: 'Renamed here last' })
+    here.saveBookData(one, { location: 'read on here', progress: 0.7 })
+    here.updateProgress(one, 0.7)
+    here.flushAll()
+    here.stopWatching()
+    for (const store of [here, new LibraryStore(pcA)]) {
+      expect(store.getBook(one)).toMatchObject({ title: 'Renamed here last', progress: 0.7 })
+      expect(store.getBookData(one)).toMatchObject({ location: 'read on here', progress: 0.7 })
+    }
+  })
+
   it('is not written over: a highlight; one deleted here stays deleted', async () => {
     const { here, there, told, one } = await open()
     here.saveBookData(one, { annotations: [note('old'), note('here')] })
@@ -232,6 +273,7 @@ describe('what another PC saves in the moment an edit made here waits to be writ
     here.stopWatching()
     const titles = new LibraryStore(pcA).getState().books.map((b) => b.title)
     expect(titles).toContain('Renamed here')
+    expect(titles).toContain('Renamed there')
     expect(titles).toContain('Three')
   })
 
