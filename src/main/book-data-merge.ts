@@ -1,5 +1,6 @@
 // A book's data from two libraries made one (turning sync on where both have the book).
 import type { Annotation, BookData, Bookmark } from '../shared/types'
+import { timeOf } from './times'
 
 type Note = Annotation | Bookmark
 
@@ -97,20 +98,30 @@ function bothNotes<T extends Note>(mine: T[], theirs: T[], sameFile: boolean): T
   return notes
 }
 
+/** When the reader went to the place a book's data has; 0 when that isn't known, or it has none. */
+const placedAt = (data: BookData): number => (typeof data.location === 'string' && typeof data.progress === 'number' ? timeOf(data, 'placeAt') : 0)
+
 /**
  * The data of a book two libraries have. The highlights, notes and bookmarks of both are kept
  * (one deleted in one of them comes back: nothing tells that it was deleted). Everything else
  * is one thing: the place, the zoom, the way pages turn, each choice for Chinese text. It is
- * the newer file's, or the other's where that has none. `mine` is unchanged where `theirs`
- * brings nothing. `sameFile`: both libraries have the same file of the book.
+ * the newer file's, or the other's where that has none; but the place is the one gone to last,
+ * where the times tell (BookData.placeAt). `mine` is unchanged where `theirs` brings nothing.
+ * `sameFile`: both libraries have the same file of the book.
  */
 export function mergeBookData(mine: BookData, theirs: BookData, theirsNewer: boolean, sameFile: boolean): BookData {
   const merged = { ...mine } as Record<string, unknown>
   for (const [key, value] of Object.entries(theirs)) {
     if (!CACHES.includes(key) && (theirsNewer || !(key in mine))) merged[key] = value
   }
-  // (the time is that of the place kept)
-  merged.placeAt = merged.location === mine.location ? mine.placeAt : theirs.placeAt
+  const [here, there] = [placedAt(mine), placedAt(theirs)]
+  if (sameFile && here !== there) {
+    const { location, progress, placeAt, readAloud } = there > here ? theirs : mine
+    Object.assign(merged, { location, progress, placeAt }, readAloud ? { readAloud } : {})
+  } else {
+    // (the time is that of the place kept)
+    merged.placeAt = merged.location === mine.location ? mine.placeAt : theirs.placeAt
+  }
   if (mine.chinese && theirs.chinese) merged.chinese = theirsNewer ? { ...mine.chinese, ...theirs.chinese } : { ...theirs.chinese, ...mine.chinese }
   return { ...(merged as unknown as BookData), annotations: bothNotes(mine.annotations, theirs.annotations, sameFile), bookmarks: bothNotes(mine.bookmarks, theirs.bookmarks, sameFile) }
 }
