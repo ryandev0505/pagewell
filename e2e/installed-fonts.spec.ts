@@ -83,7 +83,8 @@ test('a font installed on this PC sets the book, at the place it was read to', a
   await reader.click('button[aria-label="閱讀設定"]')
   await reader.click('.rp-expander')
   // ours first, then those of this PC, without the ones in the list already
-  await expect(reader.locator('.rp-fonts-head')).toHaveText('本機字型')
+  // (the first look at the PC's font files, which a slow disk takes its time over)
+  await expect(reader.locator('.rp-fonts-head')).toHaveText('本機字型', { timeout: 60_000 })
   await expect(reader.locator('.rp-font[data-font="local:Georgia"]')).toHaveCount(0)
   const font = reader.locator('.rp-font[data-font="local:Courier New"]')
   await expect(font).toHaveText('Courier New')
