@@ -106,6 +106,41 @@ test.describe('The place saved as a window closes', () => {
       await closeWindow(again, id)
     })
 
+    test(`${name}: a window only laid out anew doesn't take back that place either; the reader going on in it does`, async () => {
+      const id = await bookId(title)
+      const setReader = (reader: Record<string, unknown>): Promise<unknown> => ctx.library.evaluate((patch) => window.folio.updateSettings({ reader: patch } as any), reader)
+      const size = (width: number, height: number): Promise<void> =>
+        ctx.app.evaluate(({ BrowserWindow }, to) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes(to.id))!.setContentSize(to.width, to.height), { id, width, height })
+      const reader = await open(title)
+      await size(1000, 700)
+      await reader.evaluate(() => (window as any).__folioReader.getEngine().goToProgress(0))
+      await reader.waitForTimeout(800)
+      for (let i = 0; i < 3; i++) await turn(reader, 'ArrowRight')
+      const later = await shown(reader)
+      for (let i = 0; i < 2; i++) await turn(reader, 'ArrowLeft')
+      await readOnElsewhere(id, later)
+      const { placeAt } = onDisk(id)
+      const changes: [string, () => Promise<unknown>][] = [
+        ['a smaller window', () => size(700, 620)],
+        ['a wider one', () => size(1200, 700)],
+        ['larger type', () => setReader({ fontSize: 130 })],
+        ['scrolling', () => setReader({ scrollMode: 'vertical' })],
+        ['pages', () => setReader({ scrollMode: 'paged' })],
+        ['one page, not two', () => setReader({ multipleColumns: false })]
+      ]
+      for (const [what, change] of changes) {
+        await change()
+        await reader.waitForTimeout(1200)
+        expect(await kept(id), what).toEqual(later)
+      }
+      expect(onDisk(id).placeAt).toBe(placeAt)
+      const on = await turn(reader, 'ArrowRight')
+      await expect.poll(() => kept(id)).toEqual(on)
+      await expect.poll(() => onDisk(id).placeAt).toBeGreaterThan(placeAt)
+      await setReader({ fontSize: 100, multipleColumns: true })
+      await closeWindow(reader, id)
+    })
+
     test(`${name}: a page turned and the window closed at once is where the book opens again`, async () => {
       const id = await bookId(title)
       // (two turns: the second page's save waits a moment, behind the first's)
