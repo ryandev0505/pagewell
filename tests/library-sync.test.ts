@@ -275,8 +275,10 @@ describe('turning sync on where both libraries have the book', () => {
   const mark = (id: string, more: Partial<Annotation> = {}): Annotation => ({ id, color: 'yellow', cfi: `epubcfi(/6/4!/4/${id})`, text: `words of ${id}`, createdAt: 1, updatedAt: 1, ...more })
   const dataFile = (root: string, id: string): string => join(root, 'data', `${id}.json`)
   const onDisk = (root: string, id: string): BookData => JSON.parse(readFileSync(dataFile(root, id), 'utf8'))
-  /** When a data file was last changed: the time decides whose place is kept. */
+  /** When a data file was last changed, which decides whose zoom, say, is kept; and the place, where no time of its own does. */
   const changed = (root: string, id: string, minute: number): void => utimesSync(dataFile(root, id), 1_700_000_000 + minute * 60, 1_700_000_000 + minute * 60)
+  /** When the reader went to the place in it; undefined: an older version saved it, with no time. */
+  const placed = (root: string, id: string, minute?: number): void => writeFileSync(dataFile(root, id), JSON.stringify({ ...onDisk(root, id), placeAt: minute && (1_700_000_000 + minute * 60) * 1000 }))
 
   /** A library with the one file (each library has its own id for it) and this data of it, last changed at `minute`. */
   async function library(root: string, data: Partial<BookData> | null, minute: number, bytes = 'the same file'): Promise<string> {
@@ -284,6 +286,7 @@ describe('turning sync on where both libraries have the book', () => {
     const { added } = await store.importFiles([file('Book.epub', bytes)])
     if (data) store.saveBookData(added[0].id, data)
     store.flushAll()
+    if (data?.location) placed(root, added[0].id, minute)
     if (data) changed(root, added[0].id, minute)
     return added[0].id
   }
@@ -307,11 +310,16 @@ describe('turning sync on where both libraries have the book', () => {
     expect(data).toMatchObject({ location: 'page 1', progress: 0.01 })
   })
 
-  for (const newer of ['PC', 'folder'] as const) {
-    it(`both have highlights and bookmarks: all are kept, and the place of the newer file, the ${newer}’s`, async () => {
+  for (const [newer, timed] of [['PC', true], ['folder', true], ['PC', false], ['folder', false]] as const) {
+    it(`both have highlights and bookmarks: all are kept, and the place of the newer file, the ${newer}’s${timed ? '' : ' (saved by an older version)'}`, async () => {
       const id = await library(pcB, { location: 'folder', progress: 0.6, annotations: [mark('1')], bookmarks: [{ id: 'b1', cfi: 'x', createdAt: 1 }] }, 2)
       const here = await library(pcA, { location: 'PC', progress: 0.1, annotations: [mark('2')], bookmarks: [{ id: 'b2', cfi: 'y', createdAt: 1 }] }, newer === 'PC' ? 3 : 1)
       expect(here).not.toBe(id)
+      if (!timed) {
+        for (const [root, book] of [[pcA, here], [pcB, id]]) placed(root, book)
+        changed(pcA, here, newer === 'PC' ? 3 : 1)
+        changed(pcB, id, 2)
+      }
       const data = turnOn().getBookData(id)
       expect(ids(data.annotations)).toEqual(['1', '2'])
       expect(ids(data.bookmarks)).toEqual(['b1', 'b2'])
@@ -320,6 +328,92 @@ describe('turning sync on where both libraries have the book', () => {
       expect(ids(onDisk(pcA, here).annotations)).toEqual(['2'])
     })
   }
+
+  for (const later of ['PC', 'folder'] as const) {
+    it(`what the reader changed is as it was changed last, on the ${later}: not as in the library that was open last`, async () => {
+      const id = await library(pcB, { location: 'folder', progress: 0.6 }, later === 'folder' ? 3 : 1)
+      cpSync(pcB, pcA, { recursive: true })
+      const [pc, folder] = [new LibraryStore(pcA), new LibraryStore(pcB)]
+      const shelf = pc.createCollection('Shelf').id
+      pc.updateBook(id, { finished: true })
+      pc.flushAll()
+      folder.mergeFrom(pcA, { takeSettings: false })
+      const [last, first] = later === 'PC' ? [pc, folder] : [folder, pc]
+      for (const store of [first, last]) {
+        const who = store === last ? 'last' : 'first'
+        await new Promise((resolve) => setTimeout(resolve, 5))
+        store.updateBook(id, { title: `Changed ${who}`, finished: false })
+        store.renameCollection(shelf, `Named ${who}`)
+      }
+      // (what only one changed is kept as well)
+      first.updateBook(id, { author: 'Only here' })
+      // the other was open since, and its data file changed: a highlight, not the place
+      first.updateBook(id, { lastOpenedAt: Date.now() + 1000 })
+      pc.saveBookData(id, { location: 'PC', progress: 0.1, annotations: [mark('1')] })
+      for (const store of [pc, folder]) store.flushAll()
+      placed(pcA, id, 2)
+      for (const root of [pcA, pcB]) changed(root, id, (root === pcA) === (later === 'PC') ? 4 : 5)
+      const merged = turnOn()
+      expect(merged.getBook(id)).toMatchObject({ title: 'Changed last', author: 'Only here', finished: false, progress: later === 'PC' ? 0.1 : 0.6 })
+      expect(merged.getState().collections.map((c) => c.name)).toEqual(['Named last'])
+      expect(merged.getBookData(id)).toMatchObject({ location: later, annotations: [{ id: '1' }] })
+    })
+  }
+
+  for (const older of ['PC', 'folder'] as const) {
+    it(`what an older version saved later, on the ${older}, with no time, is later still: the place, a mark as finished`, async () => {
+      const id = await library(pcB, { location: 'folder', progress: older === 'folder' ? 0.8 : 0.1 }, older === 'folder' ? 9 : 1)
+      cpSync(pcB, pcA, { recursive: true })
+      const [root, newer] = older === 'PC' ? [pcA, pcB] : [pcB, pcA]
+      const store = new LibraryStore(newer)
+      store.updateBook(id, { finished: true })
+      store.updateBook(id, { finished: false, lastOpenedAt: 1 })
+      store.flushAll()
+      const saved = JSON.parse(readFileSync(join(root, 'library.json'), 'utf8'))
+      Object.assign(saved.books[0], { finished: true, finishedAt: Date.now() + 60_000, lastOpenedAt: 5, progress: 0.8 })
+      writeFileSync(join(root, 'library.json'), JSON.stringify(saved))
+      writeFileSync(dataFile(pcA, id), JSON.stringify({ location: 'PC', progress: older === 'PC' ? 0.8 : 0.1, annotations: [], bookmarks: [] }))
+      placed(newer, id, 1)
+      placed(root, id)
+      changed(newer, id, 1)
+      changed(root, id, 9)
+      const merged = turnOn()
+      expect(merged.getBookData(id)).toMatchObject({ location: older, progress: 0.8 })
+      expect(merged.getBook(id)).toMatchObject({ finished: true, progress: 0.8 })
+    })
+  }
+
+  it('a place an older version saved long ago is no later for a highlight made since, or found on its words again', async () => {
+    for (const touched of ['highlight', 'anchor'] as const) {
+      for (const root of [pcA, pcB]) rmSync(root, { recursive: true, force: true })
+      const id = await library(pcB, { location: 'folder', progress: 0.8 }, 5)
+      await library(pcA, { location: 'PC', progress: 0.1, annotations: [mark('1')] }, 1)
+      const pc = new LibraryStore(pcA)
+      const [{ id: here }] = pc.getState().books
+      placed(pcA, here)
+      changed(pcA, here, 1)
+      if (touched === 'highlight') pc.saveBookData(here, { annotations: [mark('1'), mark('2')] })
+      else pc.saveAnchors(here, { annotations: [{ id: '1', was: mark('1').cfi!, set: { anchoredIn: 'this file' } }], bookmarks: [] })
+      pc.flushAll()
+      expect(statSync(dataFile(pcA, here)).mtimeMs, touched).toBeGreaterThan(statSync(dataFile(pcB, id)).mtimeMs)
+      expect(turnOn().getBookData(id), touched).toMatchObject({ location: 'folder', progress: 0.8 })
+    }
+  })
+
+  it('a mark as finished taken back later leaves no day behind, and the library shows how far the place kept is', async () => {
+    const id = await library(pcB, { location: 'folder', progress: 0.4 }, 1)
+    cpSync(pcB, pcA, { recursive: true })
+    rmSync(dataFile(pcA, id))
+    const [folder, pc] = [new LibraryStore(pcB), new LibraryStore(pcA)]
+    folder.updateBook(id, { finished: true, finishedAt: 946_684_800_000 })
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    pc.updateBook(id, { finished: true })
+    pc.updateBook(id, { finished: false, lastOpenedAt: 9, progress: 0 })
+    for (const store of [folder, pc]) store.flushAll()
+    const book = turnOn().getBook(id)!
+    expect(book).toMatchObject({ finished: false, progress: 0.4 })
+    expect(book.finishedAt).toBeUndefined()
+  })
 
   for (const folder of ['an empty folder', 'a folder with the book']) {
     for (const order of ['123', '132', '213', '231', '312', '321']) {
