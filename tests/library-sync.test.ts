@@ -263,6 +263,20 @@ describe('what another PC saves in the moment an edit made here waits to be writ
     }
   })
 
+  it('is not written over by a book that is only opened: its place is the one it had', async () => {
+    const { here, there, one } = await open()
+    here.saveBookData(one, { location: 'left at', progress: 0.3 })
+    here.flushAll()
+    const other = there()
+    here.saveBookData(one, { location: 'left at', progress: 0.3 })
+    other.saveBookData(one, { annotations: [note('there')] })
+    other.flushAll()
+    // (nothing waits to be written: what comes is taken whole)
+    expect(here.reloadBookData(one)).toBe(true)
+    here.stopWatching()
+    expect(here.getBookData(one).annotations.map((a) => a.id)).toEqual(['there'])
+  })
+
   it('leaves the library showing how far the place here is, though the other PC opened the book later', async () => {
     const { here, there, one, two } = await open()
     const other = there()

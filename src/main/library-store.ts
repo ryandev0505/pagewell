@@ -2341,9 +2341,10 @@ export class LibraryStore {
 
   saveBookData(id: string, patch: Partial<BookData>): BookData | undefined {
     if (!this.getBook(id)) return undefined
-    // (a window closing with nothing to save: nothing is changed, nor written)
-    if (!Object.keys(patch).length) return this.getBookData(id)
     const before = this.getBookData(id)
+    // (nothing new, as a book opens at the place it was left, or a window closes: nothing is
+    // written, over what another PC may be about to bring, nor does the file look changed)
+    if (Object.entries(patch).every(([key, value]) => value === before[key as keyof BookData])) return before
     const data = { ...before, ...patch }
     if (this.shared && patch.removedNotes) data.removedNotes = notesRemoved(before.removedNotes, patch.removedNotes)
     else data.removedNotes = before.removedNotes
