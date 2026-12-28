@@ -895,6 +895,8 @@ describe('a copy that comes while the app is open', () => {
 
   it('replaced by another version as it is read, it is read again', () => {
     mkdirSync(join(dir, 'root'))
+    // (read since long ago: Windows dates a new file up to a millisecond before now)
+    writeFileSync(join(dir, 'notes.json'), JSON.stringify({ since: 1, seen: {} }))
     const copies = new ConflictCopies(join(dir, 'root'), join(dir, 'notes.json'))
     const copy = join(dir, 'root', 'library-X.json')
     writeFileSync(copy, '{}')
