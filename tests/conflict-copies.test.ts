@@ -340,11 +340,11 @@ describe('what only a conflicted copy holds', () => {
     desktop.quit()
     // the laptop is restored (index.ts restoreBackup): the library of the backup, with what was removed since known
     laptop.open()
-    const { removed } = laptop.store
+    const before = laptop.store
     laptop.store.stopWatching()
     writeFileSync(join(laptop.root, 'library.json'), backup)
     laptop.open()
-    laptop.store.knowsOfRemoved(removed)
+    laptop.store.restoredOver(before)
     laptop.quit()
     // the desktop's goes aside, and is read on both before the restored file has come
     let now = sync(laptop, desktop, at)
@@ -396,7 +396,7 @@ describe('what only a conflicted copy holds', () => {
     quit(laptop, desktop)
   })
 
-  it('changes nothing that is there: the title, the place, the note as the file under the name has them', async () => {
+  it('is no older title or place: those that are there, made later, stay', async () => {
     const { laptop, desktop, base } = await twoPcs()
     laptop.open()
     laptop.store.updateBook(laptop.id('Emma'), { title: 'Emma, renamed on the laptop' })
@@ -422,6 +422,265 @@ describe('what only a conflicted copy holds', () => {
     quit(laptop, desktop)
     settle(laptop, desktop, sync(laptop, desktop, base))
     for (const pc of [laptop, desktop]) expect(pc.titles()).toEqual(['Alice'])
+    quit(laptop, desktop)
+  })
+})
+
+describe('what both PCs changed', () => {
+  /** Apart, `first` is changed before `then`; brought together with either PC the sooner to sync. */
+  const HOUR = 3_600_000
+  const at = <T>(now: number, act: () => T): T => {
+    vi.useFakeTimers({ now, toFake: ['Date'] })
+    try {
+      return act()
+    } finally {
+      vi.useRealTimers()
+    }
+  }
+  const NOW = Date.now()
+
+  for (const sooner of ['LAPTOP', 'DESKTOP']) {
+    it(`is as it was changed last: the place, a title, a shelf's name (${sooner} syncs first)`, async () => {
+      const { laptop, desktop, base } = await twoPcs()
+      laptop.open()
+      const shelf = laptop.store.createCollection('Shelf', [laptop.id('Emma')])
+      quit(laptop)
+      const together = sync(laptop, desktop, base)
+      desktop.open()
+      laptop.open()
+      const emma = laptop.id('Emma')
+      const alice = laptop.id('Alice')
+      at(NOW + HOUR, () => {
+        desktop.store.saveBookData(alice, { location: 'desktop', progress: 0.2 })
+        desktop.store.updateBook(emma, { title: 'Emma of the desktop', wantToRead: true })
+        desktop.store.renameCollection(shelf.id, 'Shelf of the desktop')
+        laptop.store.updateBook(emma, { author: 'Written on the laptop first' })
+      })
+      at(NOW + 2 * HOUR, () => {
+        laptop.store.saveBookData(alice, { location: 'laptop', progress: 0.5 })
+        laptop.store.updateBook(emma, { title: 'Emma of the laptop' })
+        laptop.store.renameCollection(shelf.id, 'Shelf of the laptop')
+        desktop.store.updateBook(emma, { author: 'Written on the desktop later' })
+      })
+      quit(laptop, desktop)
+      const [first, second] = sooner === 'LAPTOP' ? [laptop, desktop] : [desktop, laptop]
+      settle(laptop, desktop, sync(first, second, together))
+      for (const pc of [laptop, desktop]) {
+        expect(pc.store.getBookData(alice), pc.name).toMatchObject({ location: 'laptop', progress: 0.5 })
+        expect(pc.store.getBook(alice), pc.name).toMatchObject({ progress: 0.5 })
+        expect(pc.store.getBook(emma), pc.name).toMatchObject({ title: 'Emma of the laptop', author: 'Written on the desktop later', wantToRead: true })
+        expect(pc.store.getState().collections[0].name, pc.name).toBe('Shelf of the laptop')
+      }
+      quit(laptop, desktop)
+    })
+  }
+
+  for (const sooner of ['LAPTOP', 'DESKTOP']) {
+    it(`a shelf deleted, a mark taken back: whichever is the later counts (${sooner} syncs first)`, async () => {
+      const { laptop, desktop, base } = await twoPcs()
+      laptop.open()
+      const alice = laptop.id('Alice')
+      const emma = laptop.id('Emma')
+      const [gone, kept] = at(NOW, () => ['Deleted last', 'Added to last'].map((name) => laptop.store.createCollection(name, [emma]).id))
+      at(NOW, () => laptop.store.updateBook(emma, { finished: true }))
+      quit(laptop)
+      const together = sync(laptop, desktop, base)
+      desktop.open()
+      laptop.open()
+      at(NOW + HOUR, () => {
+        desktop.store.addToCollection(gone, [alice])
+        laptop.store.deleteCollection(kept)
+        desktop.store.updateBook(alice, { finished: true })
+      })
+      at(NOW + 2 * HOUR, () => {
+        laptop.store.deleteCollection(gone)
+        desktop.store.addToCollection(kept, [alice])
+        laptop.store.updateBook(emma, { finished: false })
+      })
+      quit(laptop, desktop)
+      const [first, second] = sooner === 'LAPTOP' ? [laptop, desktop] : [desktop, laptop]
+      settle(laptop, desktop, sync(first, second, together))
+      for (const pc of [laptop, desktop]) {
+        expect(pc.store.getState().collections.map((c) => [c.name, [...c.bookIds].sort()]), pc.name).toEqual([['Added to last', [alice, emma].sort()]])
+        expect(pc.store.getBook(emma), pc.name).toMatchObject({ finished: false })
+        expect(pc.store.getBook(emma)!.finishedAt, pc.name).toBeUndefined()
+        expect(pc.store.getBook(alice), pc.name).toMatchObject({ finished: true, finishedAt: expect.any(Number) })
+      }
+      quit(laptop, desktop)
+    })
+  }
+
+  for (const sooner of ['LAPTOP', 'DESKTOP']) {
+    it(`a mark as finished and its day are one thing: taken back after the day was changed, neither is left (${sooner} syncs first)`, async () => {
+      const { laptop, desktop, base } = await twoPcs()
+      laptop.open()
+      const emma = laptop.id('Emma')
+      at(NOW, () => laptop.store.updateBook(emma, { finished: true }))
+      quit(laptop)
+      const together = sync(laptop, desktop, base)
+      laptop.open()
+      desktop.open()
+      at(NOW + HOUR, () => laptop.store.updateBook(emma, { finishedAt: 946_684_800_000 }))
+      at(NOW + 2 * HOUR, () => desktop.store.updateBook(emma, { finished: false }))
+      quit(laptop, desktop)
+      const [first, second] = sooner === 'LAPTOP' ? [laptop, desktop] : [desktop, laptop]
+      settle(laptop, desktop, sync(first, second, together))
+      for (const pc of [laptop, desktop]) {
+        expect(pc.store.getBook(emma)!.finished, pc.name).toBe(false)
+        expect(pc.store.getBook(emma)!.finishedAt, pc.name).toBeUndefined()
+      }
+      quit(laptop, desktop)
+    })
+  }
+
+  it('a mark taken back stays so, though it is known from a copy alone and a third PC’s has it still', async () => {
+    const { laptop, desktop, base } = await twoPcs()
+    laptop.open()
+    const emma = laptop.id('Emma')
+    laptop.store.updateBook(emma, { finished: true })
+    quit(laptop)
+    sync(laptop, desktop, base)
+    const third = readFileSync(join(laptop.root, 'library.json'), 'utf8')
+    desktop.open()
+    desktop.store.updateBook(emma, { finished: false })
+    quit(desktop)
+    laptop.open()
+    writeFileSync(join(laptop.root, 'library-DESKTOP.json'), readFileSync(join(desktop.root, 'library.json')))
+    laptop.store.takeConflictCopies()
+    expect(laptop.store.getBook(emma)!.finished).toBe(false)
+    writeFileSync(join(laptop.root, 'library-THIRD.json'), third)
+    laptop.store.takeConflictCopies()
+    expect(laptop.store.getBook(emma)!.finished).toBe(false)
+    expect(laptop.taken()).toHaveLength(2)
+    quit(laptop)
+  })
+
+  it('a shelf made by a PC whose clock is ahead can be deleted on the other', async () => {
+    const { laptop, desktop, base } = await twoPcs()
+    desktop.open()
+    const { id } = at(NOW + HOUR, () => desktop.store.createCollection('Made an hour ahead'))
+    quit(desktop)
+    const together = sync(desktop, laptop, base)
+    laptop.open()
+    laptop.store.deleteCollection(id)
+    desktop.open()
+    desktop.store.updateBook(desktop.id('Emma'), { wantToRead: true })
+    quit(laptop, desktop)
+    settle(laptop, desktop, sync(laptop, desktop, together))
+    for (const pc of [laptop, desktop]) expect(pc.store.getState().collections, pc.name).toEqual([])
+    quit(laptop, desktop)
+  })
+
+  it('a shelf deleted stays so, though the other PC’s library.json came while the app was open', async () => {
+    const { laptop, desktop, base } = await twoPcs()
+    laptop.open()
+    const { id } = laptop.store.createCollection('Shelf')
+    quit(laptop)
+    sync(laptop, desktop, base)
+    desktop.open()
+    desktop.store.updateBook(desktop.id('Emma'), { wantToRead: true })
+    quit(desktop)
+    laptop.open()
+    laptop.store.deleteCollection(id)
+    laptop.store.flushAll()
+    // (it takes the name, and the laptop's is put beside it)
+    renameSync(join(laptop.root, 'library.json'), join(laptop.root, 'library-LAPTOP.json'))
+    writeFileSync(join(laptop.root, 'library.json'), readFileSync(join(desktop.root, 'library.json')))
+    laptop.store.reloadLibrary()
+    laptop.store.takeConflictCopies()
+    expect(laptop.store.getState().collections).toEqual([])
+    expect(laptop.store.getBook(laptop.id('Emma'))!.wantToRead).toBe(true)
+    quit(laptop)
+  })
+
+  for (const sooner of ['LAPTOP', 'DESKTOP']) {
+    it(`before a backup was restored is as the backup has it (${sooner} syncs first)`, async () => {
+      const { laptop, desktop, base } = await twoPcs()
+      laptop.open()
+      const emma = laptop.id('Emma')
+      const shelf = laptop.store.createCollection('Shelf').id
+      quit(laptop)
+      let together = sync(laptop, desktop, base)
+      const backup = readFileSync(join(laptop.root, 'library.json'), 'utf8')
+      laptop.open()
+      laptop.store.updateBook(emma, { title: 'A mistake', wantToRead: true, finished: true })
+      laptop.store.renameCollection(shelf, 'Another mistake')
+      quit(laptop)
+      together = sync(laptop, desktop, together)
+      desktop.open()
+      desktop.store.updateBook(desktop.id('Alice'), { lastOpenedAt: 9 })
+      // (never seen on the laptop: kept)
+      desktop.store.updateBook(emma, { author: 'Jane Austen' })
+      laptop.open()
+      const before = laptop.store
+      quit(laptop)
+      writeFileSync(join(laptop.root, 'library.json'), backup)
+      laptop.open()
+      laptop.store.restoredOver(before)
+      quit(laptop, desktop)
+      const [first, second] = sooner === 'LAPTOP' ? [laptop, desktop] : [desktop, laptop]
+      settle(laptop, desktop, sync(first, second, together))
+      for (const pc of [laptop, desktop]) {
+        const book = pc.store.getBook(emma)!
+        expect([book.title, book.author, !!book.wantToRead, !!book.finished], pc.name).toEqual(['Emma', 'Jane Austen', false, false])
+        expect(pc.store.getState().collections.map((c) => c.name), pc.name).toEqual(['Shelf'])
+      }
+      quit(laptop, desktop)
+    })
+  }
+
+  it('is not what a PC only showed: a book opened later at the place it had takes the place of none', async () => {
+    const { laptop, desktop, base } = await twoPcs()
+    laptop.open()
+    const alice = laptop.id('Alice')
+    at(NOW + HOUR, () => laptop.store.saveBookData(alice, { location: 'start', progress: 0.1 }))
+    quit(laptop)
+    const together = sync(laptop, desktop, base)
+    laptop.open()
+    at(NOW + 2 * HOUR, () => laptop.store.saveBookData(alice, { location: 'read on', progress: 0.5 }))
+    desktop.open()
+    at(NOW + 3 * HOUR, () => desktop.store.saveBookData(alice, { location: 'start', progress: 0.11, annotations: [highlight('desktop')] }))
+    quit(laptop, desktop)
+    settle(laptop, desktop, sync(desktop, laptop, together))
+    for (const pc of [laptop, desktop]) {
+      expect(pc.store.getBookData(alice), pc.name).toMatchObject({ location: 'read on', progress: 0.5 })
+      expect(pc.marks('Alice'), pc.name).toContain('desktop')
+    }
+    quit(laptop, desktop)
+  })
+
+  it('made after the other PC’s was seen wins, though that PC’s clock is an hour ahead', async () => {
+    const { laptop, desktop, base } = await twoPcs()
+    laptop.open()
+    const emma = laptop.id('Emma')
+    at(NOW + HOUR, () => laptop.store.updateBook(emma, { title: 'Ahead of time' }))
+    quit(laptop)
+    const together = sync(laptop, desktop, base)
+    // (it has seen that title, and gives it another: by its clock, before the laptop did)
+    desktop.open()
+    at(NOW, () => desktop.store.updateBook(emma, { title: 'Seen, and changed' }))
+    laptop.open()
+    laptop.store.updateBook(laptop.id('Alice'), { wantToRead: true })
+    quit(laptop, desktop)
+    settle(laptop, desktop, sync(laptop, desktop, together))
+    for (const pc of [laptop, desktop]) expect(pc.store.getBook(emma)!.title, pc.name).toBe('Seen, and changed')
+    quit(laptop, desktop)
+  })
+
+  it('with no time to tell by, as an older version saves it, or read from the book’s file, stays as it is', async () => {
+    const { laptop, desktop, base } = await twoPcs()
+    const emma = laptop.open().getState().books.find((b) => b.title === 'Emma')!.id
+    laptop.store.updateBook(emma, { title: 'From the file', metadataReady: true })
+    expect(laptop.store.getBook(emma)!.edited).toBeUndefined()
+    desktop.open()
+    desktop.store.updateBook(desktop.id('Alice'), { wantToRead: true })
+    quit(laptop, desktop)
+    const copy = JSON.parse(readFileSync(join(laptop.root, 'library.json'), 'utf8'))
+    copy.books.find((b: { id: string }) => b.id === emma).edited = { title: 'a year ago', author: 1e300, __proto__: 5 }
+    copy.books.find((b: { id: string }) => b.id === emma).author = { not: 'a name' }
+    writeFileSync(join(laptop.root, 'library.json'), JSON.stringify(copy))
+    settle(laptop, desktop, sync(desktop, laptop, base))
+    for (const pc of [laptop, desktop]) expect(pc.store.getBook(emma), pc.name).toMatchObject({ title: 'Emma', author: '' })
     quit(laptop, desktop)
   })
 })
@@ -631,6 +890,27 @@ describe('a copy that comes while the app is open', () => {
     expect(copies.fresh(['library-X.json'])).toEqual(['library-X.json'])
     copies.putAway('library-X.json')
     expect(readdirSync(join(dir, 'root'))).toEqual(['library-X.json.taken'])
+  })
+
+  it('without a title for a book, a name for a shelf, or how far into it a place is, changes none', async () => {
+    const { laptop } = await twoPcs()
+    laptop.open()
+    const alice = laptop.id('Alice')
+    const { id } = laptop.store.createCollection('Shelf')
+    laptop.store.saveBookData(alice, { location: 'mine', progress: 0.4 })
+    laptop.store.flushAll()
+    const library = JSON.parse(readFileSync(join(laptop.root, 'library.json'), 'utf8'))
+    const later = Date.now() + 60_000
+    Object.assign(library.books.find((b: { id: string }) => b.id === alice), { title: ' ', edited: { title: later } })
+    Object.assign(library.collections[0], { name: '', renamedAt: later })
+    writeFileSync(join(laptop.root, 'library-X.json'), JSON.stringify(library))
+    writeFileSync(join(laptop.root, 'data', `${alice}-X.json`), JSON.stringify({ location: 'theirs', placeAt: later }))
+    laptop.store.takeConflictCopies()
+    expect(laptop.taken()).toHaveLength(2)
+    expect(laptop.store.getBook(alice)!.title).toBe('Alice')
+    expect(laptop.store.getState().collections.find((c) => c.id === id)!.name).toBe('Shelf')
+    expect(laptop.store.getBookData(alice)).toMatchObject({ location: 'mine', progress: 0.4 })
+    quit(laptop)
   })
 
   it('one made to do harm is left alone, and the library is saved as before', async () => {

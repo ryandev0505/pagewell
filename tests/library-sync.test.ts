@@ -338,7 +338,7 @@ describe('turning sync on where both libraries have the book', () => {
         }
         const { annotations, bookmarks: _b, ...rest } = new LibraryStore(pcB).getBookData(id)
         const { annotations: _a, ...last } = all[3]
-        expect(rest).toEqual(last)
+        expect(rest).toEqual({ ...last, placeAt: expect.any(Number) })
         expect(ids(annotations)).toEqual(has ? ['0', '1', '2', '3'] : ['1', '2', '3'])
       })
     }
@@ -381,7 +381,7 @@ describe('turning sync on where both libraries have the book', () => {
     const id = await library(pcB, { location: 'folder', progress: 0.6, readAloud: 'sentence', chinese: { vertical: true, traditional: false, asked: true }, rightToLeft: true, pdfScale: '1.5' }, 1)
     await library(pcA, { location: 'PC', progress: 0.1, chinese: { traditional: true, asked: true }, pdfScale: 'auto' }, 2)
     const { annotations: _a, bookmarks: _b, ...rest } = turnOn().getBookData(id)
-    expect(rest).toEqual({ location: 'PC', progress: 0.1, readAloud: 'sentence', chinese: { vertical: true, traditional: true, asked: true }, rightToLeft: true, pdfScale: 'auto' })
+    expect(rest).toEqual({ location: 'PC', progress: 0.1, placeAt: expect.any(Number), readAloud: 'sentence', chinese: { vertical: true, traditional: true, asked: true }, rightToLeft: true, pdfScale: 'auto' })
   })
 
   it('the page counts and locations stay those of the file kept here, never the other’s with this one’s version', async () => {

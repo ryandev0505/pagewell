@@ -107,6 +107,8 @@ export interface BookRecord {
   part?: string
   /** Manual sort order inside "All" */
   order: number
+  /** when the reader last changed what they can write of a book (its title, say), by field: of two PCs' the later is kept */
+  edited?: Record<string, number>
 }
 
 /** A page of a comic: a picture in its file, in reading order. */
@@ -157,6 +159,9 @@ export interface Collection {
   name: string
   bookIds: string[]
   createdAt: number
+  /** when it was last given another name, and when it was last changed at all */
+  renamedAt?: number
+  changedAt?: number
 }
 
 /** The paper a book is printed on: page colours for a light and a dark page. */
@@ -369,6 +374,8 @@ export interface BookData {
   /** EPUB: CFI, PDF: page number as string */
   location?: string
   progress?: number
+  /** when the reader last went to another place: of two PCs' the later is kept */
+  placeAt?: number
   annotations: Annotation[]
   bookmarks: Bookmark[]
   /** cached epub.js locations JSON */
