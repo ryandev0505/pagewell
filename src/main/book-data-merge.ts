@@ -99,6 +99,31 @@ function bothNotes<T extends Note>(mine: T[], theirs: T[], sameFile: boolean): T
 }
 
 /**
+ * The highlights, or bookmarks, of two PCs that both began with `base`: one that only one of them
+ * has changed is as that one has it, a note taken out too. `deleted`: whether the other PC says
+ * it has deleted one; it is kept if it was changed here. (Where its words were found is no change
+ * of the reader's, and is kept from either.)
+ */
+export function notesSince<T extends Note>(base: T[], mine: T[], theirs: T[], deleted: (n: T) => boolean): T[] {
+  const [was, here, there] = [base, mine, theirs].map((list) => new Map(list.map((n) => [n.id, n])))
+  const changed = (n: T): boolean => changedAt(n) !== changedAt(was.get(n.id)!)
+  const kept = mine
+    .filter((n) => !was.has(n.id) || there.has(n.id) || changed(n) || !deleted(n))
+    .map((n) => {
+      const other = was.has(n.id) ? there.get(n.id) : undefined
+      if (!other || changed(n) === changed(other)) return n
+      return changed(n) ? withPlaceOf(n, other) : withPlaceOf(other, n)
+    })
+  const came = theirs.filter((n) => {
+    if (!was.has(n.id)) return true
+    // (one that isn't here was deleted here)
+    const own = here.get(n.id)
+    return !!own && changed(n) === changed(own)
+  })
+  return bothNotes(kept, came, true)
+}
+
+/**
  * When the reader went to the place a book's data has, 0 when to none. A place that an older
  * version saved has no time: `written` is when its file was, if that is known.
  */

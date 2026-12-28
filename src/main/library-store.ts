@@ -39,7 +39,7 @@ import {
   readTextFile
 } from './library-files'
 import { booksInFolder, copyWhole, firstLine, MAX_FOLDER_FILES, SAVE_EVERY_FILES } from './import-files'
-import { mergeBookData } from './book-data-merge'
+import { mergeBookData, notesSince } from './book-data-merge'
 import { bookKind } from './book-kind'
 import { atOnce, inTurns } from './in-turns'
 import { sleepSync } from './while-held'
@@ -954,25 +954,12 @@ export class LibraryStore {
     if (!theirs || !base) return
     const mine = this.getBookData(id)
     const { location, progress, placeAt, readAloud, removedNotes } = theirs
-    type Notes = 'annotations' | 'bookmarks'
-    type Note = Annotation | BookData['bookmarks'][number]
-    const find = (list: Note[], n: Note): Note | undefined => list.find((x) => x.id === n.id)
-    const asKnown = (n: Note, was: Note | undefined): boolean => JSON.stringify(n) === JSON.stringify(was)
-    /** those here, without the ones deleted there that weren't changed here */
-    const kept = <K extends Notes>(key: K): BookData[K] =>
-      mine[key].filter((n: Note) => find(theirs[key], n) || timeOf(removedNotes, n.id) <= timeOf(mine.removedNotes, n.id) || !asKnown(n, find(base[key], n))) as BookData[K]
-    /** those made there, or changed there and not deleted here */
-    const came = <K extends Notes>(key: K): BookData[K] =>
-      theirs[key].filter((n: Note) => {
-        const was = find(base[key], n)
-        return !was || (!asKnown(n, was) && find(mine[key], n))
-      }) as BookData[K]
-    const both = mergeBookData(
-      { ...mine, annotations: kept('annotations'), bookmarks: kept('bookmarks') },
-      { annotations: came('annotations'), bookmarks: came('bookmarks'), location, progress, placeAt, readAloud },
-      false,
-      true
-    )
+    const deleted = ({ id }: { id: string }): boolean => timeOf(removedNotes, id) > timeOf(mine.removedNotes, id)
+    const notes = {
+      annotations: notesSince(base.annotations, mine.annotations, theirs.annotations, deleted),
+      bookmarks: notesSince(base.bookmarks, mine.bookmarks, theirs.bookmarks, deleted)
+    }
+    const both = mergeBookData({ ...mine, ...notes }, { ...EMPTY_BOOK_DATA(), location, progress, placeAt, readAloud }, false, true)
     if (removedNotes) both.removedNotes = laterOf(mine.removedNotes, removedNotes)
     if (JSON.stringify(both) === JSON.stringify(mine)) return
     this.bookData.set(id, both)

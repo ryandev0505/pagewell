@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mergeBookData } from '../src/main/book-data-merge'
+import { mergeBookData, notesSince } from '../src/main/book-data-merge'
 import type { Annotation, BookData, Bookmark } from '../src/shared/types'
 
 const mark = (id: string, more: Partial<Annotation> = {}): Annotation => ({ id, color: 'yellow', cfi: `epubcfi(/6/4!/4/${id})`, text: `words of ${id}`, createdAt: 1, updatedAt: 1, ...more })
@@ -140,4 +140,44 @@ it('thousands of highlights on each side are merged at once', () => {
   expect(mergeBookData(data(list(0)), data(list(5000)), true, true).annotations).toHaveLength(15_000)
   // (a second is far more than it takes: comparing each with each would take many)
   expect(performance.now() - started).toBeLessThan(1000)
+})
+
+describe('highlights both PCs began with', () => {
+  const first = mark('1', { note: 'first' })
+  const since = (here: Annotation[], there: Annotation[], gone: string[] = []): Annotation[] => notesSince([first], here, there, (n) => gone.includes(n.id))
+  const found = { ...first, cfi: 'epubcfi(/6/4!/4/99)', earlierCfi: first.cfi, anchoredIn: 'the file', quote: { exact: 'words of 1', prefix: '', suffix: '' } }
+  const edits: Partial<Annotation>[] = [{ color: 'blue' }, { note: 'second' }, { note: 'first, and more' }, { note: undefined }]
+
+  it('are as the one PC that changed them has them, a note taken out too, whether the other found their words or not', () => {
+    for (const edit of edits) {
+      const changed = { ...first, ...edit, updatedAt: 5 }
+      for (const other of [first, found]) {
+        for (const list of [since([changed], [other]), since([other], [changed])]) {
+          expect(list).toHaveLength(1)
+          expect([list[0].color, list[0].note, list[0].cfi]).toEqual([changed.color, changed.note, other.cfi])
+        }
+      }
+    }
+  })
+
+  it('changed on both, have the later colour and both notes', () => {
+    const [blue, noted] = [{ ...first, color: 'blue' as const, updatedAt: 5 }, { ...first, note: 'second', updatedAt: 6 }]
+    for (const [list] of [since([blue], [noted]), since([noted], [blue])]) expect(list.note).toContain('second')
+  })
+
+  it('deleted on one PC are gone, unless the other changed them; one put back is there', () => {
+    expect(since([], [first])).toEqual([])
+    expect(since([], [{ ...first, note: 'second', updatedAt: 5 }])).toEqual([])
+    expect(since([first], [], ['1'])).toEqual([])
+    expect(since([found], [], ['1'])).toEqual([])
+    expect(since([{ ...first, note: 'second', updatedAt: 5 }], [], ['1'])).toHaveLength(1)
+    expect(since([first], [first], ['1'])).toEqual([first])
+    // (not known to be deleted there: that PC may not have seen it yet)
+    expect(since([first], [])).toEqual([first])
+  })
+
+  it('made on either are there, and words found on one', () => {
+    expect(since([first, mark('2')], [first, mark('3')]).map((n) => n.id)).toEqual(['1', '2', '3'])
+    for (const list of [since([first], [found]), since([found], [first])]) expect(list).toEqual([found])
+  })
 })
