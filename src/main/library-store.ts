@@ -2386,7 +2386,7 @@ export class LibraryStore {
     // a data file that couldn't be read is never written over this session
     if (!data || !this.getBook(id) || this.bookDataIssues.has(id)) return
     // (a place an older version saved has no time: it was gone to before its file was written)
-    if (data.location !== undefined && data.placeAt === undefined) data.placeAt = writtenAt(file)
+    if (data.location !== undefined && data.placeAt === undefined) data.placeAt = writtenAt(file) ?? writtenAt(`${file}.bak`)
     this.writeJson(file, data)
   }
 }

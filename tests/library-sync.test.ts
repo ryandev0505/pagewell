@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -490,6 +490,20 @@ describe('turning sync on where both libraries have the book', () => {
       pc.flushAll()
       expect(statSync(dataFile(pcA, here)).mtimeMs, touched).toBeGreaterThan(statSync(dataFile(pcB, id)).mtimeMs)
       expect(turnOn().getBookData(id), touched).toMatchObject({ location: 'folder', progress: 0.8 })
+    }
+  })
+
+  it('nor is one whose file went missing, known from its last good copy', async () => {
+    const id = await library(pcA, { location: 'PC', progress: 0.1 }, 1)
+    placed(pcA, id)
+    changed(pcA, id, 1)
+    const { mtimeMs } = statSync(dataFile(pcA, id))
+    renameSync(dataFile(pcA, id), `${dataFile(pcA, id)}.bak`)
+    const pc = new LibraryStore(pcA)
+    for (const zoom of ['1', '2']) {
+      pc.saveBookData(id, { pdfScale: zoom })
+      pc.flushAll()
+      expect(onDisk(pcA, id)).toMatchObject({ location: 'PC', placeAt: mtimeMs })
     }
   })
 
