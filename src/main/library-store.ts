@@ -142,6 +142,16 @@ function takeEdits(mine: BookRecord, theirs: BookRecord): void {
   }
 }
 
+/**
+ * Takes a mark as finished that an older version made, which has no time: it is there, unless
+ * the reader has taken one back here since the day it says the book was finished.
+ */
+function takeOldMark(mine: BookRecord, theirs: BookRecord): void {
+  if (!theirs.finished || mine.finished || timeOf(theirs.edited, 'finished')) return
+  const takenBack = timeOf(mine.edited, 'finished')
+  if (!takenBack || timeOf(theirs, 'finishedAt') > takenBack) Object.assign(mine, { finished: true, finishedAt: theirs.finishedAt })
+}
+
 /** Takes the name a shelf was given on another PC later than here. */
 function takeShelfChanges(mine: Collection, theirs: Collection): void {
   if (changeOf(theirs) > changeOf(mine)) mine.changedAt = changeOf(theirs)
@@ -1214,8 +1224,7 @@ export class LibraryStore {
           mine.lastOpenedAt = Number(book.lastOpenedAt)
           if (book.progress >= 0 && book.progress <= 1) mine.progress = book.progress
         }
-        // (a mark whose time isn't known, as an older version makes it)
-        if (!rest && book.finished && !mine.finished && !timeOf(mine.edited, 'finished')) Object.assign(mine, { finished: true, finishedAt: book.finishedAt })
+        if (!rest) takeOldMark(mine, book)
         // the same book added on both PCs: under the id it has there it has data of its own
         if (mine.id !== book.id && !this.addNotes(mine.id, join(this.dataDir, `${book.id}.json`), mine.hash === book.hash, told)) left.notesOf.push(book.id)
       }
@@ -1248,17 +1257,13 @@ export class LibraryStore {
     if (this.reloadBookData(id)) told.add(id)
     const mine = this.getBookData(id)
     if (this.bookDataIssues.has(id)) return false
-    const { removedNotes: knew, placeAt, ...copy } = bookDataFrom(theirs)
+    const { removedNotes: knew, ...copy } = bookDataFrom(theirs)
     // (not one deleted here, unless the copy knows of that and has it back, or it was written in since)
     const kept = (n: Annotation | BookData['bookmarks'][number]): boolean => {
       const at = timeOf(mine.removedNotes, n.id)
       return at <= timeOf(knew, n.id) || ((n as Annotation).updatedAt ?? 0) > at
     }
     const both = mergeBookData(mine, { ...copy, annotations: copy.annotations.filter(kept), bookmarks: copy.bookmarks.filter(kept) }, false, sameFile)
-    // (a place in another edition of the book is none in this)
-    if (sameFile && typeof copy.location === 'string' && typeof copy.progress === 'number' && timeOf({ placeAt }, 'placeAt') > timeOf(mine, 'placeAt')) {
-      Object.assign(both, { location: copy.location, progress: copy.progress, placeAt, ...(copy.readAloud ? { readAloud: copy.readAloud } : {}) })
-    }
     if (JSON.stringify(both) === JSON.stringify(mine)) return true
     this.bookData.set(id, both)
     told.add(id)
@@ -1368,7 +1373,8 @@ export class LibraryStore {
    * Merges another library folder into this one (turning sync on).
    * Books missing here are copied with their cover and data; a book on both
    * sides (same id, file hash or store source) keeps the more recently opened
-   * record, a mark as finished on either, and the highlights of both (mergeBookData).
+   * record, but what the reader changed of it as it was changed last (BookRecord.edited), a
+   * mark as finished on either (takeOldMark), and the highlights of both (mergeBookData).
    * Collections are united and daily reading time keeps the larger value. Returns the number of books added.
    * Throws when either library, or a book's data, can't be read or written: nothing was
    * lost on either side, and it can be merged again. `ahead`: book files copied before it
@@ -1400,15 +1406,19 @@ export class LibraryStore {
       if (file && !options.ahead?.take(file)) copyIfThere(file)
       if (mine) {
         idMap.set(book.id, mine.id)
-        // (finished on either side: opened again since on the other, it is no less read)
-        const read = book.finished ? { finished: true, finishedAt: book.finishedAt } : { finished: mine.finished, finishedAt: mine.finishedAt }
-        if ((book.lastOpenedAt ?? 0) > (mine.lastOpenedAt ?? 0)) {
+        const was = { ...mine }
+        const openedLater = (book.lastOpenedAt ?? 0) > (mine.lastOpenedAt ?? 0)
+        if (openedLater) {
           // reading state from the other side; this side's file, id and cover stay
           const { id: _id, fileName: _f, hash: _h, hasCover: _c, coverVersion: _v, ...rest } = book
-          Object.assign(mine, rest)
+          Object.assign(mine, rest, { edited: book.edited, finishedAt: book.finishedAt })
         }
-        if (read.finished && !mine.finished) Object.assign(mine, read)
-        this.takeBookData(mine.id, otherData, mine.hash === book.hash)
+        takeEdits(mine, openedLater ? was : book)
+        // (finished on either side: opened again since on the other, it is no less read)
+        for (const side of [was, book]) takeOldMark(mine, side)
+        const { progress } = this.takeBookData(mine.id, otherData, mine.hash === book.hash) ?? this.getBookData(mine.id)
+        // (read as far as the place kept)
+        if (typeof progress === 'number') mine.progress = Math.min(1, Math.max(0, progress))
         if (!mine.hasCover && book.hasCover && existsSync(otherCover)) {
           copyFileSync(otherCover, this.coverPath(mine.id))
           mine.hasCover = true
@@ -1426,8 +1436,10 @@ export class LibraryStore {
     for (const c of other.collections) {
       const ids = c.bookIds.map((id) => idMap.get(id)).filter((id): id is string => !!id)
       const mine = this.state.collections.find((x) => x.id === c.id)
-      if (mine) mine.bookIds = [...new Set([...mine.bookIds, ...ids])]
-      else {
+      if (mine) {
+        takeShelfChanges(mine, c)
+        mine.bookIds = [...new Set([...mine.bookIds, ...ids])]
+      } else {
         this.state.collections.push({ ...c, bookIds: ids })
         this.putBack(c.id)
       }
@@ -1503,15 +1515,15 @@ export class LibraryStore {
   /**
    * Another library's data of a book, taken into this one's (mergeBookData). A file that can't
    * be read, on either side, or written here is an error: with sync on, the reader would find
-   * highlights missing.
+   * highlights missing. Returns the book's data as it is now, unless there was none to take.
    */
-  private takeBookData(id: string, from: string, sameFile: boolean): void {
+  private takeBookData(id: string, from: string, sameFile: boolean): BookData | undefined {
     let read = readTextFile(from)
     // missing or damaged: its last good copy, as its own library shows the book
     if (read.kind === 'missing' || (read.kind === 'ok' && !isBookDataShape(parseJson(read.text)))) read = readTextFile(`${from}.bak`)
     if (read.kind === 'unreadable') throw new Error(`Cannot read ${from}: ${read.code}`)
     const theirs = read.kind === 'ok' ? parseJson(read.text) : undefined
-    if (read.kind === 'missing' || !isBookDataShape(theirs)) return
+    if (read.kind === 'missing' || !isBookDataShape(theirs)) return undefined
     const file = join(this.dataDir, `${id}.json`)
     const changedAt = (path: string): number => {
       try {
@@ -1522,6 +1534,7 @@ export class LibraryStore {
     }
     const [here, there] = [changedAt(file), changedAt(from) || changedAt(`${from}.bak`)]
     let json = read.text
+    let data = bookDataFrom(theirs)
     if (existsSync(file) || existsSync(`${file}.bak`)) {
       // (this also keeps the last good copy of it, and moves a damaged one aside)
       const mine = this.readBookData(id)
@@ -1529,13 +1542,15 @@ export class LibraryStore {
       if (issue && !issue.keptAs) throw new Error(`Cannot read ${file}`)
       this.bookDataIssues.delete(id)
       this.bookData.delete(id)
-      json = JSON.stringify(mergeBookData(mine, bookDataFrom(theirs), there > here, sameFile))
-      if (json === JSON.stringify(mine)) return
+      data = mergeBookData(mine, data, there > here, sameFile, [here, there])
+      json = JSON.stringify(data)
+      if (json === JSON.stringify(mine)) return data
     }
     // with the time it was last changed by the reader, not by this merge: the place in it is
     // compared by that time with the next PC's
     const failure = writeJsonSafe(file, json, Math.max(here, there))
     if (failure) throw new Error(`Cannot write ${file}: ${failure}`)
+    return data
   }
 
   /** True when this folder holds no library yet. */
