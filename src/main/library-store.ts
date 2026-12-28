@@ -913,16 +913,16 @@ export class LibraryStore {
     // (none was there when this PC looked: all of it is new)
     const [theirs, base] = [this.libraryFromText(read.text), known === undefined ? this.emptyLibrary() : this.libraryFromText(known)]
     if (!theirs || !base) return
-    const books = new Map(base.books.map((b) => [b.id, b]))
+    const [knownBooks, myBooks] = [base.books, this.state.books].map((books) => new Set(books.map((b) => b.id)))
     const shelves = new Map(base.collections.map((c) => [c.id, c]))
     const added: LibraryFile = {
       ...theirs,
-      books: theirs.books.filter((b) => !books.has(b.id) || (b.finished && !books.get(b.id)!.finished)),
+      // (of one that is here too, what was changed later there)
+      books: theirs.books.filter((b) => !knownBooks.has(b.id) || myBooks.has(b.id)),
       collections: theirs.collections.flatMap((c) => {
         const was = shelves.get(c.id)
         if (!was) return c
-        const bookIds = c.bookIds.filter((id) => !was.bookIds.includes(id))
-        return bookIds.length && this.state.collections.some((mine) => mine.id === c.id) ? { ...c, bookIds } : []
+        return this.state.collections.some((mine) => mine.id === c.id) ? { ...c, bookIds: c.bookIds.filter((id) => !was.bookIds.includes(id)) } : []
       })
     }
     const before = JSON.stringify(this.state)
@@ -932,7 +932,7 @@ export class LibraryStore {
     for (const bookId of told) this.onExternalChange?.({ library: false, bookId })
   }
 
-  /** The same for a book's data: the highlights and bookmarks that came as a change made here waited. */
+  /** The same for a book's data: the highlights and bookmarks that came as a change made here waited, and a later place. */
   private keepNotesThatCame(id: string): void {
     const file = join(this.dataDir, `${id}.json`)
     const known = this.written.get(file)
@@ -941,9 +941,13 @@ export class LibraryStore {
     const [theirs, base] = [parseJson(read.text), parseJson(known ?? '{}')].map((data) => (isBookDataShape(data) ? bookDataFrom(data) : null))
     if (!theirs || !base) return
     const since = <T extends Annotation | BookData['bookmarks'][number]>(list: T[], was: T[]): T[] => list.filter((n) => !was.some((w) => w.id === n.id))
-    const added = { annotations: since(theirs.annotations, base.annotations), bookmarks: since(theirs.bookmarks, base.bookmarks) }
-    if (!added.annotations.length && !added.bookmarks.length) return
-    this.bookData.set(id, mergeBookData(this.getBookData(id), added, false, true))
+    const { location, progress, placeAt, readAloud } = theirs
+    const added = { annotations: since(theirs.annotations, base.annotations), bookmarks: since(theirs.bookmarks, base.bookmarks), location, progress, placeAt, readAloud }
+    const mine = this.getBookData(id)
+    const both = mergeBookData(mine, added, false, true)
+    if (JSON.stringify(both) === JSON.stringify(mine)) return
+    this.bookData.set(id, both)
+    if (both.location !== mine.location && typeof both.progress === 'number') this.updateProgress(id, both.progress)
     this.onExternalChange?.({ library: false, bookId: id })
   }
 
