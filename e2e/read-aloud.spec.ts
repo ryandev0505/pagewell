@@ -400,12 +400,20 @@ test.describe.serial('Pagewell read aloud', () => {
         const engine = (window as any).__folioReader.getEngine()
         return { section: engine.pagesInView().start.index, left: engine.rendition.manager.container.scrollLeft }
       })
+    /** Whether a chapter is just being put in the place of another: its page is known a moment later. */
+    const between = (): Promise<boolean> =>
+      reader.evaluate(() => {
+        const engine = (window as any).__folioReader.getEngine()
+        const [view] = engine.rendition.manager.visible()
+        return view?.section.index !== engine.pagesInView().start.index
+      })
     const back: string[] = []
     for (let i = 0; i < 24; i++) {
       const before = await at()
       await reader.keyboard.press('ArrowRight')
       // (the voice, quick as it is, can only have gone on from there)
       await reader.waitForTimeout(60 + ((i * 37) % 200))
+      await expect.poll(between, { intervals: [20] }).toBe(false)
       const after = await at()
       if (after.section < before.section || (after.section === before.section && after.left <= before.left)) back.push(`${i}: ${JSON.stringify([before, after])}`)
     }
