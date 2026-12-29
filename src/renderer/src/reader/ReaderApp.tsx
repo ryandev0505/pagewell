@@ -46,6 +46,8 @@ import {
 } from './reader-store'
 import { SearchPanel } from './SearchPanel'
 import { LostNotice, useLostNotice } from './LostNotice'
+import { placeAtClosing, placeCame, placeOpened, placeShown, placeToSend } from './read-on'
+import { ReadOnNotice } from './ReadOnNotice'
 import { StoryEnd } from './StoryEnd'
 import { BookNotePopover } from './BookNotePopover'
 import { DictionarySlip } from './DictionarySlip'
@@ -56,7 +58,7 @@ import { engineSettings, FIXED_PAGE_MARGIN, marginPx, readerThemeColors, reading
 import { TocPanel } from './TocPanel'
 import { Finger, followFinger, madeForTouch, type Side, sideOf } from './touch'
 import { contextMenuItems, readAloudKey, stopSpeaking } from './reader-actions'
-import { isReadingAloud, readAloud, readAloudTestApi, stopReadAloud } from './read-aloud/controller'
+import { isReadingAloud, readAloud, readAloudTestApi, stopReadAloud, useReadAloud } from './read-aloud/controller'
 import { ReadAloudBar } from './read-aloud/ReadAloudBar'
 import { JumpHistory } from './JumpHistory'
 import { RatingAsk } from './RatingAsk'
@@ -90,28 +92,14 @@ async function loadEngine<T>(load: () => Promise<T>): Promise<T> {
 // every relocation is sent right away (nothing is lost if the window closes).
 let saveTimer: ReturnType<typeof setTimeout> | null = null
 let lastSent = 0
-/** the place the main process has from this window: the one the book opened at, or sent since */
-let sentPlace: Pick<BookData, 'location' | 'progress'> = {}
-/** where the main process has the book at: there, or where another PC has read on to since */
-let keptAt: string | undefined
-
-/**
- * Whether another PC's place has come, and the window has gone nowhere since: laid out anew at the
- * place it was left at (its size changes, or the type's), or closed there, it doesn't take that back.
- */
-const leftBehind = (): boolean => sentPlace.location === useReader.getState().data.location && sentPlace.location !== keptAt
 
 function scheduleSave(bookId: string, place: string, progress: number): void {
   saveLocation(place, progress)
   const send = (): void => {
     saveTimer = null
     lastSent = Date.now()
-    if (leftBehind()) return
-    const { location, progress } = useReader.getState().data
-    sentPlace = { location, progress }
-    keptAt = location
-    // (also the place it opened at: after a crash the library has the progress of a while before)
-    void window.folio.saveBookData(bookId, sentPlace)
+    const unsent = placeToSend()
+    if (unsent) void window.folio.saveBookData(bookId, unsent)
   }
   if (saveTimer) clearTimeout(saveTimer)
   // light throttle for fast scrolling; page turns are sent immediately
@@ -480,6 +468,7 @@ function makeEvents(bookId: string): EngineEvents {
       useReader.setState((was.bookNote || was.lookup) && was.relocation?.location !== r.location ? { relocation: r, bookNote: null, lookup: null } : { relocation: r })
       // reading aloud, the place is where the sentence being read begins (perhaps a page back)
       scheduleSave(bookId, readAloud.place() ?? r.place, r.progress)
+      placeShown(useReadAloud.getState().phase !== 'off')
       readAloud.relocated()
       // Books adds a book to Finished automatically at its end — only when the
       // reader actually reaches it (not when a book opens on its last page). A book's end
@@ -537,7 +526,8 @@ function bookmarkInView(s: ReturnType<typeof useReader.getState>): boolean {
  * A running footer: the chapter under the left page, the page number under the
  * right one. Pointing at the page number spells out the page count and how much
  * of the chapter is left. A question about the book's characters takes the
- * chapter's place until it is answered; so does word of highlights not found in this copy.
+ * chapter's place until it is answered; so does word of highlights not found in this copy, and
+ * of the place another PC has read on to.
  */
 function Footer(): React.JSX.Element | null {
   const t = useT()
@@ -546,9 +536,12 @@ function Footer(): React.JSX.Element | null {
   const kind = useReader((s) => s.engineKind)
   const ask = useReader((s) => s.conversionPrompt)
   const lost = useLostNotice()
+  const readOn = useReader((s) => s.readOn)
   if (!r) return null
   const pct = Math.round(r.progress * 100)
-  const chapter = ask ? (
+  const chapter = readOn ? (
+    <ReadOnNotice progress={readOn.progress} same={Math.round(readOn.progress * 100) === pct} />
+  ) : ask ? (
     <ConversionPrompt to={ask} />
   ) : lost ? (
     <LostNotice {...lost} />
@@ -787,8 +780,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
       const data = await window.folio.getBookData(bookId)
       // (at once: what another PC changes while the file is read goes onto it, see takeMarks)
       useReader.setState({ data })
-      sentPlace = { location: data.location, progress: data.progress }
-      keptAt = data.location
+      placeOpened(data)
       const { file, made } = await readBook(record, data)
       const hash = hashOf(record, file).catch(() => record.hash)
       // a book its publisher set in vertical lines opens in them, until the reader says otherwise
@@ -908,7 +900,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
     const offSettings = window.folio.onSettingsChanged((s) => useAppStore.getState().setSettings(s))
     const offData = window.folio.onBookDataChanged((id, data) => {
       if (id !== bookId) return
-      keptAt = data.location
+      placeCame(data)
       takeMarks(data)
     })
     const offLibrary = window.folio.onLibraryChanged((state) => {
@@ -1039,10 +1031,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
   // nothing in it, it still waits until what was sent before has arrived: a highlight just made.)
   useEffect(() => {
     const flush = (): void => {
-      const { location, progress } = useReader.getState().data
-      if (!location) return
-      const sent = leftBehind() || (location === sentPlace.location && progress === sentPlace.progress)
-      window.folio.saveBookDataSync(bookId, sent ? {} : { location, progress })
+      if (useReader.getState().data.location) window.folio.saveBookDataSync(bookId, placeAtClosing())
     }
     window.addEventListener('beforeunload', flush)
     return () => window.removeEventListener('beforeunload', flush)

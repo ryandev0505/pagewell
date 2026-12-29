@@ -2043,6 +2043,15 @@
     display: none;
   }
 }
+/* and beside the notes in a small window, the page number too */
+@container (max-width: 260px) {
+  .footer-notice ~ .footer-page {
+    display: none;
+  }
+  .footer-notice .zh-prompt-text {
+    -webkit-line-clamp: 3;
+  }
+}
 /* a scrolled page runs under its footer: there the question floats over it, and stays,
    as far from the bottom of the window as from its side */
 .reader-footer.scrolled .zh-prompt {
@@ -2065,24 +2074,28 @@
 .reader-stage:has(.jump-history) .zh-prompt {
   visibility: hidden;
 }
-/* word of highlights not found in this copy (LostNotice.tsx) has the question's place and look */
-.lost-notice-close {
+/* word of highlights not found in this copy (LostNotice.tsx), and of the place another PC has
+   read on to (ReadOnNotice.tsx), has the question's place and look */
+.footer-notice-close {
   width: 28px;
   padding: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
-.lost-notice-close svg {
+.footer-notice-close svg {
   width: 16px;
   height: 16px;
 }
 /* ...but a scrolled page ends above it, and doesn't run under it: it hides no line. (A page key
    goes on by what the page shows, patchScrolledPage, so none is passed over either.) */
-.is-scrolled .reader-stage:has(.lost-notice):not(:has(.read-aloud-bar)) .epub-container {
+.is-scrolled .reader-stage:has(.footer-notice):not(:has(.read-aloud-bar)) .epub-container {
   height: calc(100% - 40px) !important;
 }
-.reader-stage:not(:has(.read-aloud-bar)) .reader-footer.scrolled:has(.lost-notice) {
+.is-scrolled .reader-stage:has(.footer-notice):not(:has(.read-aloud-bar)) .pdf-scroller {
+  bottom: 40px;
+}
+.reader-stage:not(:has(.read-aloud-bar)) .reader-footer.scrolled:has(.footer-notice) {
   left: 0;
   right: 0;
   bottom: 0;
@@ -2090,7 +2103,7 @@
   padding: 0 22px;
   border-top: 1px solid var(--r-separator);
 }
-.reader-footer.scrolled .lost-notice {
+.reader-footer.scrolled .footer-notice {
   top: 0;
   margin: 0;
   padding: 0;
@@ -2098,7 +2111,7 @@
   background: none;
   box-shadow: none;
 }
-.is-scrolled .reader-stage:has(.jump-history):not(:has(.read-aloud-bar)) .lost-notice {
+.is-scrolled .reader-stage:has(.jump-history):not(:has(.read-aloud-bar)) .footer-notice {
   visibility: visible;
 }
 
