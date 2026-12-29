@@ -889,7 +889,7 @@ test.describe.serial('The place a reader is at', () => {
       await expect.poll(async () => Math.round((await scroll()).top - before.top), { message: 'on by a page' }).toBe(before.height)
       await clear(reader, 'scrolling')
       // closed, it is said no more, and the page has its room back
-      await reader.locator('.lost-notice-close').click()
+      await reader.locator('.footer-notice-close').click()
       await expect(reader.locator('.lost-notice')).toHaveCount(0)
       const after = await scroll()
       expect(after.height).toBe(after.room)

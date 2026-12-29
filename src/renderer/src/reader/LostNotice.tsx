@@ -52,7 +52,7 @@ export function LostNotice({ highlights, bookmarks, said, answered }: Notice): R
       ? t(n === 1 ? 'lostBookmarksOne' : 'lostBookmarks', { n })
       : t('lostBoth', { n })
   return (
-    <div className="zh-prompt lost-notice" role="status">
+    <div className="zh-prompt footer-notice lost-notice" role="status">
       <span className="zh-prompt-text">{text}</span>
       <div className="zh-prompt-actions">
         <button
@@ -66,7 +66,7 @@ export function LostNotice({ highlights, bookmarks, said, answered }: Notice): R
         >
           {t('showThem')}
         </button>
-        <button className="zh-prompt-btn lost-notice-close" aria-label={t('close')} title={t('close')} onClick={answered}>
+        <button className="zh-prompt-btn footer-notice-close" aria-label={t('close')} title={t('close')} onClick={answered}>
           <IconX />
         </button>
       </div>
