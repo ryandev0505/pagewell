@@ -69,6 +69,8 @@ interface ReaderState {
   tocTab: 'toc' | 'thumbs'
   /** jump history: "Go Back" (lower left) and "Return" (lower right) */
   jump: { back?: JumpTarget; forward?: JumpTarget } | null
+  /** where another PC has read on to while the book was open here (read-on.ts) */
+  readOn: { location: string; progress: number } | null
   speaking: boolean
   /** the book's text is Chinese (the Reading settings pane shows the Chinese options) */
   chineseBook: boolean
@@ -148,6 +150,7 @@ export const useReader = create<ReaderState>(() => ({
   cardDraft: null,
   unread: new Set(),
   jump: null,
+  readOn: null,
   speaking: false
 }))
 
