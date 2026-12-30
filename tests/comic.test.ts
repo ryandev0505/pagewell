@@ -321,7 +321,7 @@ describe('adding zips to the library', () => {
     await zipOf(join('novels', 'backup.zip'), { 'a.txt': 'hello' })
     const result = await store.importFiles([docs, broken, fb2, wrong, join(dir, 'novels')])
     expect(result.rejected).toEqual([docs, broken, wrong])
-    expect(result.reasons).toEqual({ [docs]: 'unsupported', [broken]: 'unreadable', [wrong]: 'unsupported' })
+    expect(result.reasons).toEqual({ [docs]: 'zipNoBooks', [broken]: 'unreadable', [wrong]: 'zipNoBooks' })
     expect(result.added.map((b) => [b.title, b.format])).toEqual([['tale', 'fb2'], ['photos', 'comic']])
     const [tale, photos] = result.added
     expect(tale.fileName).toBe(`${tale.id}.fb2.zip`)
@@ -354,7 +354,7 @@ describe('adding zips to the library', () => {
       [empty]: 'noPictures',
       [broken]: 'unreadable',
       [half]: 'unreadable',
-      [nothing]: 'unreadable',
+      [nothing]: 'empty',
       [rar]: 'comicArchive',
       [rar5]: 'comicArchive',
       [seven]: 'comicArchive'
@@ -387,8 +387,8 @@ describe('adding zips to the library', () => {
     const [comic] = result.added
     expect(comic.fileName).toBe(`${comic.id}.cbz`)
     expect((await store.comicContents(comic.id)).pages).toHaveLength(2)
-    // (an empty file is no archive to convert, as an empty CBZ is no comic: it can't be read)
-    expect(result.reasons).toEqual({ [words]: 'noPictures', [rar]: 'comicArchive', [tar]: 'comicArchive', [empty]: 'unreadable' })
+    // (an empty file is no archive to convert)
+    expect(result.reasons).toEqual({ [words]: 'noPictures', [rar]: 'comicArchive', [tar]: 'comicArchive', [empty]: 'empty' })
     // from a folder too
     const folder = join(dir, 'cbr-folder')
     mkdirSync(folder)

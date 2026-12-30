@@ -11,13 +11,13 @@ export function openBook(id: string): void {
   void window.folio.openBook(id)
 }
 
-/** How long the message is shown that some files weren't added, and why. */
-const NOT_ADDED_MS = 8000
+/** How long the message is shown that some files weren't added, and why: longer for each of those it names (three at most). */
+const notAddedMs = (files: number): number => 8000 + 4000 * (Math.min(files, 3) - 1)
 
 export function reportImport(result: ImportResult, t: Translate): void {
   // what was added, what was there already, and why each file that wasn't added wasn't
   const summary = importSummary(result, t)
-  if (summary) showToast(summary, result.rejected.length ? NOT_ADDED_MS : 3200)
+  if (summary) showToast(summary, result.rejected.length ? notAddedMs(result.rejected.length) : 3200)
 }
 
 let opened: { result: ImportResult; until: number } | undefined
@@ -31,7 +31,7 @@ export function reportOpened(results: ImportResult[], t: Translate): void {
   if (!results.length) return
   const shown = opened && Date.now() < opened.until ? [opened.result] : []
   const result = togetherImported([...shown, ...results])
-  opened = { result, until: Date.now() + NOT_ADDED_MS }
+  opened = { result, until: Date.now() + notAddedMs(result.rejected.length || 1) }
   reportImport(result, t)
 }
 
