@@ -4,9 +4,25 @@
 /**
  * Why a file wasn't added to the library. ('backup': it is a Pagewell backup, to be restored,
  * not added; 'comicArchive': a comic in an archive that isn't a zip, as a CBR is, whatever it
- * is called; 'noPictures': a CBZ with none that can be shown.)
+ * is called; 'noPictures': a CBZ with none that can be shown; 'archive': another archive than a
+ * zip; 'pictureFolder': a folder with pictures and no books; 'ticket': an .acsm, which a shop or
+ * a public library gives in place of a protected book; 'empty': a file of no bytes.)
  */
-export type ImportRejectReason = 'unsupported' | 'unreadable' | 'diskFull' | 'noPermission' | 'noBooks' | 'backup' | 'comicArchive' | 'noPictures'
+export type ImportRejectReason =
+  | 'unsupported'
+  | 'unreadable'
+  | 'diskFull'
+  | 'noPermission'
+  | 'noBooks'
+  | 'backup'
+  | 'comicArchive'
+  | 'noPictures'
+  | 'archive'
+  | 'pictureFolder'
+  | 'ticket'
+  | 'empty'
+  | 'zipNoBooks'
+  | 'zipLocked'
 
 /** Why a save failed. */
 export type SaveFailure = 'diskFull' | 'noPermission' | 'other'

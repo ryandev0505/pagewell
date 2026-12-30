@@ -4,7 +4,8 @@ import { basename } from 'path'
 import type { ImportRejectReason } from '../shared/data-safety'
 import { bookExtension, formatOfFile, isOtherComic, type BookFormat } from '../shared/types'
 import { isBackup } from './backup'
-import { isComic, isZippedFb2, opensAsZip } from './comic'
+import { isComic, isFolderedManifest, isZippedFb2, opensAsZip, openZip } from './comic'
+import { ENCRYPTED, ZipError } from './zip'
 
 /** A book's format and the extension the library keeps its file under, or why it is none. */
 export type BookKind = { format: BookFormat; extension: string } | { refused: ImportRejectReason }
@@ -36,6 +37,20 @@ async function cbzRefusal(path: string): Promise<ImportRejectReason> {
   return (await opensAsZip(path)) ? 'noPictures' : 'unreadable'
 }
 
+/** Why a zip that is no comic, and no FB2 book, can't be added. */
+async function zipRefusal(path: string): Promise<ImportRejectReason> {
+  try {
+    const zip = await openZip(path)
+    await zip.close()
+    // (a backup zipped again with its folder)
+    if (zip.entries.some(isFolderedManifest)) return 'unsupported'
+    return zip.entries.some((e) => e.flags & ENCRYPTED) ? 'zipLocked' : 'zipNoBooks'
+  } catch (err) {
+    if (err instanceof ZipError) return 'unreadable'
+    throw err
+  }
+}
+
 /**
  * What a file is as a book. A zip with one FB2 in it is that book, whatever the zip is
  * called, and is kept as a .fb2.zip; one with pictures is a comic; any other is no book.
@@ -57,5 +72,5 @@ export async function bookKind(path: string): Promise<BookKind> {
   if (await isBackup(path)) return { refused: 'backup' }
   if (await isZippedFb2(path)) return { format: 'fb2', extension: '.fb2.zip' }
   if (format === 'comic' && (await isComic(path))) return { format, extension }
-  return { refused: extension === '.cbz' ? await cbzRefusal(path) : 'unsupported' }
+  return { refused: extension === '.cbz' ? await cbzRefusal(path) : await zipRefusal(path) }
 }

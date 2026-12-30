@@ -109,7 +109,7 @@ test.describe.serial('Pagewell comics', () => {
     const docs = join(dir, 'docs.zip')
     writeFileSync(docs, await new JSZip().file('readme.txt', 'no comic').generateAsync({ type: 'nodebuffer' }))
     const result = await addFiles(opened, [docs])
-    expect(result).toMatchObject({ added: [], rejected: [docs], reasons: { [docs]: 'unsupported' } })
+    expect(result).toMatchObject({ added: [], rejected: [docs], reasons: { [docs]: 'zipNoBooks' } })
 
     // the library tells comics from books to read
     const { library } = opened

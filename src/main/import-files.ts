@@ -3,7 +3,9 @@ import { closeSync, openSync, readSync, type Dirent } from 'fs'
 import { copyFile, readdir, rename, rm } from 'fs/promises'
 import { join } from 'path'
 import { errorCode } from '../shared/data-safety'
+import type { ImportRejectReason } from '../shared/data-safety'
 import { formatOfFile, isOtherComic } from '../shared/types'
+import { isPageName } from './comic'
 
 /** A long import saves the library after this many books, so a crash loses at most these. */
 export const SAVE_EVERY_FILES = 20
@@ -15,6 +17,12 @@ const MAX_FOLDER_DEPTH = 16
 /** A file named as a book: a CBR is one too, which can't be added, to be told of. */
 function isBookFile(name: string): boolean {
   return !!formatOfFile(name) || isOtherComic(name)
+}
+
+/** Why a file that isn't named as a book can't be added, as far as its name tells. */
+export function refusalOf(name: string): ImportRejectReason {
+  if (/\.(rar|7z|tar|gz|tgz|bz2|xz|lzh|iso)$/i.test(name)) return 'archive'
+  return /\.acsm$/i.test(name) ? 'ticket' : 'unsupported'
 }
 
 /**
@@ -44,6 +52,8 @@ export interface FolderBooks {
   unreadable: { path: string; code: string }[]
   /** the folder holds more books than one import takes: the rest were left */
   capped: boolean
+  /** there are pictures in it, as in the folder of a scanned comic */
+  pictures: boolean
 }
 
 /**
@@ -53,7 +63,7 @@ export interface FolderBooks {
  * itself not being readable is an error.
  */
 export async function booksInFolder(dir: string, max = MAX_FOLDER_FILES): Promise<FolderBooks> {
-  const found: FolderBooks = { files: [], unreadable: [], capped: false }
+  const found: FolderBooks = { files: [], unreadable: [], capped: false, pictures: false }
   const walk = async (folder: string, depth: number): Promise<void> => {
     let entries: Dirent[]
     try {
@@ -73,7 +83,7 @@ export async function booksInFolder(dir: string, max = MAX_FOLDER_FILES): Promis
       } else if (entry.isFile() && isBookFile(entry.name)) {
         if (found.files.length >= max) found.capped = true
         else found.files.push(path)
-      }
+      } else if (isPageName(entry.name)) found.pictures = true
     }
   }
   await walk(dir, 0)
