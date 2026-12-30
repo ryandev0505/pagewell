@@ -541,7 +541,7 @@ test.describe.serial('Pagewell on Windows', () => {
       app.evaluate(({ app: electronApp }, files) => {
         for (const file of files) electronApp.emit('second-instance', {}, ['Pagewell.exe', file], process.cwd())
       }, paths)
-    const both = ['docs.zip（裡面沒有書，也沒有圖片）', 'Pagewell-backup-2026-12-15-2100.zip（這是頁頁的備份，請到「設定 › 你的資料 › 從備份還原」）']
+    const both = ['docs.zip（裡面沒有頁頁能讀的書或圖片）', 'Pagewell-backup-2026-12-15-2100.zip（這是頁頁的備份，請到「設定 › 你的資料 › 從備份還原」）']
     try {
       // the two files selected, at a first start: the second comes before the library window can say anything
       const { app: first, library: firstLibrary } = await launchApp(undefined, { PAGEWELL_HIDDEN: '1' }, { open: [docs] })
@@ -560,14 +560,17 @@ test.describe.serial('Pagewell on Windows', () => {
         await expect(library.locator('.welcome')).toBeVisible()
         const toast = library.locator('.toast')
         await openWith(app, docs)
-        await expect(toast).toHaveText('1 個檔案無法加入：docs.zip（裡面沒有書，也沒有圖片）')
+        await expect(toast).toHaveText('1 個檔案無法加入：docs.zip（裡面沒有頁頁能讀的書或圖片）')
+        // (in one piece: the name of the app in it stands in a column of its own otherwise)
+        await expect(toast.locator(':scope > *')).toHaveCount(1)
+        await expect(toast.locator(':scope > *')).toHaveText(/^1 個檔案無法加入.*圖片）$/)
         await openWith(app, backup)
         await expect(toast).toContainText('2 個檔案無法加入')
         for (const reason of both) await expect(toast).toContainText(reason)
         // two at once
         await openWith(app, notes, docs)
         await expect(toast).toContainText('3 個檔案無法加入')
-        await expect(toast).toContainText('notes.zip（裡面沒有書，也沒有圖片）')
+        await expect(toast).toContainText('notes.zip（裡面沒有頁頁能讀的書或圖片）')
         expect(await library.evaluate(async () => (await window.folio.getLibrary()).books.length)).toBe(0)
 
         // and while reading with the library closed: both come before its window opens again

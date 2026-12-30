@@ -22,7 +22,11 @@ export type ImportRejectReason =
   | 'ticket'
   | 'empty'
   | 'zipNoBooks'
+  | 'zipOfArchives'
+  | 'zipOfProgram'
+  | 'zipMethod'
   | 'zipLocked'
+  | 'zipTooLarge'
 
 /** Why a save failed. */
 export type SaveFailure = 'diskFull' | 'noPermission' | 'other'

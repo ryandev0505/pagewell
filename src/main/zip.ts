@@ -245,10 +245,10 @@ const STRICT_UTF8 = new TextDecoder('utf-8', { fatal: true })
 /**
  * An entry's name. Zips made on Windows without the UTF-8 flag name their files in the
  * system's code page (Big5 in Taiwan), which can't be told from here: such a name is read
- * byte for byte (latin1), so two names stay two names.
+ * byte for byte (latin1), so two names stay two names. The flag isn't asked: some tools set it
+ * on names that aren't UTF-8.
  */
-function entryName(bytes: Buffer, flags: number): { name: string; utf8Name: boolean } {
-  if (flags & UTF8_NAMES) return { name: bytes.toString('utf8'), utf8Name: true }
+function entryName(bytes: Buffer): { name: string; utf8Name: boolean } {
   try {
     return { name: STRICT_UTF8.decode(bytes), utf8Name: true }
   } catch {
@@ -309,7 +309,7 @@ export class ZipReader {
         const commentLength = directory.readUInt16LE(p + 32)
         const flags = directory.readUInt16LE(p + 8)
         const entry: ZipEntry = {
-          ...entryName(directory.subarray(p + 46, p + 46 + nameLength), flags),
+          ...entryName(directory.subarray(p + 46, p + 46 + nameLength)),
           method: directory.readUInt16LE(p + 10),
           flags,
           crc: directory.readUInt32LE(p + 16),

@@ -18,7 +18,11 @@ const REASON_LABELS: Record<ImportRejectReason, I18nKey> = {
   ticket: 'reasonTicket',
   empty: 'reasonEmpty',
   zipNoBooks: 'reasonZipNoBooks',
-  zipLocked: 'reasonZipLocked'
+  zipOfArchives: 'reasonZipOfArchives',
+  zipOfProgram: 'reasonZipOfProgram',
+  zipMethod: 'reasonZipMethod',
+  zipLocked: 'reasonZipLocked',
+  zipTooLarge: 'reasonZipTooLarge'
 }
 
 /** Why a file wasn't added, in words. (A RAR called .cbz isn't told to become a CBZ, which it seems to be.) */

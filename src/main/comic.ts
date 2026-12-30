@@ -47,7 +47,7 @@ const PICTURE = /\.(jpe?g|png|gif|webp|bmp)$/i
 const splitName = (name: string): string[] => name.split(/[\\/]+/).filter((part) => part && part !== '.')
 
 /** An entry's name in parts, or null for one that names a place outside the zip's folder. */
-function nameParts(name: string): string[] | null {
+export function nameParts(name: string): string[] | null {
   const parts = splitName(name)
   return /^[a-z]:/i.test(parts[0] ?? '') || parts.includes('..') ? null : parts
 }
@@ -188,7 +188,7 @@ export async function closeAllComics(): Promise<void> {
  * Whether what is asked of a zip is so; not for a file that is no zip, or a crafted one. A
  * file that can't be read (no permission, a cloud copy that isn't here) is an error.
  */
-async function zipHolds(opening: Promise<ZipReader>, holds: (reader: ZipReader) => boolean | Promise<boolean>): Promise<boolean> {
+export async function zipHolds(opening: Promise<ZipReader>, holds: (reader: ZipReader) => boolean | Promise<boolean>): Promise<boolean> {
   try {
     const reader = await opening
     try {
