@@ -27,8 +27,10 @@ const hasProgram = (files: { name: string }[]): boolean => files.some((f) => PRO
 const COVER = /^(cover|folder|封面)\.[^.]+$/i
 /** A whole book by itself; a PDF, a sound or a text can also be what comes with a comic, or with a program. */
 const WHOLE: (BookFormat | null)[] = ['epub', 'mobi', 'fb2', 'comic']
-/** Pictures beside whole books that are more than their covers: a few drawings, what else their giver has. */
+/** Pictures beside books that are more than their covers: a few drawings, what else their giver has. */
 const FEW_PICTURES = 10
+/** How many times as large as a few pictures a PDF or a recording is, that they come with. */
+const FAR_LARGER = 10
 /** The text there is for each drawing in a novel, at least. A comic has less, with a translation of every page. */
 const TEXT_PER_PICTURE = 10 * 1024
 
@@ -120,10 +122,23 @@ export function booksAmong(entries: ZipEntry[], likely?: CodePage): ZippedBook[]
   const short = texts.filter((b) => b.entry.size < SHORT && !NUMBERED.test(b.name))
   if (short.length <= 2 && (others.length || short.length < texts.length)) texts = texts.filter((b) => !short.includes(b))
   if (others.length === 1 && !texts.length && formatOfFile(others[0].name) === 'fb2') return []
-  const pictures = files.filter(({ name }) => isPageName(name) && !COVER.test(name)).length
-  const whole = others.filter(({ name }) => WHOLE.includes(formatOfFile(name))).length
-  const outweighed = pictures <= others.length || (whole && pictures <= whole + FEW_PICTURES) || pictures * TEXT_PER_PICTURE <= texts.reduce((sum, b) => sum + b.entry.size, 0)
-  return outweighed ? [...others, ...texts] : []
+  return areBooks(others, texts, files.filter(({ name }) => isPageName(name))) ? [...others, ...texts] : []
+}
+
+/** Whether the books in a zip outweigh the pictures in it. */
+function areBooks(others: ZippedBook[], texts: ZippedBook[], drawn: ZippedBook[]): boolean {
+  const sizeOf = (some: ZippedBook[]): number => some.reduce((sum, { entry }) => sum + entry.size, 0)
+  const countOf = (...formats: (BookFormat | null)[]): number => others.filter(({ name }) => formats.includes(formatOfFile(name))).length
+  // (a cover is a book's, if there is one: not that of a few words)
+  const pictures = others.length || texts.some((b) => b.entry.size >= SHORT) ? drawn.filter(({ name }) => !COVER.test(name)) : drawn
+  const whole = countOf(...WHOLE)
+  return (
+    // a cover for each. (Not for each recording: a picture book may have one for every page.)
+    pictures.length <= whole + countOf('pdf') ||
+    (whole > 0 && pictures.length <= whole + FEW_PICTURES) ||
+    (pictures.length <= FEW_PICTURES && sizeOf(others) >= FAR_LARGER * sizeOf(pictures)) ||
+    sizeOf(texts) >= TEXT_PER_PICTURE * pictures.length
+  )
 }
 
 /** Whether a zip holds a program and what may be books, which are not added: its manual, its sounds. */
