@@ -38,7 +38,7 @@ import {
   parseJson,
   readTextFile
 } from './library-files'
-import { booksInFolder, copyWhole, firstLine, MAX_FOLDER_FILES, SAVE_EVERY_FILES } from './import-files'
+import { booksInFolder, copyWhole, firstLine, MAX_FOLDER_FILES, refusalOf, SAVE_EVERY_FILES } from './import-files'
 import { mergeBookData, notesSince } from './book-data-merge'
 import { bookKind } from './book-kind'
 import { atOnce, inTurns } from './in-turns'
@@ -1713,7 +1713,7 @@ export class LibraryStore {
       if (!folder) {
         // (a CBR may be a zip: what it is decides)
         if (formatFromPath(path) || isOtherComic(path)) files.push(path)
-        else reject(path, 'unsupported')
+        else reject(path, refusalOf(path))
         continue
       }
       try {
@@ -1721,7 +1721,7 @@ export class LibraryStore {
         files.push(...found.files)
         // a subfolder that can't be read is said so; the rest of the folder is still added
         for (const sub of found.unreadable) reject(sub.path, fileErrorReason(sub.code))
-        if (!found.files.length && !found.unreadable.length) reject(path, 'noBooks')
+        if (!found.files.length && !found.unreadable.length) reject(path, found.pictures ? 'pictureFolder' : 'noBooks')
         if (found.capped) onCapped()
       } catch (err) {
         reject(path, fileErrorReason(errorCode(err)))
@@ -1755,6 +1755,11 @@ export class LibraryStore {
         const info = await stat(path)
         if (!info.isFile()) {
           reject(path, 'unreadable')
+          continue
+        }
+        // (a download that never came)
+        if (!info.size) {
+          reject(path, 'empty')
           continue
         }
         const kind = await bookKind(path)

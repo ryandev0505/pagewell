@@ -48,6 +48,13 @@ describe('what an import says', () => {
     expect(importSummary(called, en)).toContain('scan.CBZ (really a RAR or 7-Zip file; convert it to a true CBZ)')
   })
 
+  it('says what to do with an archive, a folder of pictures, a ticket for a book and an empty file', () => {
+    const files = { 'C:\\d\\漫畫 01.rar': 'archive', 'C:\\d\\掃描': 'pictureFolder', 'C:\\d\\URLLink.acsm': 'ticket' } as const
+    const result: ImportResult = { added: [], duplicates: [], rejected: Object.keys(files), reasons: files }
+    expect(importSummary(result, zh)).toBe('3 個檔案無法加入：漫畫 01.rar（不支援 RAR，請先解壓縮）、掃描（裡面只有圖片，壓縮成 ZIP 就能當漫畫讀）、URLLink.acsm（這是版權保護（DRM）書籍的下載憑證，不是書）')
+    expect(importSummary({ ...result, rejected: ['C:\\d\\half.epub'], reasons: { 'C:\\d\\half.epub': 'empty' } }, en)).toContain('half.epub (the file is empty; it may not have finished downloading)')
+  })
+
   it('tells several imports as one, each file once', () => {
     const numbered = (id: string): ImportResult['added'][number] => ({ id, title: id }) as ImportResult['added'][number]
     const together = togetherImported([

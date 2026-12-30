@@ -136,7 +136,7 @@ async function stampOf(path: string): Promise<string> {
   return `${info.size}:${info.mtimeMs}`
 }
 
-function openZip(path: string): Promise<ZipReader> {
+export function openZip(path: string): Promise<ZipReader> {
   return ZipReader.open(path, { maxEntries: COMIC_LIMITS.entries, maxDirectory: COMIC_LIMITS.directory, sameNames: true })
 }
 
@@ -208,7 +208,7 @@ export function opensAsZip(path: string): Promise<boolean> {
 }
 
 /** A backup's manifest in a folder of the zip. */
-const isFolderedManifest = (entry: ZipEntry): boolean => entry.name.split(/[\\/]/).slice(1).pop() === BACKUP_MANIFEST
+export const isFolderedManifest = (entry: ZipEntry): boolean => entry.name.split(/[\\/]/).slice(1).pop() === BACKUP_MANIFEST
 
 /**
  * Whether a zip is a comic the reader can open: one with at least one picture in it, within

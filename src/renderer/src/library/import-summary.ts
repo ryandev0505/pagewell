@@ -12,7 +12,13 @@ const REASON_LABELS: Record<ImportRejectReason, I18nKey> = {
   noBooks: 'reasonNoBooks',
   backup: 'reasonBackup',
   comicArchive: 'reasonComicArchive',
-  noPictures: 'reasonNoPictures'
+  noPictures: 'reasonNoPictures',
+  archive: 'reasonArchive',
+  pictureFolder: 'reasonPictureFolder',
+  ticket: 'reasonTicket',
+  empty: 'reasonEmpty',
+  zipNoBooks: 'reasonZipNoBooks',
+  zipLocked: 'reasonZipLocked'
 }
 
 /** Why a file wasn't added, in words. (A RAR called .cbz isn't told to become a CBZ, which it seems to be.) */
