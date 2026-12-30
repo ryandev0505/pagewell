@@ -507,6 +507,7 @@ export const zhCN: Record<Exclude<I18nKey, ChineseDictionaryKey>, string> = {
   reasonEmpty: '文件是空的，可能没有下载完',
   reasonZipNoBooks: '里面没有书，也没有图片',
   reasonZipLocked: '设了密码，请先解压',
+  reasonZipTooLarge: '里面的书太多或太大，请先解压',
   healthReadOnlyTitle: '无法打开书库文件',
   healthReadOnlyBody: '它可能正被其他程序使用，例如网盘同步或杀毒软件。为了不覆盖它，这次不会保存任何更改；请关闭页页，稍后再打开。',
   healthShowingCopy: '当前显示的是 {date} 的备份。',

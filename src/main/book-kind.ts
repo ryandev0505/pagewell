@@ -53,7 +53,8 @@ async function zipRefusal(path: string): Promise<ImportRejectReason> {
 
 /**
  * What a file is as a book. A zip with one FB2 in it is that book, whatever the zip is
- * called, and is kept as a .fb2.zip; one with pictures is a comic; any other is no book.
+ * called, and is kept as a .fb2.zip; one with pictures is a comic; any other is no book
+ * (it may hold some: zipped-books.ts).
  * Other files are taken as they are named, and a damaged one says so when it is opened. A
  * zip that can't be read (no permission, a cloud copy that isn't here) is an error.
  */

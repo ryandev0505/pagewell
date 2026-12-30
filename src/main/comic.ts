@@ -47,7 +47,7 @@ const PICTURE = /\.(jpe?g|png|gif|webp|bmp)$/i
 const splitName = (name: string): string[] => name.split(/[\\/]+/).filter((part) => part && part !== '.')
 
 /** An entry's name in parts, or null for one that names a place outside the zip's folder. */
-function nameParts(name: string): string[] | null {
+export function nameParts(name: string): string[] | null {
   const parts = splitName(name)
   return /^[a-z]:/i.test(parts[0] ?? '') || parts.includes('..') ? null : parts
 }
