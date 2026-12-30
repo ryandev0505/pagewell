@@ -61,6 +61,7 @@ import { LATEST_RELEASE_API } from '../shared/updates'
 import { UpdateChecker } from './updates'
 import { migrateLegacyData, syncTarget } from './legacy-data'
 import { formatFromPath, LibraryStore } from './library-store'
+import { sweepUnzipped } from './zipped-books'
 import { bringHome, clearUnfinished, finishBringingHome, moveToFolder, type Switching } from './sync-switch'
 import { allowedFileUrl } from './file-guard'
 import { closeAllComics } from './comic'
@@ -183,7 +184,8 @@ async function openPaths(paths: string[]): Promise<void> {
     libraryWindow?.webContents.send(IPC.openReport)
   }
   const toOpen = [...result.added, ...result.duplicates]
-  for (const book of toOpen.slice(0, 5)) openReader(book.id)
+  // (a zip of a dozen books opens none of them)
+  if (toOpen.length <= paths.length) for (const book of toOpen.slice(0, 5)) openReader(book.id)
 }
 
 // ---------------------------------------------------------------------------
@@ -1553,6 +1555,7 @@ if (gotLock) {
     applyAppTheme()
     libraryWindow = createLibraryWindow()
     adoptOrphanedBooks()
+    void sweepUnzipped()
     // a moment after the library window opens, so the check never slows the start
     updates.setAutomatic(store.getSettings().checkForUpdates, isTest ? 0 : 5000)
 
