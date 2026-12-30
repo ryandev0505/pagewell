@@ -62,7 +62,8 @@ export function bookExtension(name: string): string {
 export function formatOfFile(name: string): BookFormat | null {
   const ext = bookExtension(name)
   if (ext === '.fb2.zip') return 'fb2'
-  return EXTENSION_FORMATS[ext.slice(1)] ?? null
+  // (a file may be called x.constructor, which every object has)
+  return Object.hasOwn(EXTENSION_FORMATS, ext.slice(1)) ? EXTENSION_FORMATS[ext.slice(1)] : null
 }
 
 /** Whether a file is named as a comic in an archive Pagewell doesn't read (RAR, 7-Zip, TAR, ACE). */

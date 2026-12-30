@@ -1,9 +1,9 @@
 // Adding books: copies that never look whole when they aren't, and the books in a folder.
 import { closeSync, openSync, readSync, type Dirent } from 'fs'
 import { copyFile, readdir, rename, rm } from 'fs/promises'
-import { extname, join } from 'path'
+import { join } from 'path'
 import { errorCode } from '../shared/data-safety'
-import { EXTENSION_FORMATS, isOtherComic } from '../shared/types'
+import { formatOfFile, isOtherComic } from '../shared/types'
 
 /** A long import saves the library after this many books, so a crash loses at most these. */
 export const SAVE_EVERY_FILES = 20
@@ -14,7 +14,7 @@ const MAX_FOLDER_DEPTH = 16
 
 /** A file named as a book: a CBR is one too, which can't be added, to be told of. */
 function isBookFile(name: string): boolean {
-  return !!EXTENSION_FORMATS[extname(name).slice(1).toLowerCase()] || isOtherComic(name)
+  return !!formatOfFile(name) || isOtherComic(name)
 }
 
 /**
