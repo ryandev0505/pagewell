@@ -138,7 +138,7 @@ export function DialogHost(): React.JSX.Element {
       {dialog && <DialogView key={dialog.title} dialog={dialog} />}
       {toast && (
         <div key={toast.id} className="toast" role="status">
-          {withAppName(toast.text)}
+          <span>{withAppName(toast.text)}</span>
         </div>
       )}
     </>
