@@ -39,6 +39,7 @@ import {
   readTextFile
 } from './library-files'
 import { booksInFolder, copyWhole, firstLine, MAX_FOLDER_FILES, refusalOf, SAVE_EVERY_FILES } from './import-files'
+import { ZippedBooks } from './zipped-books'
 import { mergeBookData, notesSince } from './book-data-merge'
 import { bookKind } from './book-kind'
 import { atOnce, inTurns } from './in-turns'
@@ -1739,6 +1740,41 @@ export class LibraryStore {
     }
   }
 
+  /**
+   * The files to add, one at a time: of a zip of books that the reader chose, those in it, and
+   * where each was. (One that is only in a folder they chose is passed over, as a folder of
+   * downloads has many.)
+   */
+  private async *filesToAdd(paths: string[], reject: (path: string, reason: ImportRejectReason) => void, onCapped: () => void): AsyncGenerator<{ path: string; from: string }> {
+    const refuse = (path: string, err: unknown): void => {
+      console.error('Could not take a book out of its zip', path, err)
+      reject(path, fileErrorReason(errorCode(err)))
+    }
+    for (const path of await this.bookFilesOf(paths, reject, onCapped)) {
+      let zip: Awaited<ReturnType<typeof ZippedBooks.open>> = null
+      try {
+        if (paths.includes(path) && bookExtension(path) === '.zip') zip = await ZippedBooks.open(path, this.state.settings.language === 'zh-CN')
+      } catch (err) {
+        refuse(path, err)
+        continue
+      }
+      if (!zip) yield { path, from: path }
+      else if ('refused' in zip) reject(path, zip.refused)
+      else {
+        try {
+          for (const book of zip.books) {
+            const from = zip.from(book)
+            // (one that is damaged takes none of the others with it)
+            const taken = await zip.take(book).catch((err) => refuse(from, err))
+            if (taken) yield { path: taken, from }
+          }
+        } finally {
+          await zip.close()
+        }
+      }
+    }
+  }
+
   private async addFiles(paths: string[]): Promise<ImportResult> {
     const result: ImportResult = { added: [], duplicates: [], rejected: [], reasons: {} }
     const reject = (path: string, reason: ImportRejectReason): void => {
@@ -1750,21 +1786,21 @@ export class LibraryStore {
     }
     // zips in a folder that are no books: passed over without a word, as its other files are
     const passedOver: string[] = []
-    for (const path of await this.bookFilesOf(paths, reject, capped)) {
+    for await (const { path, from } of this.filesToAdd(paths, reject, capped)) {
       try {
         const info = await stat(path)
         if (!info.isFile()) {
-          reject(path, 'unreadable')
+          reject(from, 'unreadable')
           continue
         }
         // (a download that never came)
         if (!info.size) {
-          reject(path, 'empty')
+          reject(from, 'empty')
           continue
         }
         const kind = await bookKind(path)
         if ('refused' in kind) {
-          if (paths.includes(path) || bookExtension(path) !== '.zip') reject(path, kind.refused)
+          if (paths.includes(path) || bookExtension(path) !== '.zip') reject(from, kind.refused)
           else passedOver.push(path)
           continue
         }
@@ -1789,7 +1825,7 @@ export class LibraryStore {
           author: '',
           format,
           fileName,
-          originalPath: path,
+          originalPath: from,
           fileSize: info.size,
           hash,
           addedAt: Date.now(),
@@ -1808,7 +1844,7 @@ export class LibraryStore {
         if (result.added.length % SAVE_EVERY_FILES === 0) this.flushLibrary()
       } catch (err) {
         console.error('Import failed for', path, err)
-        reject(path, fileErrorReason(errorCode(err)))
+        reject(from, fileErrorReason(errorCode(err)))
       }
     }
     // (a folder with nothing else in it had no books)
