@@ -96,6 +96,7 @@
 - TXT：自动识别编码（UTF-8 / UTF-16 / GBK / Big5…）并按“第X章 / 第X回 / Chapter X”分章；每行固定字数就换行的文件（GBK、Big5 的旧文件，Project Gutenberg 的 .txt）会还原成完整的段落
 - 漫画（CBZ，或装着图片的 ZIP）：双页并排，跨页大图摊开显示；日式漫画从右往左翻，文件里没有注明时，可以在**阅读设置**里切换。图片可以是 JPEG、PNG、GIF、WebP、BMP；CBR（RAR）、AVIF 图片和有密码的 ZIP 打不开
 - FB2（`.fb2` 和 `.fb2.zip`）：目录、图片、注释都能用，按文件注明的编码读取
+- 装着书的 ZIP：里面的书会按文件名顺序逐本加进书库；在简体或繁体中文 Windows 上压缩的，文件名也不会变成乱码
 
 ### 有声书
 - 导入 MP3、M4A、M4B、AAC、WAV、OGG、FLAC；读取 MP3 的书名、作者和封面
