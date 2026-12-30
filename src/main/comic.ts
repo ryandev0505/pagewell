@@ -12,7 +12,7 @@
 // - many entries pointing at one picture's bytes: zip.ts refuses entries that overlap.
 import { stat } from 'fs/promises'
 import { imageSize, imageType, isOversized, type ImageSize } from '../shared/image-size'
-import { naturalOrder } from '../shared/natural-order'
+import { compareNumbered, type NumberedName, numberedName } from '../shared/natural-order'
 import type { ComicContents, ComicPage } from '../shared/types'
 import { BACKUP_MANIFEST } from './backup'
 import { ENCRYPTED, ZipError, ZipReader, type ZipEntry } from './zip'
@@ -66,23 +66,40 @@ const isCover = (file: string): boolean => /^cover\.[^.]+$/i.test(file)
 
 const withoutExtension = (file: string): string => file.replace(/\.[^.]+$/, '')
 
-/**
- * The order of two pages by their names, as people number them: page2 before page10, 第二頁
- * before 第十頁, scan.jpg before "scan (2).jpg"; folder by folder (第2話/ before 第10話/), the
- * pictures beside a folder before those in it. In a folder, a picture named cover comes first.
- */
-export function comparePages(a: string, b: string): number {
-  const pa = splitName(a)
-  const pb = splitName(b)
-  for (let i = 0; i < Math.min(pa.length, pb.length); i++) {
-    const aFolder = i < pa.length - 1
-    const bFolder = i < pb.length - 1
-    if (aFolder !== bFolder) return aFolder ? 1 : -1
-    if (!aFolder && isCover(pa[i]) !== isCover(pb[i])) return isCover(pa[i]) ? -1 : 1
-    const order = (!aFolder && naturalOrder(withoutExtension(pa[i]), withoutExtension(pb[i]))) || naturalOrder(pa[i], pb[i])
+/** A page's name as it is compared: its folders, then the file without its extension, and with it. */
+interface PageName {
+  folders: NumberedName[]
+  cover: boolean
+  file: NumberedName[]
+}
+
+/** No file has a longer name, with its folders: one made to take long to sort is compared by its beginning. */
+const LONGEST_NAME = 1000
+
+function pageName(name: string): PageName {
+  const parts = splitName(name.slice(0, LONGEST_NAME))
+  const file = parts.pop() ?? ''
+  return { folders: parts.map(numberedName), cover: isCover(file), file: [numberedName(withoutExtension(file)), numberedName(file)] }
+}
+
+function comparePages(a: PageName, b: PageName): number {
+  for (let i = 0; i < Math.min(a.folders.length, b.folders.length); i++) {
+    const order = compareNumbered(a.folders[i], b.folders[i])
     if (order) return order
   }
-  return pa.length - pb.length
+  if (a.folders.length !== b.folders.length) return a.folders.length - b.folders.length
+  if (a.cover !== b.cover) return a.cover ? -1 : 1
+  return compareNumbered(a.file[0], b.file[0]) || compareNumbered(a.file[1], b.file[1])
+}
+
+/**
+ * Pages in order by their names, as people number them: page2 before page10, 第二頁 before
+ * 第十頁, scan.jpg before "scan (2).jpg"; folder by folder (第2話/ before 第10話/), the pictures
+ * beside a folder before those in it. In a folder, a picture named cover comes first.
+ */
+export function inPageOrder<T>(items: T[], nameOf: (item: T) => string): T[] {
+  const named = items.map((item) => ({ item, name: pageName(nameOf(item)) }))
+  return named.sort((a, b) => comparePages(a.name, b.name)).map(({ item }) => item)
 }
 
 /** The pages of a comic among its entries, in reading order. Throws when they are too large together. */
@@ -97,7 +114,7 @@ export function comicPages(entries: ZipEntry[]): ZipEntry[] {
   )
   const total = pages.reduce((sum, e) => sum + e.size, 0)
   if (total > COMIC_LIMITS.total) throw new ZipError('The pictures in this zip are too large')
-  return pages.sort((a, b) => comparePages(a.name, b.name))
+  return inPageOrder(pages, (e) => e.name)
 }
 
 interface OpenComic {
@@ -290,7 +307,7 @@ function fb2Entries(entries: ZipEntry[]): ZipEntry[] {
     const parts = /\.fb2$/i.test(e.name) ? nameParts(e.name) : null
     return !!parts && parts[0] !== '__MACOSX' && !(e.flags & ENCRYPTED) && e.size <= COMIC_LIMITS.fb2
   })
-  return books.sort((a, b) => comparePages(a.name, b.name))
+  return inPageOrder(books, (e) => e.name)
 }
 
 /** Whether a zip is one FB2 book: the only one in it, whatever else is there. */

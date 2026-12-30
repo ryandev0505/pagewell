@@ -5,7 +5,7 @@ import { crc32, deflateRawSync } from 'zlib'
 import { DOMParser } from '@xmldom/xmldom'
 import JSZip from 'jszip'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { closeAllComics, COMIC_LIMITS, comicContents, comicPage, comicPages, comparePages, isComic, isPageName, isZippedFb2, zippedFb2 } from '../src/main/comic'
+import { closeAllComics, COMIC_LIMITS, comicContents, comicPage, comicPages, inPageOrder, isComic, isPageName, isZippedFb2, zippedFb2 } from '../src/main/comic'
 import { imageSize, isOversized, LARGEST_AREA } from '../src/shared/image-size'
 import { LibraryStore } from '../src/main/library-store'
 import type { ZipEntry } from '../src/main/zip'
@@ -126,7 +126,7 @@ describe('a comic’s file', () => {
   })
 
   it('is read in the order people number pages', () => {
-    const sorted = (names: string[]): string[] => [...names].sort(comparePages)
+    const sorted = (names: string[]): string[] => inPageOrder(names, (name) => name)
     expect(sorted(['page10.jpg', 'page2.jpg', 'page1.jpg'])).toEqual(['page1.jpg', 'page2.jpg', 'page10.jpg'])
     expect(sorted(['第10話/1.jpg', '第2話/10.jpg', '第2話/9.jpg'])).toEqual(['第2話/9.jpg', '第2話/10.jpg', '第10話/1.jpg'])
     expect(sorted(['v1/ch2/1.png', 'v1/1.png', 'v1/cover.png', 'v1/ch1/1.png'])).toEqual(['v1/cover.png', 'v1/1.png', 'v1/ch1/1.png', 'v1/ch2/1.png'])
@@ -173,10 +173,15 @@ describe('a comic’s file', () => {
       // (/1.jpg and 1.jpg are one name)
       names.add(name.split('/').filter(Boolean).join('/'))
     }
-    const pages = [...names].sort(comparePages)
+    const sorted = (some: string[]): string[] => inPageOrder(some, (name) => name)
+    const pages = sorted([...names])
     const wrong: string[] = []
-    pages.forEach((a, i) => pages.forEach((b, j) => Math.sign(comparePages(a, b)) !== Math.sign(i - j) && wrong.push(`${a} ${b}`)))
+    pages.forEach((a, i) => pages.slice(i + 1).forEach((b) => sorted([b, a])[0] !== a && wrong.push(`${a} ${b}`)))
     expect(wrong).toEqual([])
+    // (names made to take long are put in order at once)
+    const started = performance.now()
+    expect(sorted(Array.from({ length: 250 }, (_, i) => `${'一1'.repeat(15_000)}${i}.png`))).toHaveLength(250)
+    expect(performance.now() - started).toBeLessThan(2000)
   })
 
   it('gives its pages with their sizes, and its ComicInfo.xml', async () => {

@@ -51,7 +51,15 @@ export const partsInDigits = (name: string): string => numbered(name, PARTS, (pa
 
 const inDigits = (name: string): string => partsInDigits(numbered(name, NUMERALS, digits))
 
-/** Compares two names as people number them; names that differ are never equal. */
-export function naturalOrder(a: string, b: string): number {
-  return collator.compare(inDigits(a), inDigits(b)) || (a < b ? -1 : a > b ? 1 : 0)
+/** A name as it is compared. Made once for each of many: it takes far longer than comparing two. */
+export interface NumberedName {
+  name: string
+  digits: string
 }
+export const numberedName = (name: string): NumberedName => ({ name, digits: inDigits(name) })
+
+/** Compares two names as people number them; names that differ are never equal. */
+export function compareNumbered(a: NumberedName, b: NumberedName): number {
+  return collator.compare(a.digits, b.digits) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
+}
+export const naturalOrder = (a: string, b: string): number => compareNumbered(numberedName(a), numberedName(b))
