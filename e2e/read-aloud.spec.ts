@@ -1054,6 +1054,25 @@ test.describe.serial('Pagewell read aloud', () => {
     await kindle.close()
   })
 
+  test('the voice rests between the words of a Chinese heading and at the end of a line of a poem', async () => {
+    const heard = async (title: string, most: number): Promise<string[]> => {
+      const reader = await openBook(title, { msPerChar: 0.5 })
+      await reader.keyboard.press('Control+Shift+U')
+      await expect.poll(async () => (await aloud(reader)).spoken.length >= most || (await aloud(reader)).phase === 'off').toBe(true)
+      const spoken: string[] = (await aloud(reader)).spoken.map((s: any) => s.text)
+      await reader.close()
+      return spoken
+    }
+    // (賈雨村風塵怀閨秀, as this text has it)
+    expect((await heard('紅樓夢', 2))[0]).toMatch(/^第一回，甄士隱夢幻識通靈，賈雨村風塵.閨秀$/)
+    await importFixtures(ctx.library, ['poems.epub'])
+    const poems = await heard('詩與信', 9)
+    expect(poems).toContain('第一章，月夜')
+    expect(poems).toContain('那河畔的金柳，是夕陽中的新娘，波光裡的艷影，在我的心頭蕩漾')
+    // lines that end in marks are read as they were
+    expect(poems.join('')).not.toMatch(/[。；，]，/)
+  })
+
   test('a scrolled page scrolls with the voice', async () => {
     await ctx.library.evaluate(() => window.folio.updateSettings({ reader: { scrollMode: 'vertical' } as any }))
     try {
