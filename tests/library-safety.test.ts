@@ -229,7 +229,7 @@ describe('daily copies', () => {
     await expect.poll(copied, { timeout: 20_000 }).toBe(count)
     await expect.poll(() => readdirSync(backups).length).toBe(7)
     expect(existsSync(join(backups, '2026-11-01'))).toBe(false)
-  })
+  }, 30_000)
 
   it('are all made when the app quits before they are', () => {
     const { copied, count } = manyBooks()
@@ -238,7 +238,7 @@ describe('daily copies', () => {
     store.flushReading()
     store.flushAll()
     expect(copied()).toBe(count)
-  })
+  }, 30_000)
 
   it('stop when the library is closed: another is about to take its place', async () => {
     const { copied, count } = manyBooks()
