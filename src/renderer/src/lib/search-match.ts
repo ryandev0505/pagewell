@@ -80,6 +80,74 @@ export function placesOf(text: string, query: string, oneForm: (text: string) =>
   return places
 }
 
+/*
+ * A title or an author looked for in the library, as a reader remembers it: some of its words,
+ * in any order, without the accents, and Marquez, letranger and JK Rowling for what is written
+ * Márquez, L’Étranger and J. K. Rowling.
+ */
+
+/** What stands between words. (Not & and what else a title can have in a word: C++, C#.) */
+const BETWEEN = /[\s"“”„‟″「」『』«»‹›()[\]{}<>《》〈〉【】〔〕,、。;:!?/|]+/u
+const BETWEEN_ALL = new RegExp(BETWEEN, 'gu')
+/** What joins two words, or stands in one, and is typed or left out: Catch-22, L’Étranger, J.K., 賈西亞‧馬奎斯. (Not the point of 1.5.) */
+const JOINTS = /['\u2010-\u2015\u00b7\u2022\u2027\u30fb-]|(?<!\d)\.|\.(?!\d)/gu
+/** Apostrophes that NFKC would make a space and an accent. */
+const APOSTROPHES = /[`´ʻ]/g
+/** The accents of Latin, Greek and Cyrillic letters: not the marks that make another kana (か, が). */
+const ACCENTS = /[\u0300-\u036f]/g
+/** Letters with an accent that isn't a mark of its own. */
+const LETTERS: Record<string, string> = { ø: 'o', ł: 'l', đ: 'd', ð: 'd', ħ: 'h', ß: 'ss', æ: 'ae', œ: 'oe', þ: 'th' }
+/** The space between two initials (j k rowling), and initials typed with spaces between them. */
+const INITIALS_GAP = /(?<=(?<![\p{L}\p{N}])\p{Ll}) (?=\p{Ll}(?![\p{L}\p{N}]))/gu
+const TYPED_WORD = /(?<!\S)\p{Ll}\.?(?: \p{Ll}\.?)+(?!\S)|\S+/gu
+
+/** A text with its full-width characters and its apostrophes as a keyboard has them. */
+const keyed = (text: string): string => text.replace(APOSTROPHES, "'").normalize('NFKC')
+const plain = (text: string): string =>
+  folded(text.normalize('NFKD').replace(ACCENTS, '').normalize('NFC')).replace(/[øłđðħßæœþ]/g, (letter) => LETTERS[letter])
+
+/** A text as words are looked for in it. */
+export interface Findable {
+  /** as it stands, but for its case and width */
+  whole: string
+  /** without accents, and what joins its words left out: catch22, letranger, jk rowling */
+  joined: string
+  /** the same with a space in its place, and one before the first word: catch 22, l etranger, j k rowling */
+  apart: string
+}
+
+type Convert = (text: string) => string
+
+const joinedOf = (words: string): string => words.replace(JOINTS, '').replace(INITIALS_GAP, '')
+const apartOf = (words: string): string => ` ${words.replace(JOINTS, ' ').trim().replace(/ +/g, ' ')}`
+
+/** `oneForm` (chinese.ts), for words in Chinese: 三體 finds 三体, and 红楼梦 紅樓夢. */
+export function findable(text: string, oneForm: Convert = (same) => same): Findable {
+  const words = oneForm(plain(keyed(text).replace(BETWEEN_ALL, ' ')))
+  return { whole: oneForm(folded(text.normalize('NFKC'))), joined: joinedOf(words), apart: apartOf(words) }
+}
+
+/**
+ * What is typed, to be looked for in the texts of one thing (a book's title and author): whether
+ * they have all of it as it stands ('phrase'), or each of its words somewhere ('words').
+ */
+export function lookFor(typed: string, oneForm: Convert = (same) => same): (texts: Findable[]) => 'phrase' | 'words' | null {
+  const phrase = findable(typed.trim(), oneForm)
+  // (a word at a time: between two Chinese words, too, the space is one the reader typed)
+  const parts = keyed(typed).split(BETWEEN).map((word) => oneForm(plain(word)))
+  const words = (parts.join(' ').match(TYPED_WORD) ?? [])
+    .map((word) => ({ joined: joinedOf(word), apart: apartOf(word) }))
+    .filter((word) => word.joined)
+  return (texts) => {
+    // (nothing that shows was typed: a soft hyphen)
+    if (!phrase.whole) return null
+    if (texts.some((text) => text.whole.includes(phrase.whole))) return 'phrase'
+    if (!words.length) return null
+    if (texts.some((text) => text.joined.includes(phrase.joined) || text.apart.includes(phrase.apart))) return 'phrase'
+    return words.every((word) => texts.some((text) => text.joined.includes(word.joined) || text.apart.includes(word.apart))) ? 'words' : null
+  }
+}
+
 /**
  * How much of a long paragraph is quoted before the words found in it, and after, in Latin
  * letters; a Chinese character is as wide as two. The panel shows three lines of about 46: with

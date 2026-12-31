@@ -63,6 +63,116 @@ describe('booksForSection', () => {
     expect(find('三體', false)).toEqual([])
   })
 
+  describe('finds every word typed, in any order, in the title or the author', () => {
+    const shelf = [
+      ['1Q84 Book 1', '村上春樹'],
+      ['海邊的卡夫卡', '村上春樹'],
+      ['Kafka on the Shore', 'Haruki Murakami'],
+      ['哈利波特(2)', 'J. K. Rowling'],
+      ['The Casual Vacancy', 'J.K. Rowling'],
+      ['Cien años de soledad', 'Gabriel García Márquez'],
+      ['Atemschaukel', 'Müller, Herta'],
+      ['L’Étranger', 'Albert Camus'],
+      ['étranger, L’', 'Camus, Albert'],
+      ['Catch-22', 'Joseph Heller'],
+      ['Snømannen', 'Jo Nesbø'],
+      ['Straße', 'Stanisław Lem'],
+      ['ＡＢＣ 全形書名', '全形作者'],
+      ['射鵰英雄傳（一）', '金庸'],
+      ['百年孤寂', '加布列‧賈西亞‧馬奎斯'],
+      ['À rebours', 'J.-K. Huysmans'],
+      ['C++ & <script>', 'A&B'],
+      ['The Art of Heat', 'Ebo Okri'],
+      ['ガラスの街', '村上かつら']
+    ].map(([title, author]) => book({ id: title, title, author }))
+    const find = (query: string, oneForm?: (text: string) => string): string[] =>
+      booksForSection(shelf, [], 'all', query, 'title', 'en', undefined, oneForm).map((b) => b.title)
+
+    it.each([
+      ['村上 1Q84', ['1Q84 Book 1']],
+      ['1Q84 村上春樹', ['1Q84 Book 1']],
+      ['海邊 卡夫卡', ['海邊的卡夫卡']],
+      ['海邊　卡夫卡', ['海邊的卡夫卡']],
+      ['Murakami Haruki', ['Kafka on the Shore']],
+      ['Murakami, Haruki', ['Kafka on the Shore']],
+      ['murakami shore kafka', ['Kafka on the Shore']],
+      ['射鵰 一', ['射鵰英雄傳（一）']],
+      ['《海邊的卡夫卡》', ['海邊的卡夫卡']],
+      ['Murakami 1Q84', []],
+      ['murakami the zzz', []]
+    ])('%s', (typed, titles) => expect(find(typed)).toEqual(titles))
+
+    it.each([
+      ['Marquez', ['Cien años de soledad']],
+      ['márquez anos', ['Cien años de soledad']],
+      ['Muller', ['Atemschaukel']],
+      ['Herta Müller', ['Atemschaukel']],
+      ['nesbo', ['Snømannen']],
+      ['STRASSE stanislaw', ['Straße']],
+      ['abc 全形', ['ＡＢＣ 全形書名']],
+      ['ｎｅｓｂｏ', ['Snømannen']]
+    ])('whatever its accents, its case and its width: %s', (typed, titles) => expect(find(typed)).toEqual(titles))
+
+    it.each(['JK Rowling', 'J.K. Rowling', 'J. K. Rowling', 'j k rowling', 'Rowling, J.K.', 'Rowling JK', 'J. K. R', 'J K', 'J.K.'])(
+      'with initials however they are written: %s',
+      (typed) => expect(find(typed)).toEqual(expect.arrayContaining(['The Casual Vacancy', '哈利波特(2)']))
+    )
+
+    it('...and those of no one else', () => {
+      expect(find('JK Rowling')).toHaveLength(2)
+      expect(find('J. K. Rowling')).toHaveLength(2)
+      expect(find('JK Huysmans')).toEqual(['À rebours'])
+    })
+
+    it.each([
+      ['letranger', ['L’Étranger']],
+      ["l'etranger", ['L’Étranger']],
+      ['l´étranger', ['L’Étranger']],
+      ['etranger camus', ['étranger, L’', 'L’Étranger']],
+      ['catch 22', ['Catch-22']],
+      ['catch22', ['Catch-22']],
+      ['catch-22', ['Catch-22']],
+      ['賈西亞馬奎斯', ['百年孤寂']],
+      ['賈西亞·馬奎斯', ['百年孤寂']],
+      ['馬奎斯 孤寂', ['百年孤寂']]
+    ])('with or without its apostrophe, hyphen or dot: %s', (typed, titles) => expect(find(typed)).toEqual(titles))
+
+    it('and what is typed with a hyphen in a title that has a space, or an apostrophe before one', () => {
+      const more = [book({ title: 'Catch 22' }), book({ title: 'The Book Thief' }), book({ title: 'L’ Étranger' })]
+      const titles = (query: string): string[] => booksForSection(more, [], 'all', query, 'title', 'en').map((b) => b.title)
+      expect(titles('catch-22')).toEqual(['Catch 22'])
+      expect(titles("l'étranger")).toEqual(['L’ Étranger'])
+      // (not the end of one word with the next)
+      expect(titles('e-book')).toEqual([])
+    })
+
+    it('but not letters of two words, other kana, or nothing at all', () => {
+      expect(find('heartof')).toEqual([])
+      expect(find('カラス')).toEqual([])
+      expect(find('ガラス')).toEqual(['ガラスの街'])
+      for (const typed of ['-', '—', "'", '…', '¿']) expect(find(typed), typed).not.toHaveLength(shelf.length)
+      expect(find('C++')).toEqual(['C++ & <script>'])
+      expect(find('A&B')[0]).toBe('C++ & <script>')
+    })
+
+    it('in either kind of Chinese characters', async () => {
+      const oneForm = await loadOneForm()
+      expect(find('村上春树 1q84', oneForm)).toEqual(['1Q84 Book 1'])
+      expect(find('海边 卡夫卡', oneForm)).toEqual(['海邊的卡夫卡'])
+      expect(find('射雕 一', oneForm)).toEqual(['射鵰英雄傳（一）'])
+    })
+
+    it('with the books that have it all as typed first, each lot in its order', () => {
+      const war = ['And War Came, and Peace', 'Peace and War', 'War and Peace', 'War and Peace II'].map((title) => book({ title }))
+      expect(booksForSection(war, [], 'all', 'war and peace', 'title', 'en').map((b) => b.title)).toEqual([
+        'War and Peace',
+        'War and Peace II',
+        'And War Came, and Peace',
+        'Peace and War'
+      ])
+    })
+  })
+
   it('filters All by kind: books to read, audiobooks, PDFs', () => {
     const ids = (kind: BookKind): string[] => booksForSection(books, collections, 'all', '', 'title', 'en', kind).map((b) => b.id)
     expect(ids('pdfs')).toEqual(['b'])
