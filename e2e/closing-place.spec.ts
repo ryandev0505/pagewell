@@ -415,35 +415,45 @@ test.describe('The place saved as a window closes', () => {
     expect(onDisk(id).location).toBe('400')
   })
 
-  test('an audiobook in chapters: the offer leads to another chapter, and back', async () => {
+  /** A book in chapters, open at 1:05 of the first, whose streams come as `net` says. */
+  async function inChapters(name: string): Promise<{ id: string; player: Page; net: { slow: number; gone: boolean } }> {
     const wav = silence()
-    let slow = 0
-    let gone = false
+    const net = { slow: 0, gone: false }
+    await ctx.app.context().unroute('https://archive.org/**')
     await ctx.app.context().route('https://archive.org/**', async (route) => {
-      await new Promise((r) => setTimeout(r, slow))
-      if (gone) return route.abort()
+      await new Promise((r) => setTimeout(r, net.slow))
+      if (net.gone) return route.abort()
       const [, from = '0', to = ''] = /bytes=(\d*)-(\d*)/.exec(route.request().headers().range ?? '') ?? []
       const [start, end] = [Number(from), to ? Number(to) : wav.length - 1]
       const headers = { 'content-type': 'audio/wav', 'accept-ranges': 'bytes', 'content-range': `bytes ${start}-${end}/${wav.length}` }
       await route.fulfill({ status: 206, headers, body: wav.subarray(start, end + 1) })
     })
-    const id = await ctx.library.evaluate(async () => {
+    const id = await ctx.library.evaluate(async (title) => {
       // (the second is listed as shorter than it is)
       const tracks = [600, 100, 600].map((duration, i) => ({ title: `Part ${i + 1}`, url: `https://archive.org/download/test/${i + 1}.wav`, duration }))
-      return (await window.folio.storeGet({ kind: 'audiobook', source: 'test:chapters', title: 'In chapters', author: '', tracks })).book.id
-    })
+      return (await window.folio.storeGet({ kind: 'audiobook', source: `test:${title}`, title, author: '', tracks })).book.id
+    }, name)
     await ctx.library.evaluate((book) => window.folio.saveBookData(book, { location: '0:65', progress: 0.03 }), id)
-    const player = await openReader(ctx.app, ctx.library, 'In chapters')
+    const player = await openReader(ctx.app, ctx.library, name)
+    await expect.poll(() => shownAt(player)).toBe(65)
+    return { id, player, net }
+  }
+  const loaded = (player: Page): Promise<void> => expect.poll(() => player.evaluate(() => document.querySelector('audio')!.readyState)).toBeGreaterThan(0)
+  const paused = (player: Page): Promise<boolean> => player.evaluate(() => document.querySelector('audio')!.paused)
+  const plays = (player: Page): Promise<void> =>
+    expect.poll(() => player.evaluate(() => !document.querySelector('audio')!.paused && document.querySelector('audio')!.currentTime > 0.5)).toBe(true)
+
+  test('an audiobook in chapters: the offer leads to another chapter, and back', async () => {
+    const { id, player, net } = await inChapters('In three chapters')
     const chapter = player.getByTestId('audio-chapter')
     const notice = player.getByTestId('listen-on')
-    await expect.poll(() => shownAt(player)).toBe(65)
     await readOnElsewhere(id, { location: '2:310', progress: 0.84, placeAt: Date.now() + 1000 } as Place)
     await expect(notice).toContainText('另一台電腦聽到第 3 章 5:10')
     await expect(chapter).toContainText('Part 1')
     await notice.getByRole('button', { name: '前往' }).click()
     await expect(chapter).toContainText('Part 3')
     await expect.poll(() => shownAt(player)).toBe(310)
-    expect(await player.evaluate(() => document.querySelector('audio')!.paused)).toBe(true)
+    expect(await paused(player)).toBe(true)
     // (the way back stays, as the player tells of where it is now)
     await player.waitForTimeout(500)
     await notice.getByRole('button', { name: '返回' }).click()
@@ -462,42 +472,11 @@ test.describe('The place saved as a window closes', () => {
     await expect.poll(() => shownAt(player)).toBe(599)
     await notice.getByRole('button', { name: '返回' }).click()
     await expect.poll(() => shownAt(player)).toBe(65)
-    // there and back before the other chapter is loaded, a book that plays goes on
-    await player.click('button[aria-label="播放"]')
-    slow = 1500
-    await player.click('button[aria-label="下一章"]')
-    await player.click('button[aria-label="上一章"]')
-    await expect(chapter).toContainText('Part 1')
-    await expect.poll(() => player.evaluate(() => !document.querySelector('audio')!.paused && document.querySelector('audio')!.currentTime > 0.5)).toBe(true)
-    // the next chapter comes by itself, with the button for it: pressed, by the mouse or a key, while it is loaded, the book stays paused
-    const loaded = (): Promise<void> => expect.poll(() => player.evaluate(() => document.querySelector('audio')!.readyState)).toBeGreaterThan(0)
-    const paused = (): Promise<boolean> => player.evaluate(() => document.querySelector('audio')!.paused)
-    for (const press of [undefined, () => player.click('button[aria-label="暫停"]'), () => player.keyboard.press('Control+.')]) {
-      if (await paused()) await player.click('button[aria-label="播放"]')
-      await player.evaluate(() => void (document.querySelector('audio')!.currentTime = 599.5))
-      await expect.poll(() => player.evaluate(() => document.querySelector('audio')!.readyState)).toBe(0)
-      await expect(player.locator('button[aria-label="暫停"]')).toBeVisible()
-      await press?.()
-      await loaded()
-      await player.waitForTimeout(500)
-      expect(await paused()).toBe(!!press)
-      await player.evaluate(() => document.querySelector('audio')!.pause())
-      await player.click('button[aria-label="上一章"]')
-      await loaded()
-    }
-    // a stream that fails stops it as well, and it is told where the other PC is
-    await player.click('button[aria-label="播放"]')
-    gone = true
-    await player.click('button[aria-label="下一章"]')
-    await expect(player.locator('button[aria-label="播放"]')).toBeVisible()
-    await readOnElsewhere(id, { location: '0:310', progress: 0.17, placeAt: Date.now() + 1000 } as Place)
-    await expect(notice).toContainText('另一台電腦聽到第 1 章 5:10')
-    gone = false
     await closeWindow(player, id)
     // gone to before the sound is loaded, it starts there
     await ctx.library.evaluate((book) => window.folio.saveBookData(book, { location: '0:65', progress: 0.03 }), id)
-    slow = 4000
-    const again = await openReader(ctx.app, ctx.library, 'In chapters')
+    net.slow = 4000
+    const again = await openReader(ctx.app, ctx.library, 'In three chapters')
     await expect(again.getByTestId('audio-chapter')).toContainText('Part 1')
     await readOnElsewhere(id, { location: '0:310', progress: 0.17, placeAt: Date.now() + 1000 } as Place)
     await again.getByTestId('listen-on').getByRole('button', { name: '前往' }).click()
@@ -505,5 +484,64 @@ test.describe('The place saved as a window closes', () => {
     await expect.poll(() => shownAt(again)).toBe(310)
     await closeWindow(again, id)
     expect(onDisk(id).location).toBe('0:310')
+  })
+
+  test('an audiobook in chapters: one that comes by itself plays, unless it is paused as it is loaded', async () => {
+    const { id, player, net } = await inChapters('In chapters that come')
+    const chapter = player.getByTestId('audio-chapter')
+    // there and back before the other chapter is loaded, a book that plays goes on
+    await player.click('button[aria-label="播放"]')
+    net.slow = 1500
+    await player.click('button[aria-label="下一章"]')
+    await player.click('button[aria-label="上一章"]')
+    await expect(chapter).toContainText('Part 1')
+    await plays(player)
+    // the next chapter comes by itself, with the button for it: pressed, by the mouse or a key, while it is loaded, the book stays paused
+    for (const press of [undefined, () => player.click('button[aria-label="暫停"]'), () => player.keyboard.press('Control+.')]) {
+      if (await paused(player)) await player.click('button[aria-label="播放"]')
+      await player.evaluate(() => void (document.querySelector('audio')!.currentTime = 599.5))
+      await expect.poll(() => player.evaluate(() => document.querySelector('audio')!.readyState)).toBe(0)
+      await expect(player.locator('button[aria-label="暫停"]')).toBeVisible()
+      await press?.()
+      await loaded(player)
+      await player.waitForTimeout(500)
+      expect(await paused(player)).toBe(!!press)
+      await player.evaluate(() => document.querySelector('audio')!.pause())
+      await player.click('button[aria-label="上一章"]')
+      await loaded(player)
+    }
+    await closeWindow(player, id)
+  })
+
+  test('an audiobook in chapters: one that can’t be reached says so, and plays once it can', async () => {
+    const { id, player, net } = await inChapters('In chapters that fail')
+    const notice = player.getByTestId('listen-on')
+    // it stops, and the reader is told where the other PC is
+    await player.click('button[aria-label="播放"]')
+    net.gone = true
+    await player.click('button[aria-label="下一章"]')
+    await expect(player.locator('button[aria-label="播放"]')).toBeVisible()
+    await expect(player.locator('.toast')).toContainText('連不上這一章')
+    await readOnElsewhere(id, { location: '0:310', progress: 0.17, placeAt: Date.now() + 1000 } as Place)
+    await expect(notice).toContainText('另一台電腦聽到第 1 章 5:10')
+    // once it is there again, the button plays it
+    await notice.getByRole('button', { name: '關閉' }).click()
+    net.gone = false
+    await player.click('button[aria-label="播放"]')
+    await plays(player)
+    // broken off in the middle of a chapter, it goes on from there
+    await player.evaluate(() => {
+      const audio = document.querySelector('audio')!
+      audio.currentTime = 120
+    })
+    await expect.poll(async () => (await kept(id)).location).toMatch(/^1:12\d$/)
+    net.gone = true
+    await player.evaluate(() => document.querySelector('audio')!.load())
+    await expect(player.locator('button[aria-label="播放"]')).toBeVisible()
+    net.gone = false
+    await player.click('button[aria-label="播放"]')
+    await expect.poll(() => shownAt(player)).toBeGreaterThanOrEqual(120)
+    await player.click('button[aria-label="暫停"]')
+    await closeWindow(player, id)
   })
 })

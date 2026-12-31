@@ -31,6 +31,8 @@ export interface ListenOn {
   gone: boolean
   opened(data: BookData): void
   came(data: BookData): void
+  /** Where the player is, or was last known to be while nothing is loaded. */
+  here(): Place
   /** Sends where the player is, unless another PC's place is the later one. */
   save(): void
   /** Sends a place the player is about to be at. */
@@ -88,6 +90,7 @@ export function listenOn(player: () => Player, changed: () => void): ListenOn {
       keeper.opened({ ...data, location })
     },
     came: (data) => keeper.came(own(data)),
+    here,
     save() {
       if (!player().position()) return
       const place = keeper.toSend()

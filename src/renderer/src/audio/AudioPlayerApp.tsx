@@ -186,7 +186,12 @@ export default function AudioPlayerApp({ bookId }: { bookId: string }): React.JS
   })
 
   const toggle = (): void => {
-    if (audioRef.current?.paused && !autoplay.current) void audioRef.current.play()
+    const audio = audioRef.current
+    if (audio?.error) {
+      // (the element gives up on a source that failed: it is loaded anew, from where it stopped)
+      openTrack(track, { time: parseAudioLocation(place.here().location).time, gone: true }, true)
+      audio.load()
+    } else if (audio?.paused && !autoplay.current) void audio.play()
     else pause()
   }
   const skip = (seconds: number): void => {
@@ -322,8 +327,10 @@ export default function AudioPlayerApp({ bookId }: { bookId: string }): React.JS
         }}
         // (moved while paused: a place of its own, from now and not from when the window is closed)
         onSeeked={(e) => e.currentTarget.paused && !autoplay.current && save()}
-        // (a stream that can't be reached)
-        onError={(e) => e.currentTarget.readyState === HTMLMediaElement.HAVE_NOTHING && stops()}
+        onError={() => {
+          stops()
+          showToast(t(multi ? 'streamFailed' : 'audioFailed'), 6000)
+        }}
         onPlay={() => setPlaying(true)}
         onPause={() => {
           setPlaying(false)
