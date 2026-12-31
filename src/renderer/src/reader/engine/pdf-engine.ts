@@ -23,6 +23,7 @@ import type {
 } from './types'
 import { formForSearch } from '../chinese'
 import { FoundInPdf, type FoundPlace, inOneLine, type PageText, pageTextOf, placesInPage, placesInPieces } from './pdf-found'
+import { photosOn } from './pdf-photos'
 import { PDF_PASSWORD_REFUSED } from './types'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -134,6 +135,8 @@ export class PdfEngine implements ReaderEngine {
       removePageBorders: false,
       annotationMode: pdfjsLib.AnnotationMode.ENABLE,
       imageResourcesPath: pdfImages,
+      // (told where the pictures of a page are, and adding none of its own over them)
+      imagesRightClickMinSize: Number.MAX_SAFE_INTEGER,
       enableAutoLinking: true
     } as any)
     this.linkService.setViewer(this.viewer)
@@ -174,6 +177,7 @@ export class PdfEngine implements ReaderEngine {
     })
     this.eventBus.on('pagerendered', (e: { pageNumber: number }) => {
       this.drawPageAnnotations(e.pageNumber)
+      this.turnPhotosBack(e.pageNumber)
       // (its size is known now: until then it was taken for the first page's)
       if (this.scaleValue === 'page-fit' && this.pagesInView().includes(e.pageNumber)) this.fitAgain(this.viewer.currentPageNumber)
     })
@@ -182,7 +186,13 @@ export class PdfEngine implements ReaderEngine {
       const [, page, down] = PLACE.exec(this.scrolledTo ?? '') ?? []
       if (page && this.settings.scrolled) this.showPlace(Number(page), Number(down ?? 0))
     })
-    this.eventBus.on('textlayerrendered', (e: { pageNumber: number }) => this.drawPageAnnotations(e.pageNumber))
+    this.eventBus.on('textlayerrendered', (e: { pageNumber: number }) => {
+      this.drawPageAnnotations(e.pageNumber)
+      // (pdf.js puts the text below what is there already: its marks are to be over the photographs)
+      const { div } = this.viewer.getPageView(e.pageNumber - 1) as { div: HTMLElement }
+      const photos = div.querySelector(':scope > .pdf-photos')
+      if (photos) div.querySelector(':scope > .canvasWrapper')?.after(photos)
+    })
     this.eventBus.on('scalechanging', () => {
       const value = this.fitting ? 'page-fit' : String(this.viewer.currentScaleValue)
       this.scaleValue = value
@@ -306,8 +316,28 @@ export class PdfEngine implements ReaderEngine {
 
   private applyTheme(): void {
     const el = this.opts.container
+    const tint = `pdf-tint-${this.theme.pdfTint}`
+    if (el.classList.contains(tint)) return
     for (const cls of [...el.classList]) if (cls.startsWith('pdf-tint-')) el.classList.remove(cls)
-    el.classList.add(`pdf-tint-${this.theme.pdfTint}`)
+    el.classList.add(tint)
+    for (let n = 1; n <= this.pageCount; n++) this.turnPhotosBack(n)
+  }
+
+  /** On a dark paper, where a page is turned over, its photographs are as they were printed (pdf-photos.ts). */
+  private turnPhotosBack(page: number): void {
+    const view = this.viewer.getPageView(page - 1) as { div: HTMLElement; canvas?: HTMLCanvasElement | null; imageCoordinates?: ArrayLike<number> | null } | undefined
+    view?.div.querySelector(':scope > .pdf-photos')?.remove()
+    if (this.theme.pdfTint !== 'dark' || !view?.canvas?.width || !view.imageCoordinates) return
+    const photos = photosOn(view.canvas, view.imageCoordinates)
+    if (!photos.length) return
+    const layer = document.createElement('div')
+    layer.className = 'pdf-photos'
+    for (const { left, top, right, bottom } of photos) {
+      const photo = document.createElement('div')
+      Object.assign(photo.style, { left: `${left * 100}%`, top: `${top * 100}%`, width: `${(right - left) * 100}%`, height: `${(bottom - top) * 100}%` })
+      layer.append(photo)
+    }
+    view.div.querySelector(':scope > .canvasWrapper')?.after(layer)
   }
 
   // ----------------------------------------------------------- interaction
