@@ -439,7 +439,8 @@ function handleKey(e: KeyboardEvent): void {
     goBackOrOn(key === 'ArrowLeft' ? 'back' : 'on')
     return
   }
-  if (!onThePage(e) && key !== 'F11' && key !== 'Escape') return
+  // (Space and Page Down turn no page behind a menu)
+  if ((!onThePage(e) || isMenuOpen()) && key !== 'F11' && key !== 'Escape') return
 
   switch (key) {
     case 'd':
