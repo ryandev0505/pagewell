@@ -353,6 +353,18 @@ function hasItsOwnTap(el: Element): boolean {
   return el.ownerDocument === document && !el.matches('.reader-stage') && !el.closest('.reader-viewport')
 }
 
+/** Back to where a link, a search or the contents was followed from, or there again, as in a browser. */
+function goBackOrOn(way: 'back' | 'on'): void {
+  if (useReader.getState().status === 'ready') void (way === 'back' ? jumpBack() : jumpForward())
+}
+
+/** The buttons at a mouse's side go back and on in a browser. */
+function sideButton(e: MouseEvent): void {
+  if (e.button !== 3 && e.button !== 4) return
+  e.preventDefault()
+  goBackOrOn(e.button === 3 ? 'back' : 'on')
+}
+
 function handleKey(e: KeyboardEvent): void {
   readerGoesOn()
   noteKeyboardInput()
@@ -419,10 +431,9 @@ function handleKey(e: KeyboardEvent): void {
   }
   if (!engine || useReader.getState().status !== 'ready') return
   if (e.altKey) {
-    // back to where a link, a search or the contents was followed from, and there again, as in a browser
     if (key !== 'ArrowLeft' && key !== 'ArrowRight') return
     e.preventDefault()
-    void (key === 'ArrowLeft' ? jumpBack() : jumpForward())
+    goBackOrOn(key === 'ArrowLeft' ? 'back' : 'on')
     return
   }
   if (!onThePage(e) && key !== 'F11' && key !== 'Escape') return
@@ -545,6 +556,7 @@ function makeEvents(bookId: string): EngineEvents {
         useReader.setState({ panel: null, selection: null, activeAnnotation: null, bookNote: null, lookup: null })
       }
     },
+    onSideButton: sideButton,
     onTouch: touched,
     onWheel: handleWheel,
     onExternalLink: (url) => void window.folio.openExternal(url),
@@ -1045,12 +1057,14 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
     window.addEventListener('keydown', onKey)
     window.addEventListener('mousemove', onMove)
     window.addEventListener('mousedown', onPointerDown)
+    window.addEventListener('mouseup', sideButton)
     stage?.addEventListener('wheel', onStageWheel, { passive: false })
     const leaveFinger = stage && followFinger(stage, touched)
     return () => {
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('mousemove', onMove)
       window.removeEventListener('mousedown', onPointerDown)
+      window.removeEventListener('mouseup', sideButton)
       stage?.removeEventListener('wheel', onStageWheel)
       leaveFinger?.()
     }
