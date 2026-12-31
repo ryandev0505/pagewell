@@ -503,12 +503,31 @@
   color: var(--ink-soft);
 }
 
-/* a card scaled down as a preview in a dialog */
+/* a dialog that shows a card and its options side by side, both as high as the window leaves
+   room for with the dialog's title and its buttons (171px) and a margin round it */
+.card-dialog {
+  --card-room: clamp(200px, 100vh - 195px, 440px);
+}
+.review-dialog {
+  --card-room: clamp(200px, 100vh - 195px, 420px);
+}
+/* a card scaled down as a preview in it: smaller too in a narrow window, where the options keep
+   250px (the dialog's edges, its padding and the gap between them take the other 126px) */
 .card-preview {
+  --shown: min(var(--card-room), (100vw - 376px) * var(--card-h) / var(--card-w));
   flex: none;
+  width: round(var(--shown) * var(--card-w) / var(--card-h), 1px);
+  height: var(--shown);
+  container-type: size;
   overflow: hidden;
   border-radius: 4px;
   box-shadow:
     0 0 0 1px var(--divider),
     0 4px 16px rgba(0, 0, 0, 0.1);
+}
+.card-preview > div {
+  width: calc(var(--card-w) * 1px);
+  height: calc(var(--card-h) * 1px);
+  transform: scale(calc(100cqh / (var(--card-h) * 1px)));
+  transform-origin: top left;
 }

@@ -807,18 +807,24 @@ input[type='range'].slider:hover::-webkit-slider-thumb {
 .dialog-body {
   padding: 24px;
 }
-/* a dialog of a title, a few words and buttons: what doesn't fit in a small window, or with
-   large text, is scrolled to, and the buttons stay in sight */
-.dialog-backdrop > form.dialog {
+/* a dialog of a title, a few words and buttons, or of a card to share: what doesn't fit in a
+   small window, or with large text, is scrolled to, and the buttons stay in sight */
+.dialog-backdrop > form.dialog,
+.dialog-backdrop > .card-dialog,
+.dialog-backdrop > .review-dialog {
   display: flex;
   flex-direction: column;
   max-height: calc(100vh - 24px);
 }
-form.dialog > .dialog-body {
+form.dialog > .dialog-body,
+.card-dialog > .dialog-body,
+.review-dialog > .dialog-body {
   min-height: 0;
   overflow-y: auto;
 }
-form.dialog > .dialog-buttons {
+form.dialog > .dialog-buttons,
+.card-dialog > .dialog-buttons,
+.review-dialog > .dialog-buttons {
   flex: none;
 }
 .dialog h3 {

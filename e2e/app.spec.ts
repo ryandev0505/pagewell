@@ -4694,6 +4694,55 @@ test.describe.serial('Pagewell typesetting of a publisher’s Chinese book', () 
     await reader.close()
   })
 
+  test('the card maker fits a small window, its buttons in reach, and has no bar under its options', async () => {
+    const { app, library } = ctx
+    /** Whether a dialog and its buttons are in the window, what in it can be moved sideways, and the card's own size. */
+    const look = (page: Page): Promise<{ inside: boolean; sideways: string[]; card: number[]; ratio: number }> =>
+      page.evaluate(() => {
+        const dialog = document.querySelector('.dialog')!
+        const inside = [dialog, ...dialog.querySelectorAll('.dialog-buttons button'), dialog.querySelector('.card-preview')!].every((el) => {
+          const r = el.getBoundingClientRect()
+          return r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth
+        })
+        const sideways = [...dialog.querySelectorAll('.dialog-body, .dialog-body *:not(.card-preview, .card-preview *)')]
+          .filter((el) => el.scrollWidth > el.clientWidth && /auto|scroll/.test(getComputedStyle(el).overflowX))
+          .map((el) => el.className)
+        const [preview, card] = [dialog.querySelector('.card-preview')!, dialog.querySelector('.card-preview .card')!].map((el) => el.getBoundingClientRect())
+        // (the card fills its frame, whatever the size of that)
+        return { inside, sideways, card: [Math.round(preview.width), Math.round(preview.height)], ratio: Math.round((card.height / preview.height) * 100) / 100 }
+      })
+    const size = async (page: Page, width: number, height: number): Promise<void> => {
+      await app.evaluate(({ BrowserWindow }, to) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL() === to.url)!.setContentSize(to.width, to.height), { url: page.url(), width, height })
+      await expect.poll(() => page.evaluate(() => [innerWidth, innerHeight])).toEqual([width, height])
+    }
+
+    const reader = await openReader(app, library, '詩與信')
+    await waitReady(reader)
+    await reader.evaluate(() => (window as any).__folioReader.useReader.setState({ cardDraft: { id: 3, quote: '床前明月光，\n疑是地上霜。', note: '小時候背的第一首詩。' } }))
+    for (const [width, height, card] of [[1200, 860, [352, 440]], [1093, 700, [352, 440]], [911, 640, [352, 440]], [911, 472], [560, 440]] as const) {
+      await size(reader, width, height)
+      for (const label of ['方形 1:1', '限時動態 9:16', '貼文 4:5']) {
+        await reader.locator(`.card-dialog [role="radio"][aria-label="${label}"]`).click()
+        await expect.poll(() => look(reader), `${width}×${height}, ${label}`).toMatchObject({ inside: true, sideways: [], ratio: 1 })
+      }
+      const shown = await look(reader)
+      if (card) expect(shown.card).toEqual(card)
+      // (large enough to judge the card by)
+      expect(shown.card[1]).toBeGreaterThanOrEqual(200)
+    }
+    await reader.close()
+
+    // a reading review's is laid out so too
+    await library.evaluate((id) => window.folio.addReadingTime(1200, id), (await bookByTitle('詩與信')).id)
+    await library.click('.nav-item:has-text("首頁")')
+    await library.click('[data-testid="open-review"]')
+    for (const [width, height, card] of [[1200, 800, [336, 420]], [760, 500]] as const) {
+      await size(library, width, height)
+      await expect.poll(() => look(library), `${width}×${height}`).toMatchObject({ inside: true, sideways: [], ratio: 1, ...(card ? { card } : {}) })
+    }
+    await library.keyboard.press('Escape')
+  })
+
   test('keeps the margins its publisher sets beside a quotation and a signature', async () => {
     await inStyles(async (reader, style) => {
       const set = (): Promise<Record<string, number> | null> =>

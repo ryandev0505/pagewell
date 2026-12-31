@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { isChinese } from '@shared/language'
 import { cardTypeStyle, isDarkPage } from '@shared/reader-themes'
-import { CARD_SIZES, CardSize, ReviewCardSpec, ReviewFace } from '@shared/quote-card'
+import { CardSize, ReviewCardSpec, ReviewFace } from '@shared/quote-card'
 import { readingReview, ReviewPeriod } from '@shared/review'
+import { CardPreview } from '../card/parts'
 import { periodHeading } from '../card/review-text'
 import { ReviewCard } from '../card/ReviewCard'
 import { useDialogFocus } from '../components/dialog-focus'
@@ -10,8 +11,6 @@ import { showToast } from '../components/Dialogs'
 import { IconChevronLeft, IconChevronRight } from '../components/Icons'
 import { useAppStore, useT } from '../lib/app-store'
 import { useLibrary } from './library-store'
-
-const PREVIEW_HEIGHT = 420
 
 /** Tabs drawn as words with an accent line under the chosen one. */
 function Tabs<K extends string>({
@@ -83,8 +82,6 @@ export function ReviewDialog({ onClose }: { onClose(): void }): React.JSX.Elemen
     size,
     language
   }
-  const { width, height } = CARD_SIZES[size]
-  const scale = PREVIEW_HEIGHT / height
 
   // one year or one month back or on, never past this month
   const step = (dir: 1 | -1): void => {
@@ -112,11 +109,9 @@ export function ReviewDialog({ onClose }: { onClose(): void }): React.JSX.Elemen
         <div className="dialog-body">
           <h3>{t('readingReview')}</h3>
           <div className="review-layout">
-            <div className="card-preview" style={{ width: Math.round(width * scale), height: PREVIEW_HEIGHT }}>
-              <div style={{ width, height, transform: `scale(${scale})`, transformOrigin: 'top left' }}>
-                <ReviewCard spec={spec} />
-              </div>
-            </div>
+            <CardPreview size={size}>
+              <ReviewCard spec={spec} />
+            </CardPreview>
             <div className="review-options">
               <Tabs
                 label={t('reviewPeriod')}

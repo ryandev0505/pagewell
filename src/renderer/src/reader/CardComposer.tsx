@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PaperId, TypeStyleId } from '@shared/types'
 import { bookTypeStyle, isDarkPage } from '@shared/reader-themes'
-import { CARD_SIZES, CardSize, clampText, MAX_NOTE_LENGTH, MAX_QUOTE_LENGTH, QuoteCardSpec } from '@shared/quote-card'
+import { CardSize, clampText, MAX_NOTE_LENGTH, MAX_QUOTE_LENGTH, QuoteCardSpec } from '@shared/quote-card'
+import { CardPreview } from '../card/parts'
 import { QuoteCard } from '../card/QuoteCard'
 import { useDialogFocus } from '../components/dialog-focus'
 import { showToast } from '../components/Dialogs'
@@ -13,7 +14,6 @@ import { TYPE_STYLE_LABELS } from './themes'
 
 /** Every type style but As published: the publisher's font belongs to the book. */
 const CARD_TYPE_STYLES: TypeStyleId[] = ['classic', 'elegant', 'clear', 'ming', 'hei']
-const PREVIEW_HEIGHT = 440
 const HAN = /[㐀-鿿豈-﫿]/
 
 /**
@@ -72,8 +72,6 @@ export function CardComposer({ draft }: { draft: CardDraft }): React.JSX.Element
     language,
     script
   }
-  const { width, height } = CARD_SIZES[size]
-  const scale = PREVIEW_HEIGHT / height
 
   const run = async (action: 'copy' | 'save'): Promise<void> => {
     setBusy(true)
@@ -96,11 +94,9 @@ export function CardComposer({ draft }: { draft: CardDraft }): React.JSX.Element
         <div className="dialog-body">
           <h3>{t('quoteCard')}</h3>
           <div className="card-layout">
-            <div className="card-preview" style={{ width: Math.round(width * scale), height: PREVIEW_HEIGHT }}>
-              <div style={{ width, height, transform: `scale(${scale})`, transformOrigin: 'top left' }}>
-                <QuoteCard spec={spec} />
-              </div>
-            </div>
+            <CardPreview size={size}>
+              <QuoteCard spec={spec} />
+            </CardPreview>
             <div className="card-options">
               <section>
                 <h4>{t('paper')}</h4>

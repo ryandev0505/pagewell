@@ -2130,12 +2130,22 @@
 .card-options {
   flex: 1;
   min-width: 0;
-  max-height: 440px;
+  max-height: var(--card-room);
   overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 0 4px 0 10px;
+  /* (room on each side for the words of its choices, which stand 10px out: with less, they could
+     be scrolled sideways) */
+  padding: 0 10px;
+  margin-right: -6px;
+  container-type: inline-size;
+}
+/* beside a card in a narrow window the papers are in two rows */
+@container (width < 270px) {
+  .card-options .paper-row {
+    grid-template-columns: repeat(3, 1fr);
+  }
 }
 .card-options section {
   display: flex;

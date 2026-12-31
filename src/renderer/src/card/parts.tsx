@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { CARD_SIZES, CardSize } from '@shared/quote-card'
 
 /** Vermilion, the red of seals and of comments in a book's margin, on a light or a dark page. */
 export const VERMILION = { light: '#b13a2c', dark: '#c9553f' }
@@ -40,6 +41,16 @@ export function Seal({ height, color, paper, tilt = -2 }: { height: number; colo
         </text>
       </g>
     </svg>
+  )
+}
+
+/** A card scaled down as a preview in a dialog, as large as the window has room for (card.css). */
+export function CardPreview({ size, children }: { size: CardSize; children: ReactNode }): React.JSX.Element {
+  const { width, height } = CARD_SIZES[size]
+  return (
+    <div className="card-preview" style={{ '--card-w': width, '--card-h': height } as React.CSSProperties}>
+      <div>{children}</div>
+    </div>
   )
 }
 
