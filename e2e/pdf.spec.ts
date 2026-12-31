@@ -16,6 +16,8 @@ interface Sheet {
   lines?: [y: number, text: string][]
   /** a link over that line, to a height on a page */
   link?: { y: number; page: number; to: number }
+  /** pictures of one colour (red, green, blue), and white in every other column where it is a drawing */
+  pictures?: { left: number; foot: number; size: number; colour: [number, number, number]; drawing?: boolean }[]
 }
 
 /** A PDF of these pages, with entries in its contents. */
@@ -31,16 +33,20 @@ function pdf(title: string, sheets: Sheet[], outline: { title: string; page: num
   const letters = add(`<< /Type /Font /Subtype /CIDFontType0 /BaseFont /MSung-Light /CIDSystemInfo << /Registry (Adobe) /Ordering (CNS1) /Supplement 0 >> /FontDescriptor ${info} 0 R /DW 1000 >>`)
   const chinese = add(`<< /Type /Font /Subtype /Type0 /BaseFont /MSung-Light /Encoding /UniCNS-UCS2-H /DescendantFonts [${letters} 0 R] >>`)
   const pages = sheets.map(() => add(''))
-  sheets.forEach(({ width = 595, height = 842, lines = [], link }, i) => {
-    const content = lines
+  sheets.forEach(({ width = 595, height = 842, lines = [], link, pictures = [] }, i) => {
+    const drawn = pictures.map(({ colour, drawing }) => {
+      const pixels = Array.from({ length: 64 }, (_, n) => (drawing && n % 8 ? [255, 255, 255] : colour)).flat()
+      return add(`<< /Type /XObject /Subtype /Image /Width 8 /Height 8 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /ASCIIHexDecode /Length 385 >>\nstream\n${Buffer.from(pixels).toString('hex')}>\nendstream`)
+    })
+    const content = [...pictures.map(({ left, foot, size }, n) => `q ${size} 0 0 ${size} ${left} ${foot} cm /P${n} Do Q`), ...lines
       .map(([y, text]) => {
         const han = /[^\x20-\x7e]/.test(text)
         return `BT /${han ? 'C' : 'L'} 14 Tf 1 0 0 1 60 ${y} Tm ${han ? `<${utf16(text)}>` : `(${text})`} Tj ET`
-      })
+      })]
       .join('\n')
     const stream = add(`<< /Length ${content.length} >>\nstream\n${content}\nendstream`)
     const annotation = link && add(`<< /Type /Annot /Subtype /Link /Rect [60 ${link.y - 4} 200 ${link.y + 14}] /Border [0 0 0] /Dest [${pages[link.page - 1]} 0 R /XYZ 0 ${link.to} 3] >>`)
-    objects[pages[i] - 1] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${width} ${height}] /Resources << /Font << /L ${latin} 0 R /C ${chinese} 0 R >> >> /Contents ${stream} 0 R ${annotation ? `/Annots [${annotation} 0 R]` : ''} >>`
+    objects[pages[i] - 1] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${width} ${height}] /Resources << /Font << /L ${latin} 0 R /C ${chinese} 0 R >> /XObject << ${drawn.map((n, k) => `/P${k} ${n} 0 R`).join(' ')} >> >> /Contents ${stream} 0 R ${annotation ? `/Annots [${annotation} 0 R]` : ''} >>`
   })
   const root = outline.length ? add('') : 0
   const entries = outline.map(() => add(''))
@@ -81,6 +87,16 @@ const PAPER = pdf(
   ]
 )
 
+const PHOTOS = pdf('Photographs', [
+  {
+    lines: [[780, 'A photograph, and a drawing']],
+    pictures: [
+      { left: 60, foot: 500, size: 200, colour: [200, 120, 40] },
+      { left: 320, foot: 500, size: 200, colour: [200, 120, 40], drawing: true }
+    ]
+  }
+])
+
 let run: Launched
 const at = (reader: Page): Promise<{ page: number; atEnd: boolean; place: string; chapter?: string }> =>
   reader.evaluate(() => {
@@ -111,12 +127,12 @@ test.describe.serial('A PDF', () => {
   test.beforeAll(async () => {
     run = await launchApp()
     const dir = mkdtempSync(join(tmpdir(), 'pagewell-pdf-'))
-    const files = Object.entries({ 'paper.pdf': PAPER, 'scan.pdf': pdf('A Scan', [{}, {}, {}]) }).map(([name, data]) => {
+    const files = Object.entries({ 'paper.pdf': PAPER, 'scan.pdf': pdf('A Scan', [{}, {}, {}]), 'photos.pdf': PHOTOS }).map(([name, data]) => {
       writeFileSync(join(dir, name), data)
       return join(dir, name)
     })
     await run.library.evaluate((files) => window.folio.importFiles(files), files)
-    await expect.poll(() => run.library.evaluate(async () => (await window.folio.getLibrary()).books.filter((b) => b.metadataReady).length)).toBe(2)
+    await expect.poll(() => run.library.evaluate(async () => (await window.folio.getLibrary()).books.filter((b) => b.metadataReady).length)).toBe(3)
   })
   test.afterAll(async () => {
     await run?.app.close()
@@ -251,6 +267,37 @@ test.describe.serial('A PDF', () => {
     await cdp.send('Emulation.setDeviceMetricsOverride', { ...size, deviceScaleFactor: 2, mobile: false })
     await expect.poll(drawn).toBeCloseTo(2, 1)
     await cdp.send('Emulation.clearDeviceMetricsOverride')
+    await reader.close()
+  })
+
+  test('has its photographs as they were printed on a dark paper, and its drawings turned over with the text', async () => {
+    const reader = await open('Photographs')
+    /** what is painted at a point of the page, as shares of it */
+    const painted = async (across: number, down: number): Promise<number[]> => {
+      const { left, top, right, bottom } = await shown(reader, 1)
+      // (of the whole window: a picture of a part of it has pdf.js fit the page anew)
+      const png = await reader.screenshot({ scale: 'css' })
+      return reader.evaluate(
+        async ([data, x, y]) => {
+          const img = new Image()
+          img.src = `data:image/png;base64,${data}`
+          await img.decode()
+          const ctx = document.createElement('canvas').getContext('2d')!
+          ctx.drawImage(img, -x, -y)
+          return [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3)
+        },
+        [png.toString('base64'), Math.round(left + across * (right - left)), Math.round(top + down * (bottom - top))] as const
+      )
+    }
+    const [photo, drawing, paper] = [[160 / 595, 242 / 842], [470 / 595, 242 / 842], [0.5, 0.9]] as [number, number][]
+    await expect.poll(() => painted(...photo)).toEqual([200, 120, 40])
+    await set({ background: 'dark' })
+    await expect.poll(async () => Math.max(...(await painted(...paper)))).toBeLessThan(60)
+    // (dimmed a little, as an EPUB's pictures are on a dark paper: it was blue)
+    for (const [i, value] of [200, 120, 40].entries()) await expect.poll(async () => Math.abs((await painted(...photo))[i] - value)).toBeLessThan(32)
+    expect(Math.max(...(await painted(...drawing)))).toBeLessThan(60)
+    await set({ background: 'light' })
+    await expect.poll(() => painted(...photo)).toEqual([200, 120, 40])
     await reader.close()
   })
 

@@ -1920,6 +1920,16 @@
 .pdf-tint-dark .pdfViewer .page .canvasWrapper {
   filter: invert(0.88) hue-rotate(180deg);
 }
+/* (its photographs are turned back: pdf-photos.ts) */
+.pdf-photos {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.pdf-photos > div {
+  position: absolute;
+  backdrop-filter: hue-rotate(180deg) invert(1) contrast(1.316) brightness(0.88);
+}
 .pdf-tint-dark .pdfViewer .page {
   box-shadow: 0 2px 14px rgba(0, 0, 0, 0.45);
 }
