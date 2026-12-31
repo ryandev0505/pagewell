@@ -1,6 +1,6 @@
 import { DOMParser } from '@xmldom/xmldom'
 import { describe, expect, it } from 'vitest'
-import { chapterStartAt, Drawn, firstDrawn, MOST_START_PIECES, sectionPage, targetIn } from '../src/renderer/src/reader/engine/chapter-starts'
+import { chapterStartAt, Drawn, firstDrawn, leftAtTheEnd, MOST_START_PIECES, sectionPage, targetIn } from '../src/renderer/src/reader/engine/chapter-starts'
 
 /** A chapter's document as a page lays it out: each element's box is in its data-at (left,top,width,height). */
 function chapter(body: string): Document {
@@ -18,6 +18,20 @@ function drawnAt(node: Node, letter?: number): Drawn | undefined {
   const [left, top, width, height] = at.split(',').map(Number)
   return { left, top, width, height }
 }
+
+describe('leftAtTheEnd', () => {
+  const left = (body: string): boolean => leftAtTheEnd(chapter(body).getElementById('a')!)
+
+  it('is an anchor with nothing drawn in it or after it in its file', () => {
+    expect(left('<p>the end of a chapter</p><p><a id="a"/></p><div>\n <br/></div>')).toBe(true)
+    for (const after of ['<h2>The next</h2>', '<div><img src="p.png"/></div>']) expect(left(`<p>before</p><a id="a"/>${after}`)).toBe(false)
+    expect(left('<p>before</p><h2 id="a">A last heading</h2>')).toBe(false)
+    // something to go to that has no words, or comes after much that is empty
+    for (const after of ['<audio src="a.mp3"/>', '<hr/>', `${'<div><br/></div>'.repeat(300)}<p>text</p>`]) expect(left(`<p><a id="a"/></p>${after}`)).toBe(false)
+    // the way back to a note's mark, at the end of the chapter's last paragraph
+    expect(left('<p>The last words.<sup><a href="n.xhtml#n1">1</a></sup><a id="a"/></p>')).toBe(false)
+  })
+})
 
 describe('targetIn', () => {
   /** (xmldom has no getElementsByName) */

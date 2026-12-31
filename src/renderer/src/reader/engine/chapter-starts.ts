@@ -98,6 +98,24 @@ export function firstDrawn(start: Node, from = 0, drawnAt: DrawnAt = drawnOnPage
   return undefined
 }
 
+/** Elements that are something to go to by themselves, with no words in them. */
+const THINGS: ReadonlySet<string> = new Set([...PICTURES, 'audio', 'object', 'iframe', 'table', 'hr', 'math', 'input', 'button'])
+
+/**
+ * Whether an anchor was left at the end of its file, on a line of its own with nothing in it or
+ * after it, as where Project Gutenberg cuts a long book into files: the heading it is for starts
+ * the next file. (One in a paragraph of text is for that, as the way back to a note's mark is.)
+ */
+export function leftAtTheEnd(anchor: Element): boolean {
+  const root = anchor.ownerDocument!.documentElement
+  const around = anchor.parentNode as Element | null
+  if (around && around.localName !== 'body' && /[^\s\u00ad]/.test(around.textContent ?? '')) return false
+  for (let node: Node | null = anchor; node; node = following(node, root)) {
+    if (node.nodeType === 1 ? THINGS.has((node as Element).localName) : node.nodeType === 3 && /[^\s\u00ad]/.test(node.nodeValue ?? '')) return false
+  }
+  return true
+}
+
 /**
  * Where a chapter starts in its laid-out section, across it (down it, in vertical lines): the
  * first thing drawn at or after the element its contents entry points at, a picture or a
