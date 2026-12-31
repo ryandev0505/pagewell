@@ -22,7 +22,7 @@ import { Highlight, Underline } from 'marks-pane'
 import { firstDrawn, targetIn } from './chapter-starts'
 import { insertedIn } from './dashes'
 import { rawOffset, SHY, visibleOffset } from './hyphenation'
-import { drawInLoaded, fontsLent, returnFonts } from './lent-fonts'
+import { askFor, drawInLoaded, fontsLent, loadMissed, returnFonts } from './lent-fonts'
 import { tokenOffsets } from './text-ranges'
 
 function splitTextNodeIntoRanges(node: Node): Range[] {
@@ -285,7 +285,7 @@ export function lettersOfStyles(rules: Iterable<CSSRule>): string {
  * Loads the faces a chapter's text is set in, every part of it in its own; resolves once they
  * are in. A Chinese chapter needs 70–100 slices of a CJK face: asked for together they arrive
  * in one wave before the page is laid out, instead of in waves while it is, each laying the
- * whole chapter out again (seconds on a long chapter).
+ * whole chapter out again (seconds on a long chapter). What it leaves out is seen to by loadMissed.
  */
 function loadTextFonts(doc: Document | undefined): Promise<unknown> {
   const win = doc?.defaultView
@@ -309,7 +309,7 @@ function loadTextFonts(doc: Document | undefined): Promise<unknown> {
   // and the ellipsis: a Chinese book in a Latin font takes it from a face of its own, 1 em wide,
   // which must not arrive after the page is placed (themes.ts)
   const added = '…' + Array.from(doc.styleSheets, (sheet) => lettersOfStyles([{ styleSheet: sheet } as unknown as CSSRule])).join('')
-  return Promise.all([...wanted].map(([font, letters]) => doc.fonts.load(font, [...letters].join('') + added).catch(() => [])))
+  return askFor(doc, Array.from(wanted, ([font, letters]) => [font, [...letters].join('') + added]))
 }
 
 /**
@@ -449,6 +449,7 @@ function patchPlaceAfterFonts(): void {
         // (scrolled, its text has been drawn meanwhile)
         .then(() => doc && !isHeld(doc) && drawInLoaded(doc))
         .finally(() => layOutText(doc))
+        .then(() => doc && loadMissed(doc))
       await fontsSettled(doc?.fonts, nextFrameOrSoon, Promise.race([loading, gone]))
       if (this.takenAway) return this
       // (fonts that never came were given up)
