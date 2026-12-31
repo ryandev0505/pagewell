@@ -281,6 +281,53 @@ export function lettersOfStyles(rules: Iterable<CSSRule>): string {
   return letters
 }
 
+/** Text of a weight that no element has: the first letter or line of one, what is put before or after it, a link pointed at. */
+export interface WeightedPart {
+  /** the elements it is of */
+  selector: string
+  weight: string
+  /** how much of their text it is, at most: none of what is put in, whose letters the style sheets have (lettersOfStyles) */
+  letters: number
+}
+
+/** How much of an element's text is its first line, in the widest window, or a link's. */
+const LINE_LETTERS = 120
+const PARTS: [RegExp, number][] = [
+  [/::?(before|after)\b|::marker\b/, 0],
+  [/::?first-letter\b/, 4],
+  [/::?first-line\b|:(hover|focus(-visible|-within)?|active|target)\b/, LINE_LETTERS]
+]
+
+/**
+ * The parts to which a chapter's style sheets give a weight of their own, which the weights of its
+ * elements don't tell of: the usual ones. (What these leave out is found once the chapter is laid
+ * out (loadMissed), but it is laid out again for it then, which takes a long one half a second.)
+ */
+export function weightedParts(rules: Iterable<CSSRule>, inScheme = false): WeightedPart[] {
+  const parts: WeightedPart[] = []
+  for (const rule of rules) {
+    const { style, selectorText, cssRules, styleSheet } = rule as Partial<CSSStyleRule & CSSImportRule>
+    const said = style?.getPropertyValue('font-weight') ?? ''
+    // (of regular text, which is what nearly all of it is)
+    const weight = { bolder: '700', lighter: '100' }[said] ?? said
+    if (selectorText && /^(normal|bold|\d+)$/.test(weight)) {
+      for (const one of selectorText.split(/,(?![^()]*\))/)) {
+        const [, letters] = PARTS.find(([is]) => is.test(one)) ?? []
+        const selector = PARTS.reduce((rest, [is]) => rest.replace(new RegExp(is, 'g'), ''), one).trim()
+        if (letters !== undefined || inScheme) parts.push({ selector: selector || '*', weight, letters: letters ?? Infinity })
+      }
+    }
+    try {
+      const inner = cssRules ?? styleSheet?.cssRules
+      // (what the light or the dark makes lighter or bolder: the app can change to it with the chapter open)
+      if (inner?.length) parts.push(...weightedParts(Array.from(inner), inScheme || /prefers-color-scheme/.test((rule as Partial<CSSMediaRule>).media?.mediaText ?? '')))
+    } catch {
+      // (a sheet whose rules may not be read)
+    }
+  }
+  return parts
+}
+
 /**
  * Loads the faces a chapter's text is set in, every part of it in its own; resolves once they
  * are in. A Chinese chapter needs 70–100 slices of a CJK face: asked for together they arrive
@@ -291,8 +338,8 @@ function loadTextFonts(doc: Document | undefined): Promise<unknown> {
   const win = doc?.defaultView
   if (!doc?.fonts || !doc.body || !win) return Promise.resolve()
   const wanted = new Map<string, Set<string>>()
-  const want = (style: CSSStyleDeclaration, text: string): void => {
-    const font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
+  const want = (style: CSSStyleDeclaration, text: string, weight = style.fontWeight): void => {
+    const font = `${style.fontStyle} ${weight} ${style.fontSize} ${style.fontFamily}`
     const letters = wanted.get(font) ?? new Set()
     wanted.set(font, letters)
     for (const letter of text) letters.add(letter)
@@ -306,9 +353,17 @@ function loadTextFonts(doc: Document | undefined): Promise<unknown> {
     if (node.parentElement !== within) style = win.getComputedStyle((within = node.parentElement))
     want(style!, text)
   }
+  const sheets = Array.from(doc.styleSheets, (sheet) => ({ styleSheet: sheet }) as unknown as CSSRule)
+  for (const { selector, weight, letters } of weightedParts(sheets)) {
+    try {
+      for (const el of doc.body.parentElement!.querySelectorAll(selector)) want(win.getComputedStyle(el), (el.textContent ?? '').trimStart().slice(0, letters), weight)
+    } catch {
+      // (a selector that is none without its part)
+    }
+  }
   // and the ellipsis: a Chinese book in a Latin font takes it from a face of its own, 1 em wide,
   // which must not arrive after the page is placed (themes.ts)
-  const added = '…' + Array.from(doc.styleSheets, (sheet) => lettersOfStyles([{ styleSheet: sheet } as unknown as CSSRule])).join('')
+  const added = '…' + lettersOfStyles(sheets)
   return askFor(doc, Array.from(wanted, ([font, letters]) => [font, [...letters].join('') + added]))
 }
 

@@ -151,6 +151,32 @@ describe('importsArrived', () => {
   })
 })
 
+describe('weightedParts', () => {
+  const rule = (selectorText: string, weight: string): CSSRule => ({ selectorText, style: { getPropertyValue: (name: string) => (name === 'font-weight' ? weight : '') } }) as unknown as CSSRule
+  const group = (...cssRules: CSSRule[]): CSSRule => ({ cssRules }) as unknown as CSSRule
+
+  it('are the letters, lines and labels a style sheet makes bold or light, and what is so when it is pointed at', async () => {
+    const { weightedParts } = await import('../src/renderer/src/reader/engine/epub-patches')
+    const of = (selector: string, weight = 'bold'): unknown[] => weightedParts([rule(selector, weight)]).map((part) => [part.selector, part.weight, part.letters])
+    expect(of('p::first-letter')).toEqual([['p', 'bold', 4]])
+    expect(of('p.lead:first-line', '700')).toEqual([['p.lead', '700', 120]])
+    expect(of('.note::before, li::marker', '300')).toEqual([['.note', '300', 0], ['li', '300', 0]])
+    expect(of('a:hover, a:focus-visible', 'bolder')).toEqual([['a', '700', 120], ['a', '700', 120]])
+    expect(of('a:hover::after', 'lighter')).toEqual([['a', '100', 0]])
+    expect(of('::first-letter')).toEqual([['*', 'bold', 4]])
+    expect(of('h1::first-letter', 'normal')).toEqual([['h1', 'normal', 4]])
+    expect(of('p:is(.a, .b)::before')).toEqual([['p:is(.a, .b)', 'bold', 0]])
+    // in a media query, or a sheet it imports; one that may not be read
+    expect(weightedParts([group(group(rule('p::before', 'bold'))), { styleSheet: { get cssRules() { throw new Error('SecurityError') } } } as never])).toHaveLength(1)
+    // what the dark makes lighter, and in an open chapter only then: all of its text
+    const media = (mediaText: string): CSSRule => ({ cssRules: [rule('body', '300')], media: { mediaText } }) as unknown as CSSRule
+    expect(weightedParts([media('(prefers-color-scheme: dark)')])).toEqual([{ selector: 'body', weight: '300', letters: Infinity }])
+    expect(weightedParts([media('(min-width: 30em)')])).toEqual([])
+    // elements tell of their own weight, and other parts have that of their element
+    for (const [selector, weight] of [['h1', 'bold'], ['p:first-child', 'bold'], ['.before', 'bold'], ['p::before', ''], ['p::before', 'inherit'], ['p::before', 'var(--weight)']]) expect(of(selector, weight)).toEqual([])
+  })
+})
+
 describe('lettersOfStyles', () => {
   /** A rule of a style sheet with these properties, or a group with these rules. */
   const rule = (values: Record<string, string>): CSSRule => ({ style: { getPropertyValue: (name: string) => values[name] ?? '' } }) as unknown as CSSRule
