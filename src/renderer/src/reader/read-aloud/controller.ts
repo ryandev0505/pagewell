@@ -67,6 +67,8 @@ const MOST_QUEUED = 12
 const BAR_COVER = 76
 /** how long a page turn of reading aloud may take before the rest goes on without it */
 const TURN_LIMIT = 4000
+/** how often the next chapter is turned to, at most, while the book is laid out anew again and again */
+const MOST_TURNS = 10
 /** how often the place read aloud is written to the book's data while reading on */
 const SAVE_EVERY = 15_000
 
@@ -187,6 +189,9 @@ class ReadAloudController {
     this.silence()
     useReadAloud.setState({ phase: 'starting' })
     const place = engine.pagesInView()
+    // (its chapter may not be on the screen: laid out anew just as it was turned to, the book went back)
+    if ('cfi' in from) await this.open(engine, spineOf(from.cfi), token)
+    if (token !== this.starting) return
     // a page with nothing to read (a picture, the end of a chapter): the chapters after it
     const found = this.findStart(engine, from) ?? (place ? await this.findAfter(engine, place.start.index, token) : null)
     if (token !== this.starting) return
@@ -264,7 +269,7 @@ class ReadAloudController {
       const shown = engine.shownSections().some((s) => s.index === next)
       if (!shown && !(await engine.sectionHasText(next))) continue
       if (token !== this.starting) return null
-      const view = await this.open(engine, next)
+      const view = await this.open(engine, next, token)
       if (token !== this.starting) return null
       if (!view) continue
       const chapter = readChapter(view.document, view.index)
@@ -327,9 +332,7 @@ class ReadAloudController {
     if (!engine) return
     // a sleep timer that ran out while paused has done its work: it doesn't pause again
     if (sleep?.kind === 'minutes' && Date.now() >= sleep.until) this.setSleep(null)
-    // (just being laid out anew, the page isn't there: it is gone on with all the same, and marked once it is)
-    const awaited = !this.strayed && !!this.chapter && !this.shownView(this.chapter.section)
-    if (!awaited && (!this.refresh() || !this.inView(this.index))) {
+    if (!this.refresh() || !this.inView(this.index)) {
       void this.start(this.startAgain())
       return
     }
@@ -363,7 +366,7 @@ class ReadAloudController {
       for (let section = engine.sectionBeside(chapter.section, -1); section >= 0; section = engine.sectionBeside(section, -1)) {
         if (!engine.shownSections().some((s) => s.index === section) && !(await engine.sectionHasText(section))) continue
         if (token !== this.starting) return
-        const view = await this.open(engine, section)
+        const view = await this.open(engine, section, token)
         if (token !== this.starting) return
         if (!view) continue
         const before = readChapter(view.document, view.index)
@@ -537,16 +540,19 @@ class ReadAloudController {
   }
 
   /** A section on the screen, turned to when it isn't (a picture-only one is turned past). */
-  private async open(engine: EpubEngine, section: number): Promise<ShownSection | null> {
-    const shown = this.shownView(section)
-    if (shown) return shown
-    this.moving = true
-    const opening = engine.openSection(section).catch(() => false)
-    const opened = await inTime(opening, TURN_LIMIT)
-    this.moving = false
-    this.movedAt = Date.now()
-    // late (a window that draws no frames): the section is turned to all the same, once it draws
-    if (!(opened === 'late' ? await opening : opened)) return null
+  private async open(engine: EpubEngine, section: number, token: number): Promise<ShownSection | null> {
+    // (laid out anew meanwhile, the book is back at the place before it: it is turned to again)
+    for (let tries = 0; tries < MOST_TURNS && token === this.starting; tries++) {
+      const shown = this.shownView(section)
+      if (shown) return shown
+      this.moving = true
+      const opening = engine.openSection(section).catch(() => false)
+      const opened = await inTime(opening, TURN_LIMIT)
+      this.moving = false
+      this.movedAt = Date.now()
+      // late (a window that draws no frames): the section is turned to all the same, once it draws
+      if (!(opened === 'late' ? await opening : opened)) return null
+    }
     return this.shownView(section) ?? null
   }
 
@@ -713,8 +719,10 @@ class ReadAloudController {
     const went = place !== this.lastPlace
     this.lastPlace = place
     const byReader = !!epub()?.readerMoving
-    if (phase === 'playing' && this.chapter && !known && !byReader && this.shownView(this.chapter.section)) {
-      // the page shows other sentences than it did (a book can leave some out on a narrow one): on from the place kept
+    const elsewhere = went && !this.shownView(this.chapter?.section ?? -1)
+    if (phase === 'playing' && !known && !byReader && !elsewhere && !this.moving && !this.searching) {
+      // laid out anew, the book is back in the chapter before, or the page shows other sentences
+      // than it did (a book can leave some out on a narrow one): on from the place kept
       return void this.start(this.startAgain())
     }
     const s = this.chapter?.sentences[this.index]
