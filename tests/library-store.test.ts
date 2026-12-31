@@ -24,6 +24,18 @@ function file(name: string, content: string): string {
 }
 
 describe('LibraryStore', () => {
+  it('has an author for every book, if only as nothing: one named by no file, or saved without by an earlier version', async () => {
+    const store = new LibraryStore(dir)
+    const { added } = await store.importFiles([file('夜行.txt', '他推開門')])
+    store.updateBook(added[0].id, { author: undefined, title: undefined, language: 'zh', metadataReady: true })
+    expect(store.getBook(added[0].id)).toMatchObject({ title: '夜行', author: '', language: 'zh' })
+    store.flushLibrary()
+    const saved = JSON.parse(readFileSync(join(dir, 'library.json'), 'utf8'))
+    delete saved.books[0].author
+    writeFileSync(join(dir, 'library.json'), JSON.stringify(saved))
+    expect(new LibraryStore(dir).getBook(added[0].id)).toMatchObject({ title: '夜行', author: '' })
+  })
+
   it('imports supported files, rejects others and detects duplicates', async () => {
     const store = new LibraryStore(dir)
     const a = file('My Book.epub', 'epub-bytes')

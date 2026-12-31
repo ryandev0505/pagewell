@@ -671,7 +671,9 @@ export class LibraryStore {
         .filter(isBookRecord)
         .filter((b) => !(b as { storeOnly?: boolean }).storeOnly)
         // (free-book samples are gone: a sample from 1.8 is a whole book now)
-        .map(withoutSampleMark),
+        .map(withoutSampleMark)
+        // (a .txt that names no author was saved without one up to 1.10: its Edit info window failed)
+        .map((b) => (typeof b.author === 'string' ? b : { ...b, author: '' })),
       collections: (Array.isArray(parsed!.collections) ? parsed!.collections : []).filter(isCollection),
       settings: mergeSettings(parsed!.settings, this.defaultLanguage),
       stats: parseStats(parsed!.stats),
@@ -2042,6 +2044,8 @@ export class LibraryStore {
     for (const key of EDITABLE_BOOK_FIELDS) {
       if (!(key in patch)) continue
       const value = patch[key]
+      // (a book always has these, if only as nothing: the windows show them as they are)
+      if ((key === 'title' || key === 'author') && typeof value !== 'string') continue
       const longest = LONGEST_TEXT[key]
       // (a character of two halves is not cut in two)
       const kept = typeof value === 'string' && longest ? value.slice(0, longest).replace(/[\ud800-\udbff]$/, '') : value
