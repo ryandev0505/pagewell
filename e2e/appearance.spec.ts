@@ -162,3 +162,51 @@ test('justified text leaves the lines that the book centres or sets to the right
     await app.close()
   }
 })
+
+// The text size did nothing in a book that gives its type in points or pixels.
+test('the text size sets the type of a book that gives it in points, pixels or by name', async () => {
+  const { app, library } = await launchApp()
+  try {
+    const zip = new JSZip()
+    zip.file('mimetype', 'application/epub+zip', { compression: 'STORE' })
+    zip.file('META-INF/container.xml', '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="c.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
+    zip.file('c.opf', '<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="i"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="i">points</dc:identifier><dc:title>In Points</dc:title><dc:language>en</dc:language></metadata><manifest><item id="c" href="c.xhtml" media-type="application/xhtml+xml"/><item id="s" href="s.css" media-type="text/css"/><item id="m" href="m.css" media-type="text/css"/><item id="n" href="n.xhtml" properties="nav" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c"/></spine></package>')
+    zip.file('n.xhtml', '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><body><nav epub:type="toc"><ol><li><a href="c.xhtml">One</a></li></ol></nav></body></html>')
+    zip.file('s.css', '@import "m.css"; p { font-size: 12pt; line-height: 18pt } .name { font-size: large !important } text { font-size: 10px }')
+    zip.file('m.css', '@media all { .deep { font-size: 20px } }')
+    const lines: [id: string, line: string][] = [
+      ['points', '<p id="points">Words <b id="within" style="font-size: 0.5em">half</b> as large.</p>'],
+      ['name', '<p id="name" class="name">Large.</p>'],
+      ['deep', '<p id="deep" class="deep">From a sheet in a sheet.</p>'],
+      ['own', '<p id="own" style="font-size: 10px">Its own.</p>'],
+      ['font', '<div><font id="font" size="5">An old one.</font></div>'],
+      ['em', '<div id="em">Of no size.</div>'],
+      ['drawn', '<svg xmlns="http://www.w3.org/2000/svg" width="90" height="30"><text id="drawn" y="20">A drawing</text></svg>']
+    ]
+    zip.file('c.xhtml', `<html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><title>One</title><link rel="stylesheet" type="text/css" href="s.css"/></head><body>${lines.map(([, line]) => line).join('')}</body></html>`)
+    const file = join(mkdtempSync(join(tmpdir(), 'pagewell-points-')), 'points.epub')
+    writeFileSync(file, await zip.generateAsync({ type: 'nodebuffer' }))
+    await library.evaluate((file) => window.folio.importFiles([file]), file)
+    await expect.poll(() => library.evaluate(async () => (await window.folio.getLibrary()).books[0]?.metadataReady)).toBe(true)
+    const reader = await openReader(app, library, 'In Points')
+    await reader.waitForFunction(() => (window as any).__folioReader?.useReader.getState().relocation)
+    const sizes = (): Promise<Record<string, number>> =>
+      reader.evaluate(
+        (ids) => {
+          const view = (window as any).__folioReader.getEngine().rendition?.manager?.views?.all().find((v: any) => v.contents)
+          if (!view) return {}
+          const style = (id: string): CSSStyleDeclaration => view.contents.window.getComputedStyle(view.contents.document.getElementById(id))
+          const px = (value: string): number => Math.round(parseFloat(value) * 10) / 10
+          return { ...Object.fromEntries(ids.map((id) => [id, px(style(id).fontSize)])), lines: px(style('points').lineHeight) }
+        },
+        [...lines.map(([id]) => id), 'within']
+      )
+    // (at 100% the reader's text is 19.2px, for the 16px that a book's sizes are of)
+    const at100 = { points: 19.2, within: 9.6, lines: 28.8, name: 21.6, deep: 24, own: 12, font: 28.8, em: 19.2, drawn: 10 }
+    await expect.poll(sizes).toEqual(at100)
+    await library.evaluate(() => window.folio.updateSettings({ reader: { fontSize: 150 } } as never))
+    await expect.poll(sizes).toEqual({ ...Object.fromEntries(Object.entries(at100).map(([id, px]) => [id, Math.round(px * 15) / 10])), drawn: 10 })
+  } finally {
+    await app.close()
+  }
+})

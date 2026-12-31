@@ -47,6 +47,7 @@ import { cfiOfLetter, placeOfCfi, rangeOf } from './reader-place'
 import { ShownText } from './search-text'
 import { placeMarks } from './placing'
 import { type ChapterText, pointAt } from './quotes'
+import { scaleTypeSizes } from './type-sizes'
 import {
   bookFontCss,
   buildEpubCss,
@@ -916,6 +917,7 @@ export class EpubEngine implements ReaderEngine {
     }
     style.textContent = this.chapterCss(doc, css)
     if (this.opts.fixedLayout) return
+    scaleTypeSizes(doc, STYLE_ID)
     doc.documentElement.style.setProperty(PAGE_HEIGHT_VAR, `${this.opts.container.clientHeight}px`)
     const onePicture = isImagePage(doc)
     // (whether its few words are seen is told from the page laid out)
