@@ -16,7 +16,7 @@ import {
   writeFileSync
 } from 'fs'
 import { open, readdir, readFile, rm, stat, writeFile } from 'fs/promises'
-import { basename, join } from 'path'
+import { basename, join, relative } from 'path'
 import {
   BOOK_FILE_MISSING,
   BookDataIssue,
@@ -40,6 +40,7 @@ import {
 } from './library-files'
 import { booksInFolder, copyWhole, firstLine, MAX_FOLDER_FILES, refusalOf, SAVE_EVERY_FILES } from './import-files'
 import { isReadable, ZippedBooks } from './zipped-books'
+import { areNotes, comicsIn, type FolderComic, isOfPictures, zipComic } from './comic-folder'
 import { mergeBookData, notesSince } from './book-data-merge'
 import { bookKind } from './book-kind'
 import { atOnce, inTurns } from './in-turns'
@@ -1700,8 +1701,8 @@ export class LibraryStore {
     paths: string[],
     reject: (path: string, reason: ImportRejectReason) => void,
     onCapped: () => void
-  ): Promise<string[]> {
-    const files: string[] = []
+  ): Promise<(string | (FolderComic & { infos: string[] }))[]> {
+    const files: (string | (FolderComic & { infos: string[] }))[] = []
     for (const path of paths) {
       let folder = false
       try {
@@ -1719,10 +1720,17 @@ export class LibraryStore {
       }
       try {
         const found = await booksInFolder(path)
-        files.push(...found.files)
+        // (pictures beside books are their covers; a note beside pictures is about them)
+        const comic = isOfPictures(path, found) && found.files.every((file) => formatFromPath(file) === 'txt') && (await areNotes(path, found.files, found.pictures))
+        if (comic) {
+          for (const one of comicsIn(path, found.pictures)) {
+            const at = relative(path, one.folder).replaceAll('\\', '/')
+            files.push({ ...one, infos: found.infos.filter((name) => !at || name.startsWith(`${at}/`)).map((name) => (at ? name.slice(at.length + 1) : name)) })
+          }
+        } else files.push(...found.files)
         // a subfolder that can't be read is said so; the rest of the folder is still added
         for (const sub of found.unreadable) reject(sub.path, fileErrorReason(sub.code))
-        if (!found.files.length && !found.unreadable.length) reject(path, found.pictures ? 'pictureFolder' : 'noBooks')
+        if (!comic && !found.files.length && !found.unreadable.length) reject(path, found.pictures.length ? 'pictureFolder' : 'noBooks')
         if (found.capped) onCapped()
       } catch (err) {
         reject(path, fileErrorReason(errorCode(err)))
@@ -1743,14 +1751,25 @@ export class LibraryStore {
   /**
    * The files to add, one at a time: of a zip of books that the reader chose, those in it, and
    * where each was. (One that is only in a folder they chose is passed over, as a folder of
-   * downloads has many.)
+   * downloads has many.) A folder of pictures is a comic, or several.
    */
   private async *filesToAdd(paths: string[], reject: (path: string, reason: ImportRejectReason) => void, onCapped: () => void): AsyncGenerator<{ path: string; from: string }> {
     const refuse = (path: string, err: unknown): void => {
-      console.error('Could not take a book out of its zip', path, err)
+      console.error('Could not get a book ready to be added', path, err)
       reject(path, fileErrorReason(errorCode(err)))
     }
     for (const path of await this.bookFilesOf(paths, reject, onCapped)) {
+      if (typeof path !== 'string') {
+        const comic = await zipComic(path, path.infos).catch((err) => refuse(path.folder, err))
+        if (comic === null) reject(path.folder, 'picturesTooLarge')
+        if (!comic) continue
+        try {
+          yield { path: comic.path, from: path.folder }
+        } finally {
+          await comic.remove()
+        }
+        continue
+      }
       let zip: Awaited<ReturnType<typeof ZippedBooks.open>> = null
       try {
         if (paths.includes(path) && /\.zip$/i.test(path)) zip = await ZippedBooks.open(path, this.state.settings.language === 'zh-CN')

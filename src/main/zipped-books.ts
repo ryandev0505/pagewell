@@ -18,13 +18,13 @@ export const LIMITS = { books: 500, book: 1024 ** 3, text: 64 * 1024 ** 2, all: 
 
 /** A text as long as this is what its zip is for, whatever comes with it; one shorter than the other may be a word about it. */
 const NOVEL = 50 * 1024
-const SHORT = 4 * 1024
+export const SHORT = 4 * 1024
 const NUMBERED = /\d|^第/
 // (digits are taken all at once: a name with many would otherwise be tried in every way they can be split)
-const ABOUT = /^((read[ _-]?me|licen[cs]e|copying|change[ _-]?log|notice|install(ation)?)([ _.-]?(zh|cn|tw|hk|en|eng|first|1st|\d+(?!\d)))*|讀我|读我|.{0,4}(說明|说明|須知|须知|必讀|必读|聲明|声明))$/i
+export const ABOUT = /^((read[ _-]?me|licen[cs]e|copying|change[ _-]?log|notice|install(ation)?)([ _.-]?(zh|cn|tw|hk|en|eng|first|1st|\d+(?!\d)))*|讀我|读我|.{0,4}(說明|说明|須知|须知|必讀|必读|聲明|声明))$/i
 const PROGRAM = /\.(exe|dll|msi|bat|cmd|ps1|js|jar|py|apk|so|dylib)$/i
 const hasProgram = (files: { name: string }[]): boolean => files.some((f) => PROGRAM.test(f.name))
-const COVER = /^(cover|folder|封面)\.[^.]+$/i
+export const COVER = /^(cover|folder|封面)\.[^.]+$/i
 /** A whole book by itself; a PDF, a sound or a text can also be what comes with a comic, or with a program. */
 const WHOLE: (BookFormat | null)[] = ['epub', 'mobi', 'fb2', 'comic']
 /** Pictures beside books that are more than their covers: a few drawings, what else their giver has. */
@@ -166,7 +166,8 @@ export function fileNameFor(name: string): string {
   return `${/^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$/i.test(stem) || !stem ? `_${stem}` : stem}${extension}`
 }
 
-const FOLDER = 'pagewell-unzip-'
+/** How the folders for books on their way into the library begin (sweepUnzipped). */
+export const UNZIP_FOLDER = 'pagewell-unzip-'
 /** Whether a book is compressed in one of the two ways that are read. */
 export const isReadable = ({ entry }: ZippedBook): boolean => entry.method === 0 || entry.method === 8
 
@@ -218,7 +219,7 @@ export class ZippedBooks {
   /** Takes a book out, in the place of the one before. */
   async take(book: ZippedBook): Promise<string> {
     await this.drop()
-    this.folder = await mkdtemp(join(tmpdir(), FOLDER))
+    this.folder = await mkdtemp(join(tmpdir(), UNZIP_FOLDER))
     const to = join(this.folder, fileNameFor(book.name))
     await this.zip.extract(book.entry, to)
     return to
@@ -239,7 +240,7 @@ export class ZippedBooks {
 /** Removes what an app that ended in the middle has left; not what another one may be busy with. */
 export async function sweepUnzipped(olderThan = Date.now() - 24 * 60 * 60_000): Promise<void> {
   for (const name of await readdir(tmpdir()).catch(() => [])) {
-    if (!name.startsWith(FOLDER)) continue
+    if (!name.startsWith(UNZIP_FOLDER)) continue
     const folder = join(tmpdir(), name)
     const info = await stat(folder).catch(() => null)
     if (info?.isDirectory() && info.mtimeMs < olderThan) await rm(folder, { recursive: true, force: true }).catch(() => undefined)

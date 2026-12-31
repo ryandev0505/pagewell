@@ -15,6 +15,7 @@ const REASON_LABELS: Record<ImportRejectReason, I18nKey> = {
   noPictures: 'reasonNoPictures',
   archive: 'reasonArchive',
   pictureFolder: 'reasonPictureFolder',
+  picturesTooLarge: 'reasonPicturesTooLarge',
   ticket: 'reasonTicket',
   empty: 'reasonEmpty',
   zipNoBooks: 'reasonZipNoBooks',

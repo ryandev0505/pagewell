@@ -1,6 +1,6 @@
-// Comics (CBZ, and a ZIP of pictures) and FB2 books: added, opened, read, and opened again.
+// Comics (CBZ, and a ZIP or a folder of pictures) and FB2 books: added, opened, read, and opened again.
 import { expect, Page, test } from '@playwright/test'
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import JSZip from 'jszip'
@@ -307,6 +307,28 @@ await library.locator('.chip-group .chip', { hasText: '漫畫' }).click()
     await expect.poll(async () => (await pictures(reader)).length).toBe(2)
     await close(reader)
   })
+})
+
+test('a folder of pictures is added as a comic, the folders in it its chapters, and is known when it comes again', async () => {
+  const folder = join(dir, 'Paper Moon')
+  for (const entry of Object.values((await JSZip.loadAsync(readFileSync(join(FIXTURES, 'paper-moon.zip')))).files)) {
+    if (entry.dir) mkdirSync(join(dir, entry.name), { recursive: true })
+    else writeFileSync(join(dir, entry.name), await entry.async('nodebuffer'))
+  }
+  const opened = await launchApp()
+  try {
+    expect((await addFiles(opened, [folder])).rejected).toEqual([])
+    expect(await bookFrom(opened, 'Paper Moon')).toMatchObject({ title: 'Paper Moon', format: 'comic', hasCover: true })
+    expect(await addFiles(opened, [folder])).toMatchObject({ added: [], duplicates: [{ title: 'Paper Moon' }] })
+
+    const reader = await openFile(opened, 'Paper Moon')
+    await reader.evaluate(() => (window as any).__folioReader.getEngine().goToPage(4))
+    await placeAt(reader, 4)
+    expect((await pictures(reader)).every((page) => page.loaded)).toBe(true)
+    await expect(reader.getByText('Chapter 10').first()).toBeVisible()
+  } finally {
+    await opened.app.close()
+  }
 })
 
 test('a comic removed from the library while it is read: its window goes first, and its file with it', async () => {

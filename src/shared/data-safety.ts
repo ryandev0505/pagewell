@@ -19,6 +19,7 @@ export type ImportRejectReason =
   | 'noPictures'
   | 'archive'
   | 'pictureFolder'
+  | 'picturesTooLarge'
   | 'ticket'
   | 'empty'
   | 'zipNoBooks'
