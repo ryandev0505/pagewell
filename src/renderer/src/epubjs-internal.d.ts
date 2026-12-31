@@ -4,6 +4,11 @@
 declare module 'marks-pane' {
   interface DrawnMark {
     range?: Range | null
+    /** the group of the drawing it is drawn in, and what holds the drawing */
+    element?: SVGGElement | null
+    container?: Element
+    /** the boxes it is drawn over */
+    filteredRanges(): DOMRect[]
     render(): void
   }
   export const Highlight: { prototype: DrawnMark }

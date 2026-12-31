@@ -206,6 +206,69 @@ export function fontsSettled(
   return Promise.race([settled, timeout]).finally(() => clearTimeout(timer))
 }
 
+/**
+ * A mark is drawn over its words, line by line. Of a paragraph wholly in it, marks-pane took the
+ * paragraph's own box for that of its lines, and drew a block as wide as the page.
+ */
+function patchMarkedWords(): void {
+  Highlight.prototype.filteredRanges = function () {
+    return this.range ? wordBoxes(this.range).map(({ box }) => box) : []
+  }
+}
+
+/** The boxes of the words in a range, line by line, and whether they are a reading beside the text (ruby). */
+function wordBoxes(range: Range): { box: DOMRect; reading: boolean }[] {
+  const first = range.startContainer
+  const doc = first.ownerDocument
+  if (!doc) return []
+  const found: { box: DOMRect; reading: boolean }[] = []
+  const words = doc.createRange()
+  const texts = doc.createTreeWalker(range.commonAncestorContainer, NodeFilter.SHOW_TEXT)
+  // (from its first words to its last, and no others: a chapter can be a whole book, with many marks)
+  texts.currentNode = first
+  for (let text = first.nodeType === Node.TEXT_NODE ? first : texts.nextNode(); text; text = texts.nextNode()) {
+    if (range.comparePoint(text, 0) > 0) break
+    if (!range.intersectsNode(text)) continue
+    words.selectNodeContents(text)
+    if (text === first) words.setStart(text, range.startOffset)
+    if (text === range.endContainer) words.setEnd(text, range.endOffset)
+    const reading = !!text.parentElement?.closest('rt, rp')
+    for (const box of words.getClientRects()) if (box.width > 0 && box.height > 0) found.push({ box, reading })
+  }
+  return found
+}
+
+/**
+ * An underline is a line under each line of its words, in its own ink; in vertical lines at their
+ * right, where a reader's marks go in print. marks-pane draws a thin black one, not to be seen on
+ * a dark paper, and a box round the words for a press on them: given the ink, the box had it too.
+ */
+function patchUnderline(): void {
+  const { prototype } = Underline
+  prototype.render = function () {
+    const { element, container, range } = this
+    const doc = range?.startContainer.ownerDocument
+    if (!element || !container || !range || !doc?.defaultView) return
+    const vertical = doc.body && doc.defaultView.getComputedStyle(doc.body).writingMode.startsWith('vertical')
+    element.replaceChildren()
+    const from = element.getBoundingClientRect()
+    const to = container.getBoundingClientRect()
+    const draw = (name: string, attributes: Record<string, number | string>): void => {
+      const el = document.createElementNS('http://www.w3.org/2000/svg', name)
+      for (const [key, value] of Object.entries(attributes)) el.setAttribute(key, String(value))
+      element.append(el)
+    }
+    for (const { box, reading } of wordBoxes(range)) {
+      const [x, y] = [box.left - from.left + to.left, box.top - from.top + to.top]
+      draw('rect', { x, y, width: box.width, height: box.height, fill: 'none', stroke: 'none' })
+      // (the line is under the words, not between them and their readings)
+      if (reading) continue
+      if (vertical) draw('line', { x1: x + box.width - 1, x2: x + box.width - 1, y1: y, y2: y + box.height })
+      else draw('line', { x1: x, x2: x + box.width, y1: y + box.height - 1, y2: y + box.height - 1 })
+    }
+  }
+}
+
 /** The id of the <style> the reader puts in every chapter (its type, colours and fonts). */
 export const READER_STYLE_ID = 'folio-reader-style'
 
@@ -1004,6 +1067,8 @@ export function applyEpubPatches(): void {
   patchNextSpread()
   patchVerticalMoveTo()
   patchSoftHyphenOffsets()
+  patchMarkedWords()
+  patchUnderline()
   patchPlaceAfterFonts()
   patchTakenAwayChapter()
   patchScrollToPlace()
