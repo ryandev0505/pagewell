@@ -803,6 +803,49 @@ input[type='range'].slider:hover::-webkit-slider-thumb {
 .dialog input {
   margin-bottom: 4px;
 }
+.dialog-choices {
+  display: grid;
+  gap: 8px;
+}
+.dialog-choices label {
+  display: flex;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--control-stroke);
+  border-radius: 6px;
+}
+.dialog-choices label:hover {
+  background: var(--control-fill-hover);
+}
+.dialog-choices label:has(input:checked) {
+  border-color: var(--accent);
+}
+.dialog-choices label:has(input:focus-visible) {
+  outline: 2px solid var(--focus-outer);
+  outline-offset: 1px;
+}
+.dialog .dialog-choices input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  margin: 2px 0 0;
+  padding: 0;
+  box-shadow: none;
+  accent-color: var(--accent);
+}
+.dialog-choice-label {
+  display: block;
+  font-weight: 600;
+}
+.dialog-choice-detail {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
 .dialog .dialog-buttons {
   display: flex;
   gap: 8px;

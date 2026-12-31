@@ -16,7 +16,7 @@ function subscribe<T extends unknown[]>(channel: string, cb: (...args: T) => voi
 const api: FolioApi = {
   platform: process.platform,
   getLibrary: () => ipcRenderer.invoke(IPC.getLibrary),
-  importFiles: (paths) => ipcRenderer.invoke(IPC.importFiles, paths ?? null),
+  importFiles: (paths, as) => ipcRenderer.invoke(IPC.importFiles, paths ?? null, as),
   onOpenReport: (cb) => subscribe<[]>(IPC.openReport, cb),
   takeOpenReports: () => ipcRenderer.invoke(IPC.takeOpenReports),
   pathForFile: (file) => webUtils.getPathForFile(file),

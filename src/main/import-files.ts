@@ -1,7 +1,7 @@
 // Adding books: copies that never look whole when they aren't, and the books in a folder.
 import { closeSync, openSync, readSync, type Dirent } from 'fs'
-import { copyFile, readdir, rename, rm } from 'fs/promises'
-import { join } from 'path'
+import { copyFile, readdir, rename, rm, stat } from 'fs/promises'
+import { join, relative } from 'path'
 import { errorCode } from '../shared/data-safety'
 import type { ImportRejectReason } from '../shared/data-safety'
 import { formatOfFile, isOtherComic } from '../shared/types'
@@ -45,15 +45,22 @@ function skippedFolder(name: string): boolean {
   return name.startsWith('.') || name.startsWith('$') || name === 'System Volume Information' || name === 'node_modules'
 }
 
-/** The books found in a folder. */
+/** What is left in a folder by Windows, macOS and those who scan comics. */
+const CLUTTER = /^(\..*|thumbs\.db|desktop\.ini|.*\.(nfo|sfv|md5|url|lnk|json))$/i
+
+/** The books found in a folder, and what else is there. */
 export interface FolderBooks {
   files: string[]
   /** subfolders that couldn't be read, with the error's code */
   unreadable: { path: string; code: string }[]
   /** the folder holds more books than one import takes: the rest were left */
   capped: boolean
-  /** there are pictures in it, as in the folder of a scanned comic */
-  pictures: boolean
+  /** the pictures in it, by their names with the folders they are in */
+  pictures: string[]
+  /** the paths of ComicInfo.xml files, which say what a comic is */
+  infos: string[]
+  /** files that are no books, no pictures, nor clutter */
+  others: number
 }
 
 /**
@@ -63,7 +70,7 @@ export interface FolderBooks {
  * itself not being readable is an error.
  */
 export async function booksInFolder(dir: string, max = MAX_FOLDER_FILES): Promise<FolderBooks> {
-  const found: FolderBooks = { files: [], unreadable: [], capped: false, pictures: false }
+  const found: FolderBooks = { files: [], unreadable: [], capped: false, pictures: [], infos: [], others: 0 }
   const walk = async (folder: string, depth: number): Promise<void> => {
     let entries: Dirent[]
     try {
@@ -83,11 +90,22 @@ export async function booksInFolder(dir: string, max = MAX_FOLDER_FILES): Promis
       } else if (entry.isFile() && isBookFile(entry.name)) {
         if (found.files.length >= max) found.capped = true
         else found.files.push(path)
-      } else if (isPageName(entry.name)) found.pictures = true
+      } else if (isPageName(entry.name)) found.pictures.push(relative(dir, path).replaceAll('\\', '/'))
+      else if (/^ComicInfo\.xml$/i.test(entry.name)) found.infos.push(path)
+      else if (!CLUTTER.test(entry.name)) found.others++
     }
   }
   await walk(dir, 0)
   return found
+}
+
+/** Files in a folder with their sizes, looked up a few at a time. */
+export async function sizesOf(dir: string, names: string[]): Promise<{ name: string; size: number }[]> {
+  const sized: { name: string; size: number }[] = []
+  for (let i = 0; i < names.length; i += 32) {
+    sized.push(...(await Promise.all(names.slice(i, i + 32).map(async (name) => ({ name, size: (await stat(join(dir, name))).size })))))
+  }
+  return sized
 }
 
 const BYTE_ORDER_MARK = new RegExp(`^${String.fromCharCode(0xfeff)}`)

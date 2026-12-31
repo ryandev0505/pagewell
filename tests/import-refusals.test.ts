@@ -23,6 +23,7 @@ describe('what can’t be added', () => {
     const [rar, seven, ticket, word] = [write('漫畫 01.rar'), write('漫畫 02.7Z'), write('URLLink.acsm'), write('小說.docx')]
     const [half, halfZip] = [write('下載一半.epub', ''), write('下載一半.zip', '')]
     write(join('scans', '001.jpg'), PICTURE)
+    write(join('scans', '校對.docx'))
     write(join('nothing', 'notes.docx'))
     const [scans, nothing] = ['scans', 'nothing'].map((name) => join(dir, name))
     const { added, reasons } = await store.importFiles([rar, seven, ticket, word, half, halfZip, scans, nothing])
