@@ -24,6 +24,10 @@ export const JUSTIFIED_ATTR = 'data-folio-justified'
 export const MEASURE_ATTR = 'data-folio-measure'
 /** an element of a horizontal Simplified page with an English apostrophe or single quotation mark in its own text (It’s, ‘good’) */
 export const LATIN_QUOTES_ATTR = 'data-folio-latin-quotes'
+/** a paragraph that the book itself centres or sets to the right: it stays so where the reader justifies the text */
+export const ALIGNED_ATTR = 'data-folio-aligned'
+/** on <html>, once those are known: the text is justified from then on */
+export const ALIGNMENTS_KNOWN_ATTR = 'data-folio-alignments-known'
 /** the leading of a Chinese page's paragraphs, a multiple of their size: headings and poems take whole lines of it */
 export const LEADING_VAR = '--folio-leading'
 /** The least leading Chinese text is set at: a book that sets it closer gets CHINESE_LEADING. */
@@ -55,6 +59,7 @@ export function markPage(doc: Document, opts: PageMarkOptions): void {
   if (!root || !view) return
   const lang = pageLang(opts)
   if (lang && !root.getAttribute('lang') && !root.getAttributeNS(XML_NS, 'lang')) root.setAttribute('lang', lang)
+  if (!root.hasAttribute(ALIGNMENTS_KNOWN_ATTR)) markAligned(doc, view)
   if (!opts.vertical) markInitials(doc, view)
   if (!opts.chinese && !opts.cjk && !opts.vertical) markJustified(doc, view)
   if (!opts.chinese) return
@@ -173,6 +178,17 @@ function markMeasures(doc: Document, view: Window): void {
     const style = view.getComputedStyle(p)
     if (parseFloat(style.marginLeft) === 0 && parseFloat(style.marginRight) === 0) p.setAttribute(MEASURE_ATTR, '')
   }
+}
+
+/**
+ * Marks the paragraphs that the book centres or sets to the right (a dedication, a signature, a
+ * line under a picture), by whatever rule of its own: read once, before the reader's justified
+ * text applies to the chapter, which it does only once these are known (themes.ts).
+ */
+function markAligned(doc: Document, view: Window): void {
+  const aligned = Array.from(doc.getElementsByTagNameNS('*', 'p')).filter((p) => /center|right|end/.test(view.getComputedStyle(p).textAlign))
+  for (const p of aligned) p.setAttribute(ALIGNED_ATTR, '')
+  doc.documentElement.setAttribute(ALIGNMENTS_KNOWN_ATTR, '')
 }
 
 /** Chinese, Japanese or Korean characters. */

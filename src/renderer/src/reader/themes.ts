@@ -3,7 +3,7 @@ import type { ChineseDisplay, HighlightColor, Language, PaperId, ReaderSettings,
 import { isDarkPage, PageColors, PAPER_COLORS, PAPERS, scrollModeOf, TYPE_STYLE_TYPOGRAPHY, TYPE_STYLES } from '@shared/reader-themes'
 import type { I18nKey } from '../lib/i18n'
 import { chineseHeadingCss, chineseParagraphCss, CREDIT_ATTR, HEADING_ATTR, SOFT_BREAK_ATTR } from './chinese-paragraphs'
-import { CHINESE_LEADING, INITIAL_ATTR, JUSTIFIED_ATTR, LATIN_QUOTES_ATTR, LEADING_ATTR, MEASURE_ATTR, PLAIN_ATTR } from './page-marks'
+import { ALIGNED_ATTR, ALIGNMENTS_KNOWN_ATTR, CHINESE_LEADING, INITIAL_ATTR, JUSTIFIED_ATTR, LATIN_QUOTES_ATTR, LEADING_ATTR, MEASURE_ATTR, PLAIN_ATTR } from './page-marks'
 import { cssFamily, installedFamily, installedFont, installedKey, type PageFont } from './installed-fonts'
 import { INK_ATTR, INK_VAR } from './engine/ink-pictures'
 import { NOTE_MARK_ATTR } from './engine/notes'
@@ -1032,7 +1032,7 @@ export function buildEpubCss(
   // them, so a line one short word too long for the measure opened its other spaces to
   // twice their width. Not where the reader sets the word spacing, nor where the book does.
   else if (!chinese) rules.push(`:where([${JUSTIFIED_ATTR}]) { word-spacing: ${JUSTIFIED_WORD_SPACING}em; }`)
-  if (settings.justify) rules.push(`p { text-align: justify !important; }`)
+  if (settings.justify) rules.push(`:where(html[${ALIGNMENTS_KNOWN_ATTR}]) p:where(:not([${ALIGNED_ATTR}])) { text-align: justify !important; }`)
   if (settings.hyphenate) rules.push(`p, li, blockquote { hyphens: auto !important; -webkit-hyphens: auto !important; }`)
   if (settings.cjkSpacing) rules.push(`html { text-autospace: normal; }`)
   if (!scrolled && !settings.vertical) {
