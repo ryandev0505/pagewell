@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cardFileName, cardImageName, clampText, isCardSpec, isQuoteCardSpec, MAX_QUOTE_LENGTH, QuoteCardSpec, ReviewCardSpec } from '../src/shared/quote-card'
+import { cardFileName, cardImageName, clampText, isCardSpec, isQuoteCardSpec, isVerse, MAX_QUOTE_LENGTH, QuoteCardSpec, ReviewCardSpec } from '../src/shared/quote-card'
 import { readingReview } from '../src/shared/review'
 import { chineseNumber, chineseYear, colophonEntries, colophonTitle, hourOfDay, periodHeading, readingTime, typographic } from '../src/renderer/src/card/review-text'
 
@@ -18,13 +18,37 @@ const spec: QuoteCardSpec = {
 
 describe('quote cards', () => {
   it('cut a long quote at a whole character, with an ellipsis', () => {
-    expect(clampText('  a   b \n c ', 10)).toBe('a b c')
+    expect(clampText('  a   b \t c ', 10)).toBe('a b c')
     const long = '一'.repeat(MAX_QUOTE_LENGTH + 20)
     const cut = clampText(long, MAX_QUOTE_LENGTH)
     expect([...cut]).toHaveLength(MAX_QUOTE_LENGTH)
     expect(cut.endsWith('…')).toBe(true)
     // characters outside the Basic Multilingual Plane count as one
     expect(clampText('𠀀'.repeat(5), 3)).toBe('𠀀𠀀…')
+  })
+
+  it('keep the lines of a passage', () => {
+    // a poem set line by line, as the page gives its text
+    expect(clampText('床前明月光，\n疑是地上霜。 \r\n　舉頭望明月，\n低頭思故鄉。\n', 300)).toBe('床前明月光，\n疑是地上霜。\n舉頭望明月，\n低頭思故鄉。')
+    // ...its stanzas stay apart, by one line
+    expect(clampText('a\nb\n\n\n\nc\nd', 300)).toBe('a\nb\n\nc\nd')
+    // paragraphs the page sets apart have a blank line after each: they follow one another
+    expect(clampText('One paragraph.\n\nAnd the next.\n\n\nAnd one more.', 300)).toBe('One paragraph.\nAnd the next.\nAnd one more.')
+    // the ends of lines count: the card's check over IPC counts them too
+    const poem = Array(80).fill('五言詩一句').join('\n')
+    expect([...clampText(poem, MAX_QUOTE_LENGTH)]).toHaveLength(MAX_QUOTE_LENGTH)
+    expect(isQuoteCardSpec({ ...spec, quote: clampText(poem, MAX_QUOTE_LENGTH) })).toBe(true)
+    // (cut at the end of a line, the ellipsis is on that line)
+    expect(clampText('一二三\n四五', 5)).toBe('一二三…')
+  })
+
+  it('tell the lines of a poem from paragraphs', () => {
+    expect(isVerse('床前明月光，\n疑是地上霜。\n舉頭望明月，\n低頭思故鄉。')).toBe(true)
+    expect(isVerse('Shall I compare thee to a summer’s day?\nThou art more lovely and more temperate:\n\nRough winds do shake')).toBe(true)
+    // a paragraph's end, and the one after it; one line alone
+    expect(isVerse('手裡卻緊緊握著一柄斷劍。\n他忽然停住腳步，前方的雪地上，躺著一個人，那是一名女子，約莫十七八歲，臉色蒼白得像紙。')).toBe(false)
+    expect(isVerse('“Which way?”\nAlice waited a little, half expecting to see it again, but it did not appear, and after a minute she walked on.')).toBe(false)
+    expect(isVerse('床前明月光')).toBe(false)
   })
 
   it('accept only a well-formed card over IPC', () => {

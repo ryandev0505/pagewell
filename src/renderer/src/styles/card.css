@@ -56,6 +56,40 @@
   color: var(--label);
 }
 
+/* ------------------------------------------------------------ a quote's lines */
+
+/* those of a poem, or the paragraphs of a passage; a blank one parts a poem's stanzas */
+.qc-line {
+  display: block;
+}
+.qc-line:empty {
+  block-size: 1lh;
+}
+/* a line of a poem too long for the card goes on further in, so each still begins at the edge */
+.verse .qc-quote .qc-line {
+  padding-inline-start: 1.5em;
+  text-indent: -1.5em;
+  text-align: start;
+}
+.verse[data-lines='whole'] .qc-quote .qc-line {
+  white-space: nowrap;
+}
+/* a passage begins where the reader took it from: only the paragraphs after it are set in */
+.prose .qc-quote .qc-line + .qc-line {
+  text-indent: 1.2em;
+}
+.prose .qc-quote:lang(zh) .qc-line + .qc-line {
+  text-indent: 2em;
+}
+/* more lines than the card has room for: one after another */
+.qc-text[data-lines='run-on'] .qc-line {
+  display: inline;
+  padding: 0;
+}
+.qc-text[data-lines='run-on'] .qc-line::before {
+  content: attr(data-gap);
+}
+
 /* ---------------------------------------------------------- quote, vertical */
 
 .qc.vertical .card-frame-inner {
@@ -143,6 +177,15 @@
 }
 .qc.horizontal .qc-text {
   line-height: 1.42;
+}
+/* a poem stands in the middle of the page, its lines even */
+.qc.horizontal .verse {
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto;
+}
+.qc.horizontal .qc-line:empty {
+  block-size: 0.6lh;
 }
 .qc-hang {
   margin-left: -0.42em;

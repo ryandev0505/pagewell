@@ -38,11 +38,28 @@ export interface QuoteCardSpec {
   script?: ChineseScript
 }
 
-/** A quote shortened to whole characters, with an ellipsis when it was longer. */
+/**
+ * A quote shortened to whole characters, with an ellipsis when it was longer. Its lines stay
+ * lines (a poem's, the paragraphs it runs over). A blank one stays only where others follow one
+ * another without, between a poem's stanzas: a page that sets its paragraphs apart has one
+ * after each.
+ */
 export function clampText(text: string, max: number): string {
-  const clean = text.replace(/\s+/g, ' ').trim()
+  const lines = text.split(/\r\n?|\n/).map((line) => line.replace(/\s+/g, ' ').trim())
+  const apart = lines.join('\n').trim().replace(/\n{3,}/g, '\n\n')
+  const clean = /[^\n]\n[^\n]/.test(apart) ? apart : apart.replaceAll('\n\n', '\n')
   const chars = [...clean]
   return chars.length > max ? `${chars.slice(0, max - 1).join('').trimEnd()}…` : clean
+}
+
+/** The longest line of a poem, in ems: a letter takes about half of one, a Chinese character all of it. */
+const VERSE_EMS = 30
+
+/** Whether a quote's lines are a poem's (or an address's, or short speeches): none is as long as a paragraph. */
+export function isVerse(quote: string): boolean {
+  const lines = quote.split('\n')
+  const ems = (line: string): number => [...line].reduce((sum, char) => sum + (char < '\u2e80' ? 0.5 : 1), 0)
+  return lines.length > 1 && lines.every((line) => ems(line) <= VERSE_EMS)
 }
 
 /** Checks a card sent over IPC: known values only, text within its limits. */

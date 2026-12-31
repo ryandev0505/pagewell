@@ -153,7 +153,7 @@ export function CardComposer({ draft }: { draft: CardDraft }): React.JSX.Element
               <section>
                 <Toggle label={t('showSource')} on={showSource} onChange={setShowSource} />
                 {!!draft.note?.trim() && <Toggle label={t('showNote')} on={showNote} onChange={setShowNote} />}
-                {quote !== draft.quote.replace(/\s+/g, ' ').trim() && <p className="rp-hint">{t('quoteTooLong')}</p>}
+                {quote !== clampText(draft.quote, Infinity) && <p className="rp-hint">{t('quoteTooLong')}</p>}
               </section>
             </div>
           </div>

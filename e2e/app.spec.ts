@@ -4607,6 +4607,75 @@ test.describe.serial('Pagewell typesetting of a publisher’s Chinese book', () 
     })
   })
 
+  test('its poems are lines on a quote card too, and one with more than the card has room for runs on', async () => {
+    const { app, library } = ctx
+    const reader = await openReader(app, library, '詩與信')
+    await waitReady(reader)
+    /** Selects a poem whole, on the page. */
+    const choose = (id: string): Promise<string> =>
+      selectWords(
+        reader,
+        (poem) => {
+          for (const frame of document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')) {
+            const el = frame.contentDocument?.getElementById(poem)
+            if (!el) continue
+            const range = frame.contentDocument!.createRange()
+            range.selectNodeContents(el)
+            return range
+          }
+          return null
+        },
+        id
+      )
+    const card = reader.locator('.card-dialog .qc')
+    /** The rows its quote stands in: where each begins, across the card and down it. */
+    const rows = (): Promise<{ words: string[]; across: number; down: number; way?: string; inside: boolean }> =>
+      card.evaluate(async (el) => {
+        await document.fonts.ready
+        const text = el.querySelector<HTMLElement>('.qc-text')!
+        const [box, own] = [el.querySelector('.qc-box')!.getBoundingClientRect(), text.getBoundingClientRect()]
+        const lines = [...el.querySelectorAll<HTMLElement>('.qc-quote .qc-line')]
+        const rects = lines.flatMap((line) => {
+          const range = document.createRange()
+          range.selectNodeContents(line)
+          return [...range.getClientRects()]
+        })
+        const places = (of: (r: DOMRect) => number): number => new Set(rects.map((r) => Math.round(of(r)))).size
+        const inside = own.top >= box.top - 1 && own.bottom <= box.bottom + 1 && own.left >= box.left - 1 && own.right <= box.right + 1
+        return { words: lines.map((line) => line.textContent!), across: places((r) => r.left), down: places((r) => r.top), way: text.dataset.lines, inside }
+      })
+    const turn = (label: string): Promise<void> => reader.locator(`.card-dialog [role="radio"][aria-label="${label}"]`).click()
+
+    expect(await choose('jingyesi')).toBe('床前明月光，\n疑是地上霜。\n舉頭望明月，\n低頭思故鄉。')
+    await reader.click('.sel-actions button:has-text("做成卡片")')
+    const poem = ['床前明月光，', '疑是地上霜。', '舉頭望明月，', '低頭思故鄉。']
+    await expect.poll(rows).toEqual({ words: poem, across: 1, down: 4, way: 'whole', inside: true })
+    await turn('直排')
+    await expect.poll(rows).toEqual({ words: poem, across: 4, down: 1, way: 'whole', inside: true })
+    await reader.keyboard.press('Escape')
+
+    // a highlight has kept its lines as well
+    await choose('jinliu')
+    await reader.locator('.sel-colors button').first().click()
+    await reader.evaluate(() => (window as any).__folioReader.useReader.setState({ notesOpen: true, notesTab: 'notes' }))
+    await reader.locator('.note-card').click({ button: 'right' })
+    await reader.locator('[role=menuitem]', { hasText: '做成卡片' }).click()
+    await expect.poll(async () => (await rows()).words).toEqual(['那河畔的金柳', '是夕陽中的新娘', '波光裡的艷影', '在我的心頭蕩漾'])
+    await reader.keyboard.press('Escape')
+
+    // thirty lines: a square card has no room for them, across or down
+    await reader.evaluate(() => {
+      const quote = Array.from({ length: 30 }, (_, i) => (i % 2 ? '疑是地上霜。' : '床前明月光，')).join('\n')
+      ;(window as any).__folioReader.useReader.setState({ cardDraft: { id: 2, quote } })
+    })
+    for (const label of ['橫排', '直排']) {
+      await turn(label)
+      await turn('方形 1:1')
+      await expect.poll(async () => ({ ...(await rows()), words: 0, across: 0, down: 0 })).toEqual({ words: 0, across: 0, down: 0, way: 'run-on', inside: true })
+    }
+    await reader.close()
+  })
+
   test('keeps the margins its publisher sets beside a quotation and a signature', async () => {
     await inStyles(async (reader, style) => {
       const set = (): Promise<Record<string, number> | null> =>
