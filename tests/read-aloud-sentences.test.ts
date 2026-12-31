@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { joinPieces, LONGEST_SENTENCE, splitSentences } from '../src/renderer/src/reader/read-aloud/sentences'
+import { joinPieces, LINE_BREAK, LONGEST_SENTENCE, splitSentences } from '../src/renderer/src/reader/read-aloud/sentences'
 
 /** The sentences of a text, as strings. */
 function sentences(text: string): string[] {
@@ -141,5 +141,55 @@ describe('read aloud: the text of a block', () => {
   it('reads no space between Chinese characters, as a line break in the source leaves', () => {
     expect(joinPieces(['第一回\n  靈根育孕源流出', ' ', '心性修持大道生']).text).toBe('第一回靈根育孕源流出心性修持大道生')
     expect(joinPieces(['Chapter', ' ', '一']).text).toBe('Chapter 一')
+  })
+
+  it('rests where a full-width space parts the words of a Chinese heading', () => {
+    const text = '第一回　甄士隱夢幻識通靈　賈雨村風塵懷閨秀'
+    const joined = joinPieces([text])
+    expect(joined.text).toBe('第一回，甄士隱夢幻識通靈，賈雨村風塵懷閨秀')
+    // each character is where it was on the page, the rest where the space is
+    expect([...joined.offset]).toEqual([...text].map((_, i) => i))
+    expect(joinPieces(['第二回　   賈夫人仙逝揚州城　\n　冷子興演說榮國府']).text).toBe('第二回，賈夫人仙逝揚州城，冷子興演說榮國府')
+    expect(joinPieces(['《石頭記》　「甄」士隱', '　第1章　Alice']).text).toBe('《石頭記》，「甄」士隱，第1章，Alice')
+    expect(joinPieces(['　　話說天下大勢　']).text).toBe('話說天下大勢')
+  })
+
+  it('rests at the end of a line of a Chinese poem', () => {
+    const joined = joinPieces(['那河畔的金柳', LINE_BREAK, '\n是夕陽中的新娘；', LINE_BREAK, '波光裡的豔影，', LINE_BREAK, '　　在我的心頭蕩漾。'])
+    // (none beside a mark it rests at already)
+    expect(joined.text).toBe('那河畔的金柳，是夕陽中的新娘；波光裡的豔影，在我的心頭蕩漾。')
+    expect(joined.piece[joined.text.indexOf('，')]).toBe(1)
+    // a line break in English is a space, as it was
+    expect(joinPieces(['I wandered lonely as a cloud', LINE_BREAK, 'That floats on high']).text).toBe('I wandered lonely as a cloud That floats on high')
+  })
+
+  it('does not part a title spaced letter by letter, nor prose wrapped in its source', () => {
+    for (const [spaced, read] of [['目　錄', '目錄'], ['序　　章', '序章'], ['第　一　回　甄士隱', '第一回，甄士隱'], ['作　者：魯迅', '作者：魯迅']]) {
+      expect(joinPieces([spaced]).text).toBe(read)
+    }
+    expect(joinPieces(['及黃昏時', ' ', '\n卻與眾就寢，次日\n再行。']).text).toBe('及黃昏時卻與眾就寢，次日再行。')
+  })
+
+  it('does not part the lines of a book wrapped at a fixed width in the middle of its words', () => {
+    // Project Gutenberg's 西遊記 and 紅樓夢, whose <br>s are not all known for what they are
+    const wrapped = ['卻沒有我閑時節的好處。有詩為', LINE_BREAK, '證。詩曰：', LINE_BREAK, '我謂　臣曰，']
+    expect(joinPieces(wrapped, true).text).toBe('卻沒有我閑時節的好處。有詩為證。詩曰：我謂臣曰，')
+    // its headings, and a name over a poem, are parted
+    expect(joinPieces(['第一回　甄士隱夢幻識通靈　賈雨村風塵懷閨秀'], true).text).toBe('第一回，甄士隱夢幻識通靈，賈雨村風塵懷閨秀')
+    expect(joinPieces(['虞姬', LINE_BREAK, '腸斷烏騅夜嘯風，虞兮幽恨對重瞳。'], true).text).toBe('虞姬，腸斷烏騅夜嘯風，虞兮幽恨對重瞳。')
+    // in any other book each is its publisher's
+    expect(joinPieces(['我不是歸人，是個過客', LINE_BREAK, '東風不來']).text).toBe('我不是歸人，是個過客，東風不來')
+  })
+
+  it('takes no longer for gaps than for text, however long or many they are', () => {
+    expect(joinPieces([`甲乙${'　'.repeat(100_000)}丙丁`], true).text).toBe('甲乙，丙丁')
+    expect(joinPieces([`甲乙${' '.repeat(100_000)}丙丁`], true).text).toBe('甲乙丙丁')
+    expect(joinPieces(['甲乙　丙'.repeat(50_000)], true).text).toHaveLength(200_000)
+  })
+
+  it('ends the sentences where it did, with a rest among them or not', () => {
+    const lines = ['他說：「走吧。」', '於是我們走了', '「真的嗎？」', '我問']
+    const joined = joinPieces(lines.flatMap((line) => [line, LINE_BREAK]))
+    expect(sentences(joined.text)).toEqual(['他說：「走吧。」', '於是我們走了，「真的嗎？」', '我問'])
   })
 })
