@@ -2740,7 +2740,6 @@ export class EpubEngine implements ReaderEngine {
     return other ? other.index : -1
   }
 
-  /** Whether the pages scroll rather than turn (a book in vertical lines, or of fixed pages, always turns them). */
   get scrolled(): boolean {
     return this.settings.scrolled
   }

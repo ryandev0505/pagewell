@@ -191,6 +191,11 @@ export interface BookmarkSnapshot {
 
 export interface ReaderEngine {
   readonly kind: 'epub' | 'pdf'
+  /**
+   * Whether the pages scroll rather than turn, which isn't what the reader has chosen for books
+   * in general: vertical lines and fixed pages always turn.
+   */
+  readonly scrolled: boolean
   open(): Promise<void>
   destroy(): void
   getToc(): TocItem[]

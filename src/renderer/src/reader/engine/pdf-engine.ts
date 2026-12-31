@@ -629,6 +629,10 @@ export class PdfEngine implements ReaderEngine {
     return Math.round((this.viewer?.currentScale ?? 1) * 100)
   }
 
+  get scrolled(): boolean {
+    return this.settings.scrolled
+  }
+
   /** True if the current page overflows the viewport (zoomed in). */
   get overflows(): boolean {
     return this.scroller.scrollHeight > this.scroller.clientHeight + 4

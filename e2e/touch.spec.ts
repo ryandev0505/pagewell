@@ -378,3 +378,38 @@ test.describe.serial('A finger on the page', () => {
     await reader.close()
   })
 })
+
+// The wheel, the keys, a finger and the footer went by what the reader had chosen for books in
+// general: with the scrolling view chosen, they did nothing in these, whose pages always turn.
+for (const name of ['vertical.epub', 'manga.cbz']) {
+  test(`with the scrolling view chosen, the pages of ${name} are turned all the same`, async () => {
+    const { app, library }: Launched = await launchApp()
+    try {
+      await library.evaluate(() => window.folio.updateSettings({ reader: { scrollMode: 'vertical' } } as never))
+      await importFixtures(library, [name])
+      const [book] = await library.evaluate(async () => (await window.folio.getLibrary()).books)
+      const reader = await openReader(app, library, book.title)
+      await reader.waitForFunction(() => (window as any).__folioReader?.useReader.getState().relocation?.pageLeft)
+      const { left, right, middle } = await spots(reader)
+      const finger = await fingerOn(reader)
+      await reader.mouse.move(...middle)
+      let last = await restsAt(reader)
+      // (these go on to the left)
+      for (const [how, turn] of [
+        ['the wheel', () => reader.mouse.wheel(0, 120)],
+        ['a key', () => reader.keyboard.press('ArrowDown')],
+        ['a swipe', () => finger.swipe(left, right)],
+        ['a tap', () => finger.tap(...left)]
+      ] as const) {
+        await reader.waitForTimeout(400)
+        await turn()
+        await expect.poll(() => restsAt(reader), how).not.toBe(last)
+        last = await restsAt(reader)
+      }
+      // ...and the footer gives the page, which a scrolling view has none of
+      await expect(reader.getByTestId('page-number')).toContainText(/\d+ \/ \d+/)
+    } finally {
+      await app.close()
+    }
+  })
+}
