@@ -53,6 +53,32 @@ beforeEach(() => {
 afterEach(() => void vi.useRealTimers())
 const later = (ms: number): void => void vi.setSystemTime(Date.now() + ms)
 
+describe('the place another PC has read on to in a PDF', () => {
+  it('isn’t taken back by a page laid out anew, though the window begins a hair further up or down it', () => {
+    setEngine({ kind: 'pdf', isBookmarkVisible: (b: Bookmark) => visible.map((place) => parseInt(place, 10)).includes(b.page!) } as unknown as ReaderEngine)
+    open(data('400@0.602', 0.33, START - 1000))
+    show('400@0.602', 0.33)
+    comes('900', 0.75)
+    expect(offered()).toBe('900')
+    // the window is made narrower, and then turns pages where it scrolled
+    show('400@0.601', 0.33)
+    show('400', 0.33)
+    expect(main.location).toBe('900')
+    // read on in, it has the later place again
+    show('401@0.1', 0.34)
+    expect(main.location).toBe('401@0.1')
+  })
+
+  it('isn’t offered on the page that the window is on', () => {
+    // (pdf.js is at the next page once that has most of the window)
+    setEngine({ kind: 'pdf', isBookmarkVisible: (b: Bookmark) => b.page === 51 } as unknown as ReaderEngine)
+    open(data('50@0.800', 0.5, START - 1000))
+    show('50@0.800', 0.5)
+    comes('50@0.801', 0.5)
+    expect(offered()).toBeUndefined()
+  })
+})
+
 describe('the place another PC has read on to', () => {
   it('is offered, and gone to when the reader says so', async () => {
     comes('p50', 0.5)

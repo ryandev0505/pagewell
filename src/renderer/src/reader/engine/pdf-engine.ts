@@ -50,6 +50,12 @@ const readable = (page?: PageText): string => inOneLine(pdfjsLib.normalizeUnicod
 
 /** A place in the scrolling view: its page, and how far down that the window begins (12@0.35). Turned, only the page counts. */
 const PLACE = /^(\d+)(?:@(0?\.\d+))?/
+const placeAt = (location: string): number => {
+  const [, page, down] = PLACE.exec(location) ?? []
+  return Number(page) + Number(down ?? 0)
+}
+/** A place moved by less than this share of a page is where it was: laid out anew, a page isn't at the same point again. */
+const SAME_PLACE = 0.01
 
 interface OutlineNode {
   title: string
@@ -183,10 +189,7 @@ export class PdfEngine implements ReaderEngine {
       if (this.scaleValue === 'page-fit' && this.pagesInView().includes(e.pageNumber)) this.fitAgain(this.viewer.currentPageNumber)
     })
     // (the size of every page is known: the place is where it was left once more)
-    this.eventBus.on('pagesloaded', () => {
-      const [, page, down] = PLACE.exec(this.scrolledTo ?? '') ?? []
-      if (page && this.settings.scrolled) this.showPlace(Number(page), Number(down ?? 0))
-    })
+    this.eventBus.on('pagesloaded', () => this.showKeptPlace())
     this.eventBus.on('textlayerrendered', (e: { pageNumber: number }) => this.drawPageAnnotations(e.pageNumber))
     this.eventBus.on('scalechanging', () => {
       const value = this.fitting ? 'page-fit' : String(this.viewer.currentScaleValue)
@@ -359,7 +362,10 @@ export class PdfEngine implements ReaderEngine {
     // (pdf.js tells only of another page)
     scroller.addEventListener('scroll', () => {
       if (!this.settings.scrolled) return
-      this.scrolledTo = this.placeInView()
+      if (this.settings.scrollMode === 'vertical') {
+        const place = this.placeInView()
+        if (this.scrolledTo === undefined || Math.abs(placeAt(place) - placeAt(this.scrolledTo)) > SAME_PLACE) this.scrolledTo = place
+      }
       if (this.scrollTimer) clearTimeout(this.scrollTimer)
       this.scrollTimer = setTimeout(() => this.emitRelocation(), 250)
     })
@@ -533,9 +539,23 @@ export class PdfEngine implements ReaderEngine {
   private scrollTimer: ReturnType<typeof setTimeout> | null = null
   /**
    * The place in the scrolling view as it was last scrolled, or gone to: it is there still when
-   * pages above it change height, as those of another size than the first do when pdf.js has read them.
+   * pages above it change height, as those of another size than the first do when pdf.js has read
+   * them. Where pages are turned, it is kept for as long as its page is shown: opened so, or laid
+   * out so, the reader went nowhere.
    */
   private scrolledTo: string | undefined
+
+  /** The place to keep: in the scrolling view with how far down its page the window begins. */
+  private placeToKeep(): string {
+    if (this.settings.scrollMode !== 'vertical' && Math.floor(placeAt(this.scrolledTo ?? '')) !== this.place) this.scrolledTo = undefined
+    return this.scrolledTo ?? String(this.place)
+  }
+
+  /** Shows the place in the scrolling view again, after what is above it has changed. */
+  private showKeptPlace(): void {
+    const [, page, down] = PLACE.exec(this.scrolledTo ?? '') ?? []
+    if (page) this.showPlace(Number(page), Number(down ?? 0))
+  }
 
   /** The page that the top of the scrolling view is on, and how far down it that is. */
   private placeInView(): string {
@@ -592,7 +612,7 @@ export class PdfEngine implements ReaderEngine {
     const chapter = this.chapterFor(page)
     const r: Relocation = {
       location: String(current),
-      place: this.settings.scrollMode === 'vertical' ? (this.scrolledTo ?? String(this.place)) : String(this.place),
+      place: this.placeToKeep(),
       progress: lastVisible >= total ? 1 : this.progressFor(page),
       chapterId: chapter?.id,
       chapterLabel: chapter?.label,
@@ -721,10 +741,12 @@ export class PdfEngine implements ReaderEngine {
   /** Lays the pages out another way: the reader stays at the page they were at. */
   private layOut(change: () => void): void {
     this.layingOut = true
-    this.scrolledTo = undefined
+    // (in the scrolling view pdf.js is at the page that has most of the window)
+    if (this.scrolledTo) this.place = Math.floor(placeAt(this.scrolledTo))
     try {
       change()
       this.viewer.currentPageNumber = this.place
+      this.showKeptPlace()
     } finally {
       this.layingOut = false
     }
@@ -747,6 +769,7 @@ export class PdfEngine implements ReaderEngine {
       this.viewer.currentScaleValue = fit === undefined ? this.scaleValue : String(fit)
       // (given a scale, it shows the page it was at)
       if (fit !== undefined) this.viewer.currentPageNumber = page
+      this.showKeptPlace()
     } finally {
       this.fitting = false
       this.layingOut = before

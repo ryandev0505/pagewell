@@ -13,6 +13,8 @@ const keeper = new PlaceKeeper({
     const engine = getEngine()
     return !!engine?.isBookmarkVisible({ id: '', createdAt: 0, ...(isPdf(engine) ? { page: parseInt(location, 10) } : { cfi: location }) })
   },
+  // (a PDF's page: its place in the scrolling view has how far down it as well, 12@0.35)
+  isOne: (a, b) => isPdf(getEngine()) && parseInt(a, 10) === parseInt(b, 10),
   offered: () => useReader.getState().readOn,
   offer: (readOn) => useReader.setState({ readOn })
 })
