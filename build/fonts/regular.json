@@ -1,0 +1,19 @@
+{
+  "weight": 400,
+  "tools": {
+    "fontTools": "4.69.1",
+    "brotli": "Node's, 1.1.0"
+  },
+  "packages": {
+    "noto-serif-tc": {
+      "version": "v37",
+      "files": 104,
+      "bytes": 2997416
+    },
+    "noto-serif-sc": {
+      "version": "v36",
+      "files": 97,
+      "bytes": 3144092
+    }
+  }
+}
