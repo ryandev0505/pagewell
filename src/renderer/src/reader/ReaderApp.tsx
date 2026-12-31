@@ -333,6 +333,15 @@ function touched(e: PointerEvent): void {
   }
 }
 
+/** The keys that read on, down the page and then to the next: a PDF's page can be larger than the window. */
+function readOnBy(way: 1 | -1): void {
+  const engine = getEngine()
+  clearJump()
+  if (!engine || (isPdf(engine) && engine.scrollOn(way))) return
+  if (way > 0) engine.next()
+  else engine.prev()
+}
+
 /** A link, a control, or what stands over the page (a bar, a notice): a tap is for it. */
 function hasItsOwnTap(el: Element): boolean {
   if (el.closest('a[href], area[href], button, input, select, textarea, label, summary, audio, video')) return true
@@ -424,16 +433,12 @@ function handleKey(e: KeyboardEvent): void {
     case 'PageUp':
       e.preventDefault()
       closeTransient()
-      clearJump()
-      if (key === 'PageDown') engine.next()
-      else engine.prev()
+      readOnBy(key === 'PageDown' ? 1 : -1)
       hideChromeSoon()
       break
     case ' ':
       e.preventDefault()
-      clearJump()
-      if (e.shiftKey) engine.prev()
-      else engine.next()
+      readOnBy(e.shiftKey ? -1 : 1)
       hideChromeSoon()
       break
     case 'ArrowDown':
@@ -443,9 +448,7 @@ function handleKey(e: KeyboardEvent): void {
       if (engine.scrolled) {
         if (isPdf(engine) || isEpub(engine)) engine.scrollBy(dir * 80)
       } else {
-        clearJump()
-        if (dir > 0) engine.next()
-        else engine.prev()
+        readOnBy(dir)
       }
       break
     }

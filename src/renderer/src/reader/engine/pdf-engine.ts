@@ -706,6 +706,14 @@ export class PdfEngine implements ReaderEngine {
     return s.scrollHeight > s.clientHeight + 4 || s.scrollWidth > s.clientWidth + 4
   }
 
+  /** Moves a page larger than the window up or down by the window's height; false when there is no more of it that way. */
+  scrollOn(direction: 1 | -1): boolean {
+    if (this.settings.scrolled || !this.canScrollFurther(direction)) return false
+    // (its last lines stay in view)
+    this.scroller.scrollBy({ top: direction * this.scroller.clientHeight * 0.88 })
+    return true
+  }
+
   canScrollFurther(direction: 1 | -1): boolean {
     const s = this.scroller
     return direction > 0 ? s.scrollTop + s.clientHeight < s.scrollHeight - 2 : s.scrollTop > 2
