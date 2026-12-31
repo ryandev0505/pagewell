@@ -141,12 +141,11 @@ describe('chapter detection', () => {
     for (const s of prose) expect(isChapterHeading(s), s).toBe(false)
   })
 
-  it("keeps a plain-text book's chapters as they were: 第一○○回, its zero a circle, starts none", () => {
-    // a saved place in a TXT book is a place in the EPUB made from its chapters: a new chapter
-    // there would move every place after it
+  it('reads a circle in a number as its zero: 第一○○回', () => {
+    // (as text-headings.ts does in other books; a place saved before in a TXT book follows its
+    // words, see txt-places.test.ts)
     const chapters = splitChapters('第九十八回 甲\n內容一\n第九十九回 乙\n內容二\n第一○○回 丙\n內容三', { bookTitle: '書', partLabel })
-    expect(chapters.map((c) => c.title)).toEqual(['第九十八回 甲', '第九十九回 乙'])
-    expect(chapters[1].paragraphs).toEqual(['內容二', '第一○○回 丙', '內容三'])
+    expect(chapters.map((c) => c.title)).toEqual(['第九十八回 甲', '第九十九回 乙', '第一○○回 丙'])
   })
 
   it('splits by headings and keeps a preface', () => {
@@ -182,6 +181,126 @@ describe('chapter detection', () => {
     expect(chapters.length).toBeGreaterThan(3)
     expect(chapters[0].title).toBe('第 1 部分')
     expect(chapters.flatMap((c) => c.paragraphs)).toHaveLength(50)
+  })
+})
+
+/** A novel of these chapters, each a few hundred characters of text long. */
+function novel(headings: string[], also: Record<number, string[]> = {}): string {
+  const paragraphs = Array.from({ length: 12 }, (_, i) => `夜色沉沉，青石鎮外的官道上只剩下一盞搖搖晃晃的燈籠，他數了${'一二三四五六七八九十'[i % 10]}遍，還是沒有人來。`)
+  return headings.map((h, i) => [h, ...paragraphs.slice(0, 6), ...(also[i] ?? []), ...paragraphs.slice(6)].join('\n')).join('\n')
+}
+const titlesOf = (text: string): string[] => splitChapters(text, { bookTitle: '書', partLabel }).map((c) => c.title)
+
+describe('the chapters of web novels', () => {
+  it('finds titles run into their number, in brackets, or after 正文', () => {
+    for (const headings of [
+      ['第一章雪夜歸人', '第二章斷劍', '第三章「燈市」——求月票！', '第四章你是誰？', '第五章（上）', '第五章（下）'],
+      ['第1章雪夜歸人', '第2章斷劍', '第4章驛站', '第5章故人來'],
+      ['【第一章】雪夜歸人', '【第二章】斷劍', '【第三章】'],
+      ['[第001章]雪夜归人', '[第002章]断剑'],
+      ['正文 第一章 雪夜歸人', '正文 第二章 斷劍', '正文第三章驛站', '正文第四章故人來'],
+      ['第一百九十九章雪夜歸人', '第二○○章斷劍', '第二○一章 驛站'],
+      ['楔子', '第一章雪夜歸人', '第二章斷劍', '番外一 阿福的一天', '番外：很久以後', '番外結婚', '番外明月夜', '後記']
+    ]) {
+      expect(titlesOf(novel(headings))).toEqual(headings)
+    }
+  })
+
+  it('takes no sentence for a title', () => {
+    const headings = ['第一章 雪夜歸人', '第二章 斷劍', '第三章 驛站', '第四章 故人來']
+    const sentences = [
+      '第一章講的是雪夜，大家還記得嗎',
+      '第一章裡的那個人又來了',
+      '第二章、第三章都寫完了。',
+      '第四章會晚一點更新，抱歉。',
+      '第三回合開始了！',
+      '第三章的劍，原來在他手裡。',
+      '番外寫完了，謝謝大家一路陪伴，我們下一本書見。',
+      '番外明天更新',
+      '第三章裡那個人是誰？',
+      '第四章晚點來，見諒！',
+      '第一卷 完',
+      '第三章 完',
+      '（第三章完）',
+      '正文到此結束'
+    ]
+    for (const [at, sentence] of sentences.entries()) {
+      expect(titlesOf(novel(headings, { 2: [sentence] })), `${at}: ${sentence}`).toEqual(headings)
+    }
+    // ...nor where the titles are run into their numbers
+    const runIn = ['第一章雪夜歸人', '第二章斷劍', '第三章驛站', '第四章故人來']
+    for (const sentence of sentences) expect(titlesOf(novel(runIn, { 2: [sentence] })), sentence).toEqual(runIn)
+  })
+
+  it('finds chapters that are only numbered by their run through the book', () => {
+    for (const headings of [
+      ['一、雪夜歸人', '二、斷劍', '三、驛站', '四、故人來'],
+      ['01', '02', '03', '04', '05'],
+      ['1. 雪夜歸人', '2. 斷劍', '3. 1988年的夏天', '4. 故人來'],
+      ['1、雪夜歸人', '2、斷劍', '3、我來了，你呢？'],
+      ['001 雪夜歸人', '002 斷劍', '003 驛站'],
+      ['（一）', '（二）', '（三）'],
+      ['一', '二', '三', '四'],
+      ['１．雪夜歸人', '２．斷劍', '３．驛站'],
+      // one number missing, and what has none
+      ['楔子', '1. 雪夜歸人', '2. 斷劍', '4. 故人來', '5. 燈市', '後記'],
+      // the second half of a book
+      ['51. 雪夜歸人', '52. 斷劍', '53. 驛站', '54. 故人來'],
+      // numbered anew in each volume
+      ['第一卷 青石鎮', '1. 雪夜歸人', '2. 斷劍', '3. 驛站', '第二卷 長安', '1. 燈市', '2. 北行']
+    ]) {
+      expect(titlesOf(novel(headings))).toEqual(headings)
+    }
+  })
+
+  it('takes no list, date or number in the text for a chapter', () => {
+    const chapters = ['第一章 雪夜歸人', '第二章 斷劍', '第三章 驛站', '第四章 故人來']
+    const list = ['1. 米', '2. 鹽', '3. 燈油']
+    // sections inside chapters
+    expect(titlesOf(novel(chapters, { 0: ['一、'], 1: ['二、'], 2: ['三、'], 3: ['四、'] }))).toEqual(chapters)
+    // a list in a chapter that is numbered as well
+    const numbered = ['1. 雪夜歸人', '2. 斷劍', '3. 驛站', '4. 故人來', '5. 燈市']
+    expect(titlesOf(novel(numbered, { 1: list, 3: list }))).toEqual(numbered)
+    // the contents before the chapters
+    expect(titlesOf(`${numbered.join('\n')}\n${novel(numbered)}`).slice(-5)).toEqual(numbered)
+    for (const [lines] of [
+      [list],
+      [['一、二、三！', '「一、二、三！」', '一、二、三，走！']],
+      [['1月3日', '2月4日', '3月5日']],
+      [['2027.1.1 晴', '2027.1.2 雨', '2027.1.3 晴']],
+      [['1.5 公里', '2.5 公里', '3.5 公里']]
+    ]) {
+      const text = novel(['他走進屋裡。', '他坐了下來。', '他睡著了。', '他醒了。'], { 0: [lines[0]], 1: [lines[1]], 2: [lines[2]] })
+      if (lines !== list) expect(titlesOf(text).every((t) => /^第 \d+ 部分$/.test(t)), lines[0]).toBe(true)
+      const together = novel(['他走進屋裡。', '他坐了下來。', '他睡著了。', '他醒了。'], { 1: lines })
+      expect(titlesOf(together).every((t) => /^第 \d+ 部分$/.test(t)), lines[0]).toBe(true)
+    }
+    // sections of one piece among others: their run is over long before the book is
+    const piece = novel(['1. 緣起', '2. 經過', '3. 結語'])
+    expect(titlesOf(`${piece}\n${novel(Array.from({ length: 8 }, () => '他走進屋裡。'))}`).every((t) => /^第 \d+ 部分$/.test(t))).toBe(true)
+  })
+
+  it('leaves a list of contents whole, for the chapters it names', () => {
+    const headings = ['第一章雪夜歸人', '第二章斷劍', '第三章驛站', '第四章故人來']
+    const chapters = splitChapters(`目錄\n${headings.join('\n')}\n${novel(headings)}`, { bookTitle: '書', partLabel })
+    expect(chapters.map((c) => c.title)).toEqual(['書', ...headings])
+    expect(chapters[0].paragraphs).toEqual(['目錄', ...headings])
+  })
+
+  it('reads a file made to be slow in time', () => {
+    const lines = [
+      '第' + '一'.repeat(60_000),
+      '【第一章' + ' '.repeat(60_000) + '】',
+      '番外' + '（'.repeat(60_000),
+      '&#'.repeat(60_000),
+      '&nbsp'.repeat(30_000),
+      ...Array.from({ length: 60_000 }, (_, i) => `${(i % 9) + 1}. ${'　'.repeat(10)}一`),
+      ...Array.from({ length: 60_000 }, (_, i) => `第${(i % 9) + 1}章一${' '.repeat(20)}：`),
+      ...Array.from({ length: 60_000 }, (_, i) => `第${i}章 完`)
+    ]
+    const started = performance.now()
+    splitChapters(lines.join('\n'), { bookTitle: '書', partLabel })
+    expect(performance.now() - started).toBeLessThan(3000)
   })
 })
 
