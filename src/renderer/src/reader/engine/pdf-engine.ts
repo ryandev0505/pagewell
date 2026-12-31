@@ -625,7 +625,13 @@ export class PdfEngine implements ReaderEngine {
     return this.scaleValue
   }
 
-  get scalePercent(): number {
+  readonly zooms = true
+
+  zoomToFit(): void {
+    this.setScale(defaultScale(this.settings))
+  }
+
+  get zoomPercent(): number {
     return Math.round((this.viewer?.currentScale ?? 1) * 100)
   }
 
@@ -633,14 +639,9 @@ export class PdfEngine implements ReaderEngine {
     return this.settings.scrolled
   }
 
-  /** True if the current page overflows the viewport (zoomed in). */
-  get overflows(): boolean {
-    return this.scroller.scrollHeight > this.scroller.clientHeight + 4
-  }
-
-  /** Whether the page is larger than the window, in either direction. */
   get larger(): boolean {
-    return this.overflows || this.scroller.scrollWidth > this.scroller.clientWidth + 4
+    const s = this.scroller
+    return s.scrollHeight > s.clientHeight + 4 || s.scrollWidth > s.clientWidth + 4
   }
 
   canScrollFurther(direction: 1 | -1): boolean {

@@ -167,6 +167,10 @@
 .pdf-scroller.paginated:not(.larger) {
   touch-action: none;
 }
+/* (a finger moves a page drawn larger than the window, fixed-pages.ts) */
+.is-fixed .epub-container.larger {
+  touch-action: auto;
+}
 .is-scrolled .reader-viewport {
   top: 0;
   bottom: 0;

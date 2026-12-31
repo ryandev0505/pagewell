@@ -388,6 +388,8 @@ export interface BookData {
   locationsVersion?: number
   /** PDF zoom value ('auto', 'page-fit', 'page-width' or a number as string) */
   pdfScale?: string
+  /** a book of fixed pages (a comic): how much larger than fits the window its pages are drawn */
+  pageZoom?: number
   /** how this book's Chinese text is shown */
   chinese?: ChineseDisplay
   /** a book of fixed pages (a comic): the reader's choice of which way its pages turn */

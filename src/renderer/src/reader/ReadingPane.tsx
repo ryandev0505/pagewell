@@ -288,7 +288,7 @@ export function ReadingPane(): React.JSX.Element {
   const script = usePageScript()
   const ratio = usePixelRatio()
   const kind = useReader((s) => s.engineKind)
-  const pdfZoom = useReader((s) => s.pdfZoom)
+  const pageZoom = useReader((s) => s.pageZoom)
   const book = useReader((s) => s.book)
   const chineseBook = useReader((s) => s.chineseBook)
   const verticalBook = useReader((s) => s.verticalBook)
@@ -367,22 +367,21 @@ export function ReadingPane(): React.JSX.Element {
       <div className="rp-body">
         {fixedLayout && <p className="rp-hint rp-fixed">{t('fixedLayoutHint')}</p>}
 
-        {!fixedLayout && (
         <section className="rp-section">
-          {isPdf ? (
+          {!reflows ? (
             <>
               <div className="rp-line">
                 <h3>{t('zoom')}</h3>
-                <span className="rp-value">{pdfZoom}%</span>
+                <span className="rp-value">{pageZoom}%</span>
               </div>
               <div className="rp-zoom">
-                <button className="btn" title={t('zoomOut')} aria-label={t('zoomOut')} onClick={() => pdfEngine()?.zoom(-1)}>
+                <button className="btn" title={t('zoomOut')} aria-label={t('zoomOut')} onClick={() => getEngine()?.zoom(-1)}>
                   −
                 </button>
-                <button className="btn" onClick={() => pdfEngine()?.setScale(scrollModeOf(reader, true) === 'vertical' ? 'page-width' : 'page-fit')}>
+                <button className="btn" onClick={() => (isPdf && scrollModeOf(reader, true) === 'vertical' ? pdfEngine()?.setScale('page-width') : getEngine()?.zoomToFit())}>
                   {t('fitPage')}
                 </button>
-                <button className="btn" title={t('zoomIn')} aria-label={t('zoomIn')} onClick={() => pdfEngine()?.zoom(1)}>
+                <button className="btn" title={t('zoomIn')} aria-label={t('zoomIn')} onClick={() => getEngine()?.zoom(1)}>
                   +
                 </button>
               </div>
@@ -428,7 +427,6 @@ export function ReadingPane(): React.JSX.Element {
             </>
           )}
         </section>
-        )}
 
         <section className="rp-section">
           <div className="rp-line">
