@@ -253,4 +253,15 @@ test.describe.serial('A PDF', () => {
     await cdp.send('Emulation.clearDeviceMetricsOverride')
     await reader.close()
   })
+
+  test('that is pictures of pages says so to a search, and to reading aloud', async () => {
+    const reader = await open('A Scan')
+    await reader.click('button[aria-label="搜尋"]')
+    await reader.fill('.search-panel input', 'anything')
+    await expect(reader.locator('.search-panel')).toContainText('沒有文字可以搜尋')
+    await reader.keyboard.press('Escape')
+    await reader.keyboard.press('Control+Shift+U')
+    await expect(reader.locator('.toast')).toContainText('沒有文字可以朗讀')
+    await reader.close()
+  })
 })

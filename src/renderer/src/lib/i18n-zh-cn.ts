@@ -111,6 +111,8 @@ export const zhCN: Record<Exclude<I18nKey, ChineseDictionaryKey>, string> = {
   goToPagePlaceholder: '输入页码',
   comicNoText: '漫画的页面是图片，没有文字可以搜索。输入 1 到 {n} 的页码，就能前往那一页。',
   searching: '正在搜索…',
+  pdfNothingToRead: '这一页是图片，没有文字可以朗读',
+  pdfNoText: '这份 PDF 的页面是图片（例如扫描的书），没有文字可以搜索。',
   noMatches: '没有找到“{q}”',
   resultsCount: '{n} 个结果',
   resultsCountMore: '超过 {n} 个结果',

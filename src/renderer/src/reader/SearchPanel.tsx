@@ -4,7 +4,7 @@ import { IconSearch, IconX } from '../components/Icons'
 import { useT } from '../lib/app-store'
 import type { SearchResult } from './engine/types'
 import { namedPages } from './pages'
-import { getEngine, recordJump, setPanel, useReader } from './reader-store'
+import { getEngine, isPdf, recordJump, setPanel, useReader } from './reader-store'
 
 let controller: AbortController | null = null
 let clearTimer: ReturnType<typeof setTimeout> | null = null
@@ -53,6 +53,12 @@ function Excerpt({ r }: { r: SearchResult }): React.JSX.Element {
       {r.excerpt.slice(r.matchIndex + r.matchLength)}
     </>
   )
+}
+
+/** A PDF whose pages are pictures of pages: that a word isn't found there says nothing of the book. */
+function isScan(): boolean {
+  const engine = getEngine()
+  return isPdf(engine) && engine.textless
 }
 
 /** How far the panel stands from the side of the window it has moved to. */
@@ -150,7 +156,7 @@ export function SearchPanel({ anchorRef }: { anchorRef: RefObject<HTMLElement | 
   let status = ''
   if (comic) status = query.trim() && pageQuery === null ? t('comicNoText', { n: totalPages }) : ''
   else if (searching && !results.length) status = t('searching')
-  else if (done && !results.length && query.trim()) status = t('noMatches', { q: query.trim() })
+  else if (done && !results.length && query.trim()) status = isScan() ? t('pdfNoText') : t('noMatches', { q: query.trim() })
   else if (results.length) status = results.length >= 1000 ? t('resultsCountMore', { n: 1000 }) : results.length === 1 ? t('resultsCountOne') : t('resultsCount', { n: results.length })
 
   return (
