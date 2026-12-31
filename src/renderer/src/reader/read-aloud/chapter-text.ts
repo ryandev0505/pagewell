@@ -229,8 +229,9 @@ export function sentenceText(chapter: ChapterText, i: number): string {
 }
 
 /**
- * The sentence a point of the page is in, or the first after it: the first sentence that
- * does not end before the point. sentences.length when every sentence ends before it.
+ * The sentence a point of the page is in, or the first after it: the first sentence that does
+ * not end before the point, nor at it (where the next Chinese sentence begins, with no space
+ * between). sentences.length when every sentence ends before it.
  */
 export function sentenceAt(chapter: ChapterText, node: Node, offset: number): number {
   let lo = 0
@@ -240,7 +241,7 @@ export function sentenceAt(chapter: ChapterText, node: Node, offset: number): nu
     const range = sentenceRange(chapter, mid)
     let endsBefore = false
     try {
-      endsBefore = !!range && range.comparePoint(node, offset) > 0
+      endsBefore = !!range && (range.comparePoint(node, offset) > 0 || (range.endContainer === node && range.endOffset === offset))
     } catch {
       endsBefore = false
     }

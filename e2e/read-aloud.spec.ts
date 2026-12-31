@@ -1073,6 +1073,32 @@ test.describe.serial('Pagewell read aloud', () => {
     await reader.close()
   })
 
+  // One Chinese sentence ends where the next begins, with no space between: its place was taken for
+  // the end of the one before
+  test('a Chinese book goes on from the sentence it was at, not the one before it', async () => {
+    const reader = await openBook('紅樓夢', { msPerChar: 8 })
+    await reader.keyboard.press('Control+Shift+U')
+    await expect.poll(async () => (await aloud(reader)).spoken.length, { timeout: 30_000 }).toBeGreaterThanOrEqual(3)
+    // paused in the middle of a paragraph
+    await reader.evaluate(async () => {
+      const { readAloud } = (window as any).__folioReader
+      const begun = (): boolean => {
+        const [said, now] = [readAloud.spoken().at(-1).text as string, readAloud.state().sentence.text as string]
+        return !said.startsWith(now)
+      }
+      while (!begun()) await new Promise((later) => setTimeout(later, 5))
+    })
+    await reader.keyboard.press('Space')
+    await expect.poll(async () => (await aloud(reader)).phase).toBe('paused')
+    const { sentence } = await aloud(reader)
+    // stopped, and started again
+    await useFake(reader, { msPerChar: 60 })
+    await reader.keyboard.press('Control+Shift+U')
+    await expect.poll(async () => (await aloud(reader)).phase).toBe('playing')
+    expect((await aloud(reader)).sentence.index).toBe(sentence.index)
+    await reader.close()
+  })
+
   test('a scrolled page scrolls with the voice', async () => {
     await ctx.library.evaluate(() => window.folio.updateSettings({ reader: { scrollMode: 'vertical' } as any }))
     try {
