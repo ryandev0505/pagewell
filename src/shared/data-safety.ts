@@ -5,7 +5,8 @@
  * Why a file wasn't added to the library. ('backup': it is a Pagewell backup, to be restored,
  * not added; 'comicArchive': a comic in an archive that isn't a zip, as a CBR is, whatever it
  * is called; 'noPictures': a CBZ with none that can be shown; 'archive': another archive than a
- * zip; 'pictureFolder': a folder with pictures and no books; 'ticket': an .acsm, which a shop or
+ * zip; 'pictureFolder': a folder with pictures and no books; 'comicBeside': a folder that looks
+ * like a comic, among books that were added; 'ticket': an .acsm, which a shop or
  * a public library gives in place of a protected book; 'empty': a file of no bytes.)
  */
 export type ImportRejectReason =
@@ -19,6 +20,7 @@ export type ImportRejectReason =
   | 'noPictures'
   | 'archive'
   | 'pictureFolder'
+  | 'comicBeside'
   | 'picturesTooLarge'
   | 'ticket'
   | 'empty'

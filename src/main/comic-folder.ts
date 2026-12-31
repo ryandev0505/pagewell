@@ -44,6 +44,22 @@ export const isOfPictures = (folder: string, pictures: number, others: number): 
 const PAGES_OF_A_COMIC = 20
 
 /**
+ * The folders beside a folder's books that look like comics, which are not added with them: each
+ * has a comic's worth of pictures, and no book in it. (Covers are fewer, and pictures right beside
+ * a book come with it.)
+ */
+export function comicsBeside(books: string[], pictures: string[]): string[] {
+  const foldersOf = (name: string): string[] => name.split('/').slice(0, -1).map((_, i, parts) => parts.slice(0, i + 1).join('/'))
+  const withBooks = new Set(books.flatMap(foldersOf))
+  const pages = new Map<string, number>()
+  for (const name of pictures) {
+    const outermost = foldersOf(name).find((folder) => !withBooks.has(folder))
+    if (outermost) pages.set(outermost, (pages.get(outermost) ?? 0) + 1)
+  }
+  return [...pages].filter(([, count]) => count >= PAGES_OF_A_COMIC).map(([folder]) => folder)
+}
+
+/**
  * Whether the texts in a folder of pictures are only words about them: a note or two, or a
  * translation of each page. Any other text is a book, and the pictures are what comes with it.
  */
