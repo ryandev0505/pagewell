@@ -13,7 +13,8 @@ import { SPEECH_SETTINGS_URI } from '@shared/speech'
 import { showToast } from '../../components/Dialogs'
 import { t } from '../../lib/i18n'
 import type { EpubEngine, ShownSection } from '../engine/epub-engine'
-import { getEngine, isEpub, pageScript, useReader } from '../reader-store'
+import { placeToSend } from '../read-on'
+import { getEngine, isEpub, pageScript, saveLocation, useReader } from '../reader-store'
 import { blockRange, isLive, readChapter, sentenceAt, sentenceRange, sentenceText, type ChapterText } from './chapter-text'
 import { FakeVoices, type FakeVoiceOptions } from './fake-voices'
 import { readingLanguage, voicesFor, WebSpeechVoices, type VoiceInfo, type VoiceSource } from './voices'
@@ -638,9 +639,13 @@ class ReadAloudController {
 
   /** Writes the place read aloud to the book's data, when it has moved since it was last written. */
   save(section = this.savedSection, sync = false): void {
-    const { bookId } = useReader.getState()
+    const { bookId, data } = useReader.getState()
     if (!bookId || !this.unsaved) return
-    const patch = { readAloud: this.unsaved }
+    // the book opens again there too: at the page's last turn a sentence begun before it was being read
+    const place = this.place()
+    const moved = !!place && place !== data.location
+    if (moved) saveLocation(place, data.progress ?? 0)
+    const patch = { readAloud: this.unsaved, ...(moved ? placeToSend() : undefined) }
     this.unsaved = null
     this.savedAt = Date.now()
     this.savedSection = section

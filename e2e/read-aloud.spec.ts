@@ -853,6 +853,38 @@ test.describe.serial('Pagewell read aloud', () => {
     await again.close()
   })
 
+  // The page last turned in the middle of a sentence: where that began, on the page before, was the
+  // place the book opened at, and reading went on from there
+  test('closed some sentences after the page turned in one: the book reopens at the sentence read last', async () => {
+    const reader = await openBook('Wonderland', { msPerChar: 6 })
+    await goToChapter(reader, 'CHAPTER I.')
+    await reader.keyboard.press('Control+Shift+U')
+    const begunBefore = (): Promise<boolean> =>
+      reader.evaluate(() => {
+        const { data, relocation } = (window as any).__folioReader.useReader.getState()
+        const engine = (window as any).__folioReader.getEngine()
+        const [view] = engine.shownSections()
+        const [place, page] = [view.range(data.location), view.range(relocation.location)]
+        return !!place && !!page && place.compareBoundaryPoints(Range.START_TO_START, page) < 0
+      })
+    await expect.poll(begunBefore, { timeout: 60_000, intervals: [50] }).toBe(true)
+    const turned = await aloud(reader)
+    await expect.poll(async () => (await aloud(reader)).sentence.index, { intervals: [50] }).toBeGreaterThanOrEqual(turned.sentence.index + 2)
+    const last = await aloud(reader)
+    expect(last.location, 'on the same page still').toBe(turned.location)
+    const closed = reader.waitForEvent('close')
+    await ctx.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('window=reader'))!.close())
+    await closed
+    const again = await openReader(ctx.app, ctx.library, 'Wonderland')
+    await waitReady(again)
+    await useFake(again, { msPerChar: 40 })
+    await again.waitForTimeout(600)
+    await again.keyboard.press('Control+Shift+U')
+    await expect.poll(async () => (await aloud(again)).sentence?.index ?? -1).toBeGreaterThanOrEqual(0)
+    expect((await aloud(again)).sentence.index).toBeGreaterThanOrEqual(last.sentence.index)
+    await again.close()
+  })
+
   test('the place read is written down now and then, not at every sentence', async () => {
     const reader = await openBook('Wonderland', { msPerChar: 8 })
     await goToChapter(reader, 'CHAPTER I.')
