@@ -1584,6 +1584,9 @@ export class EpubEngine implements ReaderEngine {
       relocation.pageLeft = first + 1
       if (last !== first) relocation.pageRight = last + 1
       relocation.totalPages = spineLength
+      const { manager } = this.rendition as unknown as { manager?: FixedPageManager }
+      if (manager?.goesOn(1)) relocation.atEnd = false
+      if (manager?.goesOn(-1)) relocation.atStart = false
       // (most comics have no chapters, and so none to have pages left in)
       if (this.flatToc.length) {
         const next = this.flatToc.find((entry) => entry.spineIndex > last)
