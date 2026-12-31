@@ -1,6 +1,6 @@
 // Plain-text novels: opened, read, and opened again after the app has learnt to read them better.
 import { expect, Page, test } from '@playwright/test'
-import { mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { splitChapters } from '../src/renderer/src/lib/txt'
@@ -11,13 +11,19 @@ import { launchApp, Launched, openReader } from './launch'
 
 let dir = ''
 let ctx: Launched
+/** the library, in a folder another PC shares */
+let folder = ''
 test.beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'pagewell-e2e-txt-'))
-  ctx = await launchApp()
+  folder = join(dir, 'Pagewell Library')
+  const profile = join(dir, 'profile')
+  for (const made of [folder, profile]) mkdirSync(made)
+  writeFileSync(join(profile, 'library-location.json'), JSON.stringify({ path: folder }))
+  ctx = await launchApp(profile)
 })
 test.afterAll(async () => {
   await ctx?.app.close()
-  rmSync(dir, { recursive: true, force: true })
+  rmSync(dir, { recursive: true, force: true, maxRetries: 3 })
 })
 
 /** Adds a text to the library, under a title of its own; its id. */
@@ -58,19 +64,23 @@ const NOVEL = TITLES.map((title, c) =>
   [title, '', ...Array.from({ length: 30 }, (_, i) => `　　他走了 ${(c + 1) * 100 + i} 步，「雪還在下。」燈籠搖搖晃晃，火把的光從樹影間透了過來，一點、兩點、十幾點，往河邊去了。`)].join('\n')
 ).join('\n\n')
 
-test('a novel read when its chapters weren’t found is where it was left, its highlights on their words', async () => {
-  const id = await add('青禾行', NOVEL)
-  // its chapters as 1.10 made them (第 1 部分, …), and what that version kept of them
-  const before = splitChapters(NOVEL, { bookTitle: '青禾行', partLabel: (n) => `第 ${n} 部分`, asBefore: true })
-  expect(before.length).toBeLessThan(6)
-  const cfi = (words: string, length = 0): string => {
+const mark = { color: 'yellow' as const, createdAt: 1, updatedAt: 1 }
+/** The CFIs that 1.10 gave places in a text, by their words: in its chapters as that version made them (第 1 部分, …). */
+function kept(text: string): (words: string, length?: number) => string {
+  const before = splitChapters(text, { bookTitle: '青禾行', partLabel: (n) => `第 ${n} 部分`, asBefore: true })
+  expect(before.length).toBeLessThan(8)
+  return (words, length = 0) => {
     const chapter = before.findIndex((c) => c.paragraphs.some((p) => p.includes(words)))
     const paragraph = before[chapter].paragraphs.findIndex((p) => p.includes(words))
     const at = before[chapter].paragraphs[paragraph].indexOf(words)
     const element = `epubcfi(/6/${2 * chapter + 2}!/4/${2 * paragraph + 4}`
     return length ? `${element},/1:${at},/1:${at + length})` : `${element}/1:${at})`
   }
-  const mark = { color: 'yellow' as const, createdAt: 1, updatedAt: 1 }
+}
+
+test('a novel read when its chapters weren’t found is where it was left, its highlights on their words', async () => {
+  const id = await add('青禾行', NOVEL)
+  const cfi = kept(NOVEL)
   await ctx.library.evaluate(
     ([book, data]) => window.folio.saveBookData(book, data),
     [
@@ -140,6 +150,77 @@ test('a novel with bytes missing, headed by its title and author, opens at its f
     expect(first).toBe(TITLES[0])
     await reader.evaluate(() => (window as any).__folioReader.getEngine().goTo('epubcfi(/6/4[c2-2]!/4/14/1:0)'))
     await expect.poll(() => textAt(reader, 'epubcfi(/6/4[c2-2]!/4/14/1:0)')).toMatch(/^他走了 205 \ufffd，「雪還在下。」/)
+  } finally {
+    await close(reader)
+  }
+})
+
+test('what a PC with the version before kept, while the book is open here, is on its words here too', async () => {
+  // (its paragraphs begin with spaces as a web page writes them, which that version showed)
+  const text = NOVEL.replaceAll('　　他走了', '&nbsp;&nbsp;他走了')
+  const id = await add('另一台', text)
+  const cfi = kept(text)
+  const file = join(folder, 'data', `${id}.json`)
+  const onDisk = (): BookData => {
+    try {
+      return JSON.parse(readFileSync(file, 'utf8'))
+    } catch {
+      return { annotations: [], bookmarks: [] } // (not written yet)
+    }
+  }
+  const reader = await open('另一台')
+  try {
+    await reader.evaluate(() => (window as any).__folioReader.getEngine().next())
+    await expect.poll(() => onDisk().location ?? '', { timeout: 30_000 }).toContain('[c2-1]')
+    const theirs = {
+      annotations: [{ ...mark, id: 'theirs', cfi: cfi('&nbsp;&nbsp;他走了 1013 步', 20), text: '&nbsp;&nbsp;他走了 1013' }],
+      bookmarks: [{ id: 'page', cfi: cfi('&nbsp;&nbsp;他走了 1020 步'), excerpt: '&nbsp;&nbsp;他走了 1020 步，「雪還在下。」燈籠', createdAt: 1 }]
+    }
+    writeFileSync(file, JSON.stringify({ ...onDisk(), ...theirs, location: cfi('他走了 1012 步'), progress: 0.8, placeAt: Date.now() + 1000 }))
+    // the place: offered, and gone to, where its words are
+    await expect(reader.getByTestId('read-on')).toBeVisible({ timeout: 30_000 })
+    await reader.getByTestId('read-on').locator('.accent').click()
+    await expect.poll(() => reader.evaluate(() => (window as any).__folioReader.useReader.getState().data.location), { timeout: 30_000 }).toContain('[c2-10]')
+    expect(await textAt(reader, await reader.evaluate(() => (window as any).__folioReader.useReader.getState().data.location))).toMatch(/^他走了 1012 步/)
+    // the highlight and the bookmark: known to be there, and saved so
+    await expect.poll(() => onDisk().annotations[0]?.cfi, { timeout: 30_000 }).toContain('[c2-10]')
+    const { annotations, bookmarks } = onDisk()
+    expect(annotations[0]).toMatchObject({ quote: { exact: '他走了 1013' }, chapter: '第10章雨落長安', anchoredIn: expect.stringMatching(/\/\d+$/) })
+    expect(annotations[0].lostIn).toBeUndefined()
+    expect(await textAt(reader, annotations[0].cfi!.replace(/,\/1:(\d+),.*$/, '/1:$1)'))).toMatch(/^他走了 1013 步/)
+    expect(bookmarks[0].quote!.exact).toMatch(/^他走了 1020 步，「雪還在下。」/)
+    await reader.waitForTimeout(1500)
+    expect(await reader.evaluate(() => (window as any).__folioReader.useReader.getState().data.annotations.map((a: any) => a.lostIn))).toEqual([undefined])
+  } finally {
+    await close(reader)
+  }
+})
+
+test('another copy of the file, opened once, takes no place from the one they were kept in', async () => {
+  const text = `${NOVEL}\n　　往後的事，留待下一卷。`
+  const id = await add('兩種版本', text)
+  const cfi = kept(text)
+  const places = {
+    location: cfi('他走了 1012 步'),
+    progress: 0.8,
+    annotations: [{ ...mark, id: 'its own words', cfi: cfi('1013 步', 6), text: '1013 步' }],
+    bookmarks: [{ id: 'page', cfi: cfi('他走了 305 步'), excerpt: '他走了 305 步，「雪還在下。」', createdAt: 1 }]
+  }
+  await ctx.library.evaluate(([book, data]) => window.folio.saveBookData(book, data), [id, places] as const)
+  const books = join(folder, 'books')
+  const book = join(books, readdirSync(books).find((name) => name.startsWith(id))!)
+  // (the cloud's client brings the file before the library says that it is another)
+  writeFileSync(book, `編者的話\n　　這是新版的序言。\n\n${text.replaceAll('1013 步', '一千步')}`)
+  let reader = await open('兩種版本')
+  await reader.waitForTimeout(3000)
+  await close(reader)
+  await expect.poll(() => dataOf(id)).toMatchObject(places)
+  writeFileSync(book, text)
+  reader = await open('兩種版本')
+  try {
+    const { location, annotations } = await reader.evaluate(() => (window as any).__folioReader.useReader.getState().data as BookData)
+    expect(await textAt(reader, location!)).toMatch(/^他走了 1012 步/)
+    expect(await textAt(reader, annotations[0].cfi!.replace(/,\/1:(\d+),.*$/, '/1:$1)'))).toMatch(/^1013 步/)
   } finally {
     await close(reader)
   }

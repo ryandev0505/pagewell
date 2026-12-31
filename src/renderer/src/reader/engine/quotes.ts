@@ -108,8 +108,7 @@ const head = (text: string, n: number): string => Array.from(text).slice(0, n).j
 const tail = (text: string, n: number): string => (n > 0 ? Array.from(text).slice(-n).join('') : '')
 
 /** The quote of the chapter's text from `start` to `end`. */
-export function quoteAt(chapter: ChapterText, start: number, end: number): TextQuote {
-  const { text } = chapter
+export function quoteAt({ text }: Pick<ChapterText, 'text'>, start: number, end: number): TextQuote {
   // (a space at its ends is the text's around it)
   while (start < end && SPACE.test(text[start])) start++
   while (end > start && SPACE.test(text[end - 1])) end--
@@ -121,8 +120,7 @@ export function quoteAt(chapter: ChapterText, start: number, end: number): TextQ
 }
 
 /** The quote of the start of a page: PAGE_QUOTE letters from `start`, and the text on each side. */
-export function pageQuoteAt(chapter: ChapterText, start: number): TextQuote {
-  const { text } = chapter
+export function pageQuoteAt({ text }: Pick<ChapterText, 'text'>, start: number): TextQuote {
   const from = Array.from(tidy(text.slice(start, start + REACH)).trimStart())
   return {
     exact: from.slice(0, PAGE_QUOTE).join('').trimEnd(),

@@ -1,7 +1,7 @@
 // The offer to go where another PC has read on to in this book (lib/place-keeper.ts).
 import type { BookData } from '@shared/types'
 import { type Place, PlaceKeeper } from '../lib/place-keeper'
-import { getEngine, isPdf, recordJump, useReader } from './reader-store'
+import { getEngine, isPdf, placeNow, recordJump, useReader } from './reader-store'
 
 const keeper = new PlaceKeeper({
   here: () => {
@@ -15,12 +15,13 @@ const keeper = new PlaceKeeper({
   },
   // (a PDF's page: its place in the scrolling view has how far down it as well, 12@0.35)
   isOne: (a, b) => isPdf(getEngine()) && parseInt(a, 10) === parseInt(b, 10),
+  asNow: placeNow,
   offered: () => useReader.getState().readOn,
   offer: (readOn) => useReader.setState({ readOn })
 })
 
 export const placeOpened = (data: BookData): void => keeper.opened(data)
-export const placeMoved = (was: string | undefined, now: string | undefined): void => keeper.moved(was, now)
+export const placeMoved = (saved: boolean): void => keeper.moved(saved)
 export const placeToSend = (): Place | undefined => keeper.toSend()
 export const placeAtClosing = (): Place => keeper.atClosing()
 export const placeCame = (data: BookData): void => keeper.came(data)

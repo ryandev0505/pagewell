@@ -161,6 +161,14 @@ export function plainText(text: string): string {
   })
 }
 
+/** Where in a text as its file has it the code starts that `at` is inside of (&nb|sp;), which plainText takes out whole; or `at`. */
+export function outOfCode(text: string, at: number): number {
+  for (const code of [BOARD_CODE, PAGE_MARK]) {
+    for (const found of text.matchAll(code)) if (found.index < at && at < found.index + found[0].length) return found.index
+  }
+  return at
+}
+
 // ---------------------------------------------------------------------------
 // Lines wrapped at a fixed width
 

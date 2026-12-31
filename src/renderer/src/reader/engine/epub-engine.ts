@@ -2602,13 +2602,17 @@ export class EpubEngine implements ReaderEngine {
 
   // -------------------------------------------------------------- bookmarks
 
+  chapterOf(cfi: string): string | undefined {
+    return this.chapterFor(this.sectionOf(cfi), cfi)?.item.label
+  }
+
   async currentBookmark(): Promise<BookmarkSnapshot | null> {
     const loc = this.location
     if (!loc) return null
     // (the reader's place, not the top of the page: in another size of type, that is on the page before)
     const cfi = this.placeOr(loc)
     const excerpt = await this.excerptAt(cfi)
-    const chapter = this.chapterFor(this.sectionOf(cfi), cfi)?.item.label
+    const chapter = this.chapterOf(cfi)
     // (until the text is measured, which a book of fixed pages never is, as the footer has it)
     const progress = this.locationsReady ? (this.book.locations.percentageFromCfi(cfi) ?? 0) : this.progress
     const page = this.opts.fixedLayout ? Math.min(loc.start.index, loc.end.index) + 1 : undefined
