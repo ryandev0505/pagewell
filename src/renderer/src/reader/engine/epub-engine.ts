@@ -40,7 +40,7 @@ import { Hyphenator, hyphenateDocument, loadHyphenator, stripSoftHyphens } from 
 import { apostropheFont, bookApostrophes, showApostrophes, takenText, wideInPublishedFonts } from '../apostrophes'
 import { FixedPageManager } from './fixed-pages'
 import { InkPictures } from './ink-pictures'
-import { chapterStartAt, chapterStartFrom, DrawnThing, firstDrawn, PICTURES, sectionPage, targetIn } from './chapter-starts'
+import { chapterStartAt, chapterStartFrom, DrawnThing, firstDrawn, leftAtTheEnd, PICTURES, sectionPage, targetIn } from './chapter-starts'
 import { lendFonts } from './lent-fonts'
 import { linkKind, markedLine, markNoteLinks, noteContent, noteElement, NoteNode } from './notes'
 import { cfiOfLetter, placeOfCfi, rangeOf } from './reader-place'
@@ -1051,7 +1051,9 @@ export class EpubEngine implements ReaderEngine {
   private heedMoves(target: HTMLElement | Document): void {
     // (with Ctrl they change the size of the type)
     const heed = (e: Event): void => {
-      if (!(e as MouseEvent).ctrlKey) this.moved = true
+      if ((e as MouseEvent).ctrlKey) return
+      this.moved = true
+      this.moves++
     }
     for (const type of ['wheel', 'pointerdown', 'keydown']) target.addEventListener(type, heed, { capture: true, passive: true })
   }
@@ -1081,8 +1083,26 @@ export class EpubEngine implements ReaderEngine {
         return
       }
     }
+    const moves = ++this.moves
+    const place = await this.leadsTo(target).catch(() => target)
+    // (the reader has gone on to something else while its file was read)
+    if (this.destroyed || this.moves !== moves) return
     this.opts.events.onLinkJump?.()
-    await this.byReader(this.goToPlace(target))
+    await this.byReader(this.goToPlace(place))
+  }
+
+  /**
+   * Where a link leads: to its anchor, or on to the next file when the anchor was left at the end
+   * of its own. (Its file is read for that, and kept for the page it is shown on next.)
+   */
+  private async leadsTo(target: string): Promise<string> {
+    const index = target.includes('#') ? this.spineIndexOf(target) : -1
+    const sections = ((this.book.spine as any).spineItems ?? []) as Section[]
+    if (index < 0) return target
+    const doc = this.shownContents(index)?.document ?? ((await sections[index].load(this.book.load.bind(this.book))) as unknown as Element).ownerDocument
+    const anchor = targetIn(doc, target)
+    const next = anchor && leftAtTheEnd(anchor) ? sections.slice(index + 1).find((section) => section.linear) : undefined
+    return next?.href ?? target
   }
 
   /** The note a link points at, ready to show, or null when it points at something else. */
@@ -1183,6 +1203,7 @@ export class EpubEngine implements ReaderEngine {
     const target = this.placeFor(to)
     if (!target) throw new Error(`No such place in this book: ${to}`)
     const from = this.place
+    this.moves++
     this.place = target
     this.moved = false
     this.placing = true
@@ -1742,6 +1763,7 @@ export class EpubEngine implements ReaderEngine {
   private turn(way: 'next' | 'prev'): void {
     this.movedAt = Date.now()
     this.moved = true
+    this.moves++
     const rendition = this.rendition
     if (!rendition) return
     if (rendition.manager) {
@@ -1753,6 +1775,8 @@ export class EpubEngine implements ReaderEngine {
     })
   }
 
+  /** counts what the reader does to go somewhere, for what takes a while to see that it was the last */
+  private moves = 0
   /** the reader's own moves on their way, and until when the last of them is waited for */
   private readerMoves = 0
   private readerMovesUntil = 0
@@ -1862,6 +1886,7 @@ export class EpubEngine implements ReaderEngine {
     while (section < est.sectionCount - 1 && est.pagesBefore(section + 1) < page) section++
     const items = (this.book.spine as any).spineItems as Section[]
     this.moved = true
+    this.moves++
     let relocated = this.nextRelocation()
     await rendition.display(items[section].href)
     let loc = await relocated
@@ -2011,6 +2036,7 @@ export class EpubEngine implements ReaderEngine {
 
   private async showProgress(progress: number): Promise<void> {
     this.moved = true
+    this.moves++
     if (this.locationsReady) {
       const cfi = this.book.locations.cfiFromPercentage(Math.max(0, Math.min(1, progress)))
       if (cfi) {

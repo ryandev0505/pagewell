@@ -142,6 +142,45 @@ test('a book from right to left opens a chapter at its start, however its addres
   await page.close()
 })
 
+// (as in Project Gutenberg's Moby-Dick: where it is cut into files, the chapter's anchor comes last in one)
+test('an anchor left at the end of its file leads to the heading that starts the next', async () => {
+  const zip = new JSZip()
+  zip.file('mimetype', 'application/epub+zip', { compression: 'STORE' })
+  zip.file('META-INF/container.xml', '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="c.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
+  zip.file(
+    'c.opf',
+    `<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="i"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="i">cut</dc:identifier><dc:title>Cut into files</dc:title><dc:language>en</dc:language></metadata><manifest>${[0, 1].map((n) => `<item id="f${n}" href="Text/${n}.xhtml" media-type="application/xhtml+xml"/>`).join('')}<item id="n" href="n.xhtml" properties="nav" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="f0"/><itemref idref="f1"/></spine></package>`
+  )
+  zip.file('n.xhtml', `<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><body><nav epub:type="toc"><ol><li><a href="Text/0.xhtml">Start</a></li></ol></nav></body></html>`)
+  const text = Array.from({ length: 30 }, () => `<p>${'Words that fill the page, so that a chapter runs over some of them. '.repeat(6)}</p>`).join('')
+  const page = (body: string): string => `<html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><title>t</title></head><body>${body}</body></html>`
+  const links = ['0.xhtml#one', '0.xhtml#two', '1.xhtml#three', '1.xhtml#end'].map((href, i) => `<a href="${href}">to ${i + 1}</a>`).join(' ')
+  zip.file('Text/0.xhtml', page(`<p>${links}</p><p><a id="one"></a></p><h2>Start of 1</h2>${text}<p><a id="two"></a></p><div><br/></div>`))
+  // (its last anchor has no file after it to lead on to)
+  zip.file('Text/1.xhtml', page(`<h2>Start of 2</h2><p>${links}</p>${text}<p><a id="three"></a></p><h2>Start of 3</h2>${text}<p>The very end.</p><p><a id="end"></a></p>`))
+  const file = join(mkdtempSync(join(tmpdir(), 'pagewell-links-')), 'cut.epub')
+  writeFileSync(file, await zip.generateAsync({ type: 'nodebuffer' }))
+  await library.evaluate((file) => window.folio.importFiles([file]), file)
+  await expect.poll(() => library.evaluate(async () => (await window.folio.getLibrary()).books.find((b) => b.title === 'Cut into files')?.metadataReady)).toBe(true)
+  const reader = await openReader(app, library, 'Cut into files')
+  await reader.waitForFunction(() => (window as any).__folioReader?.useReader.getState().relocation)
+  const shownText = (): Promise<string> => reader.evaluate(() => (window as any).__folioReader.getEngine().visibleText())
+  const follow = (n: number): Promise<void> => reader.frameLocator('.reader-viewport iframe').first().getByText(`to ${n}`, { exact: true }).click()
+  // from the file it is in, and from another
+  await follow(2)
+  await expect.poll(shownText).toMatch(/^\s*Start of 2/)
+  await follow(2)
+  await reader.waitForTimeout(500)
+  expect(await shownText()).toMatch(/^\s*Start of 2/)
+  await follow(3)
+  await expect.poll(shownText).toContain('Start of 3')
+  await reader.evaluate(() => (window as any).__folioReader.getEngine().goToProgress(0))
+  await expect.poll(shownText).toContain('to 4')
+  await follow(4)
+  await expect.poll(shownText).toContain('The very end.')
+  await reader.close()
+})
+
 test('the contents give the page of each', async () => {
   // (not of the last two of a chapter: their page is counted from what is set off it)
   const pages = (): Promise<number[]> =>
