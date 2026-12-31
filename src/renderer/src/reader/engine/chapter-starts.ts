@@ -99,6 +99,14 @@ export function firstDrawn(start: Node, from = 0, drawnAt: DrawnAt = drawnOnPage
 }
 
 /**
+ * Whether an anchor was left at the end of its file, nothing drawn in it or after it, as where
+ * Project Gutenberg cuts a long book into files: the heading it is for starts the next file.
+ */
+export function leftAtTheEnd(anchor: Element): boolean {
+  return !firstDrawn(anchor, 0, () => ({ left: 0, top: 0, width: 1, height: 1 }))
+}
+
+/**
  * Where a chapter starts in its laid-out section, across it (down it, in vertical lines): the
  * first thing drawn at or after the element its contents entry points at, a picture or a
  * letter. (An empty anchor can be left at the foot of the page before its heading.) Nothing
