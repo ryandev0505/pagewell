@@ -92,6 +92,8 @@ export function bookKeyDown(e: React.KeyboardEvent<HTMLElement>, book: BookRecor
         down
       )
       if (next >= 0) move(next)
+      // (over the first row of what a search found is the box it was typed in)
+      else if (!down && el.closest('.search-view')) document.getElementById('library-search')?.focus()
       break
     }
     case 'Home':
@@ -101,6 +103,8 @@ export function bookKeyDown(e: React.KeyboardEvent<HTMLElement>, book: BookRecor
       move(Infinity)
       break
     case 'Enter':
+      // (held down since it was pressed in the search box or a menu, it opens nothing here)
+      if (e.repeat) break
       for (const b of targets.slice(0, OPEN_AT_ONCE)) openBook(b.id)
       break
     case ' ':

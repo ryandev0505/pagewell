@@ -104,6 +104,12 @@ function TitleBarSearch(): React.JSX.Element {
           if (e.key === 'Escape' && query) {
             e.stopPropagation()
             setQuery('')
+          } else if ((e.key === 'ArrowDown' || e.key === 'Enter') && !e.nativeEvent.isComposing) {
+            // on to the first result, whose keys are those of any shelf
+            const first = document.querySelector<HTMLElement>('.search-view .book-tile, .search-view .store-tile')
+            if (!first) return
+            e.preventDefault()
+            first.focus()
           }
         }}
       />
@@ -229,7 +235,9 @@ export default function LibraryApp(): React.JSX.Element {
         const { selection } = useLibrary.getState()
         for (const id of selection.slice(0, 5)) void window.folio.openBook(id)
       } else if (!typing && !e.defaultPrevented && e.key === 'Escape') {
-        useLibrary.getState().setSelection([])
+        const { selection, setSelection } = useLibrary.getState()
+        if (!selection.length && target.closest('.search-view')) document.getElementById('library-search')?.focus()
+        else setSelection([])
       }
     }
     window.addEventListener('keydown', onKey)
