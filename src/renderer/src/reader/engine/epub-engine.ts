@@ -2676,6 +2676,11 @@ export class EpubEngine implements ReaderEngine {
       .sort((a, b) => a.index - b.index)
   }
 
+  /** The CFI of words of a section, also of a page of it that was laid out anew since they were read from it. */
+  cfiFromRange(section: number, range: Range): string {
+    return ((this.book.spine as any).get(section) as Section).cfiFromRange(range)
+  }
+
   /** Where the pages in view start and end: a section, and a place in it. */
   pagesInView(): { start: { index: number; cfi: string }; end: { index: number; cfi: string } } | null {
     const loc = this.location

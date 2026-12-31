@@ -242,8 +242,11 @@ export function sentenceAt(chapter: ChapterText, node: Node, offset: number): nu
   return lo
 }
 
-/** Whether the chapter's text is still on the page (a new layout replaces the chapter's document). */
+/**
+ * Whether the chapter's text is still on the page. A new layout puts another document in the
+ * chapter's place: the text stays in the old one, which no window shows any more.
+ */
 export function isLive(chapter: ChapterText): boolean {
   const first = chapter.blocks[0]?.nodes.find((n) => n)
-  return !!first?.isConnected && first.ownerDocument === chapter.document
+  return !!chapter.document.defaultView && !!first?.isConnected && first.ownerDocument === chapter.document
 }
