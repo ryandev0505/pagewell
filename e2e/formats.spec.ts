@@ -240,6 +240,68 @@ await library.locator('.chip-group .chip', { hasText: '漫畫' }).click()
     }
   })
 
+  test('a comic’s pages are enlarged at the pointer, read through as they are turned, and stay as large in it', async () => {
+    const fontSize = (): Promise<number> => opened.library.evaluate(async () => (await window.folio.getLibrary()).settings.reader.fontSize)
+    const typeWas = await fontSize()
+    const reader = await openFile(opened, 'paper-moon.zip')
+    await reader.keyboard.press('Home')
+    await expect.poll(() => inView(reader)).toContain('1')
+    /** page 1, where it is drawn; how far the window is moved over it, and can be; what is said of it */
+    const look = (): Promise<{ left: number; top: number; width: number; down: number; most: number; zoom: number; page: number }> =>
+      reader.evaluate(() => {
+        const frame = document.querySelector<HTMLIFrameElement>('.reader-viewport iframe')
+        const view = document.querySelector('.epub-container')!
+        const { pageZoom, relocation } = (window as any).__folioReader.useReader.getState()
+        // (none while one page takes another's place)
+        if (!frame?.contentDocument?.body) return { left: 0, top: 0, width: 0, down: 0, most: 0, zoom: pageZoom, page: 0 }
+        const [at, page] = [frame.getBoundingClientRect(), frame.contentDocument.body.getBoundingClientRect()]
+        return { left: at.left + page.left, top: at.top + page.top, width: page.width, down: view.scrollTop, most: view.scrollHeight - view.clientHeight, zoom: pageZoom, page: relocation.pageLeft }
+      })
+    const before = await look()
+    expect(before).toMatchObject({ zoom: 100, most: 0, page: 1 })
+
+    // what the pointer is at stays under it (a third down the page, in its middle)
+    const point = { x: before.left + before.width / 2, y: before.top + before.width / 2 }
+    await reader.mouse.move(point.x, point.y)
+    await reader.keyboard.down('Control')
+    for (let i = 0; i < 6; i++) {
+      await reader.mouse.wheel(0, -120)
+      await reader.waitForTimeout(80)
+    }
+    await reader.keyboard.up('Control')
+    await expect.poll(async () => (await look()).zoom).toBe(231)
+    const after = await look()
+    expect(after.width / before.width).toBeCloseTo(2.31, 1)
+    expect((point.y - after.top) / after.width).toBeCloseTo(0.5, 1)
+    // (the type of the reader's other books was enlarged instead, unseen)
+    expect(await fontSize()).toBe(typeWas)
+
+    // the page is read to its end before the next is turned to, which begins at its top
+    await reader.keyboard.press('PageDown')
+    await expect.poll(async () => (await look()).down).toBeGreaterThan(after.down)
+    expect((await look()).page).toBe(1)
+    for (let turns = 0; (await look()).page === 1 && turns < 12; turns++) {
+      await reader.keyboard.press('PageDown')
+      await reader.waitForTimeout(400)
+    }
+    expect(await look()).toMatchObject({ page: 2, down: 0, zoom: 231 })
+    // ...and back to the end of the one before
+    await reader.keyboard.press('PageUp')
+    await expect.poll(async () => (await look()).page).toBe(1)
+    const back = await look()
+    expect(back.down).toBeCloseTo(back.most, -1)
+    await close(reader)
+
+    const again = await openFile(opened, 'paper-moon.zip')
+    await expect.poll(async () => (await again.evaluate(() => (window as any).__folioReader.useReader.getState())).pageZoom).toBe(231)
+    await again.click('button[aria-label="閱讀設定"]')
+    await expect(again.locator('.reading-pane .rp-value').first()).toHaveText('231%')
+    await again.click('.rp-zoom button:has-text("符合")')
+    await again.keyboard.press('Escape')
+    await expect.poll(() => again.evaluate(() => document.querySelector('.epub-container')!.scrollHeight - document.querySelector('.epub-container')!.clientHeight)).toBe(0)
+    await close(again)
+  })
+
   test('a bookmark in a comic is named by its page, under its chapter when it has one, with how far in it is', async () => {
     const manga = await openFile(opened, 'manga.cbz')
     await manga.evaluate(() => (window as any).__folioReader.getEngine().goToPage(8))
