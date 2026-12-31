@@ -286,6 +286,8 @@ test.describe.serial('A PDF', () => {
   test('scrolled, opens as far down its page as it was left, and at its headings', async () => {
     await set({ pdfScrollMode: 'vertical' })
     const reader = await open('Mixed Paper')
+    // (the pages below the first have its size until pdf.js has read them)
+    await reader.evaluate(() => (window as any).__folioReader.getEngine().viewer.pagesPromise)
     const down = (page: number, reader: Page): Promise<number> =>
       reader.evaluate((page) => {
         const scroller = document.querySelector('.pdf-scroller')!
