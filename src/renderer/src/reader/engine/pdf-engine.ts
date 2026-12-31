@@ -160,6 +160,8 @@ export class PdfEngine implements ReaderEngine {
     if (this.destroyed) return
     this.pdf = pdf
 
+    // (without a first page that can be read, pdf.js never says that it is ready)
+    await pdf.getPage(1)
     const [, initial, down] = PLACE.exec(this.opts.initialLocation ?? '') ?? []
     const initPage = Math.min(pdf.numPages, Math.max(1, Number(initial) || 1))
     const pagesInit = new Promise<void>((resolve) => {
