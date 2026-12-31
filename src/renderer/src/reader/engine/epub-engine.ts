@@ -40,7 +40,7 @@ import { Hyphenator, hyphenateDocument, loadHyphenator, stripSoftHyphens } from 
 import { apostropheFont, bookApostrophes, showApostrophes, takenText, wideInPublishedFonts } from '../apostrophes'
 import { FixedPageManager } from './fixed-pages'
 import { InkPictures } from './ink-pictures'
-import { chapterStartAt, chapterStartFrom, DrawnThing, firstDrawn, PICTURES, sectionPage, targetIn } from './chapter-starts'
+import { chapterStartAt, chapterStartFrom, DrawnThing, firstDrawn, leftAtTheEnd, PICTURES, sectionPage, targetIn } from './chapter-starts'
 import { lendFonts } from './lent-fonts'
 import { linkKind, markedLine, markNoteLinks, noteContent, noteElement, NoteNode } from './notes'
 import { cfiOfLetter, placeOfCfi, rangeOf } from './reader-place'
@@ -1081,8 +1081,30 @@ export class EpubEngine implements ReaderEngine {
         return
       }
     }
+    const movedAt = this.movedAt
+    const following = (this.following = {})
+    const place = await this.leadsTo(target).catch(() => target)
+    // (the page turned, or another link followed, while its file was read)
+    if (this.destroyed || this.movedAt !== movedAt || this.following !== following) return
     this.opts.events.onLinkJump?.()
-    await this.byReader(this.goToPlace(target))
+    await this.byReader(this.goToPlace(place))
+  }
+
+  /** the link followed last */
+  private following: object | null = null
+
+  /**
+   * Where a link leads: to its anchor, or on to the next file when the anchor was left at the end
+   * of its own. (Its file is read for that, and kept for the page it is shown on next.)
+   */
+  private async leadsTo(target: string): Promise<string> {
+    const index = target.includes('#') ? this.spineIndexOf(target) : -1
+    const sections = ((this.book.spine as any).spineItems ?? []) as Section[]
+    if (index < 0) return target
+    const doc = this.shownContents(index)?.document ?? ((await sections[index].load(this.book.load.bind(this.book))) as unknown as Element).ownerDocument
+    const anchor = targetIn(doc, target)
+    const next = anchor && leftAtTheEnd(anchor) ? sections.slice(index + 1).find((section) => section.linear) : undefined
+    return next?.href ?? target
   }
 
   /** The note a link points at, ready to show, or null when it points at something else. */

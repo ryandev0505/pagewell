@@ -1,6 +1,6 @@
 import { DOMParser } from '@xmldom/xmldom'
 import { describe, expect, it } from 'vitest'
-import { chapterStartAt, Drawn, firstDrawn, MOST_START_PIECES, sectionPage, targetIn } from '../src/renderer/src/reader/engine/chapter-starts'
+import { chapterStartAt, Drawn, firstDrawn, leftAtTheEnd, MOST_START_PIECES, sectionPage, targetIn } from '../src/renderer/src/reader/engine/chapter-starts'
 
 /** A chapter's document as a page lays it out: each element's box is in its data-at (left,top,width,height). */
 function chapter(body: string): Document {
@@ -18,6 +18,16 @@ function drawnAt(node: Node, letter?: number): Drawn | undefined {
   const [left, top, width, height] = at.split(',').map(Number)
   return { left, top, width, height }
 }
+
+describe('leftAtTheEnd', () => {
+  const left = (body: string): boolean => leftAtTheEnd(chapter(body).getElementById('a')!)
+
+  it('is an anchor with nothing drawn in it or after it in its file', () => {
+    expect(left('<p>the end of a chapter</p><p><a id="a"/></p><div>\n <br/></div>')).toBe(true)
+    for (const after of ['<h2>The next</h2>', '<div><img src="p.png"/></div>']) expect(left(`<p>before</p><a id="a"/>${after}`)).toBe(false)
+    expect(left('<p>before</p><h2 id="a">A last heading</h2>')).toBe(false)
+  })
+})
 
 describe('targetIn', () => {
   /** (xmldom has no getElementsByName) */
