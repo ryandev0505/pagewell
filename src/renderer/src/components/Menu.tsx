@@ -56,12 +56,16 @@ export function isMenuOpen(): boolean {
   return useMenuStore.getState().menu !== null
 }
 
+/** How near a menu comes to the window's edges. */
+const EDGE = 6
+
 function MenuList({
   items,
   x,
   y,
   alignRight,
   above,
+  beside,
   onDone,
   depth
 }: {
@@ -70,26 +74,33 @@ function MenuList({
   y: number
   alignRight?: boolean
   above?: boolean
+  /** a submenu's: where it ends when it has no room on the right */
+  beside?: number
   onDone(): void
   depth: number
 }): React.JSX.Element {
   const ref = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
   const [active, setActive] = useState(-1)
-  const [sub, setSub] = useState<{ index: number; x: number; y: number } | null>(null)
+  const [sub, setSub] = useState<{ index: number; x: number; y: number; left: number } | null>(null)
 
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
     const w = el.offsetWidth
     const h = el.offsetHeight
+    // no higher than max-height leaves room for: over the title bar Windows takes the pointer,
+    // to move the window, and draws its buttons
+    const lowest = window.innerHeight - EDGE - h
+    const highest = window.innerHeight - EDGE - parseFloat(getComputedStyle(el).maxHeight)
+    const top = above ? Math.max(y - h, highest) : Math.min(y, lowest)
     let left = alignRight ? x - w : x
-    let top = above ? Math.max(6, y - h) : y
-    if (left + w > window.innerWidth - 6) left = window.innerWidth - w - 6
-    if (left < 6) left = 6
-    if (top + h > window.innerHeight - 6) top = Math.max(6, window.innerHeight - h - 6)
+    if (left + w > window.innerWidth - EDGE) {
+      left = beside !== undefined && beside - w >= EDGE ? beside - w : window.innerWidth - w - EDGE
+    }
+    if (left < EDGE) left = EDGE
     setPos({ left, top })
-  }, [x, y, alignRight, above, depth])
+  }, [x, y, alignRight, above, beside, depth])
 
   const activate = (index: number): void => {
     const item = items[index]
@@ -98,7 +109,7 @@ function MenuList({
       const row = ref.current?.querySelectorAll<HTMLElement>('[data-index]')[index]
       if (row) {
         const r = row.getBoundingClientRect()
-        setSub({ index, x: r.right + 2, y: r.top - 5 })
+        setSub({ index, x: r.right + 2, y: r.top - 5, left: r.left - 2 })
       }
       return
     }
@@ -154,7 +165,7 @@ function MenuList({
                 setActive(i)
                 if (item.submenu && !item.disabled) {
                   const r = e.currentTarget.getBoundingClientRect()
-                  setSub({ index: i, x: r.right + 2, y: r.top - 5 })
+                  setSub({ index: i, x: r.right + 2, y: r.top - 5, left: r.left - 2 })
                 } else {
                   setSub(null)
                 }
@@ -180,6 +191,7 @@ function MenuList({
           items={items[sub.index].submenu!}
           x={sub.x}
           y={sub.y}
+          beside={sub.left}
           onDone={onDone}
           depth={depth + 1}
         />

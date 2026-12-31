@@ -1,4 +1,4 @@
-import { ElectronApplication, expect, Page, test } from '@playwright/test'
+import { ElectronApplication, expect, Locator, Page, test } from '@playwright/test'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
@@ -891,3 +891,80 @@ test.describe.serial('Pagewell, keys and clicks that act on what they should', (
   })
 })
 
+test.describe.serial("Pagewell a book's menu, with more collections than the window has room for", () => {
+  let ctx: Launched
+  const names = Array.from({ length: 36 }, (_, i) => `書單 ${i + 1}`)
+  const menus = (): Locator => ctx.library.locator('.menu')
+  const active = (menu: number): Locator => menus().nth(menu).locator('.menu-item.active')
+
+  /** Whether all of an element is inside the window, under the title bar, and inside the menu it is in. */
+  const inView = (el: Locator): Promise<boolean> =>
+    el.evaluate((node) => {
+      const box = node.closest('.menu')!.getBoundingClientRect()
+      const r = node.getBoundingClientRect()
+      const sees = (outer: { top: number; bottom: number; left: number; right: number }): boolean =>
+        r.top >= outer.top && r.bottom <= outer.bottom && r.left >= outer.left && r.right <= outer.right
+      return sees(box) && sees({ top: 48, bottom: innerHeight, left: 0, right: innerWidth })
+    })
+
+  const inCollection = (name: string): Promise<number> =>
+    ctx.library.evaluate(async (name) => (await window.folio.getLibrary()).collections.find((c) => c.name === name)!.bookIds.length, name)
+
+  test.beforeAll(async () => {
+    ctx = await launchApp(undefined, { PAGEWELL_HIDDEN: '1' })
+    const { app, library } = ctx
+    await importFixtures(library, ['alice.epub', 'xiyouji.epub', 'sample.pdf'])
+    await library.evaluate(async (names) => {
+      for (const name of names) await window.folio.createCollection(name, [])
+    }, names)
+    await (await app.browserWindow(library)).evaluate((window) => window.setBounds({ width: 1100, height: 620 }))
+    await expect.poll(() => library.evaluate(() => innerHeight)).toBeLessThan(630)
+    await library.click('nav >> text="全部"')
+    await expect(library.locator('.book-tile')).toHaveCount(3)
+  })
+
+  test.afterAll(async () => {
+    await ctx?.app.close()
+  })
+
+  test('a long submenu stays in the window and scrolls with the wheel to its last item', async () => {
+    const { library } = ctx
+    await library.locator('.book-tile').first().click({ button: 'right' })
+    await library.hover('.menu-item:has-text("加入收藏")')
+    const sub = menus().nth(1)
+    await expect(sub.locator('.menu-item')).toHaveCount(37)
+    const box = (): Promise<DOMRect> => sub.evaluate((el) => el.getBoundingClientRect().toJSON())
+    const height = await library.evaluate(() => innerHeight)
+    // (it comes down into its place)
+    await expect.poll(async () => (await box()).top).toBeGreaterThanOrEqual(48)
+    expect((await box()).bottom).toBeLessThanOrEqual(height)
+    // (the pointer rests on an item as the wheel turns: the one that comes under it is the one pointed at)
+    await sub.locator('.menu-item').nth(5).hover()
+    await library.mouse.wheel(0, 5000)
+    const last = sub.locator('.menu-item').last()
+    await expect.poll(() => inView(last)).toBe(true)
+    await expect(active(1)).toHaveCount(1)
+    await expect(active(1)).not.toHaveText('書單 6')
+    const chosen = names[34]
+    await sub.locator('.menu-item', { hasText: chosen }).click()
+    await expect(menus()).toHaveCount(0)
+    await expect.poll(() => inCollection(chosen)).toBe(1)
+  })
+
+  test('a submenu with no room on the right opens on the left, beside its menu and not over it', async () => {
+    const { library } = ctx
+    // (the last book of the row, whose menu ends near the window's edge)
+    const width = await library.evaluate(() => innerWidth)
+    const tile = (await library.locator('.book-tile').last().boundingBox())!
+    await library.mouse.click(tile.x + tile.width - 10, tile.y + 60, { button: 'right' })
+    await expect(menus()).toHaveCount(1)
+    await library.hover('.menu-item:has-text("加入收藏")')
+    await expect(menus()).toHaveCount(2)
+    const [first, second] = await menus().evaluateAll((all) => all.map((el) => el.getBoundingClientRect().toJSON() as DOMRect))
+    expect(first.right + second.width).toBeGreaterThan(width)
+    expect(second.left).toBeGreaterThanOrEqual(0)
+    expect(second.right).toBeLessThanOrEqual(first.left + 8)
+    await library.keyboard.press('Escape')
+    await expect(menus()).toHaveCount(0)
+  })
+})
