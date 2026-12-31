@@ -40,7 +40,7 @@
   padding: 8px 24px 20px;
 }
 .audio-cover {
-  --cover-h: min(300px, 42vh);
+  --cover-h: min(440px, 100vw - 48px, 42vh);
   width: var(--cover-h);
   height: var(--cover-h);
   display: flex;
@@ -96,8 +96,12 @@
   color: var(--text);
   font-variant-numeric: tabular-nums;
 }
-.audio-scrubber {
+/* (no wider in a large window: from one end of it to the other, a minute was a hand's breadth away) */
+.audio-scrubber,
+.audio-extras,
+.audio-listen-on {
   width: 100%;
+  max-width: 560px;
 }
 .audio-times {
   display: flex;
@@ -137,7 +141,6 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  width: 100%;
 }
 .audio-extras .btn.on {
   color: var(--accent-text);
@@ -164,7 +167,6 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  width: 100%;
   min-height: 48px;
   margin-top: auto;
   padding: 7px 8px 7px 16px;
@@ -185,10 +187,10 @@
 }
 /* (a low window has room for it under a smaller cover: what else is there takes so much) */
 .audio-body:has(.audio-listen-on) .audio-cover {
-  --cover-h: min(300px, 42vh, 100vh - 390px);
+  --cover-h: min(440px, 100vw - 48px, 42vh, 100vh - 390px);
 }
 .audio-body:has(.audio-listen-on):has(.audio-chapter, .audio-part) .audio-cover {
-  --cover-h: min(300px, 42vh, 100vh - 428px);
+  --cover-h: min(440px, 100vw - 48px, 42vh, 100vh - 428px);
 }
 /* (a message comes above it: a chapter that can't be reached is when it matters) */
 .audio-root:has(.audio-listen-on) .toast {
