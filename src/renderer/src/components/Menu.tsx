@@ -89,6 +89,8 @@ export function isMenuOpen(): boolean {
   return useMenuStore.getState().menu !== null
 }
 
+const MODIFIERS = ['Control', 'Alt', 'AltGraph', 'Shift', 'Meta']
+
 /** How near a menu comes to the window's edges. */
 const EDGE = 6
 
@@ -203,8 +205,11 @@ function MenuList({
     const onKey = (e: KeyboardEvent): void => {
       // Ctrl, for Ctrl+C: what is selected is on the page, which must have the focus before the C
       if (e.key === 'Control' && !e.repeat && fromPage()) return onDone()
-      // (with Ctrl or Alt it is a shortcut of the window's)
-      if (e.ctrlKey || e.altKey || e.metaKey) return
+      // (with Ctrl or Alt it is a shortcut of the window's, which leaves no menu open over what it opens)
+      if (e.ctrlKey || e.altKey || e.metaKey) {
+        if (!MODIFIERS.includes(e.key)) onDone()
+        return
+      }
       switch (e.key) {
         case 'ArrowDown':
           move(1)
