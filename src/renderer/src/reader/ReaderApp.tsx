@@ -219,7 +219,7 @@ function handleWheel(e: WheelEvent): void {
     else void updateReaderSettings({ fontSize: stepFontSize(settings.fontSize, e.deltaY < 0 ? 1 : -1) })
     return
   }
-  if (settings.scrollMode !== 'paged') return
+  if (engine.scrolled) return
   const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY
   const dir: 1 | -1 = delta > 0 ? 1 : -1
   // Zoomed-in PDF pages scroll first, then turn at the edge.
@@ -290,7 +290,7 @@ function touched(e: PointerEvent): void {
   const engine = getEngine()
   if (e.pointerType !== 'touch' || !engine || useReader.getState().status !== 'ready') return
   markActivity()
-  const turns = useAppStore.getState().settings.reader.scrollMode === 'paged' && !(isPdf(engine) && engine.larger)
+  const turns = !engine.scrolled && !(isPdf(engine) && engine.larger)
   if (e.type === 'pointerdown') {
     finger.down(e)
     pressedToClose = somethingOpen()
@@ -423,7 +423,7 @@ function handleKey(e: KeyboardEvent): void {
     case 'ArrowUp': {
       e.preventDefault()
       const dir = key === 'ArrowDown' ? 1 : -1
-      if (settings.scrollMode !== 'paged') {
+      if (engine.scrolled) {
         if (isPdf(engine) || isEpub(engine)) engine.scrollBy(dir * 80)
       } else {
         clearJump()
@@ -529,10 +529,9 @@ function bookmarkInView(s: ReturnType<typeof useReader.getState>): boolean {
  * chapter's place until it is answered; so does word of highlights not found in this copy, and
  * of the place another PC has read on to.
  */
-function Footer(): React.JSX.Element | null {
+function Footer({ scrolled }: { scrolled: boolean }): React.JSX.Element | null {
   const t = useT()
   const r = useReader((s) => s.relocation)
-  const scrolled = useAppStore((s) => s.settings.reader.scrollMode !== 'paged')
   const kind = useReader((s) => s.engineKind)
   const ask = useReader((s) => s.conversionPrompt)
   const lost = useLostNotice()
@@ -1103,7 +1102,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
               </button>
             </>
           )}
-          {status === 'ready' && <Footer />}
+          {status === 'ready' && <Footer scrolled={engSettings.scrolled} />}
           {status === 'ready' && <ReadAloudBar />}
           {status === 'ready' && <JumpHistory />}
           {status === 'ready' && <RatingAsk />}
