@@ -230,6 +230,10 @@ export interface ReaderSettings {
   scrollMode: ScrollMode
   /** how those of PDFs do, once the reader has chosen it for them, or for books (1.11) */
   pdfScrollMode?: ScrollMode
+  /** whether PDFs are shown two pages at a time in a wide window, once the reader has said (until then as the type style has its columns) */
+  pdfTwoPages?: boolean
+  /** the same for books of fixed pages, as comics are */
+  fixedTwoPages?: boolean
   /** the reader's changes to each type style's text layout */
   customizations: Partial<Record<TypeStyleId, Typography>>
   /** Settings > Reading > auto-hyphenation */

@@ -533,7 +533,7 @@ export function ReadingPane(): React.JSX.Element {
           )}
           {fixedLayout ? (
             <>
-              {!onePage && <Toggle label={t('twoPages')} on={style.multipleColumns} onChange={(v) => set({ multipleColumns: v })} />}
+              {!onePage && <Toggle label={t('twoPages')} on={reader.fixedTwoPages ?? style.multipleColumns} onChange={(v) => void updateReaderSettings({ fixedTwoPages: v })} />}
               <Toggle label={t('pagesRightToLeft')} on={rtlBook} onChange={setRightToLeft} />
             </>
           ) : !isPdf && chinese?.vertical ? (
@@ -545,6 +545,9 @@ export function ReadingPane(): React.JSX.Element {
               options={scrollModes}
               onChange={(key) => void updateReaderSettings(scrollModeChoice(reader, key, isPdf))}
             />
+          )}
+          {isPdf && scrollModeOf(reader, true) === 'paged' && (
+            <Toggle label={t('twoPages')} on={reader.pdfTwoPages ?? style.multipleColumns} onChange={(v) => void updateReaderSettings({ pdfTwoPages: v })} />
           )}
           {reflows && (
             <>
