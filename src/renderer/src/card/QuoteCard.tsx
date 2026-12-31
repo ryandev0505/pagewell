@@ -114,11 +114,11 @@ export function QuoteCard({ spec, onReady }: { spec: QuoteCardSpec; onReady?(): 
   const author = spec.author && (cjk ? shown(spec.author) : typographic(spec.author))
   const note = spec.note && rows(shown(spec.note))
   const seal = <Seal height={vertical ? 120 : 104} color={vermilion} paper={colors.bg} />
-  // an opening quote mark hangs in the margin, so the words line up (Latin text only)
   const text = cjk ? shown(spec.quote) : typographic(spec.quote)
-  const hang = !cjk && /^[“‘]/.test(text)
+  // an opening quote mark hangs in the margin, so the words line up (Latin text only): the
+  // passage's own, and in a poem each line's
   const quote = rows(text, (words, i) =>
-    hang && i === 0 ? (
+    !cjk && (verse || i === 0) && /^[“‘]/.test(words) ? (
       <>
         <span className="qc-hang">{words[0]}</span>
         {words.slice(1)}

@@ -187,8 +187,16 @@
 .qc.horizontal .qc-line:empty {
   block-size: 0.6lh;
 }
+/* (by as much as it is wide, whichever mark and font it is) */
 .qc-hang {
-  margin-left: -0.42em;
+  position: absolute;
+  translate: -100%;
+  text-indent: 0;
+}
+/* ...but where lines run on, only the first of them begins at the margin */
+.qc-text[data-lines='run-on'] .qc-line:not(:first-child) .qc-hang {
+  position: static;
+  translate: none;
 }
 .qc.horizontal .qc-text:lang(zh) {
   line-height: 1.8;
