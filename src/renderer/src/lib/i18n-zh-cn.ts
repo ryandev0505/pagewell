@@ -508,6 +508,7 @@ export const zhCN: Record<Exclude<I18nKey, ChineseDictionaryKey>, string> = {
   reasonNoPictures: '里面没有能显示的图片',
   reasonArchive: '不支持 {kind}，请先解压',
   reasonPictureFolder: '里面没有书；要添加漫画，请直接拖漫画自己的文件夹',
+  reasonComicBeside: '看起来是漫画；要添加，请单独拖这个文件夹',
   reasonPicturesTooLarge: '图片超过一万张或 4 GB，请分成几个文件夹',
   picturesTitle: '要怎么添加这些图片？',
   picturesAddOne: '要当成漫画添加吗？',

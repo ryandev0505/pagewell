@@ -40,7 +40,7 @@ import {
 } from './library-files'
 import { booksInFolder, copyWhole, firstLine, MAX_FOLDER_FILES, refusalOf, SAVE_EVERY_FILES, sizesOf } from './import-files'
 import { isReadable, ZippedBooks } from './zipped-books'
-import { areNotes, fits, type FolderComic, type Found, isOfPictures, plansOf, zipComic } from './comic-folder'
+import { areNotes, comicsBeside, fits, type FolderComic, type Found, isOfPictures, plansOf, zipComic } from './comic-folder'
 import { mergeBookData, notesSince } from './book-data-merge'
 import { bookKind } from './book-kind'
 import { atOnce, inTurns } from './in-turns'
@@ -1732,15 +1732,18 @@ export class LibraryStore {
       try {
         const found = await booksInFolder(path)
         // (pictures beside books are their covers; a note beside pictures is about them)
-        let comic = isOfPictures(path, found.pictures.length, found.others) && found.files.every((file) => formatFromPath(file) === 'txt')
+        const ofScans = isOfPictures(path, found.pictures.length, found.others)
+        const books = found.files.map((file) => relative(path, file).replaceAll('\\', '/'))
+        let comic = ofScans && books.every((file) => formatFromPath(file) === 'txt')
         if (comic) {
-          const texts = await sizesOf(path, found.files.map((file) => relative(path, file).replaceAll('\\', '/')))
+          const texts = await sizesOf(path, books)
           const pictures = await sizesOf(path, found.pictures)
           comic = areNotes(texts, pictures)
           if (comic) ofPictures.push({ folder: path, pictures })
         }
         if (comic) infos.push(...found.infos)
         else files.push(...found.files)
+        if (ofScans && !comic && books.length) for (const beside of comicsBeside(books, found.pictures)) reject(join(path, beside), 'comicBeside')
         // a subfolder that can't be read is said so; the rest of the folder is still added
         for (const sub of found.unreadable) reject(sub.path, fileErrorReason(sub.code))
         if (!comic && !found.files.length && !found.unreadable.length) reject(path, found.pictures.length ? 'pictureFolder' : 'noBooks')
