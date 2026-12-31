@@ -22,10 +22,11 @@ import type { EngineSettings } from './themes'
  * spine hook changes the structure of chapters (1.7: Chinese paragraphs split), or plain
  * text is made into other chapters (1.8: wrapped lines joined into paragraphs, Project
  * Gutenberg's notice and licence chapters of their own), or chapters are parsed in another
- * way (1.8.1: the empty elements of XHTML in a .html file), so the locations are generated
- * again.
+ * way (1.8.1: the empty elements of XHTML in a .html file; 1.11: more of the headings plain
+ * text can have), so the locations are generated again, and highlights and bookmarks are
+ * looked for by their words.
  */
-export const LOCATIONS_VERSION = 4
+export const LOCATIONS_VERSION = 5
 
 /**
  * The version of the way a chapter's pages are counted. Raise it when counts saved before
