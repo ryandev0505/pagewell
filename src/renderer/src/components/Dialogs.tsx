@@ -20,9 +20,19 @@ interface PromptOptions {
   inputType?: 'text' | 'date' | 'number' | 'password'
 }
 
+interface ChoiceOptions<T extends string> {
+  title: string
+  body?: string
+  okLabel?: string
+  choices: { value: T; label: string; detail: string }[]
+  /** the one chosen at first */
+  chosen: T
+}
+
 type DialogRequest =
   | ({ kind: 'confirm'; resolve(v: boolean): void } & ConfirmOptions)
   | ({ kind: 'prompt'; resolve(v: string | null): void } & PromptOptions)
+  | ({ kind: 'choice'; resolve(v: string | null): void } & ChoiceOptions<string>)
 
 interface DialogState {
   /** shown one after the other: one that comes while another is open waits for its answer */
@@ -50,6 +60,13 @@ export function promptDialog(options: PromptOptions): Promise<string | null> {
   })
 }
 
+/** One of two or three ways to do something; null when it isn't to be done. */
+export function choiceDialog<T extends string>(options: ChoiceOptions<T>): Promise<T | null> {
+  return new Promise((resolve) => {
+    ask({ kind: 'choice', ...options, resolve: (v) => resolve(v as T | null) })
+  })
+}
+
 let toastTimer: ReturnType<typeof setTimeout> | null = null
 export function showToast(text: string, ms = 2200): void {
   const id = Date.now()
@@ -60,7 +77,7 @@ export function showToast(text: string, ms = 2200): void {
 
 function DialogView({ dialog }: { dialog: DialogRequest }): React.JSX.Element {
   const t = useT()
-  const [value, setValue] = useState(dialog.kind === 'prompt' ? (dialog.defaultValue ?? '') : '')
+  const [value, setValue] = useState(dialog.kind === 'prompt' ? (dialog.defaultValue ?? '') : dialog.kind === 'choice' ? dialog.chosen : '')
   const inputRef = useRef<HTMLInputElement>(null)
   const okRef = useRef<HTMLButtonElement>(null)
   const cancelRef = useRef<HTMLButtonElement>(null)
@@ -71,6 +88,7 @@ function DialogView({ dialog }: { dialog: DialogRequest }): React.JSX.Element {
   const finish = (ok: boolean): void => {
     useDialogStore.setState(({ dialogs }) => ({ dialogs: dialogs.slice(1) }))
     if (dialog.kind === 'confirm') dialog.resolve(ok)
+    else if (dialog.kind === 'choice') dialog.resolve(ok ? value : null)
     // (a password is as typed: spaces at its ends are part of it)
     else dialog.resolve(ok ? (dialog.inputType === 'password' ? value : value.trim()) || null : null)
   }
@@ -79,6 +97,9 @@ function DialogView({ dialog }: { dialog: DialogRequest }): React.JSX.Element {
     if (dialog.kind === 'prompt') {
       inputRef.current?.focus()
       inputRef.current?.select()
+    } else if (dialog.kind === 'choice') {
+      // (the arrows choose, Enter goes on with it)
+      inputRef.current?.focus()
     } else if (dialog.danger) {
       // a removal is chosen, never fallen into: Enter on the dialog as it opens cancels
       cancelRef.current?.focus()
@@ -121,6 +142,28 @@ function DialogView({ dialog }: { dialog: DialogRequest }): React.JSX.Element {
               type={dialog.inputType ?? 'text'}
               onChange={(e) => setValue(e.target.value)}
             />
+          )}
+          {dialog.kind === 'choice' && (
+            <div className="dialog-choices" role="radiogroup" aria-labelledby={`${id}-title`}>
+              {dialog.choices.map((choice, i) => (
+                <label key={choice.value}>
+                  <input
+                    ref={choice.value === dialog.chosen ? inputRef : undefined}
+                    type="radio"
+                    name={id}
+                    checked={value === choice.value}
+                    aria-describedby={`${id}-choice-${i}`}
+                    onChange={() => setValue(choice.value)}
+                  />
+                  <span>
+                    <span className="dialog-choice-label">{choice.label}</span>
+                    <span id={`${id}-choice-${i}`} className="dialog-choice-detail">
+                      {choice.detail}
+                    </span>
+                  </span>
+                </label>
+              ))}
+            </div>
           )}
         </div>
         {/* Windows content dialog: the primary (accent) button first, then Cancel */}

@@ -81,16 +81,17 @@ interface Written {
 
 /**
  * Writes a zip of the sources and returns its size. `zip64` writes the ZIP64 records even
- * for a small archive (tests use it; past 4 GB they are written anyway).
+ * for a small archive (tests use it; past 4 GB they are written anyway). `date`: what every
+ * file in it is dated, today if not given.
  */
-export async function writeZip(path: string, sources: Iterable<ZipSource>, options: { zip64?: boolean } = {}): Promise<number> {
+export async function writeZip(path: string, sources: Iterable<ZipSource>, options: { zip64?: boolean; date?: Date } = {}): Promise<number> {
   const handle = await open(path, 'w')
   let pos = 0
   const write = async (buf: Buffer): Promise<void> => {
     await handle.write(buf, 0, buf.length, pos)
     pos += buf.length
   }
-  const now = dosTime(new Date())
+  const now = dosTime(options.date ?? new Date())
   const written: Written[] = []
   try {
     for (const source of sources) {

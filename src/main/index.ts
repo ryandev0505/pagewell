@@ -962,7 +962,7 @@ function registerIpc(): void {
     if (!hiddenWindows) event.sender.setBackgroundThrottling(!reading)
   })
 
-  ipcMain.handle(IPC.importFiles, async (event, paths?: unknown) => {
+  ipcMain.handle(IPC.importFiles, async (event, paths?: unknown, as?: unknown) => {
     if (libraryMoves()) return { added: [], duplicates: [], rejected: [] }
     let files: string[]
     if (paths === undefined || paths === null) {
@@ -993,7 +993,7 @@ function registerIpc(): void {
     } else {
       files = strArray(paths)
     }
-    const result = await store.importFiles(files)
+    const result = await store.importFiles(files, as === 'one' || as === 'apart' ? as : undefined)
     broadcastLibrary()
     return result
   })

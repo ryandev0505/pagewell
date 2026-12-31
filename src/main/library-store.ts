@@ -16,7 +16,7 @@ import {
   writeFileSync
 } from 'fs'
 import { open, readdir, readFile, rm, stat, writeFile } from 'fs/promises'
-import { basename, join } from 'path'
+import { basename, dirname, join, relative } from 'path'
 import {
   BOOK_FILE_MISSING,
   BookDataIssue,
@@ -38,8 +38,9 @@ import {
   parseJson,
   readTextFile
 } from './library-files'
-import { booksInFolder, copyWhole, firstLine, MAX_FOLDER_FILES, refusalOf, SAVE_EVERY_FILES } from './import-files'
+import { booksInFolder, copyWhole, firstLine, MAX_FOLDER_FILES, refusalOf, SAVE_EVERY_FILES, sizesOf } from './import-files'
 import { isReadable, ZippedBooks } from './zipped-books'
+import { areNotes, fits, type FolderComic, type Found, isOfPictures, plansOf, zipComic } from './comic-folder'
 import { mergeBookData, notesSince } from './book-data-merge'
 import { bookKind } from './book-kind'
 import { atOnce, inTurns } from './in-turns'
@@ -65,6 +66,8 @@ import {
   Language,
   LibraryState,
   PageBackground,
+  PictureQuestion,
+  PicturesAs,
   AudioTrack,
   ReadingStats,
   ReaderSettings,
@@ -76,6 +79,11 @@ import { type MarkAnchors, withAnchors } from '../shared/anchors'
 import { storedFontKey } from '../shared/font-name'
 import { isLanguage } from '../shared/language'
 import { PAPERS, TYPE_STYLE_TYPOGRAPHY, TYPE_STYLES } from '../shared/reader-themes'
+
+/** Tells the reader what there is to ask about folders of pictures. */
+type Ask = (question: PictureQuestion) => void
+/** Pictures of more bytes than this are copied only once the reader has said so: they may be a phone's photos. */
+const ASKED_BEFORE_COPYING = 500 * 1024 * 1024
 
 interface LibraryFile {
   version: number
@@ -1685,9 +1693,9 @@ export class LibraryStore {
     await this.importChain
   }
 
-  importFiles(paths: string[]): Promise<ImportResult> {
+  importFiles(paths: string[], as?: PicturesAs): Promise<ImportResult> {
     if (this.closing) return Promise.resolve({ added: [], duplicates: [], rejected: [] })
-    const run = this.importChain.then(() => this.importFilesNow(paths))
+    const run = this.importChain.then(() => this.importFilesNow(paths, as))
     this.importChain = run.catch(() => undefined)
     return run
   }
@@ -1699,16 +1707,20 @@ export class LibraryStore {
   private async bookFilesOf(
     paths: string[],
     reject: (path: string, reason: ImportRejectReason) => void,
-    onCapped: () => void
-  ): Promise<string[]> {
-    const files: string[] = []
+    onCapped: () => void,
+    as: PicturesAs | Ask
+  ): Promise<(string | (FolderComic & { info?: string }))[]> {
+    const files: (string | (FolderComic & { info?: string }))[] = []
+    const ofPictures: { folder: string; pictures: Found[] }[] = []
+    const infos: string[] = []
     for (const path of paths) {
       let folder = false
       try {
         folder = (await stat(path)).isDirectory()
       } catch (err) {
         // a file that isn't there or can't be reached: what it is decides what the reader is told
-        reject(path, formatFromPath(path) ? fileErrorReason(errorCode(err)) : 'unsupported')
+        // (a folder that was asked about may be gone by the time of the answer)
+        reject(path, formatFromPath(path) || typeof as === 'string' ? fileErrorReason(errorCode(err)) : 'unsupported')
         continue
       }
       if (!folder) {
@@ -1719,22 +1731,56 @@ export class LibraryStore {
       }
       try {
         const found = await booksInFolder(path)
-        files.push(...found.files)
+        // (pictures beside books are their covers; a note beside pictures is about them)
+        let comic = isOfPictures(path, found.pictures.length, found.others) && found.files.every((file) => formatFromPath(file) === 'txt')
+        if (comic) {
+          const texts = await sizesOf(path, found.files.map((file) => relative(path, file).replaceAll('\\', '/')))
+          const pictures = await sizesOf(path, found.pictures)
+          comic = areNotes(texts, pictures)
+          if (comic) ofPictures.push({ folder: path, pictures })
+        }
+        if (comic) infos.push(...found.infos)
+        else files.push(...found.files)
         // a subfolder that can't be read is said so; the rest of the folder is still added
         for (const sub of found.unreadable) reject(sub.path, fileErrorReason(sub.code))
-        if (!found.files.length && !found.unreadable.length) reject(path, found.pictures ? 'pictureFolder' : 'noBooks')
+        if (!comic && !found.files.length && !found.unreadable.length) reject(path, found.pictures.length ? 'pictureFolder' : 'noBooks')
         if (found.capped) onCapped()
       } catch (err) {
         reject(path, fileErrorReason(errorCode(err)))
       }
     }
+    if (ofPictures.length) {
+      const plans = plansOf(ofPictures)
+      // (one book of all of them is for folders from one place; from several, each place is what it looks like)
+      const [plan] = plans
+      const one = plans.length === 1 && !plan.plain && fits(plan.one)
+      const comics = plans.length === 1 ? plan.apart : plans.flatMap((p) => (p.suggested === 'one' ? [p.one] : p.apart))
+      const pictures = ofPictures.flatMap((of) => of.pictures)
+      const bytes = pictures.reduce((sum, p) => sum + p.size, 0)
+      if (typeof as === 'function' && (bytes > ASKED_BEFORE_COPYING || plans.some((p) => !p.plain))) {
+        as({
+          folders: ofPictures.map((of) => of.folder),
+          names: plans.flatMap((p) => (p.plain ? p.apart : [p.one])).map((comic) => comic.title),
+          pictures: pictures.length,
+          bytes,
+          apart: comics.map((comic) => comic.title),
+          one,
+          suggested: one ? plan.suggested : 'apart'
+        })
+      } else {
+        for (const comic of as === 'one' && one ? [plan.one] : comics) {
+          if (fits(comic)) files.push({ ...comic, info: infos.find((path) => dirname(path) === comic.folder) })
+          else reject(comic.folder, 'picturesTooLarge')
+        }
+      }
+    }
     return files
   }
 
-  private async importFilesNow(paths: string[]): Promise<ImportResult> {
+  private async importFilesNow(paths: string[], as?: PicturesAs): Promise<ImportResult> {
     this.adding = true
     try {
-      return await this.addFiles(paths)
+      return await this.addFiles(paths, as)
     } finally {
       this.adding = false
     }
@@ -1743,14 +1789,24 @@ export class LibraryStore {
   /**
    * The files to add, one at a time: of a zip of books that the reader chose, those in it, and
    * where each was. (One that is only in a folder they chose is passed over, as a folder of
-   * downloads has many.)
+   * downloads has many.) A folder of pictures is a comic, or several.
    */
-  private async *filesToAdd(paths: string[], reject: (path: string, reason: ImportRejectReason) => void, onCapped: () => void): AsyncGenerator<{ path: string; from: string }> {
+  private async *filesToAdd(paths: string[], reject: (path: string, reason: ImportRejectReason) => void, onCapped: () => void, as: PicturesAs | Ask): AsyncGenerator<{ path: string; from: string }> {
     const refuse = (path: string, err: unknown): void => {
-      console.error('Could not take a book out of its zip', path, err)
+      console.error('Could not get a book ready to be added', path, err)
       reject(path, fileErrorReason(errorCode(err)))
     }
-    for (const path of await this.bookFilesOf(paths, reject, onCapped)) {
+    for (const path of await this.bookFilesOf(paths, reject, onCapped, as)) {
+      if (typeof path !== 'string') {
+        const comic = await zipComic(path, path.info).catch((err) => refuse(path.folder, err))
+        if (!comic) continue
+        try {
+          yield { path: comic.path, from: path.folder }
+        } finally {
+          await comic.remove()
+        }
+        continue
+      }
       let zip: Awaited<ReturnType<typeof ZippedBooks.open>> = null
       try {
         if (paths.includes(path) && /\.zip$/i.test(path)) zip = await ZippedBooks.open(path, this.state.settings.language === 'zh-CN')
@@ -1779,7 +1835,7 @@ export class LibraryStore {
     }
   }
 
-  private async addFiles(paths: string[]): Promise<ImportResult> {
+  private async addFiles(paths: string[], as?: PicturesAs): Promise<ImportResult> {
     const result: ImportResult = { added: [], duplicates: [], rejected: [], reasons: {} }
     const reject = (path: string, reason: ImportRejectReason): void => {
       result.rejected.push(path)
@@ -1788,9 +1844,12 @@ export class LibraryStore {
     const capped = (): void => {
       result.limited = MAX_FOLDER_FILES
     }
+    const ask = (question: PictureQuestion): void => {
+      result.question = question
+    }
     // zips in a folder that are no books: passed over without a word, as its other files are
     const passedOver: string[] = []
-    for await (const { path, from } of this.filesToAdd(paths, reject, capped)) {
+    for await (const { path, from } of this.filesToAdd(paths, reject, capped, as ?? ask)) {
       try {
         const info = await stat(path)
         if (!info.isFile()) {

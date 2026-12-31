@@ -1,6 +1,6 @@
-// Comics (CBZ, and a ZIP of pictures) and FB2 books: added, opened, read, and opened again.
+// Comics (CBZ, and a ZIP or a folder of pictures) and FB2 books: added, opened, read, and opened again.
 import { expect, Page, test } from '@playwright/test'
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import JSZip from 'jszip'
@@ -307,6 +307,75 @@ await library.locator('.chip-group .chip', { hasText: '漫畫' }).click()
     await expect.poll(async () => (await pictures(reader)).length).toBe(2)
     await close(reader)
   })
+})
+
+test('a folder of pictures dropped on the library is a comic: one book or several, as the reader says', async () => {
+  const folder = join(dir, 'Paper Moon')
+  for (const entry of Object.values((await JSZip.loadAsync(readFileSync(join(FIXTURES, 'paper-moon.zip')))).files)) {
+    if (entry.dir) mkdirSync(join(dir, entry.name), { recursive: true })
+    else writeFileSync(join(dir, entry.name), await entry.async('nodebuffer'))
+  }
+  const opened = await launchApp()
+  const { library } = opened
+  try {
+    const devtools = await library.context().newCDPSession(library)
+    const drop = async (path: string): Promise<void> => {
+      for (const type of ['dragEnter', 'dragOver', 'drop'] as const) {
+        await devtools.send('Input.dispatchDragEvent', { type, x: 600, y: 400, data: { items: [], files: [path], dragOperationsMask: 1 } })
+      }
+    }
+    const titles = (): Promise<string[]> => library.evaluate(async () => (await window.folio.getLibrary()).books.map((b) => b.title).sort())
+    const dialog = library.locator('.dialog')
+
+    // (the library takes what is dropped once it is there)
+    await expect(library.locator('.welcome')).toBeVisible()
+    // pages in one folder are one book: nothing to ask
+    await drop(join(folder, 'Chapter 2'))
+    await expect.poll(titles).toEqual(['Chapter 2'])
+    await expect(dialog).toHaveCount(0)
+
+    // with folders in it: not added until the reader has said how
+    await drop(folder)
+    await expect(dialog.locator('p')).toContainText('「Paper Moon」有 5 張圖片')
+    await expect(dialog.getByRole('radio', { name: '合成一本' })).toBeChecked()
+    await library.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    expect(await titles()).toEqual(['Chapter 2'])
+    await drop(folder)
+    await expect(dialog.getByRole('radio', { name: '合成一本' })).toBeFocused()
+    await library.keyboard.press('Enter')
+    await expect.poll(titles).toEqual(['Chapter 2', 'Paper Moon'])
+
+    // its folders are its chapters
+    await expect.poll(() => bookFrom(opened, 'Paper Moon')).toMatchObject({ format: 'comic', hasCover: true, metadataReady: true })
+    const reader = await openFile(opened, 'Paper Moon')
+    await reader.evaluate(() => (window as any).__folioReader.getEngine().goToPage(4))
+    await placeAt(reader, 4)
+    expect((await pictures(reader)).every((page) => page.loaded)).toBe(true)
+    await expect(reader.getByText('Chapter 10').first()).toBeVisible()
+    await reader.close()
+
+    // or each a book: the one that is there already is known. (A folder dropped meanwhile is asked about next.)
+    await drop(folder)
+    await expect(dialog.locator('p')).toContainText('「Paper Moon」有 5 張圖片')
+    const second = join(dir, 'Second')
+    for (const name of ['第1卷', '第2卷']) {
+      mkdirSync(join(second, name), { recursive: true })
+      writeFileSync(join(second, name, '1.png'), readFileSync(join(folder, 'cover.png')))
+    }
+    await drop(second)
+    await library.waitForTimeout(500)
+    await dialog.getByText('分成 2 本').click()
+    await dialog.getByRole('button', { name: '加入' }).click()
+    await expect(library.locator('.toast')).toHaveText('已加入 1 本書；1 本已在書櫃')
+    expect(await titles()).toEqual(['Chapter 2', 'Paper Moon', 'Paper Moon Chapter 10'])
+    await expect(dialog.locator('p')).toContainText('「Second」有 2 張圖片')
+    await expect(dialog.getByRole('radio', { name: '分成 2 本' })).toBeChecked()
+    await library.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+  } finally {
+    await opened.app.close()
+  }
 })
 
 test('a comic removed from the library while it is read: its window goes first, and its file with it', async () => {

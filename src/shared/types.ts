@@ -455,6 +455,26 @@ export interface ImportResult {
   reasons?: Record<string, ImportRejectReason>
   /** a folder held more books than one import takes: this many were looked at */
   limited?: number
+  /** folders of pictures that weren't added yet: the reader says how first */
+  question?: PictureQuestion
+}
+
+/** Folders of pictures as books: each for itself, or together as one with the folders for its chapters. */
+export type PicturesAs = 'apart' | 'one'
+
+/** What there is to ask about folders of pictures that may be one book or several, or are very large. */
+export interface PictureQuestion {
+  /** the folders, to be given back with the answer */
+  folders: string[]
+  names: string[]
+  pictures: number
+  bytes: number
+  /** the books they make apart, by their titles */
+  apart: string[]
+  /** whether they can be one book */
+  one: boolean
+  /** what they look like */
+  suggested: PicturesAs
 }
 
 export interface TitleBarColors {
@@ -466,7 +486,8 @@ export interface TitleBarColors {
 export interface FolioApi {
   platform: string
   getLibrary(): Promise<LibraryState>
-  importFiles(paths?: string[]): Promise<ImportResult>
+  /** `as`: how the reader wants the folders of pictures among them (ImportResult.question) */
+  importFiles(paths?: string[], as?: PicturesAs): Promise<ImportResult>
   /** files opened with Pagewell (from File Explorer) were not all added: takeOpenReports says why */
   onOpenReport(cb: () => void): () => void
   /** what came of files opened with Pagewell, each time some could not be added; given once */

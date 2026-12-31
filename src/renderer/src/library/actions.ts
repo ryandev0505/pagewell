@@ -1,7 +1,8 @@
-import type { BookRecord, ImportResult } from '@shared/types'
-import { confirmDialog, promptDialog, showToast } from '../components/Dialogs'
+import type { BookRecord, ImportResult, PictureQuestion, PicturesAs } from '@shared/types'
+import { choiceDialog, confirmDialog, promptDialog, showToast } from '../components/Dialogs'
 import type { MenuItem } from '../components/Menu'
 import type { Translate } from '../lib/app-store'
+import { formatBytes } from '../lib/data-health'
 import { editBookInfo } from './BookInfoDialog'
 import { collectionIdOf } from './filter'
 import { importSummary, togetherImported } from './import-summary'
@@ -43,15 +44,52 @@ export async function addBooksViaDialog(t: Translate): Promise<void> {
   if (books.length === 1 && !result.rejected.length) openBook(books[0].id)
 }
 
+/** How many of the books are named. */
+const NAMED_BOOKS = 3
+
+/** A title with its middle left out when it is as long as a paragraph: a volume's number is at its end. */
+function shortTitle(title: string): string {
+  const characters = [...title]
+  return characters.length > 40 ? `${characters.slice(0, 24).join('')}…${characters.slice(-12).join('')}` : title
+}
+
+/** Asks what folders of pictures are to be: one book or several; or, of very large ones, whether they are to be copied. */
+async function askPictures({ names, pictures, bytes, apart, one, suggested }: PictureQuestion, t: Translate): Promise<PicturesAs | null> {
+  const listed = (all: string[]): string => all.slice(0, NAMED_BOOKS).map(shortTitle).join(t('importListSeparator')) + (all.length > NAMED_BOOKS ? t('picturesMore') : '')
+  const name = listed(names)
+  const body = t('picturesBody', { n: pictures.toLocaleString('en-US'), size: formatBytes(bytes), name })
+  if (!one) {
+    const title = apart.length > 1 ? t('picturesAddMany', { n: apart.length }) : t('picturesAddOne')
+    return (await confirmDialog({ title, body: apart.length > 1 ? `${body} ${t('picturesTitles', { titles: listed(apart) })}` : body, okLabel: t('picturesAdd') })) ? 'apart' : null
+  }
+  const choices = {
+    apart: { value: 'apart', label: t('picturesApart', { n: apart.length }), detail: listed(apart) },
+    one: { value: 'one', label: t('picturesOne'), detail: t('picturesOneDetail', { name }) }
+  } as const
+  return choiceDialog<PicturesAs>({
+    title: t('picturesTitle'),
+    body,
+    okLabel: t('picturesAdd'),
+    chosen: suggested,
+    choices: suggested === 'one' ? [choices.one, choices.apart] : [choices.apart, choices.one]
+  })
+}
+
 export async function importPaths(paths: string[], t: Translate): Promise<void> {
   if (!paths.length) return
-  useLibrary.setState({ importing: true })
-  try {
-    const result = await window.folio.importFiles(paths)
-    reportImport(result, t)
-  } finally {
-    useLibrary.setState({ importing: false })
+  const add = async (some: string[], as?: PicturesAs): Promise<ImportResult> => {
+    useLibrary.setState({ importing: true })
+    try {
+      return await window.folio.importFiles(some, as)
+    } finally {
+      useLibrary.setState({ importing: false })
+    }
   }
+  const results = [await add(paths)]
+  const { question } = results[0]
+  const as = question && (await askPictures(question, t))
+  if (question && as) results.push(await add(question.folders, as))
+  reportImport(togetherImported(results), t)
 }
 
 export async function removeBooksWithConfirm(books: BookRecord[], t: Translate): Promise<void> {
