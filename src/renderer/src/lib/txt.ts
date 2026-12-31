@@ -297,9 +297,9 @@ const MAX_UNWRAPPED = 8000
  * line, a chapter heading, and a line indented further than the one before start anew; so
  * does any indented line, unless most of the text is indented (a block set in as a whole).
  * A rule of dashes or asterisks stays a line of its own. No paragraph grows past
- * MAX_UNWRAPPED characters.
+ * MAX_UNWRAPPED characters. `asBefore`: as the versions before 1.11 did it (SplitOptions).
  */
-export function unwrapLines(lines: string[]): string[] {
+export function unwrapLines(lines: string[], asBefore = false): string[] {
   const all = measured(lines)
   const whole = widthOf(all)
   if (!whole) return lines
@@ -308,7 +308,7 @@ export function unwrapLines(lines: string[]): string[] {
   const slack = cjk ? 4 : 0
   const texts = all.lines.map((line) => line.trim())
   // (the lines of the contents are no chapters, but each stays a line of its own)
-  const heading = chapterHeadings(texts).map((found, i) => found || isChapterHeading(texts[i]))
+  const heading = headingsOf(texts, asBefore).map((found, i) => found || isChapterHeading(texts[i]))
   const written = all.lines.filter((_, i) => texts[i])
   const indentStarts = written.filter((line) => indentOf(line) > 0).length < written.length / 2
   const out: string[] = []
@@ -359,6 +359,8 @@ export function unwrapLines(lines: string[]): string[] {
 
 export interface TxtChapter {
   title: string
+  /** the title isn't in the text: 第 1 部分, or the book's */
+  titleAdded?: boolean
   paragraphs: string[]
   /** Project Gutenberg's notice before the text, or its licence after it */
   role?: 'notice' | 'licence'
@@ -632,6 +634,19 @@ function gutenbergBounds(lines: string[]): { start: number; end: number } | unde
   return { start: start + 1, end }
 }
 
+export interface SplitOptions {
+  bookTitle: string
+  partLabel: (n: number) => string
+  maxPartChars?: number
+  /**
+   * the chapters as the versions before 1.11 made them, which places kept by those are in
+   * (txt-places.ts): only a line's own look made it a heading
+   */
+  asBefore?: boolean
+}
+
+const headingsOf = (lines: string[], asBefore = false): boolean[] => (asBefore ? lines.map(isChapterHeading) : chapterHeadings(lines))
+
 /** The lines that have something on them, trimmed. */
 function paragraphsOf(lines: string[]): string[] {
   return lines.map((line) => line.trim()).filter(Boolean)
@@ -648,11 +663,8 @@ function paragraphsOf(lines: string[]): string[] {
  * headed by its first line, which names the book, and the text's first chapter does not
  * start with it; the last one does not run on into the licence.
  */
-export function splitChapters(
-  text: string,
-  options: { bookTitle: string; partLabel: (n: number) => string; maxPartChars?: number }
-): TxtChapter[] {
-  const lines = unwrapLines(text.replace(/\r\n?/g, '\n').split('\n')).flatMap(cutLong)
+export function splitChapters(text: string, options: SplitOptions): TxtChapter[] {
+  const lines = unwrapLines(text.replace(/\r\n?/g, '\n').split('\n'), options.asBefore).flatMap(cutLong)
   const bounds = gutenbergBounds(lines)
   const body = bounds && textChapters(lines.slice(bounds.start, bounds.end), options)
   if (!bounds || !body?.some((c) => c.paragraphs.length)) return textChapters(lines, options)
@@ -662,20 +674,20 @@ export function splitChapters(
   const named = notice.length > 1 && /project gutenberg/i.test(notice[0]) && notice[0].length <= 120
   return [
     ...(notice.length
-      ? [{ title: named ? notice[0] : options.bookTitle, paragraphs: named ? notice.slice(1) : notice, role: 'notice' as const }]
+      ? [{ title: named ? notice[0] : options.bookTitle, titleAdded: !named, paragraphs: named ? notice.slice(1) : notice, role: 'notice' as const }]
       : []),
     ...body,
-    ...(licence.length ? [{ title: PG_LICENCE_TITLE, paragraphs: licence, role: 'licence' as const }] : [])
+    ...(licence.length ? [{ title: PG_LICENCE_TITLE, titleAdded: true, paragraphs: licence, role: 'licence' as const }] : [])
   ]
 }
 
 /** The chapters of the text itself: by its headings, or in parts of about one length. */
-function textChapters(lines: string[], options: { bookTitle: string; partLabel: (n: number) => string; maxPartChars?: number }): TxtChapter[] {
-  const headings = chapterHeadings(lines)
+function textChapters(lines: string[], options: SplitOptions): TxtChapter[] {
+  const headings = headingsOf(lines, options.asBefore)
   const chapters: TxtChapter[] = []
 
   if (headings.filter(Boolean).length >= 2) {
-    let current: TxtChapter = { title: options.bookTitle, paragraphs: [] }
+    let current: TxtChapter = { title: options.bookTitle, titleAdded: true, paragraphs: [] }
     for (const [i, raw] of lines.entries()) {
       const line = raw.trim()
       if (headings[i]) {
@@ -694,14 +706,14 @@ function textChapters(lines: string[], options: { bookTitle: string; partLabel: 
   }
 
   const maxChars = options.maxPartChars ?? 6000
-  let current: TxtChapter = { title: options.partLabel(1), paragraphs: [] }
+  let current: TxtChapter = { title: options.partLabel(1), titleAdded: true, paragraphs: [] }
   let size = 0
   for (const raw of lines) {
     const line = raw.trim()
     if (!line) continue
     if (size > maxChars) {
       chapters.push(current)
-      current = { title: options.partLabel(chapters.length + 1), paragraphs: [] }
+      current = { title: options.partLabel(chapters.length + 1), titleAdded: true, paragraphs: [] }
       size = 0
     }
     current.paragraphs.push(line)
@@ -714,24 +726,34 @@ function textChapters(lines: string[], options: { bookTitle: string; partLabel: 
 // ---------------------------------------------------------------------------
 // EPUB generation
 
+/** Characters XML 1.0 can't have: they are left out of the pages. */
+// eslint-disable-next-line no-control-regex
+export const NOT_IN_XML = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g
+
 export function escapeXml(s: string): string {
   return s
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
-    // strip characters that are illegal in XML 1.0
-    // eslint-disable-next-line no-control-regex
-    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f￾￿]/g, '')
+    .replace(NOT_IN_XML, '')
 }
 
 /** A line of dashes, asterisks or the like, which plain text draws a rule with (-----, * * *). */
 const RULE = /^(?:[-=_*—─~]\s*){5,}$/
+export const isRule = (line: string): boolean => RULE.test(line)
+/**
+ * What the id of every chapter starts with in the EPUB, so that a CFI says that it was made in
+ * the chapters as they are made now (epubcfi(/6/8[c2-4]!…)). To be changed whenever they are made
+ * otherwise, with what `asBefore` makes (SplitOptions), and LOCATIONS_VERSION raised: places kept
+ * in them are then moved to where their words are.
+ */
+export const CHAPTERS_ID = 'c2-'
 /** Spaces between two Chinese characters. */
 const HAN_GAP = /(?<=[㐀-鿿豈-﫿])[ \t]+(?=[㐀-鿿豈-﫿])/g
 
 function chapterXhtml(chapter: TxtChapter, lang: string): string {
-  const body = chapter.paragraphs.map((p) => (RULE.test(p) ? '<hr/>' : `<p>${escapeXml(p)}</p>`)).join('\n')
+  const body = chapter.paragraphs.map((p) => (isRule(p) ? '<hr/>' : `<p>${escapeXml(p)}</p>`)).join('\n')
   // 第一回 甄士隱夢幻識通靈 賈雨村風塵怀閨秀: the reader closes up spaces left between Chinese
   // characters (they come from wrapped lines), which ran a heading's parts together. An
   // ideographic space stays.
@@ -830,7 +852,7 @@ ${navItems}
   const manifest = ids
     .map((id) => `<item id="${id}" href="text/${id}.xhtml" media-type="application/xhtml+xml"/>`)
     .join('\n')
-  const spine = ids.map((id) => `<itemref idref="${id}"/>`).join('\n')
+  const spine = ids.map((id, i) => `<itemref id="${CHAPTERS_ID}${i + 1}" idref="${id}"/>`).join('\n')
   zip.file(
     'OEBPS/content.opf',
     `<?xml version="1.0" encoding="UTF-8"?>

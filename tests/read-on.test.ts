@@ -14,7 +14,7 @@ Object.assign(globalThis, {
   document: { hasFocus: () => focused }
 })
 const { setEngine, useReader } = await import('../src/renderer/src/reader/reader-store')
-const { goReadOn, placeAtClosing, placeCame, placeOpened, placeShown, placeToSend, stayHere } = await import('../src/renderer/src/reader/read-on')
+const { goReadOn, placeAtClosing, placeCame, placeMoved, placeOpened, placeShown, placeToSend, stayHere } = await import('../src/renderer/src/reader/read-on')
 
 const START = 1_800_000_000_000
 let main: BookData
@@ -76,6 +76,22 @@ describe('the place another PC has read on to in a PDF', () => {
     show('50@0.800', 0.5)
     comes('50@0.801', 0.5)
     expect(offered()).toBeUndefined()
+  })
+})
+
+describe('a place whose words have another CFI now', () => {
+  it('is where the book opens, and no place gone to', () => {
+    open(data('old', 0.1, START - 1000))
+    placeMoved('old', 'new')
+    useReader.setState((s) => ({ data: { ...s.data, location: 'new', progress: 0.1 } }))
+    expect(placeAtClosing()).toEqual({})
+    // (another PC's that came while the book was made ready still is the later one)
+    open(data('old', 0.1, START - 1000))
+    comes('p50', 0.5)
+    placeMoved('old', 'new')
+    useReader.setState((s) => ({ data: { ...s.data, location: 'new', progress: 0.1 } }))
+    expect(placeToSend()).toBeUndefined()
+    expect(main.location).toBe('p50')
   })
 })
 

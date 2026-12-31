@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { isQuote, type MarkAnchor, withAnchor, withAnchors } from '@shared/anchors'
+import { isQuote, type MarkAnchor, type MarkAnchors, withAnchor, withAnchors, withPlaces } from '@shared/anchors'
 import type { DictionaryId } from '@shared/dictionary'
 import type { ChineseScript } from '@shared/language'
 import type { Annotation, BookData, Bookmark, BookRecord, ChineseDisplay, HighlightColor } from '@shared/types'
@@ -643,6 +643,41 @@ async function placeOnce(now: Placing): Promise<void> {
     const unread = [...placed].filter(([, { state }]) => state === 'unread').map(([id]) => id)
     if (unread.length) useReader.setState((s) => ({ unread: new Set([...s.unread, ...unread]) }))
   })
+}
+
+/**
+ * Puts the places kept in the book `hash` (where it was left, where reading aloud was, its
+ * highlights and bookmarks) where they are in its chapters as this version makes them, before it
+ * is shown. `isNow`: whether a CFI is one of those; `find`: what the others are now, by what
+ * they were. The words of the highlights are then looked at there, as after any opening
+ * (anchorMarks), and looked for where they aren't.
+ */
+export function movePlaces(hash: string | undefined, isNow: (cfi: string) => boolean, find: (cfis: string[]) => Map<string, string>): void {
+  const { bookId, data } = useReader.getState()
+  const isOld = (cfi: unknown): cfi is string => !!textOf(cfi) && !isNow(cfi as string)
+  // (not one seen where it is by this version, nor one last seen in another file, or not found in
+  // this one: that is looked for by its words)
+  const seenBefore = ({ anchoredIn, lostIn }: Mark): boolean => {
+    const at = textOf(anchoredIn)
+    return !hash || ((!at || (at.startsWith(hash) && at !== `${hash}/${LOCATIONS_VERSION}`)) && !textOf(lostIn)?.startsWith(hash))
+  }
+  const old = <T extends Annotation | Bookmark>(marks: T[]): T[] => marks.filter((x) => isOld(x.cfi) && seenBefore(x))
+  const [annotations, bookmarks] = [old(data.annotations), old(data.bookmarks)]
+  const places = [data.location, data.readAloud].filter(isOld)
+  const cfis = [...places, ...[...annotations, ...bookmarks].map((x) => x.cfi!)]
+  if (!cfis.length) return
+  const now = find(cfis)
+  const anchors = (marks: (Annotation | Bookmark)[]): MarkAnchor[] =>
+    marks.flatMap(({ id, cfi, earlierCfi }) => (now.has(cfi!) ? { id, was: cfi!, set: { cfi: now.get(cfi!), earlierCfi: textOf(earlierCfi) ?? cfi } } : []))
+  const moved: MarkAnchors = {
+    annotations: anchors(annotations),
+    bookmarks: anchors(bookmarks),
+    places: places.flatMap((was) => (now.has(was) ? { was, cfi: now.get(was)! } : []))
+  }
+  useReader.setState({
+    data: { ...withPlaces(data, moved.places), annotations: withAnchors(data.annotations, moved.annotations), bookmarks: withAnchors(data.bookmarks, moved.bookmarks) }
+  })
+  void window.folio.saveAnchors(bookId, moved)
 }
 
 /** What is known of a highlight or a bookmark, as it was asked for, now that its words were looked for in the copy `key`. */

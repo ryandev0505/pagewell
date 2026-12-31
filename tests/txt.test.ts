@@ -427,7 +427,7 @@ describe("Project Gutenberg's notice and licence in a TXT book", () => {
     ].join('\n')
     const chapters = splitChapters(old, { bookTitle: 'guan zi', partLabel })
     expect(chapters.map((c) => c.role)).toEqual(['notice', undefined, 'licence'])
-    expect(chapters[1]).toEqual({ title: '第 1 部分', paragraphs: ['Produced by Yingta Pan', '牧民', '凡有地牧民者，務在四時，守在倉廩。'] })
+    expect(chapters[1]).toEqual({ title: '第 1 部分', titleAdded: true, paragraphs: ['Produced by Yingta Pan', '牧民', '凡有地牧民者，務在四時，守在倉廩。'] })
     expect(chapters[2].paragraphs[0]).toBe('End of the Project Gutenberg EBook of guan zi, by zhong guan')
 
     // the oldest files have the small print at the top, and the text after it
