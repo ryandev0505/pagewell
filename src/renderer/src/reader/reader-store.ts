@@ -11,6 +11,7 @@ import type { EpubEngine } from './engine/epub-engine'
 import type { PdfEngine } from './engine/pdf-engine'
 import { dictionaryFor } from './lookup'
 import { LOCATIONS_VERSION, namedPages } from './pages'
+import { isPlaceNow, type PlaceFinder } from './txt-places'
 
 export type ReaderPanel = 'toc' | 'appearance' | 'search' | null
 export type NotesTab = 'notes' | 'bookmarks'
@@ -172,7 +173,11 @@ export function getEngine(): ReaderEngine | null {
  */
 export function setEngine(e: ReaderEngine | null, hash = useReader.getState().book?.hash): void {
   engine = e
-  if (!e) return
+  if (!e) {
+    finder = null
+    unnamed = new Set()
+    return
+  }
   opened = hash
   useReader.setState({ unread: new Set() })
 }
@@ -361,11 +366,14 @@ function takeAnchors(found: MarkAnchor[]): void {
  * The book's highlights and bookmarks as another PC, or another window, has left them: with what
  * was found out about them here, if that list is from before it; the others are looked for now.
  * (What is known already isn't saved again: with two files of the book open on two PCs, each
- * would answer the other's for ever.)
+ * would answer the other's for ever.) Those kept by an earlier version are put where they are now.
  */
-export function takeMarks(marks: Pick<BookData, 'annotations' | 'bookmarks'>): void {
+export function takeMarks(came: Pick<BookData, 'annotations' | 'bookmarks'>): void {
   const { lookedFor } = placingNow()
   const key = fileKey()
+  const moved = movedFrom({ annotations: came.annotations, bookmarks: came.bookmarks }, opened)
+  if (moved) saveMoved(moved, opened)
+  const marks = moved ? { annotations: withAnchors(came.annotations, moved.annotations), bookmarks: withAnchors(came.bookmarks, moved.bookmarks) } : came
   const known = <T extends Annotation | Bookmark>(x: T): T => (x.anchoredIn === key && x.lostIn !== key ? x : withAnchor(x, lookedFor.get(placeOf(x)) ?? undefined))
   const [annotations, bookmarks] = [marks.annotations.map(known), marks.bookmarks.map(known)]
   useReader.setState((s) => ({ data: { ...s.data, annotations, bookmarks } }))
@@ -602,6 +610,7 @@ async function placeOnce(now: Placing): Promise<void> {
   const e = now.engine
   const key = fileKey()
   if (!e?.placeMarks || !key) return
+  nameChapters(e)
   const chapters = now.toCheck
   now.toCheck = new Set()
   for (const c of chapters) now.checked.add(c)
@@ -645,39 +654,91 @@ async function placeOnce(now: Placing): Promise<void> {
   })
 }
 
+/** Finds places kept in the chapters an earlier version made of the book open in this window: a TXT's. */
+let finder: PlaceFinder | null = null
+/** The highlights and bookmarks moved by it (placeOf), whose chapters aren't named yet as the contents name them. */
+let unnamed = new Set<string>()
+
+/** Names the chapters that moved highlights and bookmarks are in now, once the book shows its contents, as those of new ones are. */
+function nameChapters(e: ReaderEngine): void {
+  if (!unnamed.size) return
+  const { annotations, bookmarks } = useReader.getState().data
+  const moved = [...annotations, ...bookmarks].filter((x) => unnamed.has(placeOf(x)))
+  unnamed = new Set()
+  takeAnchors(
+    moved.flatMap(({ id, cfi }) => {
+      const chapter = e.chapterOf?.(cfi!)
+      return chapter ? { id, was: cfi!, set: { cfi, chapter } } : []
+    })
+  )
+}
+
 /**
- * Puts the places kept in the book `hash` (where it was left, where reading aloud was, its
- * highlights and bookmarks) where they are in its chapters as this version makes them, before it
- * is shown. `isNow`: whether a CFI is one of those; `find`: what the others are now, by what
- * they were. The words of the highlights are then looked at there, as after any opening
- * (anchorMarks), and looked for where they aren't.
+ * The places in a book's data that an earlier version kept, here or on another PC, as they are in
+ * the chapters this version makes of the book `hash`: highlights and bookmarks, and where the
+ * book was left or reading aloud was. One whose words are surely those it was kept with is known
+ * to be there; the others are looked at as after any opening (anchorMarks). In another file than
+ * the library's those stay as they were kept: it can have other words there, and the list is saved
+ * whole when the reader adds to it.
  */
-export function movePlaces(hash: string | undefined, isNow: (cfi: string) => boolean, find: (cfis: string[]) => Map<string, string>): void {
-  const { bookId, data } = useReader.getState()
-  const isOld = (cfi: unknown): cfi is string => !!textOf(cfi) && !isNow(cfi as string)
+function movedFrom(data: Pick<BookData, 'annotations' | 'bookmarks' | 'location' | 'readAloud'>, hash: string | undefined): MarkAnchors | null {
+  if (!finder) return null
+  const key = hash && `${hash}/${LOCATIONS_VERSION}`
+  const own = useReader.getState().book?.hash === hash
+  const isOld = (cfi: unknown): cfi is string => !!textOf(cfi) && !isPlaceNow(cfi as string)
   // (not one seen where it is by this version, nor one last seen in another file, or not found in
   // this one: that is looked for by its words)
   const seenBefore = ({ anchoredIn, lostIn }: Mark): boolean => {
     const at = textOf(anchoredIn)
-    return !hash || ((!at || (at.startsWith(hash) && at !== `${hash}/${LOCATIONS_VERSION}`)) && !textOf(lostIn)?.startsWith(hash))
+    return !hash || ((!at || (at.startsWith(hash) && at !== key)) && !textOf(lostIn)?.startsWith(hash))
   }
   const old = <T extends Annotation | Bookmark>(marks: T[]): T[] => marks.filter((x) => isOld(x.cfi) && seenBefore(x))
   const [annotations, bookmarks] = [old(data.annotations), old(data.bookmarks)]
   const places = [data.location, data.readAloud].filter(isOld)
-  const cfis = [...places, ...[...annotations, ...bookmarks].map((x) => x.cfi!)]
-  if (!cfis.length) return
-  const now = find(cfis)
-  const anchors = (marks: (Annotation | Bookmark)[]): MarkAnchor[] =>
-    marks.flatMap(({ id, cfi, earlierCfi }) => (now.has(cfi!) ? { id, was: cfi!, set: { cfi: now.get(cfi!), earlierCfi: textOf(earlierCfi) ?? cfi } } : []))
-  const moved: MarkAnchors = {
-    annotations: anchors(annotations),
-    bookmarks: anchors(bookmarks),
-    places: places.flatMap((was) => (now.has(was) ? { was, cfi: now.get(was)! } : []))
+  if (!annotations.length && !bookmarks.length && !places.length) return null
+  const anchors = (marks: { mark: Annotation | Bookmark; words: unknown }[]): MarkAnchor[] => {
+    const found = finder!(marks.map(({ mark, words }) => ({ cfi: mark.cfi!, words: textOf(words) })))
+    return marks.flatMap(({ mark: { id, cfi, earlierCfi } }, i) => {
+      const now = found[i]
+      if (!now || (!own && !now.quote)) return []
+      const known = now.quote && key ? { quote: now.quote, anchoredIn: key, lostIn: null } : {}
+      unnamed.add(placeOf({ id, cfi: now.cfi }))
+      return { id, was: cfi!, set: { cfi: now.cfi, earlierCfi: textOf(earlierCfi) ?? cfi, ...known } }
+    })
   }
-  useReader.setState({
-    data: { ...withPlaces(data, moved.places), annotations: withAnchors(data.annotations, moved.annotations), bookmarks: withAnchors(data.bookmarks, moved.bookmarks) }
-  })
-  void window.folio.saveAnchors(bookId, moved)
+  const found = finder(places.map((cfi) => ({ cfi })))
+  return {
+    annotations: anchors(annotations.map((mark) => ({ mark, words: mark.text }))),
+    bookmarks: anchors(bookmarks.map((mark) => ({ mark, words: mark.excerpt }))),
+    places: places.flatMap((was, i) => (found[i] ? { was, cfi: found[i].cfi } : []))
+  }
+}
+
+/** Saves where places are now, unless the book has another file by now than this window's: they are for the window only then. */
+function saveMoved(moved: MarkAnchors, hash: string | undefined): boolean {
+  const { bookId, book } = useReader.getState()
+  if (book?.hash !== hash) return false
+  if (moved.annotations.length || moved.bookmarks.length || moved.places?.length) void window.folio.saveAnchors(bookId, moved)
+  return true
+}
+
+/**
+ * Before a book is shown whose chapters an earlier version made otherwise: the places kept in it
+ * are put where they are now, as `find` finds them, and so are those that come from another PC
+ * while it is open. Whether they are saved so.
+ */
+export function movePlaces(hash: string | undefined, find: PlaceFinder): boolean {
+  finder = find
+  const { data } = useReader.getState()
+  const moved = movedFrom(data, hash)
+  if (!moved) return true
+  useReader.setState({ data: { ...withPlaces(data, moved.places), annotations: withAnchors(data.annotations, moved.annotations), bookmarks: withAnchors(data.bookmarks, moved.bookmarks) } })
+  return saveMoved(moved, hash)
+}
+
+/** A place in the book, of another PC perhaps, as this version has it. */
+export function placeNow(cfi: string): string {
+  return finder && !isPlaceNow(cfi) ? (finder([{ cfi }])[0]?.cfi ?? cfi) : cfi
 }
 
 /** What is known of a highlight or a bookmark, as it was asked for, now that its words were looked for in the copy `key`. */

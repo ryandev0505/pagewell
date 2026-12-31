@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { parseTxt, splitChapters, type TxtChapter, txtToEpub } from '../src/renderer/src/lib/txt'
-import { isPlaceNow, placesNow } from '../src/renderer/src/lib/txt-places'
+import { parseTxt, plainText, splitChapters, type TxtChapter, txtToEpub } from '../src/renderer/src/lib/txt'
+import { loadOneForm } from '../src/renderer/src/reader/chinese'
+import { hasOldPlaces, isPlaceNow, type KeptPlace, placeFinder } from '../src/renderer/src/reader/txt-places'
 
 // A place kept in a plain-text book by a version that made other chapters of it (1.10.2) is at
 // the same words in the chapters it has now.
@@ -42,7 +43,7 @@ describe('a place kept before the chapters changed', () => {
   const before = chaptersOf(TEXT, true)
   const now = chaptersOf(TEXT, false)
   const bytes = new TextEncoder().encode(TEXT)
-  const placed = (cfi: string): string | undefined => placesNow([cfi], bytes, now).get(cfi)
+  const placed = (cfi: string): string | undefined => placeFinder(bytes, () => now)([{ cfi }])[0]?.cfi
 
   it('is at its words, whatever chapter they are in now', () => {
     expect(before.map((c) => c.title)).toEqual(['第 1 部分', '第 2 部分'])
@@ -98,7 +99,7 @@ describe('a place kept before the chapters changed', () => {
     const [was, is] = [chaptersOf(text, true), parseTxt(encoded, '青禾行', partLabel).chapters]
     expect(was.map((c) => c.title)).toEqual(['青禾行', '第一章 甲', '第三章 丙'])
     expect(is.map((c) => c.title)).toEqual(['第一章 甲', '第二章乙', '第三章 丙'])
-    const now = (cfi: string): string => wordsAt(is, placesNow([cfi], encoded, is).get(cfi))
+    const now = (cfi: string): string => wordsAt(is, placeFinder(encoded, () => is)([{ cfi }])[0]?.cfi)
     // (what the page had: no ESC, but the rest of its code)
     const shown = was.map((c) => ({ ...c, paragraphs: c.paragraphs.map((p) => p.replaceAll('\u001b', '')) }))
     for (const words of ['還在下，', '還是沒有人來', '完了。', '三步']) expect(now(kept(shown, words))).toBe(words)
@@ -106,13 +107,59 @@ describe('a place kept before the chapters changed', () => {
     expect(now('epubcfi(/6/4!/4/6/1:0)'), 'at a 。 alone').toBe('。')
   })
 
+  it('comes with its words anew when they are those it was kept with', async () => {
+    // paragraphs that began with &nbsp; as it was written, and a colour in the middle of one
+    const text = novel((n) => `第${n}章${NAMES[n - 1]}`).replaceAll('　　「', '&nbsp;&nbsp;「').replaceAll('雪還在下', '\u001b[1;33m雪還在下\u001b[m')
+    const encoded = new TextEncoder().encode(text)
+    const [was, is] = [chaptersOf(text, true), parseTxt(encoded, '青禾行', partLabel).chapters]
+    const find = placeFinder(encoded, () => is, await loadOneForm())
+    const [c, k] = [1, 40]
+    // what the page showed: the codes, all but the ESC of a colour
+    const shown = was[c].paragraphs[k].replaceAll('\u001b', '')
+    const range = (from: string, to: string): KeptPlace => {
+      const [start, end] = [shown.indexOf(from), shown.indexOf(to) + to.length]
+      return { cfi: `epubcfi(/6/${2 * c + 2}!/4/${2 * k + 4},/1:${start},/1:${end})`, words: shown.slice(start, end) }
+    }
+    // ...from the middle of a code, or of nothing else
+    expect(find([range('sp;「', '段。」'), range('。」他', '他'), range('nb', 'nb'), range('[1;33m', '[1;3')]).map((x) => x?.quote?.exact)).toEqual([
+      expect.stringMatching(/^「第 \d+ 回，第 \d+ 段。」$/), '。」他', undefined, undefined
+    ])
+    const [start, colour, simplified, elsewhere] = find([
+      range('&nbsp;&nbsp;「', '段。」'),
+      range('步，', '燈籠'),
+      // (the page showed the book in Simplified characters)
+      { ...range('他把劍收起來', '步，'), words: range('他把劍收起來', '步，').words!.replace('劍', '剑').replace('來', '来').replace('邊', '边') },
+      { ...range('他把劍收起來', '步，'), words: '天下皆知美之為美斯惡已皆知善之' }
+    ])
+    const [, chapter, paragraph] = /第 (\d+) 回，第 (\d+) 段/.exec(shown)!
+    expect(start).toMatchObject({ quote: { exact: `「第 ${chapter} 回，第 ${paragraph} 段。」`, suffix: expect.stringMatching(/^他把劍收起來，往河邊走了 \d+ 步，雪還在下，/) } })
+    expect(start!.quote!.prefix.trim().endsWith('樹影間透了過來。')).toBe(true)
+    expect(colour!.quote!.exact).toBe('步，雪還在下，燈籠')
+    expect(simplified!.quote!.exact).toMatch(/^他把劍收起來，往河邊走了 \d+ 步，$/)
+    // words that aren't those: the place, and nothing that says it is right
+    expect(elsewhere).toEqual({ cfi: simplified!.cfi })
+    // ...nor in the other characters, where those aren't known, nor words that differ in one letter,
+    // as another edition of the file can have there: 【333】他走了 333, 【328】他走了 328
+    const [, number] = /走了 (\d+) 步/.exec(shown)!
+    const alike = range(`走了 ${number}`, '步')
+    expect(find([alike, { ...alike, words: alike.words!.replace(number, String(Number(number) + 1)) }]).map((x) => !!x?.quote)).toEqual([true, false])
+    expect(placeFinder(encoded, () => is)([{ ...range('他把劍收起來', '步，'), words: range('他把劍收起來', '步，').words!.replace('劍', '剑') }])[0]?.quote).toBeUndefined()
+    // a page, from a point on; and one that began with 第 2 部分, which is in no text
+    const [page, part] = find([
+      { cfi: `epubcfi(/6/4!/4/${2 * k + 4}/1:0)`, words: `${shown}\n${was[c].paragraphs[k + 1].replaceAll('\u001b', '')}`.slice(0, 140) },
+      { cfi: 'epubcfi(/6/4!/4/2/1:0)', words: `第 2 部分 ${was[1].paragraphs.slice(0, 2).join(' ').replaceAll('\u001b', '')}`.slice(0, 140) }
+    ])
+    expect(page!.quote!.exact).toMatch(new RegExp(`^「第 ${chapter} 回，第 ${paragraph} 段。」他把劍收起來`))
+    expect(part!.quote!.exact.startsWith(plainText(was[1].paragraphs[0]).trim())).toBe(true)
+  })
+
   it('stays the same place where the chapters are the same, but for the id that says so', () => {
     const text = novel((n) => `第${n}章 ${NAMES[n - 1]}`)
     const [was, is] = [chaptersOf(text, true), chaptersOf(text, false)]
     expect(is).toEqual(was)
     const cfis = ['epubcfi(/6/6!/4/12/1:7)', 'epubcfi(/6/8!/4/2/1:0)', 'epubcfi(/6/16!/4/30,/1:3,/1:10)', 'epubcfi(/6/10!/4,/4/1:3,/8/1:6)']
-    const found = placesNow(cfis, new TextEncoder().encode(text), is)
-    for (const cfi of cfis) expect(found.get(cfi)!.replace(/\[c2-\d+\]/, '')).toBe(cfi)
+    const found = placeFinder(new TextEncoder().encode(text), () => is)(cfis.map((cfi) => ({ cfi })))
+    for (const [i, cfi] of cfis.entries()) expect(found[i]!.cfi.replace(/\[c2-\d+\]/, '')).toBe(cfi)
   })
 })
 
@@ -122,4 +169,7 @@ it('a chapter says in its CFIs that it is made as they are now', async () => {
   expect(opf).toContain('<itemref id="c2-3" idref="ch0003"/>')
   expect(isPlaceNow('epubcfi(/6/6[c2-3]!/4/2/1:0)')).toBe(true)
   expect(isPlaceNow('epubcfi(/6/6!/4/2/1:0)')).toBe(false)
+  const now = { location: 'epubcfi(/6/6[c2-3]!/4/2/1:0)', annotations: [], bookmarks: [{ id: 'a', page: 3, createdAt: 1 }] }
+  expect(hasOldPlaces(now)).toBe(false)
+  expect(hasOldPlaces({ ...now, bookmarks: [{ id: 'a', cfi: 'epubcfi(/6/6!/4/2/1:0)', createdAt: 1 }] })).toBe(true)
 })
