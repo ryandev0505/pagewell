@@ -2,7 +2,7 @@ import type { HighlightColor } from '@shared/types'
 import { showToast } from '../components/Dialogs'
 import type { MenuItem } from '../components/Menu'
 import type { Translate } from '../lib/app-store'
-import { getLanguage } from '../lib/i18n'
+import { getLanguage, translate } from '../lib/i18n'
 import type { ContextInfo, SelectionInfo } from './engine/types'
 import { claimSpeech, onOtherWindowSpeaks, readAloud, startReadAloud, stopReadAloud, useReadAloud } from './read-aloud/controller'
 import { runSearch } from './SearchPanel'
@@ -93,7 +93,10 @@ export async function speakPage(): Promise<void> {
   const engine = getEngine()
   if (!engine) return
   if (isPdf(engine)) await engine.prepareVisibleText()
-  speak(engine.visibleText())
+  const text = engine.visibleText()
+  // (a scanned book, or a page that is all a picture)
+  if (isPdf(engine) && !text.trim()) showToast(translate(getLanguage(), 'pdfNothingToRead'))
+  else speak(text)
 }
 
 /** Whether reading aloud is on: a book that reflows read on and on, or a PDF's page. */

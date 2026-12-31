@@ -872,6 +872,11 @@ export class PdfEngine implements ReaderEngine {
     return unread
   }
 
+  /** Whether none of its pages has any text, once all have been read for a search: it is pictures of pages. */
+  get textless(): boolean {
+    return !!this.pdf && this.texts.size >= this.pdf.numPages && [...this.texts.values()].every(({ text }) => !text.trim())
+  }
+
   async showSearchResult(result: SearchResult): Promise<void> {
     const [page, nth] = result.id.split(':').map(Number)
     await this.goTo(result.location)
