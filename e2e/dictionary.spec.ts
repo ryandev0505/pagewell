@@ -264,6 +264,25 @@ test.describe.serial('Looking a word up (1.10)', () => {
     expect(await reader.evaluate(() => [...document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')].every((f) => f.contentDocument!.getSelection()!.isCollapsed))).toBe(true)
   })
 
+  test('stays when the page tells of the same selection once more', async () => {
+    await lookUp(reader, '發明萬物', '發明')
+    await reader.evaluate(() => {
+      for (const frame of document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')) {
+        const selection = frame.contentDocument!.getSelection()!
+        if (selection.isCollapsed) continue
+        const range = selection.getRangeAt(0).cloneRange()
+        selection.removeAllRanges()
+        selection.addRange(range)
+      }
+    })
+    // (told of 250 ms after the selection last changed)
+    await reader.waitForTimeout(600)
+    await expect(reader.locator('.dict-body h2')).toHaveText('發明')
+    // other words take its place
+    await select(reader, '美猴王')
+    await expect(reader.locator('.dict')).toHaveCount(0)
+  })
+
   test('is put away when the page turns', async () => {
     await lookUp(reader, '發明萬物', '發明')
     await reader.evaluate(() => void (window as any).__folioReader.getEngine().next())

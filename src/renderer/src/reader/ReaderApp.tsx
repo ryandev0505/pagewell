@@ -547,7 +547,11 @@ function makeEvents(bookId: string): EngineEvents {
       useReader.setState({ selection: null, activeAnnotation: null, panel: null })
       openMenu(info.x, info.y, contextMenuItems(info, t))
     },
-    onSelection: (sel) => useReader.setState({ selection: sel, activeAnnotation: null, panel: null, lookup: null, chromeVisible: true }),
+    onSelection: (sel) => {
+      // (told of again a moment after it was looked up: a press on the page closes the entry first)
+      if (sel && useReader.getState().lookup?.text === sel.text) return
+      useReader.setState({ selection: sel, activeAnnotation: null, panel: null, lookup: null, chromeVisible: true })
+    },
     onAnnotationClick: (id, rect) => {
       // a click that ends a text selection is not a highlight click
       if (useReader.getState().selection) return
