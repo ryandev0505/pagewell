@@ -193,7 +193,10 @@ export function loadDisplayConverter(display: {
  * A surname, before one or two characters more, that Traditional writes as Simplified does, and
  * that a converter of text takes for a word: 余华 is 余華, and not 餘華.
  */
-const SAME_SURNAME = /(?<!\p{Script=Han})([余范于郁岳涂游朴干])(?=\p{Script=Han}{1,2}(?:[主选選][编編]|[编編]?[著译譯]|[编編撰绘繪注校等文图圖])?(?!\p{Script=Han})|[·・‧•])/u
+const SURNAMES = '(?<!\\p{Script=Han})([余范于郁岳涂游朴干])'
+const AFTER_A_NAME = '(?:[主选選][编編]|[编編]?[著译譯]|[编編撰绘繪注校等文图圖])?(?!\\p{Script=Han})'
+const SAME_SURNAME = new RegExp(`${SURNAMES}(?=\\p{Script=Han}{1,2}${AFTER_A_NAME}|[·・‧•])`, 'u')
+const NAME = new RegExp(`${SURNAMES}(\\p{Script=Han}{1,2}?)(?=${AFTER_A_NAME})`, 'gu')
 
 /** An author's name (or several) in the characters a book is shown in. */
 export function convertName(name: string, convert: Convert): string {
@@ -201,6 +204,20 @@ export function convertName(name: string, convert: Convert): string {
     .split(SAME_SURNAME)
     .map((part, i) => (i % 2 ? part : convert(part)))
     .join('')
+}
+
+/**
+ * A converter that writes a book's authors as `convertName` does where its text names them, as a
+ * title page and a preface do: at the start or the end of a phrase, for within one 其余华人 has
+ * the letters of 余华, and 由于丹麦 those of 于丹.
+ */
+export function withNames(convert: Convert, authors: string): Convert {
+  // (于是 is an author's name as well, and begins every other sentence)
+  const names = Array.from(authors.matchAll(NAME), ([, surname, given]) => ({ name: surname + given, shown: surname + convert(given) })).filter(({ name, shown }) => convert(name) !== shown && name !== '于是')
+  return names.reduce<Convert>((rest, { name, shown }) => {
+    const alone = new RegExp(`(?<!\\p{Script=Han})${name}|${name}(?!\\p{Script=Han})`, 'u')
+    return (text) => (text.includes(name) ? text.split(alone).map(rest).join(shown) : rest(text))
+  }, convert)
 }
 
 /** What a book's opening sections showed of its Chinese. */
