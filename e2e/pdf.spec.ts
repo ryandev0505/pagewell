@@ -218,6 +218,12 @@ test.describe.serial('A PDF', () => {
     await reader.waitForTimeout(600)
     expect((await book('Noted Paper')).finished).toBe(false)
     await reader.close()
+    // nor by being opened there again
+    reader = await open('Noted Paper')
+    await expect.poll(async () => (await at(reader)).atEnd).toBe(true)
+    await reader.waitForTimeout(600)
+    expect((await book('Noted Paper')).finished).toBe(false)
+    await reader.close()
 
     await set({ pdfScrollMode: 'paged' })
     reader = await open('Noted Paper')
