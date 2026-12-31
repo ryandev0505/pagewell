@@ -562,6 +562,168 @@ test.describe.serial('Pagewell read aloud', () => {
     await reader.close()
   })
 
+  /**
+   * Watches the voice read on past `more` sentences: the sentences it went through, how often each
+   * was marked on the page, and whether the place kept is that of the sentence being read.
+   */
+  async function readOn(reader: Page, more: number): Promise<{ sentences: number[]; unmarked: number[]; lost: number[] }> {
+    return reader.evaluate(async (more) => {
+      const { readAloud, getEngine, useReader } = (window as any).__folioReader
+      const letters = (s: string): string => s.replace(/[^\p{L}\p{N}]+/gu, '')
+      const marked = (): boolean => {
+        const view = document.querySelector('.reader-viewport')!.getBoundingClientRect()
+        return [...document.querySelectorAll('g[ref="folio-speech"] rect')].some((el) => {
+          const r = el.getBoundingClientRect()
+          return r.width > 2 && r.height > 2 && r.left < view.right && r.right > view.left && r.top < view.bottom && r.bottom > view.top
+        })
+      }
+      /** the words at the place kept to go on from */
+      const kept = (section: number): string => {
+        const shown = getEngine().shownSections().find((s: any) => s.index === section)
+        const range = shown?.range(useReader.getState().data.readAloud)
+        if (!range) return ''
+        range.setEndAfter(shown.document.body.lastChild)
+        return letters(range.toString().slice(0, 400))
+      }
+      const seen = new Map<number, { marked: boolean; kept: boolean }>()
+      const first = readAloud.state().sentence
+      const until = Date.now() + 40_000
+      while (Date.now() < until) {
+        const now = readAloud.state().sentence
+        if (now.section !== first.section || now.index > first.index + more) break
+        const was = seen.get(now.index) ?? { marked: false, kept: false }
+        seen.set(now.index, { marked: was.marked || marked(), kept: was.kept || kept(now.section).startsWith(letters(now.text).slice(0, 12)) })
+        await new Promise((later) => setTimeout(later, 30))
+      }
+      const all = [...seen]
+      return { sentences: all.map(([i]) => i), unmarked: all.filter(([, s]) => !s.marked).map(([i]) => i), lost: all.filter(([, s]) => !s.kept).map(([i]) => i) }
+    }, more)
+  }
+
+  const setReader = (reader: Record<string, unknown>): Promise<unknown> =>
+    ctx.library.evaluate(async (reader) => {
+      const { settings } = await window.folio.getLibrary()
+      return window.folio.updateSettings({ reader: { ...settings.reader, ...reader } })
+    }, reader as any)
+  const setWindow = (width: number, height: number): Promise<void> =>
+    ctx.app.evaluate(({ BrowserWindow }, [width, height]) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('window=reader'))?.setSize(width, height), [width, height])
+
+  // The chapter's page is replaced by another then: its text was still taken for the page's, and
+  // the mark, the place kept and the chapter of the sleep timer were looked for on a page long gone
+  for (const [what, change, back] of [
+    ['larger type', () => setReader({ fontSize: 140 }), () => setReader({ fontSize: 100 })],
+    ['a smaller window', () => setWindow(820, 600), () => setWindow(1024, 720)],
+    ['the scrolling view', () => setReader({ scrollMode: 'vertical' }), () => setReader({ scrollMode: 'paged' })],
+    [
+      'several changes, one just after another',
+      async () => {
+        for (const fontSize of [110, 120, 130]) await setReader({ fontSize })
+        await setWindow(900, 640)
+        await setReader({ scrollMode: 'vertical' })
+        await setReader({ scrollMode: 'paged', fontSize: 120 })
+      },
+      async () => {
+        await setReader({ fontSize: 100 })
+        await setWindow(1024, 720)
+      }
+    ]
+  ] as [string, () => Promise<unknown>, () => Promise<unknown>][]) {
+    test(`the page laid out anew while it reads (${what}): it reads on, the sentence marked and its place kept`, async () => {
+      const reader = await openBook('Wonderland', { msPerChar: 14 })
+      try {
+        await goToChapter(reader, 'CHAPTER II.')
+        await reader.keyboard.press('Control+Shift+U')
+        await expect.poll(async () => (await aloud(reader)).sentence?.index ?? -1).toBeGreaterThanOrEqual(3)
+        const before = await aloud(reader)
+        await change()
+        // the mark comes back while the same sentence or the next is read
+        await expect.poll(() => markInView(reader)).toBe(true)
+        await reader.waitForTimeout(1500)
+        const { sentences, unmarked, lost } = await readOn(reader, 6)
+        expect(sentences.length).toBeGreaterThan(5)
+        expect(sentences[0]).toBeGreaterThanOrEqual(before.sentence.index)
+        expect(unmarked, 'sentences read with no mark').toEqual([])
+        expect(lost, 'sentences whose place was not kept').toEqual([])
+        // the voice was not interrupted: nothing was given to it twice
+        const spoken: string[] = (await aloud(reader)).spoken.map((s: any) => s.text)
+        expect(spoken.filter((s, i) => spoken.slice(0, i).some((earlier) => earlier.endsWith(s)))).toEqual([])
+        // paused and played: from the sentence it paused at
+        await reader.keyboard.press('Space')
+        await expect.poll(async () => (await aloud(reader)).phase).toBe('paused')
+        const paused = await aloud(reader)
+        expect(paused.sentence.index).toBeGreaterThanOrEqual(sentences.at(-1)!)
+        await reader.keyboard.press('Space')
+        await expect.poll(async () => (await aloud(reader)).phase).toBe('playing')
+        expect((await aloud(reader)).spoken.at(-1).text.startsWith(paused.sentence.text)).toBe(true)
+      } finally {
+        await back()
+        await reader.close()
+      }
+    })
+  }
+
+  test('scrolled on by hand just after the page is laid out anew: what is played on is the page in view', async () => {
+    await setReader({ scrollMode: 'vertical' })
+    const reader = await openBook('Wonderland', { msPerChar: 60 })
+    try {
+      await goToChapter(reader, 'CHAPTER II.')
+      await reader.keyboard.press('Control+Shift+U')
+      await expect.poll(async () => (await aloud(reader)).sentence?.index ?? -1).toBeGreaterThanOrEqual(1)
+      await reader.keyboard.press('Space')
+      await expect.poll(async () => (await aloud(reader)).phase).toBe('paused')
+      const paused = (await aloud(reader)).sentence.index
+      const scrollTop = (): Promise<number> => reader.evaluate(() => document.querySelector('.reader-viewport .epub-container')!.scrollTop)
+      const { width, height } = await reader.evaluate(() => ({ width: innerWidth, height: innerHeight }))
+      await reader.mouse.move(width / 2, height / 2)
+      await setReader({ fontSize: 110 })
+      await reader.waitForTimeout(500)
+      const from = await scrollTop()
+      for (let i = 0; i < 8; i++) {
+        await reader.mouse.wheel(0, 120)
+        await reader.waitForTimeout(50)
+      }
+      await expect.poll(scrollTop).toBeGreaterThan(from + 700)
+      await reader.waitForTimeout(2000)
+      const here = await scrollTop()
+      await reader.keyboard.press('Space')
+      await expect.poll(async () => (await aloud(reader)).phase).toBe('playing')
+      await reader.waitForTimeout(1000)
+      // (the first sentence that begins on this page, moved to where there is text above it, and not
+      // the one it paused at, a page and more back)
+      expect(await scrollTop()).toBeGreaterThan(here - 500)
+      expect((await aloud(reader)).sentence.index).toBeGreaterThan(paused + 3)
+    } finally {
+      await setReader({ scrollMode: 'paged', fontSize: 100 })
+      await reader.close()
+    }
+  })
+
+  // (so it is for a moment when the scrolling view is chosen in the middle of a very long chapter)
+  test('a place told of while no chapter is on the screen: the voice goes on', async () => {
+    const reader = await openBook('Wonderland', { msPerChar: 25 })
+    await goToChapter(reader, 'CHAPTER II.')
+    await reader.keyboard.press('Control+Shift+U')
+    await expect.poll(async () => (await aloud(reader)).sentence?.index ?? -1).toBeGreaterThanOrEqual(2)
+    const before = await aloud(reader)
+    await reader.evaluate(async () => {
+      const { getEngine, useReader } = (window as any).__folioReader
+      const { rendition, opts } = getEngine()
+      const { relocation } = useReader.getState()
+      rendition.manager.clear()
+      opts.events.onRelocate({ ...relocation })
+      await new Promise((later) => setTimeout(later, 100))
+      await rendition.display(relocation.location)
+    })
+    await expect.poll(async () => (await aloud(reader)).sentence?.index ?? -1).toBeGreaterThan(before.sentence.index + 1)
+    const { phase, location, spoken } = await aloud(reader)
+    expect(phase).toBe('playing')
+    expect(location).toBe(before.location)
+    // nothing was given to the voice twice
+    const texts: string[] = spoken.map((s: any) => s.text)
+    expect(texts.filter((s, i) => texts.slice(0, i).some((earlier) => earlier.endsWith(s)))).toEqual([])
+    await reader.close()
+  })
+
   test('the sleep timer pauses at the end of the chapter', async () => {
     const reader = await openBook('Wonderland', { msPerChar: 3 })
     // enough words to pause before they are read (3 ms a letter)
@@ -590,6 +752,40 @@ test.describe.serial('Pagewell read aloud', () => {
     expect(paused.sentence.index).toBe(0)
     expect(paused.spoken.some((s: any) => squeeze(s.text).startsWith(squeeze(paused.sentence.text)))).toBe(false)
     await reader.close()
+  })
+
+  test('the sleep timer set to the end of a chapter ends there too once the page was laid out anew', async () => {
+    // three chapters in one file (the Kindle book made of it has the same title)
+    await importFixtures(ctx.library, ['alice-one-file.epub'])
+    await ctx.library.evaluate(async () => {
+      const book = (await window.folio.getLibrary()).books.find((b) => b.title === 'Alice in One File' && b.format === 'epub')!
+      await window.folio.updateBook(book.id, { title: 'Three Chapters' })
+    })
+    const reader = await openBook('Three Chapters', { msPerChar: 1 })
+    try {
+      const chapterAt = (): Promise<string> =>
+        reader.evaluate(() => {
+          const { getEngine, readAloud, useReader } = (window as any).__folioReader
+          return getEngine().chapterAt(readAloud.state().sentence.section, useReader.getState().data.readAloud)
+        })
+      await goToChapter(reader, 'CHAPTER I.')
+      await reader.keyboard.press('Control+Shift+U')
+      await expect.poll(async () => (await aloud(reader)).sentence?.index ?? -1).toBeGreaterThanOrEqual(1)
+      const { sentence } = await aloud(reader)
+      await setReader({ fontSize: 130 })
+      await reader.waitForTimeout(1500)
+      const first = await chapterAt()
+      await bar(reader).locator('button[aria-label="睡眠計時器"]').click()
+      await reader.click('.menu-item:has-text("讀完本章")')
+      await expect.poll(async () => (await aloud(reader)).phase, { timeout: 60_000 }).toBe('paused')
+      const paused = await aloud(reader)
+      expect(paused.sentence.section).toBe(sentence.section)
+      expect(paused.sentence.text).toMatch(/^CHAPTER II\./)
+      expect(await chapterAt()).not.toBe(first)
+    } finally {
+      await setReader({ fontSize: 100 })
+      await reader.close()
+    }
   })
 
   test('a sleep timer that runs out while paused does not pause again on Play', async () => {
