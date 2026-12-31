@@ -102,6 +102,8 @@ const OTHERWISE_ON_THE_PAGE = 'table, pre, p :is(address, article, aside, blockq
 const PAUSE_AFTER_TURN_MS = 1000
 /** How long after the reader has turned a page it may still be told of (readerMoving). */
 const READER_MOVE_MS = 1500
+/** How long after one notch of the wheel another is still the same scroll. */
+const NOTCHES_APART_MS = 300
 /** How long a change of settings may take before the next is applied all the same. */
 const APPLY_LIMIT_MS = 10_000
 /** How often what is counted so far is saved, so a window closed halfway resumes from it. */
@@ -864,6 +866,7 @@ export class EpubEngine implements ReaderEngine {
   /** Scroll the continuous view by a pixel amount (keyboard arrows). */
   scrollBy(dy: number): void {
     this.moved = true
+    this.scrolledByReader()
     const el = this.opts.container.querySelector('.epub-container') as HTMLElement | null
     el?.scrollBy({ top: dy })
     this.extendScroll()
@@ -1716,7 +1719,8 @@ export class EpubEngine implements ReaderEngine {
       return
     }
     this.opts.events.onRelocate(relocation)
-    if (!this.readerMoves) this.readerMovesUntil = 0
+    // (between two notches of the wheel the page rests, and is told of, but is still the reader's)
+    if (!this.readerMoves) this.readerMovesUntil = this.scrolledAt + NOTCHES_APART_MS
   }
 
   /** how far the book is read at the place shown, 0 to 1 */
@@ -1799,6 +1803,8 @@ export class EpubEngine implements ReaderEngine {
   /** the reader's own moves on their way, and until when the last of them is waited for */
   private readerMoves = 0
   private readerMovesUntil = 0
+  /** when the reader last scrolled the page */
+  private scrolledAt = 0
 
   /**
    * Whether the reader has turned to another page, or gone to one, that hasn't been told of yet:
@@ -1806,6 +1812,13 @@ export class EpubEngine implements ReaderEngine {
    */
   get readerMoving(): boolean {
     return Date.now() < this.readerMovesUntil
+  }
+
+  /** The reader scrolls the page, with the wheel or the arrows: where to is told of once it rests. */
+  scrolledByReader(): void {
+    if (!this.settings.scrolled) return
+    this.scrolledAt = Date.now()
+    this.readerMovesUntil = this.scrolledAt + READER_MOVE_MS
   }
 
   private async byReader(move: Promise<unknown>): Promise<void> {

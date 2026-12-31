@@ -1179,6 +1179,46 @@ test.describe.serial('Pagewell read aloud', () => {
     }
   })
 
+  test('scrolled by hand just as the voice has scrolled the page: it stays there, and is read on from there', async () => {
+    await setReader({ scrollMode: 'vertical' })
+    const reader = await openBook('Wonderland', { msPerChar: 12 })
+    try {
+      await goToChapter(reader, 'CHAPTER III.')
+      const scrollTop = (): Promise<number> => reader.evaluate(() => document.querySelector('.reader-viewport .epub-container')!.scrollTop)
+      const progress = (): Promise<number> => reader.evaluate(() => (window as any).__folioReader.useReader.getState().relocation.progress)
+      const { width, height } = await reader.evaluate(() => ({ width: innerWidth, height: innerHeight }))
+      await reader.mouse.move(width / 2, height / 2)
+      await reader.keyboard.press('Control+Shift+U')
+      await expect.poll(async () => (await aloud(reader)).phase).toBe('playing')
+      const chapter = (await aloud(reader)).sentence.section
+      const top = await scrollTop()
+      await expect.poll(scrollTop, { timeout: 30_000, intervals: [50] }).toBeGreaterThan(top + 40)
+      for (let i = 0; i < 6; i++) {
+        await reader.mouse.wheel(0, -600)
+        await reader.waitForTimeout(30)
+      }
+      await reader.waitForTimeout(600)
+      const here = await progress()
+      await reader.waitForTimeout(1500)
+      expect(Math.abs((await progress()) - here)).toBeLessThan(0.012)
+      const { phase, sentence } = await aloud(reader)
+      expect(phase).toBe('playing')
+      expect(sentence.section).toBeLessThan(chapter)
+      await expect.poll(() => markInView(reader)).toBe(true)
+
+      // an ordinary wheel, notch after notch: each goes on from where the last one left the page
+      const from = await scrollTop()
+      for (let i = 0; i < 15; i++) {
+        await reader.mouse.wheel(0, 120)
+        await reader.waitForTimeout(80)
+      }
+      expect((await scrollTop()) - from).toBeGreaterThan(1700)
+    } finally {
+      await setReader({ scrollMode: 'paged' })
+      await reader.close()
+    }
+  })
+
   test('a voice that stops answering is started again at its sentence', async () => {
     const reader = await openBook('Wonderland', { msPerChar: 20, stallFirst: true })
     await goToChapter(reader, 'CHAPTER I.')
