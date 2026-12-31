@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { splitChapters, type TxtChapter, txtToEpub } from '../src/renderer/src/lib/txt'
+import { parseTxt, splitChapters, type TxtChapter, txtToEpub } from '../src/renderer/src/lib/txt'
 import { isPlaceNow, placesNow } from '../src/renderer/src/lib/txt-places'
 
 // A place kept in a plain-text book by a version that made other chapters of it (1.10.2) is at
@@ -84,6 +84,26 @@ describe('a place kept before the chapters changed', () => {
     // (from the end of the first chapter into the title of the second)
     const [end, title] = [before[0].paragraphs.indexOf('第2章斷劍') - 1, before[0].paragraphs.indexOf('第2章斷劍')]
     expect(placed(`epubcfi(/6/2!/4,/${2 * end + 4}/1:3,/${2 * title + 4}/1:4)`)).toBeUndefined()
+  })
+
+  it('is at its words where the lines before them are read otherwise too', () => {
+    // a title and an author that have no page now, &nbsp; and colours that aren't shown, a 。
+    // alone on its line that is
+    const cut = (text: string): string[] => text.match(/.{1,20}/gu)!
+    const long = '　夜色沉沉，青石鎮外的官道上只剩下一盞燈籠，他低著頭往前走，沒有再回頭看過它一眼。'
+    expect(cut(long).at(-1)).toBe('。')
+    const lines = Array.from({ length: 30 }, () => cut(long)).flat()
+    const text = `《青禾行》\n作者：雪落無聲\n第一章 甲\n${lines.join('\n')}\n&nbsp;&nbsp;他走了 &#8220;三步&#8221;。\n\u001b[1;33m第二章乙\u001b[m\n${lines.join('\n')}\n\u001b[1m雪\u001b[m還在下，&hellip;\n　　還是沒有人來。\n第三章 丙\n完了。`
+    const encoded = new TextEncoder().encode(text)
+    const [was, is] = [chaptersOf(text, true), parseTxt(encoded, '青禾行', partLabel).chapters]
+    expect(was.map((c) => c.title)).toEqual(['青禾行', '第一章 甲', '第三章 丙'])
+    expect(is.map((c) => c.title)).toEqual(['第一章 甲', '第二章乙', '第三章 丙'])
+    const now = (cfi: string): string => wordsAt(is, placesNow([cfi], encoded, is).get(cfi))
+    // (what the page had: no ESC, but the rest of its code)
+    const shown = was.map((c) => ({ ...c, paragraphs: c.paragraphs.map((p) => p.replaceAll('\u001b', '')) }))
+    for (const words of ['還在下，', '還是沒有人來', '完了。', '三步']) expect(now(kept(shown, words))).toBe(words)
+    expect(now('epubcfi(/6/2!/4/4/1:2)'), 'on the title page').toBe('第一章 甲')
+    expect(now('epubcfi(/6/4!/4/6/1:0)'), 'at a 。 alone').toBe('。')
   })
 
   it('stays the same place where the chapters are the same, but for the id that says so', () => {

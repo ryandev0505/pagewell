@@ -121,3 +121,26 @@ test('a novel read when its chapters weren’t found is where it was left, its h
     await close(reader)
   }
 })
+
+test('a novel with bytes missing, headed by its title and author, opens at its first chapter in its own characters', async () => {
+  const bytes = Buffer.from(`《北行記》\n作者：雪落無聲\n====================\n\n${NOVEL}`)
+  // the last two bytes of a character lost, in the second chapter
+  const at = bytes.indexOf('步', bytes.indexOf('他走了 205 步')) + 1
+  const id = await add('download-0205', Buffer.concat([bytes.subarray(0, at), bytes.subarray(at + 2)]))
+  const book = await ctx.library.evaluate(async (bookId) => (await window.folio.getLibrary()).books.find((b) => b.id === bookId), id)
+  expect(book).toMatchObject({ title: '北行記', author: '雪落無聲', language: 'zh' })
+  const reader = await open('北行記')
+  try {
+    const { toc, first } = await reader.evaluate(() => {
+      const { toc, relocation } = (window as any).__folioReader.useReader.getState()
+      const [page] = (window as any).__folioReader.getEngine().rendition.getContents()
+      return { toc: toc.map((item: any) => item.label.trim()), first: relocation.atStart && page.document.querySelector('h2').textContent }
+    })
+    expect(toc).toEqual(TITLES)
+    expect(first).toBe(TITLES[0])
+    await reader.evaluate(() => (window as any).__folioReader.getEngine().goTo('epubcfi(/6/4[c2-2]!/4/14/1:0)'))
+    await expect.poll(() => textAt(reader, 'epubcfi(/6/4[c2-2]!/4/14/1:0)')).toMatch(/^他走了 205 \ufffd，「雪還在下。」/)
+  } finally {
+    await close(reader)
+  }
+})
