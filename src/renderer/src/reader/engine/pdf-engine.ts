@@ -21,9 +21,8 @@ import type {
   SelectionInfo,
   TocItem
 } from './types'
-import { excerptOf, placesOf } from '../../lib/search-match'
 import { formForSearch } from '../chinese'
-import { FoundInPdf, type PageText, pageTextOf, placesInPieces } from './pdf-found'
+import { FoundInPdf, type FoundPlace, inOneLine, type PageText, pageTextOf, placesInPage, placesInPieces } from './pdf-found'
 import { PDF_PASSWORD_REFUSED } from './types'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -46,7 +45,7 @@ export interface PdfEngineOptions {
 }
 
 /** A page's text to read: in one line, its ligatures and such as letters. */
-const readable = (page?: PageText): string => pdfjsLib.normalizeUnicode(page?.text ?? '').replace(/\s+/g, ' ')
+const readable = (page?: PageText): string => inOneLine(pdfjsLib.normalizeUnicode(page?.text ?? ''))
 
 interface OutlineNode {
   title: string
@@ -329,7 +328,7 @@ export class PdfEngine implements ReaderEngine {
     if (selection && !selection.isCollapsed && selection.rangeCount) {
       const range = selection.getRangeAt(0)
       if (!this.viewerEl.contains(range.commonAncestorContainer)) return
-      const text = selection.toString().replace(/\s+/g, ' ').trim()
+      const text = inOneLine(selection.toString()).trim()
       if (!text) return
       const info = this.rectsForRange(range)
       if (!info) return
@@ -354,7 +353,7 @@ export class PdfEngine implements ReaderEngine {
     if (!selection || selection.isCollapsed || !selection.rangeCount) return null
     const range = selection.getRangeAt(0)
     if (!this.viewerEl.contains(range.commonAncestorContainer)) return null
-    const text = selection.toString().replace(/\s+/g, ' ').trim()
+    const text = inOneLine(selection.toString()).trim()
     const info = text ? this.rectsForRange(range) : null
     if (!info) return null
     return {
@@ -764,15 +763,15 @@ export class PdfEngine implements ReaderEngine {
         continue
       }
       if (signal.aborted || this.destroyed) return unread
-      const places: [number, number][] = []
+      const places: FoundPlace[] = []
       // (one within another could not be marked beside it)
-      for (const place of placesOf(page.text, query, oneForm)) if (place[0] >= (places.at(-1)?.[1] ?? 0)) places.push(place)
-      if (places.length) this.found.add(n, placesInPieces(page, places))
-      places.forEach(([start, end], nth) =>
+      for (const found of placesInPage(page.text, query, oneForm)) if (found.place[0] >= (places.at(-1)?.place[1] ?? 0)) places.push(found)
+      if (places.length) this.found.add(n, placesInPieces(page, places.map(({ place }) => place)))
+      places.forEach(({ shown }, nth) =>
         results.push({
           id: `${n}:${nth}`,
           location: String(n),
-          ...excerptOf(page.text, start, end),
+          ...shown,
           chapter: this.chapterFor(n)?.label,
           page: n
         })
