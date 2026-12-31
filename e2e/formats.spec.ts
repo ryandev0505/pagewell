@@ -240,6 +240,105 @@ await library.locator('.chip-group .chip', { hasText: '漫畫' }).click()
     }
   })
 
+  test('a comic’s pages are enlarged at the pointer, read through as they are turned, and stay as large in it', async () => {
+    const fontSize = (): Promise<number> => opened.library.evaluate(async () => (await window.folio.getLibrary()).settings.reader.fontSize)
+    const typeWas = await fontSize()
+    const reader = await openFile(opened, 'paper-moon.zip')
+    await reader.keyboard.press('Home')
+    await expect.poll(() => inView(reader)).toContain('1')
+    /** page 1, where it is drawn; how far the window is moved over it, and can be; what is said of it */
+    const look = (): Promise<{ left: number; top: number; width: number; down: number; most: number; zoom: number; page: number }> =>
+      reader.evaluate(() => {
+        const frame = document.querySelector<HTMLIFrameElement>('.reader-viewport iframe')
+        const view = document.querySelector('.epub-container')!
+        const { pageZoom, relocation } = (window as any).__folioReader.useReader.getState()
+        // (none while one page takes another's place)
+        if (!frame?.contentDocument?.body) return { left: 0, top: 0, width: 0, down: 0, most: 0, zoom: pageZoom, page: 0 }
+        const [at, page] = [frame.getBoundingClientRect(), frame.contentDocument.body.getBoundingClientRect()]
+        return { left: at.left + page.left, top: at.top + page.top, width: page.width, down: view.scrollTop, most: view.scrollHeight - view.clientHeight, zoom: pageZoom, page: relocation.pageLeft }
+      })
+    const before = await look()
+    expect(before).toMatchObject({ zoom: 100, most: 0, page: 1 })
+
+    // what the pointer is at stays under it (a third down the page, in its middle)
+    const point = { x: before.left + before.width / 2, y: before.top + before.width / 2 }
+    await reader.mouse.move(point.x, point.y)
+    await reader.keyboard.down('Control')
+    for (let i = 0; i < 6; i++) {
+      await reader.mouse.wheel(0, -120)
+      await reader.waitForTimeout(80)
+    }
+    await reader.keyboard.up('Control')
+    await expect.poll(async () => (await look()).zoom).toBe(231)
+    const after = await look()
+    expect(after.width / before.width).toBeCloseTo(2.31, 1)
+    expect((point.y - after.top) / after.width).toBeCloseTo(0.5, 1)
+    // (the type of the reader's other books was enlarged instead, unseen)
+    expect(await fontSize()).toBe(typeWas)
+
+    // the page is read to its end before the next is turned to, which begins at its top
+    await reader.keyboard.press('PageDown')
+    await expect.poll(async () => (await look()).down).toBeGreaterThan(after.down)
+    expect((await look()).page).toBe(1)
+    for (let turns = 0; (await look()).page === 1 && turns < 12; turns++) {
+      await reader.keyboard.press('PageDown')
+      await reader.waitForTimeout(400)
+    }
+    expect(await look()).toMatchObject({ page: 2, down: 0, zoom: 231 })
+    // ...and back to the end of the one before
+    await reader.keyboard.press('PageUp')
+    await expect.poll(async () => (await look()).page).toBe(1)
+    const back = await look()
+    expect(back.down).toBeCloseTo(back.most, -1)
+    await close(reader)
+
+    const again = await openFile(opened, 'paper-moon.zip')
+    await expect.poll(async () => (await again.evaluate(() => (window as any).__folioReader.useReader.getState())).pageZoom).toBe(231)
+    await again.click('button[aria-label="閱讀設定"]')
+    await expect(again.locator('.reading-pane .rp-value').first()).toHaveText('231%')
+    await again.click('.rp-zoom button:has-text("符合")')
+    await again.keyboard.press('Escape')
+    await expect.poll(() => again.evaluate(() => document.querySelector('.epub-container')!.scrollHeight - document.querySelector('.epub-container')!.clientHeight)).toBe(0)
+    await close(again)
+  })
+
+  test('both pages of an enlarged spread are read through before the next', async () => {
+    const reader = await openFile(opened, 'manga.cbz')
+    await reader.evaluate(() => (window as any).__folioReader.getEngine().goToPage(2))
+    await placeAt(reader, 2)
+    // (a little wider than the window, the two of them: the second was passed over, cut as it was)
+    await reader.evaluate(() => {
+      const [engine, view] = [(window as any).__folioReader.getEngine(), document.querySelector('.epub-container')!]
+      while (view.scrollWidth < view.clientWidth * 1.05) engine.zoom(1)
+    })
+    await reader.evaluate(() => (window as any).__folioReader.getEngine().goToPage(4))
+    await placeAt(reader, 4)
+    /** which tenths of each page's width are in the window */
+    const tenths = (): Promise<[string, number[]][]> =>
+      reader.evaluate(() => {
+        const view = document.querySelector('.epub-container')!
+        const { left } = view.getBoundingClientRect()
+        return [...document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')].map((frame): [string, number[]] => {
+          const box = frame.contentDocument!.body.getBoundingClientRect()
+          const from = frame.getBoundingClientRect().left + box.left - left
+          // (a page's margin can be cut)
+          const [cut, width] = [view.clientWidth * 0.03, view.clientWidth]
+          const inWindow = (at: number): boolean => at >= -cut && at <= width + cut
+          return [frame.contentDocument!.title, Array.from({ length: 10 }, (_, i) => i).filter((i) => inWindow(from + (i * box.width) / 10) && inWindow(from + ((i + 1) * box.width) / 10))]
+        })
+      })
+    const page = (): Promise<number> => reader.evaluate(() => (window as any).__folioReader.useReader.getState().relocation.pageLeft)
+    const seen = new Map<string, Set<number>>()
+    for (let turns = 0; (await page()) === 4 && turns < 12; turns++) {
+      for (const [title, parts] of await tenths()) for (const part of parts) seen.set(title, (seen.get(title) ?? new Set()).add(part))
+      await reader.keyboard.press('PageDown')
+      await reader.waitForTimeout(400)
+    }
+    expect([...seen.values()].map((parts) => parts.size)).toEqual([10, 10])
+    await reader.evaluate(() => (window as any).__folioReader.getEngine().zoomToFit())
+    await close(reader)
+  })
+
   test('a bookmark in a comic is named by its page, under its chapter when it has one, with how far in it is', async () => {
     const manga = await openFile(opened, 'manga.cbz')
     await manga.evaluate(() => (window as any).__folioReader.getEngine().goToPage(8))
@@ -509,6 +608,77 @@ test('a fixed page stands on white whatever ground its book gives it, and the da
     }
     // the text is as the book has it: black
     expect(await reader.evaluate(() => getComputedStyle(document.querySelector<HTMLIFrameElement>('.reader-viewport iframe')!.contentDocument!.querySelector('p')!).color)).toBe('rgb(0, 0, 0)')
+    await close(reader)
+  } finally {
+    await opened.app.close()
+  }
+})
+
+test('an enlarged page is shown where a link, a search and reading aloud lead, its marks on their words', async () => {
+  const opened = await launchApp()
+  try {
+    const at = (top: number, id: string, words: string): string => `<p id="${id}" style="position: absolute; left: 300px; top: ${top}px; margin: 0">${words}</p>`
+    const pages = [1, 2, 3].map((n): MadePage => [`p${n}`, `<p><a href="p2.xhtml#foot2">to the foot</a></p>${at(300, `middle${n}`, `Marked words ${n}`)}${at(740, `foot${n}`, `needle${n} at the foot`)}`])
+    await addFiles(opened, [await epub('enlarged.epub', pages, { head: '<meta name="viewport" content="width=600, height=800"/>', fixed: true })])
+    const reader = await openFile(opened, 'enlarged.epub')
+    const enlarge = (steps: number): Promise<void> =>
+      reader.evaluate((steps) => {
+        const engine = (window as any).__folioReader.getEngine()
+        for (let i = 0; i < Math.abs(steps); i++) engine.zoom(Math.sign(steps))
+      }, steps)
+    /** where words are drawn, and the window they are to be in */
+    const box = (id: string): Promise<{ left: number; top: number; width: number; inWindow: boolean } | null> =>
+      reader.evaluate((id) => {
+        const frame = document.querySelector<HTMLIFrameElement>('.reader-viewport iframe')
+        const words = frame?.contentDocument?.getElementById(id)
+        if (!frame || !words) return null
+        const [from, window, range] = [frame.getBoundingClientRect(), document.querySelector('.epub-container')!.getBoundingClientRect(), frame.contentDocument!.createRange()]
+        range.selectNodeContents(words)
+        const { left, top, right, bottom, width } = range.getBoundingClientRect()
+        return { left: from.left + left, top: from.top + top, width, inWindow: from.left + left >= window.left && from.left + right <= window.right && from.top + top >= window.top && from.top + bottom <= window.bottom }
+      }, id)
+
+    await enlarge(6)
+    expect((await box('foot1'))!.inWindow).toBe(false)
+    await reader.frameLocator('.reader-viewport iframe').getByText('to the foot').click()
+    await expect.poll(async () => (await box('foot2'))?.inWindow).toBe(true)
+
+    await reader.keyboard.press('Control+f')
+    await reader.fill('.search-panel input', 'needle3')
+    await reader.locator('.result-row').first().click()
+    await expect.poll(async () => (await box('foot3'))?.inWindow).toBe(true)
+    await reader.keyboard.press('Escape')
+
+    // read aloud, a page is moved to the words, and not loaded again
+    await reader.evaluate(() => (window as any).__folioReader.getEngine().goToPage(1))
+    await placeAt(reader, 1)
+    await expect.poll(async () => (await box('foot1'))?.inWindow).toBe(false)
+    const same = await reader.evaluate(async () => {
+      const frame = document.querySelector<HTMLIFrameElement>('.reader-viewport iframe')!
+      const range = frame.contentDocument!.createRange()
+      range.selectNodeContents(frame.contentDocument!.getElementById('foot1')!)
+      const engine = (window as any).__folioReader.getEngine()
+      await engine.showReadingPlace(range, engine.rendition.getContents()[0].cfiFromRange(range))
+      return frame.isConnected
+    })
+    expect(same).toBe(true)
+    expect((await box('foot1'))!.inWindow).toBe(true)
+
+    await reader.evaluate(() => {
+      const engine = (window as any).__folioReader.getEngine()
+      const contents = engine.rendition.getContents()[0]
+      const range = contents.document.createRange()
+      range.selectNodeContents(contents.document.getElementById('middle1').firstChild)
+      engine.setAnnotations([{ id: 'h', color: 'yellow', cfi: contents.cfiFromRange(range), text: '', createdAt: 1, progress: 0 }])
+    })
+    for (const steps of [0, -2, 1, -5]) {
+      await enlarge(steps)
+      const words = (await box('middle1'))!
+      const mark = (await reader.locator('.reader-viewport g[data-id="h"] rect').boundingBox())!
+      expect(Math.abs(mark.x - words.left), `${steps} steps: across`).toBeLessThan(2)
+      expect(Math.abs(mark.y - words.top), `${steps} steps: down`).toBeLessThan(2)
+      expect(Math.abs(mark.width - words.width), `${steps} steps: its width`).toBeLessThan(2)
+    }
     await close(reader)
   } finally {
     await opened.app.close()

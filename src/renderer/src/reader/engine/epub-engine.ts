@@ -164,9 +164,15 @@ export interface EpubEngineOptions {
   rightToLeft?: boolean
   /** fixed pages shown one at a time, however wide the window (rendition:spread none) */
   onePage?: boolean
+  /** fixed pages: how much larger than fits the window they were last drawn in this book */
+  pageZoom?: number
+  onPageZoom?: (zoom: number) => void
   /** what a chapter that can't be read says in its place */
   damaged?: string
 }
+
+/** How much larger than fits the window a fixed page can be drawn. */
+const MOST_PAGE_ZOOM = 5
 
 function stripHash(href: string): string {
   return href.split('#')[0]
@@ -308,6 +314,7 @@ export class EpubEngine implements ReaderEngine {
   constructor(opts: EpubEngineOptions) {
     this.opts = opts
     this.settings = opts.settings
+    this.pageZoom = opts.pageZoom && opts.pageZoom > 1 ? Math.min(MOST_PAGE_ZOOM, opts.pageZoom) : 1
     this.theme = opts.theme
     this.pageCounts = rememberedPageCounts(opts.cachedPageCounts)
     this.blendMarks()
@@ -774,7 +781,9 @@ export class EpubEngine implements ReaderEngine {
       manager: this.opts.fixedLayout ? FixedPageManager : scrolled ? 'continuous' : 'default',
       spread,
       minSpreadWidth,
-      allowScriptedContent: false
+      allowScriptedContent: false,
+      // (for FixedPageManager)
+      zoom: this.pageZoom
     } as any) as AnyRendition
     this.rendition = rendition
 
@@ -1605,7 +1614,10 @@ export class EpubEngine implements ReaderEngine {
       relocation.pageLeft = first + 1
       if (last !== first) relocation.pageRight = last + 1
       relocation.totalPages = spineLength
-      const { manager } = this.rendition as unknown as { manager?: FixedPageManager }
+      // (of pages drawn larger, only those in the window are told of: the last can be beside it)
+      const manager = this.fixedPages
+      const lastRead = ((this.book.spine as any).spineItems as Section[]).reduce((at, page, i) => (page.linear ? i : at), 0)
+      if (this.pageZoom > 1) Object.assign(relocation, { atStart: first === 0, atEnd: last >= lastRead })
       if (manager?.goesOn(1)) relocation.atEnd = false
       if (manager?.goesOn(-1)) relocation.atStart = false
       // (most comics have no chapters, and so none to have pages left in)
@@ -2710,6 +2722,8 @@ export class EpubEngine implements ReaderEngine {
       this.extendScroll()
       return
     }
+    // (on a page enlarged, or longer than the window: it is moved there, not loaded again)
+    if (this.fixedPages?.showRange(range)) return
     const relocated = this.nextRelocation()
     await rendition.display(cfi)
     await relocated
@@ -2756,6 +2770,46 @@ export class EpubEngine implements ReaderEngine {
 
   get scrolled(): boolean {
     return this.settings.scrolled
+  }
+
+  /** fixed pages: how much larger than fits the window they are drawn */
+  private pageZoom = 1
+
+  private get fixedPages(): FixedPageManager | undefined {
+    return this.opts.fixedLayout ? (this.rendition?.manager as unknown as FixedPageManager | undefined) : undefined
+  }
+
+  get zooms(): boolean {
+    return !!this.opts.fixedLayout
+  }
+
+  get zoomPercent(): number {
+    return Math.round(this.pageZoom * 100)
+  }
+
+  zoom(direction: 1 | -1, at?: { x: number; y: number }): void {
+    this.setPageZoom(direction > 0 ? this.pageZoom * 1.15 : this.pageZoom / 1.15, at)
+  }
+
+  zoomToFit(): void {
+    this.setPageZoom(1)
+  }
+
+  private setPageZoom(to: number, at?: { x: number; y: number }): void {
+    const zoom = Math.min(MOST_PAGE_ZOOM, Math.max(1, Math.round(to * 100) / 100))
+    if (!this.opts.fixedLayout || zoom === this.pageZoom) return
+    this.pageZoom = zoom
+    this.fixedPages?.zoomTo(zoom, at)
+    this.opts.onPageZoom?.(zoom)
+    void (this.rendition as unknown as { reportLocation(): Promise<void> } | null)?.reportLocation()
+  }
+
+  get larger(): boolean {
+    return !!this.fixedPages?.larger
+  }
+
+  canScrollFurther(direction: 1 | -1): boolean {
+    return !!this.fixedPages?.canScrollFurther(direction)
   }
 
   /** The section of the spine a CFI is in; -1 for none. */

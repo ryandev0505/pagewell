@@ -62,7 +62,8 @@ interface ReaderState {
   activeResultId: string | null
   chromeVisible: boolean
   fullScreen: boolean
-  pdfZoom: number
+  /** how large a PDF's pages, or fixed ones, are drawn, in percent */
+  pageZoom: number
   /** bumps when the TOC page numbers change */
   tocVersion: number
   /** which tab the TOC popover opens on */
@@ -134,7 +135,7 @@ export const useReader = create<ReaderState>(() => ({
   activeResultId: null,
   chromeVisible: true,
   fullScreen: false,
-  pdfZoom: 100,
+  pageZoom: 100,
   tocVersion: 0,
   tocTab: 'toc',
   chineseBook: false,
