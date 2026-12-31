@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useMemo, useRef } from 'react'
 import type { Annotation, Language } from '@shared/types'
 import { languageLocale } from '@shared/language'
 import { useDialogFocus } from '../components/dialog-focus'
@@ -6,14 +6,10 @@ import { IconExport, IconNotes, IconX } from '../components/Icons'
 import { openMenu, openMenuBelow } from '../components/Menu'
 import { exportMenuItems } from './export-notes'
 import { useAppStore, useT } from '../lib/app-store'
+import { inBookOrder } from '../lib/book-order'
 import { getEngine, isNotFound, openCard, recordJump, removeAnnotation, updateAnnotation, useReader } from './reader-store'
 import { BookmarkList } from './TocPanel'
 import { HIGHLIGHT_COLORS, HIGHLIGHT_LABELS, MARK_STYLES } from './themes'
-
-function sortKey(a: Annotation): number {
-  if (a.page) return a.page + (a.rects?.[0]?.[1] ?? 0)
-  return (a.progress ?? 0) * 1e6
-}
 
 function formatDate(ts: number, lang: Language): string {
   return new Date(ts).toLocaleDateString(languageLocale(lang), { month: 'short', day: 'numeric', year: 'numeric' })
@@ -29,7 +25,7 @@ export function NotesSidebar(): React.JSX.Element {
   // a pane that stays open while you read: Tab goes on out of it to the page
   const paneRef = useRef<HTMLElement>(null)
   useDialogFocus(paneRef, { take: 'keyboard', trap: false, initial: '[role="tab"][aria-selected="true"]' })
-  const sorted = [...annotations].sort((a, b) => sortKey(a) - sortKey(b) || a.createdAt - b.createdAt)
+  const sorted = useMemo(() => inBookOrder(annotations), [annotations])
 
   const groups: { chapter: string; items: Annotation[] }[] = []
   for (const a of sorted) {

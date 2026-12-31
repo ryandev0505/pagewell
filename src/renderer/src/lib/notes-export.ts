@@ -4,6 +4,7 @@
 import { languageLocale } from '@shared/language'
 import type { NotesFormat } from '@shared/data-safety'
 import type { Annotation, HighlightColor, Language } from '@shared/types'
+import { inBookOrder } from './book-order'
 import { type I18nKey, translate } from './i18n'
 
 export interface NotesBook {
@@ -20,12 +21,6 @@ const COLOR_LABELS: Record<HighlightColor, I18nKey> = {
   pink: 'colorPink',
   purple: 'colorPurple',
   underline: 'colorUnderline'
-}
-
-/** In the order of the book: by page, then by place, then by when they were made. */
-export function inBookOrder(annotations: Annotation[]): Annotation[] {
-  const key = (a: Annotation): number => (a.page ? a.page + (a.rects?.[0]?.[1] ?? 0) : (a.progress ?? 0) * 1e6)
-  return [...annotations].sort((a, b) => key(a) - key(b) || a.createdAt - b.createdAt)
 }
 
 export function exportDate(ts: number, lang: Language): string {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Annotation } from '../src/shared/types'
 import { translate } from '../src/renderer/src/lib/i18n'
-import { allNotes, inBookOrder, notesMarkdown, notesText } from '../src/renderer/src/lib/notes-export'
+import { allNotes, notesMarkdown, notesText } from '../src/renderer/src/lib/notes-export'
 
 const day = new Date(2026, 11, 13, 10).getTime()
 const a = (id: string, extra: Partial<Annotation>): Annotation => ({ id, color: 'yellow', text: id, createdAt: day, updatedAt: day, ...extra })
@@ -52,8 +52,11 @@ describe('exported highlights and notes', () => {
     expect(txt).toContain('“Curiouser and curiouser!”\nNote: She forgot how to speak\ngood English.\nBlue · December 13, 2026')
   })
 
-  it('follow the book: by page, then place, then time', () => {
-    const order = inBookOrder([a('p2', { page: 2 }), a('p1-low', { page: 1, rects: [[0, 0.8, 0.1, 0.1]] }), a('p1-high', { page: 1, rects: [[0, 0.1, 0.1, 0.1]] })])
-    expect(order.map((x) => x.id)).toEqual(['p1-high', 'p1-low', 'p2'])
+  it('follow the book, not the order they were made in (book-order.ts), in either format', () => {
+    // (made from the foot of a page up, all of them as far into the book)
+    const annotations = [60, 20, 5].map((at) => a(`letter ${at}`, { cfi: `epubcfi(/6/4!/4/2,/1:${at},/1:${at + 9})`, progress: 0.2 }))
+    for (const text of [notesMarkdown({ title: 'x', annotations }, 'en'), notesText({ title: 'x', annotations }, 'en')]) {
+      expect(text.match(/letter \d+/g)).toEqual(['letter 5', 'letter 20', 'letter 60'])
+    }
   })
 })

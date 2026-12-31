@@ -3,6 +3,7 @@ import type { Bookmark } from '@shared/types'
 import { Popover } from '../components/Popover'
 import { IconBookmark, IconX } from '../components/Icons'
 import { useT } from '../lib/app-store'
+import { inBookOrder } from '../lib/book-order'
 import type { TocItem } from './engine/types'
 import { getEngine, isNotFound, isPdf, recordJump, removeBookmark, setPanel, useReader } from './reader-store'
 
@@ -97,7 +98,7 @@ export function BookmarkList(): React.JSX.Element {
       </div>
     )
   }
-  const sorted = [...bookmarks].sort((a, b) => (a.page ?? 0) - (b.page ?? 0) || (a.progress ?? 0) - (b.progress ?? 0))
+  const sorted = inBookOrder(bookmarks)
   // a book without chapters has its pages to name a place by; a comic's chapter is many pages,
   // with no words to tell them apart
   const pageOf = (b: Bookmark): string | undefined => (b.page ? t('pageN', { n: b.page }) : undefined)
