@@ -96,7 +96,11 @@ export function SearchPanel({ anchorRef }: { anchorRef: RefObject<HTMLElement | 
     // CJK queries are meaningful from one character, Latin from two.
     const minLen = /[぀-ヿ㐀-鿿가-힣]/.test(q) ? 1 : 2
     if (q.length >= minLen) timer.current = setTimeout(() => runSearch(value), 350)
-    else stopSearch()
+    else {
+      stopSearch()
+      // (what was found is for other words)
+      useReader.setState({ searchResults: [], searchDone: false, searchUnread: 0 })
+    }
   }
 
   // What is gone to can be under the panel, which stands over half of a spread: it moves over
