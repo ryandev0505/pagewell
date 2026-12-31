@@ -29,6 +29,9 @@ let opener: Element | null = null
 /** The button it opened from, when it is one: it says that its menu is open. */
 let button: HTMLElement | null = null
 
+/** Whether the menu is one of a book's page, and no arrow key has gone into it. */
+const fromPage = (): boolean => opener instanceof HTMLIFrameElement && document.activeElement === document.body
+
 function openedFrom(el: HTMLElement): void {
   button = el.getAttribute('aria-haspopup') === 'menu' ? el : null
   button?.setAttribute('aria-expanded', 'true')
@@ -38,15 +41,20 @@ const useMenuStore = create<MenuState>((set) => ({
   menu: null,
   open: (x, y, items, minWidth, above) => {
     opener = document.activeElement
+    // (the keys go to the frame of a book's page otherwise, and turn it behind the menu)
+    if (opener instanceof HTMLIFrameElement) opener.blur()
     set({ menu: { x, y, items, minWidth, above } })
   },
   close: () => {
     // (at once: a dialog that the item chosen opens gives the focus back to what has it now)
     const focused = document.activeElement
-    if (focused instanceof HTMLElement && focused.closest('.menu')) {
+    const inMenu = focused instanceof HTMLElement && !!focused.closest('.menu')
+    // (the frame of a page gave it up as the menu opened)
+    if (inMenu || (opener instanceof HTMLIFrameElement && focused === document.body)) {
       if (opener instanceof HTMLElement && opener !== document.body) opener.focus({ preventScroll: true })
-      else focused.blur()
+      else if (inMenu) focused.blur()
     }
+    opener = null
     button?.setAttribute('aria-expanded', 'false')
     button = null
     set({ menu: null })
@@ -193,6 +201,8 @@ function MenuList({
   useEffect(() => {
     if (!hasKeys) return
     const onKey = (e: KeyboardEvent): void => {
+      // Ctrl, for Ctrl+C: what is selected is on the page, which must have the focus before the C
+      if (e.key === 'Control' && !e.repeat && fromPage()) return onDone()
       // (with Ctrl or Alt it is a shortcut of the window's)
       if (e.ctrlKey || e.altKey || e.metaKey) return
       switch (e.key) {

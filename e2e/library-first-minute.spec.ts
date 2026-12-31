@@ -4,7 +4,7 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 import JSZip from 'jszip'
 import { writeBackup } from '../src/main/backup'
-import { FIXTURES, importFixtures, launchApp, Launched, openReader, ROOT } from './launch'
+import { FIXTURES, importFixtures, launchApp, Launched, openReader, ROOT, selectWords } from './launch'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -913,6 +913,59 @@ test.describe.serial('Pagewell, keys and clicks that act on what they should', (
     await reader.keyboard.press('ArrowRight')
     await expect.poll(place).not.toBe(eighth)
     await expect(reader.locator('.jump-btn')).toHaveCount(0)
+    await reader.close()
+  })
+
+  test('a menu opened on the page of a book has the keys, and the page has them again after it', async () => {
+    const { app, library } = ctx
+    const reader = await openReader(app, library, 'Alice')
+    await waitReady(reader)
+    const place = (): Promise<string> => reader.evaluate(() => (window as any).__folioReader.useReader.getState().relocation.location)
+    const { width, height } = await reader.evaluate(() => ({ width: innerWidth, height: innerHeight }))
+    // (a click first: the frame of the page has the focus, as when a reader has turned pages)
+    await reader.mouse.click(width / 2, height / 2)
+    const here = await place()
+    await reader.mouse.click(width / 3, height / 2, { button: 'right' })
+    await expect(reader.locator('.menu')).toBeVisible()
+    await reader.keyboard.press('ArrowDown')
+    await expect(reader.locator('.menu .menu-item.active')).toHaveCount(1)
+    await reader.keyboard.press('Escape')
+    await expect(reader.locator('.menu')).toHaveCount(0)
+    expect(await place()).toBe(here)
+    await reader.keyboard.press('ArrowRight')
+    await expect.poll(place).not.toBe(here)
+
+    // words selected on the page: it has the keys again after Esc, and before the C of a Ctrl+C
+    // (which is not pressed here: the clipboard is the PC's)
+    const selected = await selectWords(reader, () => {
+      for (const frame of document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')) {
+        const at = frame.getBoundingClientRect()
+        for (const p of frame.contentDocument!.querySelectorAll('p')) {
+          const text = p.firstChild
+          if (text?.nodeType !== Node.TEXT_NODE || text.nodeValue!.trim().length < 20) continue
+          const range = frame.contentDocument!.createRange()
+          range.setStart(text, text.nodeValue!.search(/\S/))
+          range.setEnd(text, text.nodeValue!.search(/\S/) + 12)
+          const r = range.getBoundingClientRect()
+          if (at.left + r.left >= 0 && at.left + r.right <= innerWidth && r.top >= 0 && at.top + r.bottom <= innerHeight) return range
+        }
+      }
+      return null
+    })
+    const pageHas = (): Promise<string | null> =>
+      reader.evaluate(() => (document.activeElement instanceof HTMLIFrameElement ? document.activeElement.contentDocument!.getSelection()!.toString().trim() : null))
+    const words = await reader.evaluate(() => {
+      const r = (window as any).__folioReader.useReader.getState().selection.clientRect
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+    })
+    for (const key of ['Escape', 'Control']) {
+      await reader.mouse.click(words.x, words.y, { button: 'right' })
+      await expect(reader.locator('.menu')).toBeVisible()
+      expect(await pageHas()).toBeNull()
+      await reader.keyboard.press(key)
+      await expect(reader.locator('.menu')).toHaveCount(0)
+      expect(await pageHas()).toContain(selected)
+    }
     await reader.close()
   })
 
