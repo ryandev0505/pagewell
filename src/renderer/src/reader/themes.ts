@@ -907,6 +907,9 @@ function cssNumber(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : 0
 }
 
+/** A picture pressed and pulled stays on its page: the browser would drag a copy of it, to drop in another window. */
+const NO_DRAG = `img { -webkit-user-drag: none; }`
+
 /**
  * CSS injected into every EPUB content document. `chineseParagraphs`: set this Chinese
  * book's paragraphs as a printed book does (see chinese-paragraphs.ts). `chinese`: the
@@ -960,6 +963,7 @@ export function buildEpubCss(
     `a[${NOTE_MARK_ATTR}]:focus-visible { outline: 2px solid ${theme.text} !important; outline-offset: 1px !important; }`,
     `::selection { background: ${theme.dark ? 'rgba(120,160,255,0.45)' : 'rgba(0,110,255,0.22)'}; }`,
     `img, svg, video { max-width: 100%; }`,
+    NO_DRAG,
     // A listing keeps its lines, and a line longer than the column is carried over: it ran
     // into the next column, or off the page, where it could not be read. Its lines are
     // set from the start, never spread to the measure of a book that justifies its text;
@@ -1117,6 +1121,7 @@ export function buildEpubCss(
  */
 export function buildFixedCss(theme: ThemeColors): string {
   return [
+    NO_DRAG,
     `:where(html) { background-image: linear-gradient(transparent, transparent); color-scheme: light; }`,
     `::selection { background: ${theme.dark ? 'rgba(120,160,255,0.45)' : 'rgba(0,110,255,0.22)'}; }`
   ].join('\n')

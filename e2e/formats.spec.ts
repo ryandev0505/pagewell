@@ -130,6 +130,12 @@ await library.locator('.chip-group .chip', { hasText: '漫畫' }).click()
     const fold = stage.x + stage.width / 2
 
     await turn(reader, 'ArrowLeft', '3 2')
+    // (pulled with the mouse, a page is no picture to be dropped in another window)
+    const dragged = await reader.evaluate(() => {
+      const frames = [...document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')]
+      return frames.flatMap((f) => [...f.contentDocument!.images].map((img) => getComputedStyle(img).getPropertyValue('-webkit-user-drag')))
+    })
+    expect(new Set(dragged)).toEqual(new Set(['none']))
     const [third, second] = await pictures(reader)
     expect(third.right).toBeCloseTo(fold, 0)
     expect(second.left).toBeCloseTo(fold, 0)
