@@ -1,6 +1,6 @@
 import { LANGUAGES, type ChineseScript } from '@shared/language'
 import type { ChineseDisplay, HighlightColor, Language, PaperId, ReaderSettings, ScrollMode, Typography, TypeStyleId } from '@shared/types'
-import { isDarkPage, PageColors, PAPER_COLORS, PAPERS, TYPE_STYLE_TYPOGRAPHY, TYPE_STYLES } from '@shared/reader-themes'
+import { isDarkPage, PageColors, PAPER_COLORS, PAPERS, scrollModeOf, TYPE_STYLE_TYPOGRAPHY, TYPE_STYLES } from '@shared/reader-themes'
 import type { I18nKey } from '../lib/i18n'
 import { chineseHeadingCss, chineseParagraphCss, CREDIT_ATTR, HEADING_ATTR, SOFT_BREAK_ATTR } from './chinese-paragraphs'
 import { CHINESE_LEADING, INITIAL_ATTR, JUSTIFIED_ATTR, LATIN_QUOTES_ATTR, LEADING_ATTR, MEASURE_ATTR, PLAIN_ATTR } from './page-marks'
@@ -147,9 +147,8 @@ export function engineSettings(
   // one conversion at a time: a book is Simplified or Traditional
   const traditional = kind === 'epub' && !!chinese?.traditional
   const simplified = kind === 'epub' && !traditional && !!chinese?.simplified
-  // Horizontal scrolling is offered for PDFs only; vertical text always turns pages.
-  const scrollMode: ScrollMode =
-    vertical || fixedLayout ? 'paged' : settings.scrollMode === 'horizontal' && kind !== 'pdf' ? 'vertical' : settings.scrollMode
+  // (vertical text always turns pages)
+  const scrollMode: ScrollMode = vertical || fixedLayout ? 'paged' : scrollModeOf(settings, kind === 'pdf')
   const size: ScreenSize = { fontSize: settings.fontSize, pixelRatio }
   const fontFamily = vertical && !setsVerticalLines(style.fontFamily) ? defaultFontKey(settings.typeStyle) : style.fontFamily
   const fit = screenFit(fontFamily, script, size)

@@ -492,6 +492,8 @@ test.describe.serial('Pagewell', () => {
     await reader.click('button[aria-label="垂直捲動"]')
     await reader.keyboard.press('Escape')
     await expect(reader.locator('.pdf-scroller')).not.toHaveClass(/paginated/)
+    // (of PDFs alone: the pages of books are turned as before)
+    await expect.poll(() => ctx.library.evaluate(async () => (await window.folio.getLibrary()).settings.reader)).toMatchObject({ pdfScrollMode: 'vertical', scrollMode: 'paged' })
     await reader.evaluate(() => document.querySelector('.pdf-scroller')!.scrollBy({ top: 5000 }))
     await expect.poll(async () => (await readerState(reader)).relocation.pageLeft).toBeGreaterThan(3)
 

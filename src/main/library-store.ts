@@ -459,7 +459,9 @@ export function migrateReaderSettings(stored: Partial<ReaderSettings> | undefine
   if (!TYPE_STYLES.includes(r.chineseTypeStyle as TypeStyleId)) delete out.chineseTypeStyle
   out.customizations = customizations
   out.background = ['light', 'dark', 'auto'].includes(r.background as PageBackground) ? (r.background as PageBackground) : DEFAULT_READER_SETTINGS.background
-  if (!['paged', 'vertical', 'horizontal'].includes(r.scrollMode as string)) out.scrollMode = 'paged'
+  const modes = ['paged', 'vertical', 'horizontal']
+  if (!modes.includes(r.scrollMode as string)) out.scrollMode = 'paged'
+  if (!modes.includes(r.pdfScrollMode as string)) delete out.pdfScrollMode
   if (!(typeof out.fontSize === 'number' && out.fontSize > 0)) out.fontSize = 100
   if (typeof out.cjkSpacing !== 'boolean') out.cjkSpacing = DEFAULT_READER_SETTINGS.cjkSpacing
   return out
