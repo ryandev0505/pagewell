@@ -2551,6 +2551,12 @@
     forced-color-adjust: none;
     background: Highlight;
   }
+  /* (the yellow is see-through, and the text on it black there) */
+  .result-excerpt mark {
+    forced-color-adjust: none;
+    background: Highlight !important;
+    color: HighlightText;
+  }
   .type-item.selected,
   .rp-font.selected {
     outline: 2px solid Highlight;
