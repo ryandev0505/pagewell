@@ -189,7 +189,11 @@ export class PdfEngine implements ReaderEngine {
       if (this.scaleValue === 'page-fit' && this.pagesInView().includes(e.pageNumber)) this.fitAgain(this.viewer.currentPageNumber)
     })
     // (the size of every page is known: the place is where it was left once more)
-    this.eventBus.on('pagesloaded', () => this.showKeptPlace())
+    this.eventBus.on('pagesloaded', () => {
+      // (scrolled a moment ago, which hasn't been told of: it stays as it is seen)
+      if (Math.abs(this.scroller.scrollTop - this.topSeen) > 1) this.scrolledTo = this.placeInView()
+      else this.showKeptPlace()
+    })
     this.eventBus.on('textlayerrendered', (e: { pageNumber: number }) => {
       this.drawPageAnnotations(e.pageNumber)
       // (pdf.js puts the text below what is there already: its marks are to be over the photographs)
@@ -218,7 +222,7 @@ export class PdfEngine implements ReaderEngine {
     this.viewer.currentPageNumber = initPage
     this.page = initPage
     this.place = initPage
-    if (down) this.showPlace(initPage, Number(down))
+    this.showPlace(initPage, Number(down ?? 0))
     this.applyTheme()
 
     this.installInteractions()
@@ -370,6 +374,7 @@ export class PdfEngine implements ReaderEngine {
     // (pdf.js tells only of another page)
     scroller.addEventListener('scroll', () => {
       if (!this.settings.scrolled) return
+      this.topSeen = this.scroller.scrollTop
       if (this.settings.scrollMode === 'vertical') {
         const place = this.placeInView()
         if (this.scrolledTo === undefined || Math.abs(placeAt(place) - placeAt(this.scrolledTo)) > SAME_PLACE) this.scrolledTo = place
@@ -552,6 +557,8 @@ export class PdfEngine implements ReaderEngine {
    * out so, the reader went nowhere.
    */
   private scrolledTo: string | undefined
+  /** where the scrolling view was when it was last told of, or shown at */
+  private topSeen = 0
 
   /** The place to keep: in the scrolling view with how far down its page the window begins. */
   private placeToKeep(): string {
@@ -585,7 +592,9 @@ export class PdfEngine implements ReaderEngine {
   /** Shows a place in the scrolling view: a page, from so far down it. */
   private showPlace(page: number, down: number): void {
     const div = (this.viewer.getPageView(page - 1) as { div?: HTMLElement } | undefined)?.div
-    if (div && this.settings.scrollMode === 'vertical') this.scroller.scrollTop = div.offsetTop + down * div.offsetHeight
+    if (!div || this.settings.scrollMode !== 'vertical') return
+    this.scroller.scrollTop = div.offsetTop + down * div.offsetHeight
+    this.topSeen = this.scroller.scrollTop
   }
 
   private progressFor(page: number): number {
@@ -685,7 +694,7 @@ export class PdfEngine implements ReaderEngine {
       this.place = page
       this.viewer.currentPageNumber = page
       if (this.settings.scrolled) this.viewer.scrollPageIntoView({ pageNumber: page })
-      if (down) this.showPlace(page, Number(down))
+      this.showPlace(page, Number(down ?? 0))
       this.scrolledTo = location
     }
   }
