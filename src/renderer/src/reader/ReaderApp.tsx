@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { BookData, Bookmark, BookRecord, ChineseDisplay } from '@shared/types'
-import { bookSettings } from '@shared/reader-themes'
+import { bookSettings, scrollModeOf } from '@shared/reader-themes'
 import { withAppName } from '../components/AppName'
 import { noteKeyboardInput } from '../components/dialog-focus'
 import { DialogHost, promptDialog, showToast } from '../components/Dialogs'
@@ -343,7 +343,7 @@ function handleKey(e: KeyboardEvent): void {
       else void updateReaderSettings({ fontSize: stepFontSize(settings.fontSize, -1) })
     } else if (key === '0') {
       e.preventDefault()
-      if (isPdf(engine)) engine.setScale(settings.scrollMode === 'vertical' ? 'auto' : 'page-fit')
+      if (isPdf(engine)) engine.setScale(scrollModeOf(settings, true) === 'vertical' ? 'auto' : 'page-fit')
       else void updateReaderSettings({ fontSize: 100 })
     } else if (lower === 'f' && !e.shiftKey) {
       e.preventDefault()

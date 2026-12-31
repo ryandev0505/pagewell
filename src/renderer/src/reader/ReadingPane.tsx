@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PageBackground, PaperId, ScrollMode, Typography } from '@shared/types'
-import { bookSettings, CHINESE_TYPE_STYLES, isDarkPage, LATIN_TYPE_STYLES, typeStyleChoice } from '@shared/reader-themes'
+import { bookSettings, CHINESE_TYPE_STYLES, isDarkPage, LATIN_TYPE_STYLES, scrollModeChoice, scrollModeOf, typeStyleChoice } from '@shared/reader-themes'
 import { useDialogFocus } from '../components/dialog-focus'
 import { IconCheck, IconChevronDown, IconX } from '../components/Icons'
 import { ToggleSwitch } from '../components/ToggleSwitch'
@@ -379,7 +379,7 @@ export function ReadingPane(): React.JSX.Element {
                 <button className="btn" title={t('zoomOut')} aria-label={t('zoomOut')} onClick={() => pdfEngine()?.zoom(-1)}>
                   −
                 </button>
-                <button className="btn" onClick={() => pdfEngine()?.setScale(reader.scrollMode === 'vertical' ? 'page-width' : 'page-fit')}>
+                <button className="btn" onClick={() => pdfEngine()?.setScale(scrollModeOf(reader, true) === 'vertical' ? 'page-width' : 'page-fit')}>
                   {t('fitPage')}
                 </button>
                 <button className="btn" title={t('zoomIn')} aria-label={t('zoomIn')} onClick={() => pdfEngine()?.zoom(1)}>
@@ -543,9 +543,9 @@ export function ReadingPane(): React.JSX.Element {
           ) : (
             <Segmented
               label={t('scrolling')}
-              value={reader.scrollMode}
+              value={scrollModeOf(reader, isPdf)}
               options={scrollModes}
-              onChange={(key) => void updateReaderSettings({ scrollMode: key })}
+              onChange={(key) => void updateReaderSettings(scrollModeChoice(reader, key, isPdf))}
             />
           )}
           {reflows && (

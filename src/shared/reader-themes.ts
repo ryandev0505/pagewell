@@ -1,4 +1,4 @@
-import type { PaperId, ReaderSettings, TypeStyleId, Typography } from './types'
+import type { PaperId, ReaderSettings, ScrollMode, TypeStyleId, Typography } from './types'
 
 /**
  * How a page looks is chosen on two axes: the paper (page colours, light and dark)
@@ -121,4 +121,18 @@ export function isDarkPage(settings: Pick<ReaderSettings, 'background'>, systemD
 export function pageColors(settings: Pick<ReaderSettings, 'paper' | 'background'>, systemDark: boolean): PageColors {
   const paper = PAPER_COLORS[settings.paper] ?? PAPER_COLORS.white
   return isDarkPage(settings, systemDark) ? paper.dark : paper.light
+}
+
+/**
+ * How a PDF's pages go on, or another book's: PDFs are often scrolled by readers who turn the
+ * pages of their books, so each has what was chosen in it. (Books scroll downwards only.)
+ */
+export function scrollModeOf(settings: Pick<ReaderSettings, 'scrollMode' | 'pdfScrollMode'>, pdf: boolean): ScrollMode {
+  if (pdf) return settings.pdfScrollMode ?? settings.scrollMode
+  return settings.scrollMode === 'horizontal' ? 'vertical' : settings.scrollMode
+}
+
+/** What to save when one is chosen: the other stays as it is, also where it had only followed this one. */
+export function scrollModeChoice(settings: Pick<ReaderSettings, 'scrollMode' | 'pdfScrollMode'>, mode: ScrollMode, pdf: boolean): Partial<ReaderSettings> {
+  return pdf ? { pdfScrollMode: mode } : { scrollMode: mode, pdfScrollMode: scrollModeOf(settings, true) }
 }

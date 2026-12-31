@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { migrateReaderSettings } from '../src/main/library-store'
-import { bookSettings, bookTypeStyle, cardTypeStyle, PAPER_COLORS, TYPE_STYLE_TYPOGRAPHY, typeStyleChoice } from '../src/shared/reader-themes'
+import { bookSettings, bookTypeStyle, cardTypeStyle, PAPER_COLORS, scrollModeChoice, scrollModeOf, TYPE_STYLE_TYPOGRAPHY, typeStyleChoice } from '../src/shared/reader-themes'
 import { DEFAULT_READER_SETTINGS, ReaderSettings } from '../src/shared/types'
-import { HIGHLIGHT_ORDER, markStyle, textStyle } from '../src/renderer/src/reader/themes'
+import { engineSettings, HIGHLIGHT_ORDER, markStyle, textStyle } from '../src/renderer/src/reader/themes'
 
 /** WCAG contrast ratio of two #rrggbb colours. */
 function contrast(a: string, b: string): number {
@@ -210,5 +210,31 @@ describe('highlights', () => {
         expect(contrast(over(dark.fill, variants.dark.text, alpha), darkGround), `${paper} dark ${color} text`).toBeGreaterThanOrEqual(4.5)
       }
     }
+  })
+})
+
+describe('scrolling', () => {
+  const reader = (patch: Partial<ReaderSettings>): ReaderSettings => ({ ...DEFAULT_READER_SETTINGS, ...patch })
+  const modes = (settings: ReaderSettings): string[] => (['pdf', 'epub'] as const).map((kind) => engineSettings(settings, kind).scrollMode)
+
+  it('is chosen for PDFs and for books apart, whichever was first', () => {
+    // as an earlier version saved it, for both
+    const both = reader({ scrollMode: 'vertical' })
+    expect(modes(both)).toEqual(['vertical', 'vertical'])
+    const books = reader({ ...both, ...scrollModeChoice(both, 'paged', false) })
+    expect(modes(books)).toEqual(['vertical', 'paged'])
+    const pdfs = reader(scrollModeChoice(reader({}), 'horizontal', true))
+    expect(modes(pdfs)).toEqual(['horizontal', 'paged'])
+  })
+
+  it('goes down only in a book, and not at all in vertical lines and fixed pages', () => {
+    expect(scrollModeOf(reader({ scrollMode: 'horizontal' }), false)).toBe('vertical')
+    expect(engineSettings(reader({ scrollMode: 'vertical' }), 'epub', { vertical: true }).scrollMode).toBe('paged')
+    expect(engineSettings(reader({ scrollMode: 'vertical' }), 'epub', undefined, 'hant', 1, true).scrollMode).toBe('paged')
+  })
+
+  it('is stored, and one that is none is dropped', () => {
+    expect(migrateReaderSettings({ scrollMode: 'paged', pdfScrollMode: 'vertical' })).toMatchObject({ scrollMode: 'paged', pdfScrollMode: 'vertical' })
+    expect('pdfScrollMode' in migrateReaderSettings({ pdfScrollMode: 'sideways' } as never)).toBe(false)
   })
 })

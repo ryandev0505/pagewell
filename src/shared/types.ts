@@ -226,7 +226,10 @@ export interface ReaderSettings {
   background: PageBackground
   /** Percentage, 100 = publisher default */
   fontSize: number
+  /** how the pages of books go on (and of PDFs, until pdfScrollMode is set) */
   scrollMode: ScrollMode
+  /** how those of PDFs do, once the reader has chosen it for them, or for books (1.11) */
+  pdfScrollMode?: ScrollMode
   /** the reader's changes to each type style's text layout */
   customizations: Partial<Record<TypeStyleId, Typography>>
   /** Settings > Reading > auto-hyphenation */
