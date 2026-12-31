@@ -597,6 +597,18 @@ export function txtMetadata(text: string, fileName: string): { title?: string; a
 /** 書名：… or 作者：…, as txtMetadata reads them. */
 const LABEL_LINE = /^(?:書名|书名|作\s*者)\s*[：:]/
 
+/**
+ * Whether the lines before the first chapter are only the book's title and author, which the
+ * library has read (txtMetadata), with a rule under them perhaps: 《青禾行》, 作者：雪落無聲, =====.
+ */
+function isTitlePage(lines: string[]): boolean {
+  const { title, author } = openingMetadata(lines.join('\n'))
+  return lines.every((line, i) => {
+    if (LABEL_LINE.test(line) || RULE_LINE.test(line)) return true
+    return (!!title && titleLine(line, i === 0)?.title === title) || (!!author && authorName(AUTHOR_LABEL.exec(line)?.[1]) === author)
+  })
+}
+
 /** The longest a paragraph may be, in characters: a file without line breaks is one line. */
 const MAX_PARAGRAPH = 20_000
 
@@ -671,7 +683,8 @@ export interface SplitOptions {
   /**
    * the chapters as the versions before 1.11 made them, which places kept by those are in
    * (txt-places.ts): only a line's own look made it a heading, and a 。 cut from its sentence
-   * was a paragraph; and the text was as the file has it, without plainText
+   * was a paragraph; the text was as the file has it, without plainText; and only 書名： and
+   * 作者： were no page of their own
    */
   asBefore?: boolean
 }
@@ -729,10 +742,9 @@ function textChapters(lines: string[], options: SplitOptions): TxtChapter[] {
       }
     }
     chapters.push(current)
-    // 書名： and 作者： alone before the first chapter are the book's label, which the
-    // library has read (txtMetadata): the book opens at its first chapter, not at a page
-    // that says its title twice
-    if (chapters.length > 1 && chapters[0].paragraphs.every((p) => LABEL_LINE.test(p))) chapters[0].paragraphs = []
+    // the book opens at its first chapter, not at a page that says its title twice
+    const [front] = chapters
+    if (chapters.length > 1 && (options.asBefore ? front.paragraphs.every((p) => LABEL_LINE.test(p)) : front.titleAdded && isTitlePage(front.paragraphs))) front.paragraphs = []
     return chapters.filter((c, i) => c.paragraphs.length > 0 || i > 0)
   }
 

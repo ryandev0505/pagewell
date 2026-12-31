@@ -306,7 +306,24 @@ describe('the chapters of web novels', () => {
   })
 })
 
-describe('what is left in a text of where it was', () => {
+describe('what a text says at its top, and what is left in it of where it was', () => {
+  const chapters = '第一章 甲\n道可道\n第二章 乙\n天下皆知'
+  const titles = (head: string): string[] => splitChapters(`${head}\n${chapters}`, { bookTitle: '青禾行', partLabel }).map((c) => c.title)
+
+  it('opens at the first chapter when its title and author are all that stands before it', () => {
+    for (const head of ['《青禾行》', '《青禾行》\n作者：雪落無聲', '青禾行\n\n作者：雪落無聲\n====================', '《青禾行》作者：雪落無聲', '《青禾行》\n作者 雪落無聲', '【青禾行】\n作者：雪落無聲\n']) {
+      expect(titles(head), head).toEqual(['第一章 甲', '第二章 乙'])
+    }
+  })
+
+  it('keeps all else that stands before it, and the title with it', () => {
+    for (const head of ['青禾行', '《青禾行》\n作者：雪落無聲\n簡介：一個工程師的故事。', '《青禾行》\n作者：雪落無聲\n獻給阿福', '夜色沉沉。\n作者：雪落無聲', '內容簡介', '他說：「走。」']) {
+      const kept = splitChapters(`${head}\n${chapters}`, { bookTitle: '青禾行', partLabel })
+      expect(kept.map((c) => c.title), head).toEqual(['青禾行', '第一章 甲', '第二章 乙'])
+      expect(kept[0].paragraphs, head).toEqual(head.split('\n'))
+    }
+  })
+
   it('has the spaces and marks a web page wrote as &nbsp; or &hellip;, and none of a bulletin board’s colours', () => {
     expect(plainText('&nbsp;&nbsp;&nbsp;&nbsp;夜色沉沉&hellip;&hellip;&ldquo;走。&rdquo;&#160;他說&#8212;&#x4e00;&quot;&#39;')).toBe('    夜色沉沉……“走。” 他說—一"\'')
     expect(plainText('\u001b[1;33m推 \u001b[33mreader01\u001b[m\u001b[33m: 好看\u001b[m')).toBe('推 reader01: 好看')
