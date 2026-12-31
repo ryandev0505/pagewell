@@ -40,8 +40,28 @@ const holdsEverything = (folder: string): boolean => EVERYTHING.test(basename(fo
 /** Whether the pictures are what a folder is for, by how many other files it has. */
 export const isOfPictures = (folder: string, pictures: number, others: number): boolean => pictures > 0 && others * 4 <= pictures && !holdsEverything(folder)
 
+/** Folders of a book's own pictures, beside it. */
+const OF_A_BOOK = /^(images?|covers?|illustrations?|figures?|插圖|插图|配圖|配图|封面)$/i
+
 /** With as many pages as this, a comic is there, and a text beside it may be about it. */
 const PAGES_OF_A_COMIC = 20
+
+/**
+ * The folders beside a folder's books that look like comics, which are not added with them: each
+ * has a comic's worth of pictures, and no book in it. (Pictures right beside a book come with it,
+ * and so do those of a folder that is called images.)
+ */
+export function comicsBeside(books: string[], pictures: string[]): string[] {
+  const foldersOf = (name: string): string[] => name.split('/').slice(0, -1).map((_, i, parts) => parts.slice(0, i + 1).join('/'))
+  const withBooks = new Set(books.flatMap(foldersOf))
+  const pages = new Map<string, number>()
+  for (const name of pictures) {
+    if (COVER.test(basename(name))) continue
+    const outermost = foldersOf(name).find((folder) => !withBooks.has(folder))
+    if (outermost) pages.set(outermost, (pages.get(outermost) ?? 0) + 1)
+  }
+  return [...pages].filter(([folder, count]) => count >= PAGES_OF_A_COMIC && !holdsEverything(folder) && !OF_A_BOOK.test(basename(folder))).map(([folder]) => folder)
+}
 
 /**
  * Whether the texts in a folder of pictures are only words about them: a note or two, or a

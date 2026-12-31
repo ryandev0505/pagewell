@@ -3,7 +3,7 @@ import { tmpdir } from 'os'
 import { dirname, join } from 'path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { closeAllComics, comicContents } from '../src/main/comic'
-import { areNotes, type ComicPlan, fits, type Found, isOfPictures, planOf, plansOf, zipComic } from '../src/main/comic-folder'
+import { areNotes, comicsBeside, type ComicPlan, fits, type Found, isOfPictures, planOf, plansOf, zipComic } from '../src/main/comic-folder'
 import { LibraryStore } from '../src/main/library-store'
 
 /** A picture's header, which is all that is read of it here. */
@@ -139,6 +139,26 @@ describe('the comics in folders of pictures', () => {
   })
 })
 
+describe('the comics beside the books of a folder', () => {
+  const beside = (books: string[], tree: Tree): string[] => comicsBeside(books, picturesOf(tree).map(({ name }) => name))
+
+  it('are the outermost folders with a comic’s worth of pages and no book in them', () => {
+    expect(beside(['設定集.pdf'], { '死神/第1話': 15, '死神/第2話': 15, 火影忍者: 30 })).toEqual(['死神', '火影忍者'])
+    // (volumes beside a book in a folder with them are told apart)
+    expect(beside(['死神/設定集.pdf'], { '死神/第1卷': 180, '死神/第2卷': 180 })).toEqual(['死神/第1卷', '死神/第2卷'])
+  })
+
+  it('are not covers, a few illustrations, or the pictures that lie with a book', () => {
+    expect(beside(['作者/書一/書一.epub', '作者/書二/書二.epub'], { '作者/書一': 1, '作者/書二': 1 })).toEqual([])
+    expect(beside(['夜行.txt'], { 插圖: 6 })).toEqual([])
+    expect(beside(['掃描.pdf'], { '': 200 })).toEqual([])
+    expect(beside(['書/書.epub'], { 書: 200 })).toEqual([])
+    // a novel's pictures, photographs, and the covers of books that could not be read
+    expect(beside(['夜行.html.txt'], { images: 40, 插圖: 40, 'backup/Photos': 40 }).filter((folder) => folder !== 'backup')).toEqual([])
+    expect(comicsBeside(['a.epub'], from(1, 30, (n) => `作者/書${n}/cover.jpg`))).toEqual([])
+  })
+})
+
 describe('a folder of pictures dropped on the library', () => {
   let dir: string
   let store: LibraryStore
@@ -230,6 +250,15 @@ describe('a folder of pictures dropped on the library', () => {
     const { added, rejected } = await store.importFiles(['小說', '三體', '詩'].map((name) => join(dir, name)))
     expect(rejected).toEqual([])
     expect(added.map((b) => `${b.title}.${b.format}`).sort()).toEqual(['a.txt', 'b.txt', '三體.txt', '夜行.txt'])
+  })
+
+  it('says which comics beside its books were not added', async () => {
+    put('收藏/設定集.txt', '紅岸基地。'.repeat(2000))
+    for (let n = 0; n < 24; n++) put(`收藏/死神/${n}.png`, page(n))
+    const { added, reasons, question } = await store.importFiles([join(dir, '收藏')])
+    expect([added.map((b) => b.title), reasons, question]).toEqual([['設定集'], { [join(dir, '收藏', '死神')]: 'comicBeside' }, undefined])
+    // ...which are, dropped by themselves, as it says
+    expect((await store.importFiles([join(dir, '收藏', '死神')])).added.map((b) => b.title)).toEqual(['死神'])
   })
 
   it('says why, when its pictures are no comic or can’t be read', async () => {
