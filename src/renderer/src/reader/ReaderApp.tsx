@@ -355,7 +355,9 @@ function hasItsOwnTap(el: Element): boolean {
 
 /** Back to where a link, a search or the contents was followed from, or there again, as in a browser. */
 function goBackOrOn(way: 'back' | 'on'): void {
-  if (useReader.getState().status === 'ready') void (way === 'back' ? jumpBack() : jumpForward())
+  if (useReader.getState().status !== 'ready') return
+  onlyShown = true
+  void (way === 'back' ? jumpBack() : jumpForward())
 }
 
 /** The buttons at a mouse's side go back and on in a browser. */
@@ -498,8 +500,11 @@ function handleKey(e: KeyboardEvent): void {
 
 let autoFinished = false
 let sawNotAtEnd = false
-/** a link was followed, and the reader hasn't gone on from there: where it leads is looked up, not read up to */
-let followedLink = false
+/**
+ * The book is where it was opened, or where a link or the way back led, and the reader hasn't gone
+ * on from there: a place that is shown, not read up to
+ */
+let onlyShown = true
 /** the settings and paper the page was last set in (one book per window) */
 let pageSetAs = ''
 /** this sitting's reading pace, for the minutes left in a chapter (one book per window) */
@@ -507,8 +512,8 @@ const pace = new ReadingPace()
 
 /** The reader turns the page, or moves it, themself: from where a link led to, they read on. */
 function readerGoesOn(): void {
-  if (!followedLink) return
-  followedLink = false
+  if (!onlyShown) return
+  onlyShown = false
   const { relocation } = useReader.getState()
   sawNotAtEnd = !!relocation && !relocation.atEnd && !relocation.storyEnded
 }
@@ -528,8 +533,9 @@ function makeEvents(bookId: string): EngineEvents {
       // reader actually reaches it (not when a book opens on its last page). A book's end
       // is its story's, before Project Gutenberg's licence.
       const book = useReader.getState().book
-      // (a paper's references are its last pages: a look at one is not the end of reading it)
-      if (followedLink) return
+      // (a paper's references are its last pages: a look at one is not the end of reading it. And a PDF
+      // left near the foot of its last page but one opens there, and then is on the last)
+      if (onlyShown) return
       if (!r.atEnd && !r.storyEnded) sawNotAtEnd = true
       else if (sawNotAtEnd && book && !book.finished && !autoFinished) {
         autoFinished = true
@@ -564,7 +570,7 @@ function makeEvents(bookId: string): EngineEvents {
     // a link in the text went elsewhere in the book: the footer offers the way back
     onLinkJump: () => {
       recordJump()
-      followedLink = true
+      onlyShown = true
     },
     onLocationsReady: (serialized) => void window.folio.saveBookData(bookId, { locations: serialized, locationsVersion: LOCATIONS_VERSION }),
     onTocChanged: (toc) => useReader.setState({ toc }),
@@ -1176,7 +1182,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
           )}
           {status === 'ready' && <Footer scrolled={engSettings.scrolled} />}
           {status === 'ready' && <ReadAloudBar />}
-          {status === 'ready' && <JumpHistory />}
+          {status === 'ready' && <JumpHistory go={goBackOrOn} />}
           {status === 'ready' && <RatingAsk />}
           {status === 'loading' && (
             <div className="reader-overlay">
