@@ -52,6 +52,45 @@ export function completeUtf8(bytes: Uint8Array): Uint8Array {
   return length > continuation + 1 ? bytes.subarray(0, i) : bytes
 }
 
+/** The punctuation of Chinese text, and the marks quotations are set in. */
+const PUNCTUATION_SET = new Set([...'，。、：；？！「」『』“”…　'].map((ch) => ch.charCodeAt(0)))
+
+/**
+ * The order of the bytes of UTF-16 text without a mark to tell it: the one in which the start
+ * of the file reads as common Chinese characters, kana, ASCII and their punctuation. (Three
+ * quarters of a novel are; of text in any other encoding read as UTF-16, a twentieth at most.)
+ */
+function utf16Order(sample: Uint8Array): 'utf-16le' | 'utf-16be' | undefined {
+  const units = sample.length >> 1
+  let little = 0
+  let big = 0
+  const known = (code: number): boolean =>
+    (code >= 0x20 && code < 0x7f) || code === 0x0a || code === 0x0d || (code >= 0x3041 && code <= 0x30fe) || COMMON_SET.has(code) || PUNCTUATION_SET.has(code)
+  for (let i = 0; i < units * 2; i += 2) {
+    if (known(sample[i] | (sample[i + 1] << 8))) little++
+    if (known((sample[i] << 8) | sample[i + 1])) big++
+  }
+  if (Math.max(little, big) <= units * 0.15) return undefined
+  return little > big ? 'utf-16le' : 'utf-16be'
+}
+
+/**
+ * Whether bytes that aren't all UTF-8 are but for a few: a novel passed from site to site has
+ * lost some. Far more characters read right than wrong; of text in Big5 or GBK, whose bytes
+ * now and then make a character of UTF-8, as many at most (measured on pieces of 60 bytes).
+ */
+function mostlyUtf8(probe: Uint8Array): boolean {
+  const text = new TextDecoder('utf-8').decode(completeUtf8(probe))
+  let right = 0
+  let wrong = 0
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i)
+    if (code === 0xfffd) wrong++
+    else if (code >= 0x80) right++
+  }
+  return right > wrong * 2
+}
+
 /** Decode a text file whose encoding is unknown (UTF-8/16, Big5, GBK, Shift_JIS, EUC-KR, Latin-1). */
 export function decodeText(bytes: Uint8Array): DecodedText {
   if (bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) {
@@ -63,33 +102,21 @@ export function decodeText(bytes: Uint8Array): DecodedText {
   if (bytes.length >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff) {
     return { text: new TextDecoder('utf-16be').decode(bytes.subarray(2)), encoding: 'utf-16be' }
   }
-  try {
-    return { text: new TextDecoder('utf-8', { fatal: true }).decode(bytes), encoding: 'utf-8' }
-  } catch {
-    // not UTF-8, or the start of a file cut inside a character
-  }
+  const sample = bytes.subarray(0, 4096)
+  const utf16 = utf16Order(sample)
+  // (English in UTF-16 is UTF-8 too, with a NUL after every letter: no other text has one)
+  if (utf16 && sample.includes(0)) return { text: new TextDecoder(utf16).decode(bytes), encoding: utf16 }
+  // (without the character the start of a file may be cut in)
   const whole = completeUtf8(bytes)
-  if (whole.length < bytes.length) {
-    try {
-      return { text: new TextDecoder('utf-8', { fatal: true }).decode(whole), encoding: 'utf-8' }
-    } catch {
-      // not UTF-8
-    }
+  try {
+    return { text: new TextDecoder('utf-8', { fatal: true }).decode(whole), encoding: 'utf-8' }
+  } catch {
+    // not UTF-8, or not all of it
   }
-  // UTF-16 without BOM: lots of NUL bytes at odd (LE) or even (BE) positions.
-  const sample = bytes.subarray(0, Math.min(bytes.length, 4096))
-  let oddZero = 0
-  let evenZero = 0
-  for (let i = 0; i < sample.length; i++) {
-    if (sample[i] === 0) {
-      if (i % 2) oddZero++
-      else evenZero++
-    }
-  }
-  if (oddZero > sample.length / 6) return { text: new TextDecoder('utf-16le').decode(bytes), encoding: 'utf-16le' }
-  if (evenZero > sample.length / 6) return { text: new TextDecoder('utf-16be').decode(bytes), encoding: 'utf-16be' }
+  if (utf16) return { text: new TextDecoder(utf16).decode(bytes), encoding: utf16 }
 
   const probe = bytes.subarray(0, Math.min(bytes.length, 256 * 1024))
+  if (mostlyUtf8(probe)) return { text: new TextDecoder('utf-8').decode(whole), encoding: 'utf-8' }
   let best: { encoding: string; score: number } = { encoding: 'windows-1252', score: -Infinity }
   for (const encoding of CANDIDATES) {
     let decoded: string
