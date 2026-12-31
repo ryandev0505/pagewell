@@ -196,6 +196,18 @@ export interface ReaderEngine {
    * in general: vertical lines and fixed pages always turn.
    */
   readonly scrolled: boolean
+  /** Whether its pages are drawn larger to read them better, and not its type (a PDF, a book of fixed pages). */
+  readonly zooms: boolean
+  /** Draws them a step larger or smaller; what is at `at` in the window stays there, where the engine can. */
+  zoom(direction: 1 | -1, at?: { x: number; y: number }): void
+  /** Draws them as they fit the window. */
+  zoomToFit(): void
+  /** how large they are drawn, in percent */
+  readonly zoomPercent: number
+  /** Whether they are larger than the window, which shows a part of them at a time. */
+  readonly larger: boolean
+  /** Whether the window can be moved down (or up) over them before the page is turned. */
+  canScrollFurther(direction: 1 | -1): boolean
   open(): Promise<void>
   destroy(): void
   getToc(): TocItem[]

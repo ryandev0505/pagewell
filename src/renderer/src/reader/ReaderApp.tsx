@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { BookData, Bookmark, BookRecord, ChineseDisplay } from '@shared/types'
-import { bookSettings, scrollModeOf } from '@shared/reader-themes'
+import { bookSettings } from '@shared/reader-themes'
 import { withAppName } from '../components/AppName'
 import { noteKeyboardInput } from '../components/dialog-focus'
 import { DialogHost, promptDialog, showToast } from '../components/Dialogs'
@@ -208,6 +208,16 @@ let wheelAccum = 0
 let wheelLocked = false
 let wheelUnlockTimer: ReturnType<typeof setTimeout> | null = null
 let wheelResetTimer: ReturnType<typeof setTimeout> | null = null
+let pinched = 0
+let pinchTimer: ReturnType<typeof setTimeout> | null = null
+/** How far two fingers are drawn apart for one step: 1.15 times (Chromium gives 100 × the logarithm of it). */
+const A_STEP_APART = 14
+
+/** Where in the window an event was, also one in a chapter's frame. */
+function inWindow(e: MouseEvent): { x: number; y: number } {
+  const frame = e.view === window ? undefined : e.view?.frameElement?.getBoundingClientRect()
+  return { x: e.clientX + (frame?.left ?? 0), y: e.clientY + (frame?.top ?? 0) }
+}
 
 function handleWheel(e: WheelEvent): void {
   const engine = getEngine()
@@ -215,15 +225,22 @@ function handleWheel(e: WheelEvent): void {
   const settings = useAppStore.getState().settings.reader
   if (e.ctrlKey) {
     e.preventDefault()
-    if (isPdf(engine)) engine.zoom(e.deltaY < 0 ? 1 : -1)
-    else void updateReaderSettings({ fontSize: stepFontSize(settings.fontSize, e.deltaY < 0 ? 1 : -1) })
+    // a notch of the wheel is a step; two fingers drawn apart on a touchpad give many small ones
+    pinched += e.deltaY
+    if (pinchTimer) clearTimeout(pinchTimer)
+    pinchTimer = setTimeout(() => (pinched = 0), 250)
+    if (Math.abs(pinched) < A_STEP_APART) return
+    const way = pinched < 0 ? 1 : -1
+    pinched = 0
+    if (engine.zooms) engine.zoom(way, inWindow(e))
+    else void updateReaderSettings({ fontSize: stepFontSize(settings.fontSize, way) })
     return
   }
   if (engine.scrolled) return
   const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY
   const dir: 1 | -1 = delta > 0 ? 1 : -1
-  // Zoomed-in PDF pages scroll first, then turn at the edge.
-  if (isPdf(engine) && engine.overflows && engine.canScrollFurther(dir)) return
+  // Pages larger than the window scroll first, then turn at the edge (sideways, they only scroll).
+  if (engine.larger && (delta === e.deltaX || engine.canScrollFurther(dir))) return
   e.preventDefault()
   if (wheelLocked) {
     if (wheelUnlockTimer) clearTimeout(wheelUnlockTimer)
@@ -290,7 +307,7 @@ function touched(e: PointerEvent): void {
   const engine = getEngine()
   if (e.pointerType !== 'touch' || !engine || useReader.getState().status !== 'ready') return
   markActivity()
-  const turns = !engine.scrolled && !(isPdf(engine) && engine.larger)
+  const turns = !engine.scrolled && !engine.larger
   if (e.type === 'pointerdown') {
     finger.down(e)
     pressedToClose = somethingOpen()
@@ -304,7 +321,7 @@ function touched(e: PointerEvent): void {
     if (side && turns) turnTo(side)
   } else if (finger.tapped(e) && !pressedToClose && !hasItsOwnTap(e.target as Element)) {
     const stage = document.querySelector('.reader-stage')!.getBoundingClientRect()
-    const x = e.clientX + (e.view === window ? 0 : (e.view?.frameElement?.getBoundingClientRect().left ?? 0)) - stage.left
+    const x = inWindow(e).x - stage.left
     // (a highlight tapped opens its menu; a PDF looks for one a moment after the press)
     setTimeout(() => {
       if (somethingOpen()) return
@@ -335,15 +352,15 @@ function handleKey(e: KeyboardEvent): void {
     const lower = key.toLowerCase()
     if (key === '=' || key === '+') {
       e.preventDefault()
-      if (isPdf(engine)) engine.zoom(1)
+      if (engine?.zooms) engine.zoom(1)
       else void updateReaderSettings({ fontSize: stepFontSize(settings.fontSize, 1) })
     } else if (key === '-' || key === '_') {
       e.preventDefault()
-      if (isPdf(engine)) engine.zoom(-1)
+      if (engine?.zooms) engine.zoom(-1)
       else void updateReaderSettings({ fontSize: stepFontSize(settings.fontSize, -1) })
     } else if (key === '0') {
       e.preventDefault()
-      if (isPdf(engine)) engine.setScale(scrollModeOf(settings, true) === 'vertical' ? 'auto' : 'page-fit')
+      if (engine?.zooms) engine.zoomToFit()
       else void updateReaderSettings({ fontSize: 100 })
     } else if (lower === 'f' && !e.shiftKey) {
       e.preventDefault()
@@ -817,7 +834,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
           initialScale: data.pdfScale,
           onScaleChange: (scale) => {
             const engine = getEngine()
-            if (isPdf(engine)) useReader.setState({ pdfZoom: engine.scalePercent })
+            if (isPdf(engine)) useReader.setState({ pageZoom: engine.zoomPercent })
             void window.folio.saveBookData(bookId, { pdfScale: scale })
           },
           askPassword: (wrong) =>
@@ -859,6 +876,11 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
           fixedLayout: layout.fixed,
           rightToLeft,
           onePage: layout.onePage,
+          pageZoom: data.pageZoom,
+          onPageZoom: (pageZoom) => {
+            useReader.setState({ pageZoom: Math.round(pageZoom * 100) })
+            void window.folio.saveBookData(bookId, { pageZoom })
+          },
           damaged: t('damagedChapter')
         })
       }
@@ -869,7 +891,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
       created.setAnnotations(drawable(useReader.getState().data.annotations))
       useReader.setState({ status: 'ready', toc: created.getToc() })
       void detectChinese(created, chinese)
-      if (isPdf(created)) useReader.setState({ pdfZoom: created.scalePercent })
+      useReader.setState({ pageZoom: created.zoomPercent })
       if (!record.metadataReady) {
         const md = created.getMetadata()
         const patch: Partial<BookRecord> = { metadataReady: true }
