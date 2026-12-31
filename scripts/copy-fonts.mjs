@@ -7,6 +7,7 @@ import { dirname, join, resolve, sep } from 'path'
 import { fileURLToPath } from 'url'
 import { LATIN, latinFaces } from './latin-faces.mjs'
 import { notoSerifScFaces } from './noto-serif-sc-faces.mjs'
+import { hasRegular, withRegular } from './regular-faces.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const dest = join(root, 'src', 'renderer', 'public', 'fonts')
@@ -45,7 +46,11 @@ copyFileSync(join(huninn, 'LICENSE'), join(dest, 'huninn-LICENSE.txt'))
 // 思源宋體 and 思源黑體 (Noto Serif and Noto Sans, variable fonts split by unicode-range),
 // in the Traditional (TC) and Simplified (SC) faces: the serif Chinese books are set in,
 // and a reading sans. Each face has its region's glyphs and punctuation: centred in TC,
-// set in the corner in SC.
+// set in the corner in SC. The serif's Chinese characters are in a font of the regular weight
+// as well, which a long chapter is laid out sooner in (regular-faces.mjs).
+const regular = JSON.parse(readFileSync(join(root, 'build', 'fonts', 'regular.json'), 'utf8'))
+/** rule → those that take its place in the chapters' stylesheets; the app's own windows, with a few words in it, keep the one */
+const parted = new Map()
 for (const name of ['Noto Sans TC', 'Noto Serif TC', 'Noto Sans SC', 'Noto Serif SC']) {
   const dir = name.toLowerCase().replace(/ /g, '-')
   const pkg = join(root, 'node_modules', '@fontsource-variable', dir)
@@ -58,6 +63,19 @@ for (const name of ['Noto Sans TC', 'Noto Serif TC', 'Noto Sans SC', 'Noto Serif
     .replace(/url\(\.\/files\/([\w.-]+\.woff2)\)/g, `url(${dir}/$1)`)
   if (!faceCss.includes(`url(${dir}/`) || faceCss.includes('./files/') || !faceCss.includes(`'Folio ${name}'`)) {
     throw new Error(`unexpected ${name} CSS format`)
+  }
+  if (hasRegular(regular, dir, JSON.parse(readFileSync(join(pkg, 'metadata.json'), 'utf8')).version)) {
+    const folder = `${dir}-${regular.weight}`
+    mkdirSync(join(dest, folder), { recursive: true })
+    const files = readdirSync(join(root, 'build', 'fonts', folder))
+    if (files.length !== regular.packages[dir].files) throw new Error(`${folder} has ${files.length} files, not ${regular.packages[dir].files}`)
+    for (const file of files) copyFileSync(join(root, 'build', 'fonts', folder, file), join(dest, folder, file))
+    const unused = new Set(files)
+    for (const rule of faceCss.match(/@font-face\s*\{[^}]*\}/g)) {
+      const file = `${/\/([\w-]+)-wght-normal\.woff2/.exec(rule)?.[1]}-${regular.weight}-normal.woff2`
+      parted.set(rule, withRegular(rule, unused.delete(file) ? `${folder}/${file}` : undefined, regular.weight))
+    }
+    if (unused.size) throw new Error(`${folder} has files for no slice of ${dir}: ${[...unused].join(', ')}`)
   }
   css.push(faceCss)
   copyFileSync(join(pkg, 'LICENSE'), join(dest, `${dir}-LICENSE.txt`))
@@ -110,9 +128,10 @@ for (const [family, pkg] of [
 // Fonts' own file of the font to go with the package's slices (noto-serif-sc-faces.mjs)
 const extras = JSON.parse(readFileSync(join(root, 'build', 'fonts', 'noto-serif-sc.json'), 'utf8'))
 const notoSerifSc = JSON.parse(readFileSync(join(root, 'node_modules', '@fontsource-variable', 'noto-serif-sc', 'metadata.json'), 'utf8'))
-for (const { file, rule } of notoSerifScFaces(extras, notoSerifSc.version)) {
+for (const { family, file, rule } of notoSerifScFaces(extras, notoSerifSc.version)) {
   copyFileSync(join(root, 'build', 'fonts', file), join(dest, file))
   css.push(rule)
+  if (family === 'Folio Noto Serif SC') parted.set(rule, withRegular(rule, undefined, regular.weight))
 }
 
 writeFileSync(join(dest, 'folio-fonts.css'), css.join('\n') + '\n')
@@ -125,7 +144,13 @@ for (const rule of css.join('\n').match(/@font-face\s*\{[^}]*\}/g)) {
   const family = /font-family:\s*'([^']+)'/.exec(rule)?.[1]
   if (!family?.startsWith('Folio ')) throw new Error(`unexpected @font-face rule ${rule.slice(0, 80)}`)
   if (more.get(family)?.includes(rule)) continue
-  families.set(family, [...(families.get(family) ?? []), rule])
+  families.set(family, [...(families.get(family) ?? []), ...(parted.get(rule) ?? [rule])])
+}
+// (regular-faces.mjs says why; the Latin fonts have two weights and two styles, which don't overlap)
+for (const [family, rules] of families) {
+  const ranges = [...new Set(rules.map((rule) => /font-weight:\s*([\d ]+);/.exec(rule)[1]))].map((range) => range.split(' ').map(Number))
+  const overlap = ranges.some(([from, to = from], i) => ranges.slice(i + 1).some(([low, high = low]) => low <= to && from <= high))
+  if (overlap) throw new Error(`the weights of ${family} overlap: ${JSON.stringify(ranges)}`)
 }
 const writeFamily = (family, rules, suffix = '') => {
   // (a family's name comes from a font package's CSS: it names a file here only in letters,
