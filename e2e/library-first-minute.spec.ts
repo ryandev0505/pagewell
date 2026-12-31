@@ -854,6 +854,16 @@ test.describe.serial('Pagewell, keys and clicks that act on what they should', (
     await expect.poll(place).toBe(start)
     await reader.keyboard.press('Alt+ArrowRight')
     await expect.poll(place).toBe(eighth)
+    // (and by the buttons at a mouse's side)
+    const mouse = await reader.context().newCDPSession(reader)
+    const { width, height } = await reader.evaluate(() => ({ width: innerWidth, height: innerHeight }))
+    const press = async (button: 'back' | 'forward'): Promise<void> => {
+      for (const type of ['mousePressed', 'mouseReleased'] as const) await mouse.send('Input.dispatchMouseEvent', { type, button, x: width / 2, y: height / 2, clickCount: 1 })
+    }
+    await press('back')
+    await expect.poll(place).toBe(start)
+    await press('forward')
+    await expect.poll(place).toBe(eighth)
     await reader.keyboard.press('ArrowRight')
     await expect.poll(place).not.toBe(eighth)
     await expect(reader.locator('.jump-btn')).toHaveCount(0)

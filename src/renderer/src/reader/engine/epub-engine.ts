@@ -1024,6 +1024,7 @@ export class EpubEngine implements ReaderEngine {
     followFinger(doc, (e) => this.opts.events.onTouch(e))
     doc.addEventListener('contextmenu', (e) => this.handleContextMenu(e, contents))
     doc.addEventListener('copy', (e) => copyWords(e, doc))
+    doc.addEventListener('mouseup', (e) => this.opts.events.onSideButton(e))
     // a selection made with the mouse keeps whole words ("sit|ting" → "sitting")
     let pressed: MouseEvent | undefined
     doc.addEventListener('mousedown', (e) => (pressed = e.detail === 2 ? e : undefined))
