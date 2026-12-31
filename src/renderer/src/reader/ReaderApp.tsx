@@ -222,6 +222,7 @@ function inWindow(e: MouseEvent): { x: number; y: number } {
 }
 
 function handleWheel(e: WheelEvent): void {
+  readerGoesOn()
   const engine = getEngine()
   if (!engine) return
   const settings = useAppStore.getState().settings.reader
@@ -309,6 +310,8 @@ function touched(e: PointerEvent): void {
   const engine = getEngine()
   if (e.pointerType !== 'touch' || !engine || useReader.getState().status !== 'ready') return
   markActivity()
+  // (a tap that follows a link ends after it is followed)
+  if (e.type === 'pointerdown') readerGoesOn()
   const turns = !engine.scrolled && !engine.larger
   if (e.type === 'pointerdown') {
     finger.down(e)
@@ -351,6 +354,7 @@ function hasItsOwnTap(el: Element): boolean {
 }
 
 function handleKey(e: KeyboardEvent): void {
+  readerGoesOn()
   noteKeyboardInput()
   if (isTyping(e)) return
   if (readAloudKey(e)) return
@@ -483,12 +487,20 @@ function handleKey(e: KeyboardEvent): void {
 
 let autoFinished = false
 let sawNotAtEnd = false
-/** a link was followed: where it leads is looked up, not read up to */
+/** a link was followed, and the reader hasn't gone on from there: where it leads is looked up, not read up to */
 let followedLink = false
 /** the settings and paper the page was last set in (one book per window) */
 let pageSetAs = ''
 /** this sitting's reading pace, for the minutes left in a chapter (one book per window) */
 const pace = new ReadingPace()
+
+/** The reader turns the page, or moves it, themself: from where a link led to, they read on. */
+function readerGoesOn(): void {
+  if (!followedLink) return
+  followedLink = false
+  const { relocation } = useReader.getState()
+  sawNotAtEnd = !!relocation && !relocation.atEnd && !relocation.storyEnded
+}
 
 function makeEvents(bookId: string): EngineEvents {
   return {
@@ -505,11 +517,8 @@ function makeEvents(bookId: string): EngineEvents {
       // reader actually reaches it (not when a book opens on its last page). A book's end
       // is its story's, before Project Gutenberg's licence.
       const book = useReader.getState().book
-      if (followedLink) {
-        followedLink = false
-        // (a paper's references are its last pages: a look at one is not the end of reading it)
-        sawNotAtEnd = false
-      }
+      // (a paper's references are its last pages: a look at one is not the end of reading it)
+      if (followedLink) return
       if (!r.atEnd && !r.storyEnded) sawNotAtEnd = true
       else if (sawNotAtEnd && book && !book.finished && !autoFinished) {
         autoFinished = true
@@ -530,6 +539,7 @@ function makeEvents(bookId: string): EngineEvents {
     onKey: handleKey,
     onActivity: (e) => pointerMoved(e),
     onContentMouseDown: () => {
+      readerGoesOn()
       const s = useReader.getState()
       if (s.panel || s.selection || s.activeAnnotation || s.bookNote || s.lookup) {
         useReader.setState({ panel: null, selection: null, activeAnnotation: null, bookNote: null, lookup: null })
@@ -1026,6 +1036,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
     // keys with the page: a button that kept the focus would keep the arrows and Space too
     // (the keyboard still reaches it with Tab)
     const onPointerDown = (e: MouseEvent): void => {
+      readerGoesOn()
       // ...and so does a choice picked with the mouse in Reading settings (a paper, a style)
       if ((e.target as HTMLElement).closest?.('.reader-toolbar button, .reader-stage button, .reading-pane [role="radio"], .reading-pane [role="option"]')) {
         e.preventDefault()

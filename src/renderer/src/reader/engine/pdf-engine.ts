@@ -178,6 +178,7 @@ export class PdfEngine implements ReaderEngine {
     this.eventBus.on('pagerendered', (e: { pageNumber: number }) => {
       this.drawPageAnnotations(e.pageNumber)
       this.turnPhotosBack(e.pageNumber)
+      this.keepStill(e.pageNumber)
       // (its size is known now: until then it was taken for the first page's)
       if (this.scaleValue === 'page-fit' && this.pagesInView().includes(e.pageNumber)) this.fitAgain(this.viewer.currentPageNumber)
     })
@@ -237,6 +238,12 @@ export class PdfEngine implements ReaderEngine {
     } catch {
       this.metadata = {}
     }
+  }
+
+  /** pdf.js gives the text of a page that a link leads to the focus, and the browser moved the page for it a second time. */
+  private keepStill(page: number): void {
+    const text = (this.viewer.getPageView(page - 1) as { textLayer?: { div?: HTMLElement } | null } | undefined)?.textLayer?.div
+    if (text) text.focus = () => HTMLElement.prototype.focus.call(text, { preventScroll: true })
   }
 
   /** Goes to a place that a link or an entry of the contents names (pdf.js's own way there). */
