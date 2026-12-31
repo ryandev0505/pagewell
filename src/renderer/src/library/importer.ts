@@ -213,7 +213,9 @@ function chineseNames(patch: Partial<BookRecord>, identifier?: string): Partial<
   const classic = classicByGutenberg(gutenbergNumber(identifier))
   const script = classic && patch.title === classic.title.hans && classic.title.hans !== classic.title.hant ? 'hans' : 'hant'
   if (classic) return { ...patch, author: classic.author[script] }
-  return { ...patch, author: chineseAuthorName(patch.author, script) ?? patch.author }
+  const author = chineseAuthorName(patch.author, script) ?? patch.author
+  // (a web novel often names no author: the book has none, not an unknown one)
+  return author ? { ...patch, author } : patch
 }
 
 async function extractTxt(data: ArrayBuffer, fileTitle: string): Promise<ExtractedMetadata> {

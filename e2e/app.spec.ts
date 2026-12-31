@@ -156,6 +156,18 @@ test.describe.serial('Pagewell', () => {
     await expect.poll(async () => (await bookByTitle('紅樓夢')).hasCover).toBe(false)
     await expect(tile.locator('.gc-slip-title')).toHaveText('紅樓夢')
 
+    // a web novel that names no author: this window failed, and all of the library with it
+    const novel = join(mkdtempSync(join(tmpdir(), 'pagewell-novel-')), '一口氣讀完.txt')
+    writeFileSync(novel, `第一章 開始\n${'他推開門，外面下著雨。'.repeat(30)}\n`)
+    await library.evaluate((path) => window.folio.importFiles([path]), novel)
+    await expect.poll(async () => (await bookByTitle('一口氣讀完'))?.metadataReady).toBe(true)
+    const novelId = (await bookByTitle('一口氣讀完')).id
+    await library.locator(`.book-tile[data-book-id="${novelId}"]`).click({ button: 'right' })
+    await library.click('.menu .menu-item:has-text("編輯資訊…")')
+    await expect(library.locator('.book-info-dialog input[aria-label="作者"]')).toHaveValue('')
+    await library.keyboard.press('Escape')
+    await library.evaluate((id) => window.folio.removeBooks([id]), novelId)
+
     // Escape leaves the book as it was
     await openDialog()
     await library.fill('.book-info-dialog input[aria-label="書名"]', '別的書名')
