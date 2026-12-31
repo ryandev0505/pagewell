@@ -6,6 +6,7 @@
 
 import { SOFT_BREAK_ATTR, WRAPPED_ATTR } from '../chinese-paragraphs'
 import { isNoteMark, linkKind } from '../engine/notes'
+import { pictureInitial } from '../engine/picture-initials'
 import { joinPieces, LINE_BREAK, splitSentences } from './sentences'
 
 /** A paragraph, a heading, a list item: text read in one breath. */
@@ -16,7 +17,7 @@ export interface Block {
   piece: Int32Array
   /** for each character of text, its offset in that piece */
   offset: Int32Array
-  /** the text nodes the block's text is in (null: a line break, read as a space or a rest) */
+  /** the text nodes the block's text is in (null: a line break, read as a space or a rest, or a letter that is a picture) */
   nodes: (Text | null)[]
 }
 
@@ -107,9 +108,17 @@ export function readChapter(doc: Document, section: number): ChapterText {
     blockOf.set(el, block)
     return block
   }
+  let current: { el: Element; pieces: string[]; nodes: (Text | null)[] } | null = null
+  /** the letter a picture is, at the head of a word of its paragraph */
+  const initial = (el: Element): string => {
+    if (el.localName !== 'img' || !el.parentElement) return ''
+    const block = blockElement(el.parentElement)
+    const before = (): string => (current?.el === block ? current.pieces.join('') : '')
+    return pictureInitial(el, (text) => !!text.parentElement && blockElement(text.parentElement) === block, before)
+  }
   /** whether an element (and all in it) is left unread: hidden, off the page, a note or a page number */
   const unread = (el: Element): boolean => {
-    if (UNREAD.has(el.localName)) return true
+    if (UNREAD.has(el.localName) && !initial(el)) return true
     if (el.getAttribute('aria-hidden') === 'true' || el.id === 'pg-header') return true
     if (UNREAD_ROLES.test(roles(el))) return true
     // the number of a note: a link to it, or raised text marked as one
@@ -128,7 +137,6 @@ export function readChapter(doc: Document, section: number): ChapterText {
   }
 
   const wrapped = doc.documentElement.hasAttribute(WRAPPED_ATTR)
-  let current: { el: Element; pieces: string[]; nodes: (Text | null)[] } | null = null
   const flush = (): void => {
     if (!current) return
     const { pieces, nodes } = current
@@ -141,6 +149,15 @@ export function readChapter(doc: Document, section: number): ChapterText {
     }
     chapter.blocks.push({ ...joined, nodes })
   }
+  /** Puts one more piece in the text of the block an element is in (`within`), or of the one being read. */
+  const add = (piece: string, node: Text | null, within?: Element): void => {
+    const block = within ? blockElement(within) : current?.el
+    if (!block) return
+    if (current?.el !== block) flush()
+    current ??= { el: block, pieces: [], nodes: [] }
+    current.pieces.push(piece)
+    current.nodes.push(node)
+  }
 
   const walker = doc.createTreeWalker(body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
     acceptNode: (node) => {
@@ -148,7 +165,7 @@ export function readChapter(doc: Document, section: number): ChapterText {
       const el = node as Element
       if (el.id === 'pg-footer') return NodeFilter.FILTER_ACCEPT
       if (unread(el)) return NodeFilter.FILTER_REJECT
-      return el.localName === 'br' ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP
+      return el.localName === 'br' || el.localName === 'img' ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP
     }
   })
   for (let node = walker.nextNode(); node && !chapter.endsBook; node = walker.nextNode()) {
@@ -159,25 +176,14 @@ export function readChapter(doc: Document, section: number): ChapterText {
         chapter.endsBook = true
         break
       }
+      if (el.localName === 'img') add(initial(el), null, el.parentElement!)
       // a line break: a space between the lines, where one only wraps prose
-      if (current) {
-        current.pieces.push(el.hasAttribute(SOFT_BREAK_ATTR) ? ' ' : LINE_BREAK)
-        current.nodes.push(null)
-      }
+      else add(el.hasAttribute(SOFT_BREAK_ATTR) ? ' ' : LINE_BREAK, null)
       continue
     }
     const text = node as Text
     if (!text.data) continue
-    const parent = text.parentElement
-    if (!parent) continue
-    const block = blockElement(parent)
-    if (!current || current.el !== block) {
-      flush()
-      if (chapter.endsBook) break
-      current = { el: block, pieces: [], nodes: [] }
-    }
-    current.pieces.push(text.data)
-    current.nodes.push(text)
+    if (text.parentElement) add(text.data, text, text.parentElement)
   }
   if (!chapter.endsBook) flush()
 
