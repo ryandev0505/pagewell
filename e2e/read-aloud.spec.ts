@@ -299,6 +299,23 @@ test.describe.serial('Pagewell read aloud', () => {
     await reader.close()
   })
 
+  test('laid out anew just as the next chapter is turned to, the book reads that chapter, not the one after', async () => {
+    const reader = await openBook('Wonderland', { msPerChar: 3 })
+    const { chapter: chapterTwo } = await pageBefore(reader, 'CHAPTER II.')
+    // the first turn to it is undone: the layout under way put the book back at its place
+    await reader.evaluate(() => {
+      const engine = (window as any).__folioReader.getEngine()
+      const open = engine.openSection.bind(engine)
+      let undone = false
+      engine.openSection = async (section: number) => (undone ? open(section) : (undone = true))
+    })
+    await reader.keyboard.press('Control+Shift+U')
+    await expect.poll(async () => (await aloud(reader)).sentence?.section ?? -1, { timeout: 30_000 }).toBeGreaterThanOrEqual(chapterTwo)
+    expect((await aloud(reader)).sentence.section).toBe(chapterTwo)
+    await expect.poll(() => markInView(reader)).toBe(true)
+    await reader.close()
+  })
+
   test('a minimized window reads on into the next chapter', async () => {
     // a real window, minimized: CI only (a PC in use runs the tests hidden, where Chromium
     // never slows a window down). Minimized, the page gets about one animation frame a
