@@ -134,6 +134,33 @@ export function decodeText(bytes: Uint8Array): DecodedText {
   return { text: new TextDecoder(best.encoding).decode(bytes), encoding: best.encoding }
 }
 
+/** Spaces and marks of a web page, as its source can have them (a text saved from one keeps some). */
+const PAGE_MARKS: Record<string, string> = {
+  nbsp: ' ', ensp: ' ', emsp: '　', hellip: '…', mdash: '—', ndash: '–', middot: '·', bull: '•',
+  ldquo: '“', rdquo: '”', lsquo: '‘', rsquo: '’', quot: '"'
+}
+const PAGE_MARK = new RegExp(`&(?:(${Object.keys(PAGE_MARKS).join('|')})|#(\\d{2,7})|#[xX]([\\da-fA-F]{2,6}));`, 'g')
+/** A colour, or a move of the cursor, in a post saved from a bulletin board (PTT): ESC [1;33m */
+const BOARD_CODE = new RegExp(`${String.fromCharCode(27)}\\[[\\d;]*[A-Za-z]`, 'g')
+
+/**
+ * A text without what a bulletin board or a web page left in it: colour codes, and spaces and
+ * marks written as &nbsp; or &#8230;. Not &lt; or &amp;, which can be what the text is about.
+ */
+export function plainText(text: string): string {
+  let plain = text
+  if (plain.includes('\u001b[')) plain = plain.replace(BOARD_CODE, '')
+  if (!plain.includes('&')) return plain
+  return plain.replace(PAGE_MARK, (whole, name?: string, decimal?: string, hex?: string) => {
+    if (name) return PAGE_MARKS[name]
+    const code = decimal ? Number(decimal) : parseInt(hex!, 16)
+    if (code === 0xa0) return ' '
+    // (not &, < or >, a control character, or a number that is no character)
+    if (code < 0x20 || code === 0x26 || code === 0x3c || code === 0x3e || (code >= 0x7f && code < 0xa0)) return whole
+    return code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff) ? whole : String.fromCodePoint(code)
+  })
+}
+
 // ---------------------------------------------------------------------------
 // Lines wrapped at a fixed width
 
@@ -644,7 +671,7 @@ export interface SplitOptions {
   /**
    * the chapters as the versions before 1.11 made them, which places kept by those are in
    * (txt-places.ts): only a line's own look made it a heading, and a 。 cut from its sentence
-   * was a paragraph
+   * was a paragraph; and the text was as the file has it, without plainText
    */
   asBefore?: boolean
 }
@@ -781,7 +808,8 @@ export interface TxtBook {
 }
 
 export function parseTxt(bytes: Uint8Array, bookTitle: string, partLabel: (n: number) => string): TxtBook {
-  const { text, encoding } = decodeText(bytes)
+  const { text: decoded, encoding } = decodeText(bytes)
+  const text = plainText(decoded)
   const cjk = isCjkText(text)
   const chapters = splitChapters(text, { bookTitle, partLabel })
   return { chapters, encoding, cjk, lang: cjk ? 'zh-Hant' : 'en' }
