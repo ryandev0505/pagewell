@@ -5,6 +5,8 @@ import {
   decodeText,
   escapeXml,
   isChapterHeading,
+  parseTxt,
+  plainText,
   splitChapters,
   txtMetadata,
   txtToEpub,
@@ -299,8 +301,19 @@ describe('the chapters of web novels', () => {
       ...Array.from({ length: 60_000 }, (_, i) => `第${i}章 完`)
     ]
     const started = performance.now()
-    splitChapters(lines.join('\n'), { bookTitle: '書', partLabel })
+    splitChapters(plainText(lines.join('\n')), { bookTitle: '書', partLabel })
     expect(performance.now() - started).toBeLessThan(3000)
+  })
+})
+
+describe('what is left in a text of where it was', () => {
+  it('has the spaces and marks a web page wrote as &nbsp; or &hellip;, and none of a bulletin board’s colours', () => {
+    expect(plainText('&nbsp;&nbsp;&nbsp;&nbsp;夜色沉沉&hellip;&hellip;&ldquo;走。&rdquo;&#160;他說&#8212;&#x4e00;&quot;&#39;')).toBe('    夜色沉沉……“走。” 他說—一"\'')
+    expect(plainText('\u001b[1;33m推 \u001b[33mreader01\u001b[m\u001b[33m: 好看\u001b[m')).toBe('推 reader01: 好看')
+    // what may be the text's own stays as it is
+    for (const text of ['a < b && c > d', 'AT&T; R&D', '<br/>', '&lt;p&gt; &amp;nbsp;', '&#60;&#38;&#0;&#27;&#150;&#xd800;&#99999999;', '&nbsp', '&foo;', '[1;33m']) expect(plainText(text)).toBe(text)
+    const book = parseTxt(new TextEncoder().encode('第一章 甲\n&nbsp;&nbsp;夜色&nbsp;沉沉\n第二章 乙\n\u001b[1m天下\u001b[m皆知'), '書', partLabel)
+    expect(book.chapters.map((c) => c.paragraphs)).toEqual([['夜色 沉沉'], ['天下皆知']])
   })
 })
 
