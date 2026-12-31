@@ -742,8 +742,8 @@ input[type='range'].slider:hover::-webkit-slider-thumb {
   height: 12px;
   color: var(--text-secondary);
 }
-.menu-item.active,
-.menu-item:hover:not(.disabled) {
+/* (not :hover: the pointer may rest on one item while the keys are on another) */
+.menu-item.active:not(.disabled) {
   background: var(--subtle-hover);
 }
 .menu-item.disabled {
@@ -1098,13 +1098,13 @@ form.dialog > .dialog-buttons,
     background: Highlight;
   }
 
-  /* the item the arrow keys are on in a menu */
-  .menu-item.active {
+  /* the item the arrow keys are on in a menu, or the pointer */
+  .menu-item.active:not(.disabled) {
     forced-color-adjust: none;
     background: Highlight;
     color: HighlightText;
   }
-  .menu-item.active .chev {
+  .menu-item.active:not(.disabled) .chev {
     color: inherit;
   }
 

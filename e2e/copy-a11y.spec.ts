@@ -146,6 +146,14 @@ test.describe.serial('Pagewell copy and accessibility (1.9)', () => {
       // the place in the sidebar that is open
       const selected = library.locator('.nav-item.selected')
       expect(await selected.evaluate((n) => getComputedStyle(n, '::before').backgroundColor)).toBe(highlight)
+      // the item of a menu that the keys are on
+      await library.click('nav >> text="全部"')
+      await library.locator('.book-tile').first().click({ button: 'right' })
+      await library.keyboard.press('ArrowDown')
+      const item = library.locator('.menu-item.active')
+      await expect(item).toHaveCSS('background-color', highlight)
+      await expect(item).toHaveCSS('color', await systemColour(library, 'HighlightText'))
+      await library.keyboard.press('Escape')
     } finally {
       await library.emulateMedia({ forcedColors: 'none' })
     }

@@ -765,6 +765,33 @@ test.describe.serial('Pagewell, keys and clicks that act on what they should', (
     await closeReaders(ctx)
   })
 
+  test("the reader's toolbar stays while the keys are in its menu, and has the focus again after it", async () => {
+    const { app, library } = ctx
+    const reader = await openReader(app, library, 'Alice')
+    await waitReady(reader)
+    const toolbar = reader.locator('.reader-toolbar')
+    const more = toolbar.locator('.tb-btn[aria-haspopup="menu"]')
+    // (hidden while reading, but for a key that has brought the focus into it)
+    await reader.evaluate(() => (window as any).__folioReader.useReader.setState({ chromeVisible: false }))
+    await expect(toolbar).toHaveClass(/idle/)
+    await expect(toolbar.locator('.tb-commands')).toHaveCSS('opacity', '0')
+    await reader.keyboard.press('Tab')
+    await more.focus()
+    await reader.keyboard.press('Enter')
+    await reader.keyboard.press('ArrowDown')
+    await expect(reader.locator('.menu-item.active')).toBeFocused()
+    await expect(more).toHaveAttribute('aria-expanded', 'true')
+    // (it would take a third of a second to fade)
+    await reader.waitForTimeout(600)
+    await expect(toolbar).toHaveClass(/idle/)
+    await expect(toolbar.locator('.tb-commands')).toHaveCSS('opacity', '1')
+    await reader.keyboard.press('Escape')
+    await expect(reader.locator('.menu')).toHaveCount(0)
+    await expect(more).toHaveAttribute('aria-expanded', 'false')
+    await expect(more).toBeFocused()
+    await closeReaders(ctx)
+  })
+
   test('Shift+click stretches the selection from one fixed book', async () => {
     const { library } = ctx
     await library.click('nav >> text="全部"')
@@ -910,6 +937,15 @@ test.describe.serial("Pagewell a book's menu, with more collections than the win
   const inCollection = (name: string): Promise<number> =>
     ctx.library.evaluate(async (name) => (await window.folio.getLibrary()).collections.find((c) => c.name === name)!.bookIds.length, name)
 
+  /** The menu of the first book, opened with the keys, on 加入收藏. */
+  async function openOnCollections(): Promise<void> {
+    await ctx.library.locator('.book-tile').first().focus()
+    await ctx.library.keyboard.press('ContextMenu')
+    await expect(menus()).toHaveCount(1)
+    for (let i = 0; i < 4; i++) await ctx.library.keyboard.press('ArrowDown')
+    await expect(active(0)).toHaveText('加入收藏')
+  }
+
   test.beforeAll(async () => {
     ctx = await launchApp(undefined, { PAGEWELL_HIDDEN: '1' })
     const { app, library } = ctx
@@ -964,6 +1000,94 @@ test.describe.serial("Pagewell a book's menu, with more collections than the win
     expect(first.right + second.width).toBeGreaterThan(width)
     expect(second.left).toBeGreaterThanOrEqual(0)
     expect(second.right).toBeLessThanOrEqual(first.left + 8)
+    await library.keyboard.press('Escape')
+    await expect(menus()).toHaveCount(0)
+  })
+
+  test('the keys go into a submenu, through it and back, and choose in it', async () => {
+    const { library } = ctx
+    await openOnCollections()
+    const row = menus().first().locator('.menu-item', { hasText: '加入收藏' })
+    await expect(row).toHaveAttribute('aria-haspopup', 'menu')
+    await expect(row).toHaveAttribute('aria-expanded', 'false')
+    // → opens it on its first item, which has the focus, for a screen reader to say
+    await library.keyboard.press('ArrowRight')
+    await expect(menus()).toHaveCount(2)
+    await expect(row).toHaveAttribute('aria-expanded', 'true')
+    await expect(menus().nth(1)).toHaveAttribute('role', 'menu')
+    await expect(active(1)).toHaveText('書單 1')
+    await expect(active(1)).toBeFocused()
+    // beside the item it belongs to
+    const at = (await row.boundingBox())!
+    expect((await menus().nth(1).boundingBox())!.x).toBeGreaterThan(at.x + at.width - 8)
+    // the arrows go through the submenu alone, and what they are on is in view
+    await library.keyboard.press('ArrowDown')
+    await expect(active(1)).toHaveText('書單 2')
+    await expect(active(0)).toHaveText('加入收藏')
+    for (let i = 0; i < 28; i++) await library.keyboard.press('ArrowDown')
+    await expect(active(1)).toHaveText('書單 30')
+    await expect.poll(() => inView(active(1))).toBe(true)
+    // ← goes back to the menu, on the same item; Enter opens it again, and Esc goes back too
+    await library.keyboard.press('ArrowLeft')
+    await expect(menus()).toHaveCount(1)
+    await expect(active(0)).toHaveText('加入收藏')
+    await expect(active(0)).toBeFocused()
+    await library.keyboard.press('Enter')
+    await expect(active(1)).toHaveText('書單 1')
+    await library.keyboard.press('Escape')
+    await expect(menus()).toHaveCount(1)
+    await library.keyboard.press('ArrowDown')
+    await expect(active(0)).toHaveText('編輯資訊…')
+    await library.keyboard.press('ArrowUp')
+    // from the first item up to the last, in view
+    await library.keyboard.press('ArrowRight')
+    await library.keyboard.press('ArrowUp')
+    await expect(active(1)).toHaveText('新增收藏…')
+    await expect.poll(() => inView(active(1))).toBe(true)
+    await library.keyboard.press('ArrowUp')
+    await expect(active(1)).toHaveText('書單 36')
+    await library.keyboard.press('Enter')
+    await expect(menus()).toHaveCount(0)
+    await expect.poll(() => inCollection('書單 36')).toBe(1)
+    // and the focus is the book's again, as before the menu
+    await expect(library.locator('.book-tile').first()).toBeFocused()
+    await library.keyboard.press('ArrowRight')
+    await expect(library.locator('.book-tile').nth(1)).toBeFocused()
+  })
+
+  test('Esc closes a menu from its own items, and a dialog opened from one gives the focus back to the book', async () => {
+    const { library } = ctx
+    const first = library.locator('.book-tile').first()
+    await openOnCollections()
+    await library.keyboard.press('Escape')
+    await expect(menus()).toHaveCount(0)
+    await expect(first).toBeFocused()
+    // the last item, from none: 移除…
+    await library.keyboard.press('ContextMenu')
+    await library.keyboard.press('ArrowUp')
+    await expect(active(0)).toHaveText('移除…')
+    await library.keyboard.press('Enter')
+    await expect(library.locator('.dialog-backdrop')).toBeVisible()
+    await library.keyboard.press('Escape')
+    await expect(library.locator('.dialog-backdrop')).toHaveCount(0)
+    await expect(first).toBeFocused()
+  })
+
+  test('the pointer resting on a menu leaves the highlight to the keys, and takes it when it moves', async () => {
+    const { library } = ctx
+    await library.locator('.book-tile').first().click({ button: 'right' })
+    await library.hover('.menu-item:has-text("加入收藏")')
+    const sub = menus().nth(1)
+    await sub.locator('.menu-item').nth(12).hover()
+    await expect(active(1)).toHaveText('書單 13')
+    for (let i = 0; i < 17; i++) await library.keyboard.press('ArrowDown')
+    // (the list has scrolled under the pointer)
+    await library.waitForTimeout(300)
+    await expect(active(1)).toHaveText('書單 30')
+    const pointed = (await sub.locator('.menu-item').nth(26).boundingBox())!
+    await library.mouse.move(pointed.x + 40, pointed.y + 16)
+    await expect(active(1)).toHaveText('書單 27')
+    await library.keyboard.press('Escape')
     await library.keyboard.press('Escape')
     await expect(menus()).toHaveCount(0)
   })
