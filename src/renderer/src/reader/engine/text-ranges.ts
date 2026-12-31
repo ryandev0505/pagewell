@@ -126,11 +126,21 @@ const HYPHEN = '[-\u2010\u2011]'
 /** The letters of words that hyphens join, with their apostrophes and soft hyphens. */
 const LETTERS = "[\\p{Script=Latin}\\p{Script=Greek}\\p{Script=Cyrillic}\\p{M}\\u00ad'’ʼ]+"
 const JOINED = new RegExp(`^${LETTERS}$`, 'u')
+const ONE_HYPHEN = new RegExp(`^${HYPHEN}$`)
+const LETTERS_BEFORE = new RegExp(`${LETTERS}$`, 'u')
+const LETTERS_AFTER = new RegExp(`^${LETTERS}`, 'u')
 const BEFORE = new RegExp(`(?:${LETTERS}${HYPHEN})+$`, 'u')
 const AFTER = new RegExp(`^(?:${HYPHEN}${LETTERS})+`, 'u')
 
-/** A word with the ones its hyphens join it to: good-natured, of which the browser takes the half that is clicked. */
+/**
+ * A word with the ones its hyphens join it to: good-natured, of which the browser takes the half
+ * that is clicked, or the hyphen alone (on it, and on the second half of the letter before it).
+ */
 export function hyphenatedWord(text: string, start: number, end: number): { start: number; end: number } {
+  if (ONE_HYPHEN.test(text.slice(start, end))) {
+    const before = LETTERS_BEFORE.exec(text.slice(0, start))?.[0].length
+    return before && LETTERS_AFTER.test(text.slice(end)) ? hyphenatedWord(text, start - before, start) : { start, end }
+  }
   if (!JOINED.test(text.slice(start, end))) return { start, end }
   return { start: start - (BEFORE.exec(text.slice(0, start))?.[0].length ?? 0), end: end + (AFTER.exec(text.slice(end))?.[0].length ?? 0) }
 }
