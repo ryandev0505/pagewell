@@ -38,6 +38,8 @@ const useMenuStore = create<MenuState>((set) => ({
   menu: null,
   open: (x, y, items, minWidth, above) => {
     opener = document.activeElement
+    // (the keys go to the frame of a book's page otherwise, and turn it behind the menu)
+    if (opener instanceof HTMLIFrameElement) opener.blur()
     set({ menu: { x, y, items, minWidth, above } })
   },
   close: () => {

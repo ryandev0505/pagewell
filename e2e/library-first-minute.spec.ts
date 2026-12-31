@@ -916,6 +916,27 @@ test.describe.serial('Pagewell, keys and clicks that act on what they should', (
     await reader.close()
   })
 
+  test('a menu opened on the page of a book has the keys, and the page has them again after it', async () => {
+    const { app, library } = ctx
+    const reader = await openReader(app, library, 'Alice')
+    await waitReady(reader)
+    const place = (): Promise<string> => reader.evaluate(() => (window as any).__folioReader.useReader.getState().relocation.location)
+    const { width, height } = await reader.evaluate(() => ({ width: innerWidth, height: innerHeight }))
+    // (a click first: the frame of the page has the focus, as when a reader has turned pages)
+    await reader.mouse.click(width / 2, height / 2)
+    const here = await place()
+    await reader.mouse.click(width / 3, height / 2, { button: 'right' })
+    await expect(reader.locator('.menu')).toBeVisible()
+    await reader.keyboard.press('ArrowDown')
+    await expect(reader.locator('.menu .menu-item.active')).toHaveCount(1)
+    await reader.keyboard.press('Escape')
+    await expect(reader.locator('.menu')).toHaveCount(0)
+    expect(await place()).toBe(here)
+    await reader.keyboard.press('ArrowRight')
+    await expect.poll(place).not.toBe(here)
+    await reader.close()
+  })
+
   test('a page of the library opens at its top, however far down the last one was', async () => {
     const { app, library } = ctx
     const bounds = await app.evaluate(({ BrowserWindow }, id) => {
