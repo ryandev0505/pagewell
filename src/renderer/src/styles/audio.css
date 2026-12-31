@@ -190,3 +190,7 @@
 .audio-body:has(.audio-listen-on):has(.audio-chapter, .audio-part) .audio-cover {
   --cover-h: min(300px, 42vh, 100vh - 428px);
 }
+/* (a message comes above it: a chapter that can't be reached is when it matters) */
+.audio-root:has(.audio-listen-on) .toast {
+  bottom: 92px;
+}

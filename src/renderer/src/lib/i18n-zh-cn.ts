@@ -239,6 +239,8 @@ export const zhCN: Record<Exclude<I18nKey, ChineseDictionaryKey>, string> = {
   listenedElsewhere: '另一台电脑听到 {t}',
   listenedElsewhereChapter: '另一台电脑听到第 {n} 章 {t}',
   listenedThere: '已跳到另一台电脑听到的地方',
+  streamFailed: '连不上这一章，请检查网络，再按“播放”。',
+  audioFailed: '这个文件无法播放，可能已损坏或还没下载到这台电脑。',
   goThere: '前往',
   copy: '复制',
   copied: '已复制',
