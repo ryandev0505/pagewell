@@ -98,6 +98,22 @@ contentsProto.fit = function (this: FittedContents, width, height, section) {
   }
 }
 
+const scrollerOf = (view: any): Element | undefined => view.contents?.document?.scrollingElement ?? undefined
+
+/**
+ * Scrolls a page longer than its room; false when it didn't move. (The book's style sheet can keep
+ * it from scrolling at all: it is as long as its room then, or no turn would ever get past it.)
+ */
+function scrollPage(view: any, top: number): boolean {
+  const page = scrollerOf(view)!
+  const from = page.scrollTop
+  // (at once, also where the book asks for smooth scrolling)
+  page.scrollTo({ top, behavior: 'instant' })
+  if (page.scrollTop !== from) return true
+  view.unsized = false
+  return false
+}
+
 const Base = DefaultViewManager as unknown as new (options: unknown) => any
 
 export class FixedPageManager extends Base {
@@ -126,11 +142,17 @@ export class FixedPageManager extends Base {
     return this.spreadsFor.spreads
   }
 
-  display(section: PageSection): Promise<void> {
+  /** Shows the spread a page is on, and of a page longer than its room the part that `target` is in. */
+  async display(section: PageSection, target?: string): Promise<void> {
     const pages = this.bookPages(section)
     const spreads = this.bookSpreads(section)
     const at = spreadOf(spreads, pages.indexOf(section))
-    return this.show(spreads[at] ?? { center: pages.indexOf(section) }, pages)
+    await this.show(spreads[at] ?? { center: pages.indexOf(section) }, pages)
+    const view = this.views.find(section)
+    const page = view?.unsized && target ? scrollerOf(view) : undefined
+    if (!page) return
+    const { top } = view.contents.locationOf(target)
+    if (top > page.clientHeight * 0.88) scrollPage(view, top - page.clientHeight / 3)
   }
 
   /** Shows a spread: its pages in place, each scaled to its room. */
@@ -180,7 +202,8 @@ export class FixedPageManager extends Base {
     const roomHeight = this.layout.height as number
     // A page that doesn't say its size (no viewport, or width=device-width) is laid out in the
     // whole of its room, and so is one with no <body>: so is the white under it.
-    if (!body || !(width > 0 && height > 0)) {
+    view.unsized = !body || !(width > 0 && height > 0)
+    if (view.unsized) {
       this.layGround(view, { left: 0, top: 0, right: roomWidth, bottom: roomHeight })
       return
     }
@@ -188,8 +211,8 @@ export class FixedPageManager extends Base {
     const free = roomWidth - width * scale
     const left = side === 'left' ? free : side === 'right' ? 0 : free / 2
     const top = Math.max(0, (roomHeight - height * scale) / 2)
-    body.style.marginLeft = `${left}px`
-    body.style.marginTop = `${top}px`
+    body!.style.marginLeft = `${left}px`
+    body!.style.marginTop = `${top}px`
     this.layGround(view, { left, top, right: left + width * scale, bottom: top + height * scale })
   }
 
@@ -213,20 +236,43 @@ export class FixedPageManager extends Base {
     view.iframe.style.background = [own, '#fff'].map((colour) => `linear-gradient(${colour}, ${colour}) ${box}`).join(', ')
   }
 
-  private turn(by: 1 | -1): Promise<void> | undefined {
+  /**
+   * The pages shown whose text goes on that way past the edge of their room, in the order they are
+   * read in: a page that gives no size, as an afterword in a comic may not, is laid out in its
+   * room, and can be longer.
+   */
+  private longPages(by: 1 | -1): any[] {
+    const views: any[] = this.views.all().filter((view: any) => {
+      const page = view.unsized && scrollerOf(view)
+      return page && (by > 0 ? page.scrollHeight - page.clientHeight - page.scrollTop > 1 : page.scrollTop > 0)
+    })
+    return by < 0 ? views.reverse() : views
+  }
+
+  /** Whether a page shown has more of its text that way: it is turned through before the next page. */
+  goesOn(by: 1 | -1): boolean {
+    return this.longPages(by).length > 0
+  }
+
+  private async turn(by: 1 | -1): Promise<void> {
     const shown = this.views.first()?.section as PageSection | undefined
-    if (!shown) return undefined
+    if (!shown) return
+    // (its last lines are shown again: one of them may have been cut by the edge)
+    if (this.longPages(by).some((view) => scrollPage(view, scrollerOf(view)!.scrollTop + by * scrollerOf(view)!.clientHeight * 0.88))) return
     const pages = this.bookPages(shown)
     const spreads = this.bookSpreads(shown)
     const next = spreads[spreadOf(spreads, pages.indexOf(shown)) + by]
-    return next ? this.show(next, pages) : undefined
+    if (!next) return
+    await this.show(next, pages)
+    // back to a long page: to its end
+    if (by < 0) for (const view of this.longPages(1)) scrollPage(view, scrollerOf(view)!.scrollHeight)
   }
 
-  next(): Promise<void> | undefined {
+  next(): Promise<void> {
     return this.turn(1)
   }
 
-  prev(): Promise<void> | undefined {
+  prev(): Promise<void> {
     return this.turn(-1)
   }
 }
