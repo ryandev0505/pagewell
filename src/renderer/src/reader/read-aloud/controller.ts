@@ -105,6 +105,8 @@ class ReadAloudController {
   /** the page is being turned (or scrolled) by reading aloud, not by the reader */
   private moving = false
   private movedAt = 0
+  /** the chapter's page was laid out anew, and where the book is on it hasn't been told of yet */
+  private laidOut = false
   private watchdog: ReturnType<typeof setInterval> | null = null
   /** where to start once a voice is chosen (no voice read the book's language) */
   private waiting: StartPoint | null = null
@@ -325,7 +327,9 @@ class ReadAloudController {
     if (!engine) return
     // a sleep timer that ran out while paused has done its work: it doesn't pause again
     if (sleep?.kind === 'minutes' && Date.now() >= sleep.until) this.setSleep(null)
-    if (!this.refresh() || !this.inView(this.index)) {
+    // (just being laid out anew, the page isn't there: it is gone on with all the same, and marked once it is)
+    const awaited = !this.strayed && !!this.chapter && !this.shownView(this.chapter.section)
+    if (!awaited && (!this.refresh() || !this.inView(this.index))) {
       void this.start(this.startAgain())
       return
     }
@@ -534,7 +538,7 @@ class ReadAloudController {
 
   /** A section on the screen, turned to when it isn't (a picture-only one is turned past). */
   private async open(engine: EpubEngine, section: number): Promise<ShownSection | null> {
-    const shown = engine.shownSections().find((s) => s.index === section)
+    const shown = this.shownView(section)
     if (shown) return shown
     this.moving = true
     const opening = engine.openSection(section).catch(() => false)
@@ -543,7 +547,7 @@ class ReadAloudController {
     this.movedAt = Date.now()
     // late (a window that draws no frames): the section is turned to all the same, once it draws
     if (!(opened === 'late' ? await opening : opened)) return null
-    return engine.shownSections().find((s) => s.index === section) ?? null
+    return this.shownView(section) ?? null
   }
 
   private finish(): void {
@@ -553,6 +557,7 @@ class ReadAloudController {
 
   private useChapter(chapter: ChapterText): void {
     this.chapter = chapter
+    this.laidOut = false
     this.cfis.clear()
   }
 
@@ -598,13 +603,13 @@ class ReadAloudController {
     const chapter = this.chapter
     const known = this.cfis.get(i)
     if (known || !chapter) return known
-    const view = epub()?.shownSections().find((s) => s.index === chapter.section && s.document === chapter.document)
+    const engine = epub()
     const range = sentenceRange(chapter, i)
-    if (!view || !range) return undefined
+    if (!engine || !range) return undefined
     try {
       const start = range.cloneRange()
       start.collapse(true)
-      const cfi = { range: view.cfiFromRange(range), start: view.cfiFromRange(start) }
+      const cfi = { range: engine.cfiFromRange(chapter.section, range), start: engine.cfiFromRange(chapter.section, start) }
       this.cfis.set(i, cfi)
       return cfi
     } catch {
@@ -642,13 +647,18 @@ class ReadAloudController {
     const chapter = this.chapter
     if (!chapter) return false
     if (isLive(chapter)) return true
-    const view = epub()?.shownSections().find((s) => s.index === chapter.section)
+    const view = this.shownView(chapter.section)
     if (!view) return false
     const again = readChapter(view.document, view.index)
     // the text is the same (the layout changed, not the words): the sentences keep their numbers
     this.chapter = again.sentences.length === chapter.sentences.length ? again : chapter
     this.cfis.clear()
+    this.laidOut = true
     return this.chapter === again
+  }
+
+  private shownView(section: number): ShownSection | undefined {
+    return epub()?.shownSections().find((s) => s.index === section)
   }
 
   private inView(i: number): boolean {
@@ -670,11 +680,9 @@ class ReadAloudController {
     if (place === 0) return
     // a sentence begun on the page before, still being read on this one: stay
     if (place < 0 && this.inView(this.index)) return
-    const view = engine.shownSections().find((s) => s.index === chapter.section)
-    if (!view) return
     let cfi: string
     try {
-      cfi = view.cfiFromRange(range)
+      cfi = engine.cfiFromRange(chapter.section, range)
     } catch {
       return
     }
@@ -688,9 +696,14 @@ class ReadAloudController {
   /**
    * The page moved. When the reader moved it (turned a page, went to a chapter) and the
    * sentence being read is no longer in view, reading goes on from the page they went to; when
-   * the book was laid out anew (another size of type or window), from that sentence.
+   * the book was laid out anew (another size of type or window), the page goes to that sentence.
    */
   relocated(): void {
+    const { phase } = useReadAloud.getState()
+    const reading = phase === 'playing' || phase === 'paused'
+    const known = this.refresh()
+    // (a mark is the page's it was put on: on one laid out anew the sentence is marked again)
+    if (reading && known) epub()?.showSpeechMark(this.cfiOf(this.index)?.range ?? null)
     // a page turned (by reading aloud or by the reader): the place read is written down
     const { location: page, place } = useReader.getState().relocation ?? {}
     if (page !== this.lastPage) {
@@ -700,13 +713,26 @@ class ReadAloudController {
     const went = place !== this.lastPlace
     this.lastPlace = place
     const byReader = !!epub()?.readerMoving
+    if (phase === 'playing' && this.chapter && !known && !byReader && this.shownView(this.chapter.section)) {
+      // the page shows other sentences than it did (a book can leave some out on a narrow one): on from the place kept
+      return void this.start(this.startAgain())
+    }
+    const s = this.chapter?.sentences[this.index]
+    if (this.laidOut && !byReader) {
+      // the book put its page there, not the reader, and may have put it there again a moment later
+      this.laidOut = false
+      this.movedAt = Date.now()
+      if (s && phase === 'playing') this.follow(s.block, s.start)
+      return
+    }
     if (this.moving && !byReader) return
     // a page turned or scrolled by reading aloud tells where it is a moment later (scrolling, a
     // while later: as the book's pages actually are, vertical lines turning even in scroll view)
     if (!byReader && Date.now() - this.movedAt < (epub()?.scrolled ? 1500 : 400)) return
     if (went) this.strayed = true
-    if (useReadAloud.getState().phase !== 'playing' || !this.chapter || this.inView(this.index)) return
-    void this.start(this.startAgain())
+    if (phase !== 'playing' || !s || this.inView(this.index)) return
+    if (known && !this.strayed) this.follow(s.block, s.start)
+    else void this.start(this.startAgain())
   }
 
   /** Whether the page is being turned (or scrolled) by reading aloud, not by the reader. */
@@ -721,8 +747,8 @@ class ReadAloudController {
    */
   place(): string | undefined {
     const { phase } = useReadAloud.getState()
-    if ((phase !== 'playing' && phase !== 'paused') || !this.chapter || !this.inView(this.index)) return undefined
-    return this.cfis.get(this.index)?.start
+    if ((phase !== 'playing' && phase !== 'paused') || !this.refresh() || !this.inView(this.index)) return undefined
+    return this.cfiOf(this.index)?.start
   }
 
   // --------------------------------------------------------------- watchdog
