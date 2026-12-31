@@ -92,6 +92,8 @@ describe('an English word', () => {
   it('in a phrase is offered by itself', () => {
     expect(pieces(en.lookUp(['the White Rabbits ran']))).toEqual(['White', 'Rabbits'])
     expect(pieces(en.lookUp(['Netherfield']))).toEqual([])
+    // so are the halves of a word that a hyphen joins, when it has no entry
+    expect(pieces(en.lookUp(['rabbit-leaves']))).toEqual(['rabbit', 'leaves'])
   })
 })
 
