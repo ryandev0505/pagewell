@@ -709,6 +709,11 @@ class ReadAloudController {
     void this.start(this.startAgain())
   }
 
+  /** Whether the page is being turned (or scrolled) by reading aloud, not by the reader. */
+  get turning(): boolean {
+    return this.moving
+  }
+
   /**
    * The place to save while reading aloud: the start of the sentence, not of the page, while
    * that sentence is on the pages in view. Once the reader has turned away from it (or reading
