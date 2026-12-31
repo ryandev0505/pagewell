@@ -5,8 +5,10 @@ import { CARD_SIZES, ReviewCardSpec } from '@shared/quote-card'
 import type { Language } from '@shared/types'
 import { periodDays } from '@shared/review'
 import { fontCss, paperColors } from '../reader/themes'
+import { apostropheFont, shownApostrophes } from '../reader/apostrophes'
+import { chineseName, widthOf } from '../lib/short-title'
 import { BrushCircle, Ledger, LedgerRow, PageFrame, Seal, VERMILION } from './parts'
-import { chineseNumber, chinesePeriod, chineseTime, colophonEntries, colophonTitle, readingTime, reviewWords, typographic } from './review-text'
+import { chineseNumber, chinesePeriod, chineseTime, COLOPHON_TITLE, colophonEntries, colophonTitle, readingTime, reviewWords, typographic } from './review-text'
 import '../styles/card.css'
 
 /** a day read for less than this has a lighter circle */
@@ -96,6 +98,9 @@ export function ReviewCard({ spec, onReady }: { spec: ReviewCardSpec; onReady?()
   const words = reviewWords(script)
   const num = (n: number): string => chineseNumber(n, script)
   const { year, month } = r.period
+  // (an apostrophe in a vertical line, as on the quote cards: the ’ of a Chinese font stands upright there)
+  const vertical = zh && spec.face !== 'calendar'
+  const fonts = fontCss(typography.fontFamily, script) || 'serif'
 
   useLayoutEffect(() => {
     let live = true
@@ -112,7 +117,7 @@ export function ReviewCard({ spec, onReady }: { spec: ReviewCardSpec; onReady?()
     height,
     background: colors.bg,
     color: colors.text,
-    fontFamily: fontCss(typography.fontFamily, script) || 'serif',
+    fontFamily: vertical ? apostropheFont(fonts) : fonts,
     '--ink': colors.text,
     '--ink-soft': colors.secondary,
     '--vermilion': vermilion
@@ -128,9 +133,10 @@ export function ReviewCard({ spec, onReady }: { spec: ReviewCardSpec; onReady?()
   let page: React.ReactNode
 
   if (spec.face === 'summary') {
-    const entries = colophonEntries(r, spec.language)
+    const square = spec.size === 'square'
+    const entries = colophonEntries(r, spec.language, square ? COLOPHON_TITLE.square : undefined)
     const rows: LedgerRow[] = entries.length
-      ? entries.map(([label, value]) => ({ key: label, head: label, tail: value }))
+      ? entries.map(([label, value]) => ({ key: label, head: label, tail: vertical ? shownApostrophes(value) : value, long: vertical && widthOf(value) > (square ? 13 : 18) }))
       : [{ key: 'none', main: zh ? words.noReading : 'No reading recorded in this period yet.' }]
     page = zh ? (
       // the colophon (版權頁) in vertical lines: the title, then a line for each entry
@@ -197,8 +203,8 @@ export function ReviewCard({ spec, onReady }: { spec: ReviewCardSpec; onReady?()
       ? shown.map((b, i) => ({
           key: b.id,
           head: zh ? num(i + 1) : String(i + 1),
-          main: zh ? `《${b.title}》` : typographic(b.title),
-          tail: b.author ? (zh ? b.author : typographic(b.author)) : undefined,
+          main: zh ? shownApostrophes(`《${b.title}》`) : typographic(b.title),
+          tail: b.author ? (zh ? shownApostrophes(chineseName(b.author)) : typographic(b.author)) : undefined,
           long: zh && [...b.title].length > LONG_TITLE
         }))
       : [{ key: 'none', main: zh ? words.noBooks : 'No books finished yet.' }]

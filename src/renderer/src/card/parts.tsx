@@ -112,7 +112,7 @@ export function Ledger({ rows, vertical, className }: { rows: LedgerRow[]; verti
           {row.tail !== undefined && (
             <>
               <span className="ledger-dots" aria-hidden="true" />
-              <span className="ledger-tail">{row.tail}</span>
+              <span className={`ledger-tail${row.long && row.main === undefined ? ' long' : ''}`}>{row.tail}</span>
             </>
           )}
         </li>
