@@ -44,7 +44,7 @@ Add books with **Add books**, `Ctrl+O`, or by dragging files or a whole folder i
 ## Features
 
 **Library**
-- Search in the title bar (`Ctrl+F`) across your books and Free books, its audiobooks too.
+- Search in the title bar (`Ctrl+F`) across your books and Free books, its audiobooks too: each word you type is looked for in the title and the author, in any order, and in either kind of Chinese characters.
 - Home with Continue, Want to read, Recently added, Finished and **Reading goals**: minutes read today with your streak, and books finished this year.
 - **Reading review**: a year or a month of reading as cards to share: a colophon of what it came to (time read, days, the longest run, books finished, the hour you usually read, the book you spent longest with); a calendar with a vermilion circle round each day you read; and the books you finished as a contents page. In Chinese, the colophon and the contents run in vertical lines.
 - A short sidebar: Home, Library (filtered by Books, Audiobooks or PDFs), Want to read, Finished and Free books, plus your own collections (drag books into them).
@@ -80,7 +80,7 @@ Add books with **Add books**, `Ctrl+O`, or by dragging files or a whole folder i
 - **The end of a book**: a Project Gutenberg book is 100% and finished on the last page of its story, not after its license; the footer quietly says Finished and how long you read it.
 - **A book file that has gone** (moved, deleted, or not yet downloaded by your sync app): the reader says so, and offers **Locate file…** or to remove the book.
 - Kindle books (MOBI, AZW3, AZW, PRC) open like any EPUB: contents, pictures, links, highlights, vertical text, Simplified/Traditional display and read aloud. Books locked by DRM, and Amazon's KFX, can't be opened; the reader says why.
-- TXT files: the encoding (UTF-8, UTF-16, Big5, GBK…) is detected, text wrapped at a fixed width (most Big5 files, Project Gutenberg's .txt) gets its paragraphs back, and the text is split into chapters.
+- TXT files: the encoding (UTF-8, UTF-16, Big5, GBK…) is detected, text wrapped at a fixed width (most Big5 files, Project Gutenberg's .txt) gets its paragraphs back, and the text is split into chapters, those of web novels too (`第1章`, `1.`, `【第一章】`, `番外`).
 - Comics (CBZ, a ZIP of pictures, or a folder of them dropped on the library): two pages side by side, a drawing across two pages shown across both, and right to left for manga, when the file says so or with a switch in **Reading settings**. Pages can be JPEG, PNG, GIF, WebP or BMP. CBR (RAR) files, AVIF pictures and ZIPs with a password can't be opened.
 - FB2 books (`.fb2` and `.fb2.zip`): contents, pictures and notes, in whatever encoding the file names.
 - A ZIP of books: each book in it is added, in the order of their names. Names written by Chinese Windows (Big5 or GBK) are read as they should be.
