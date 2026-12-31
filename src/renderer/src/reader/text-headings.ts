@@ -4,11 +4,12 @@
  * as epub.js loads it. Three kinds; the book takes the first that gives it chapters
  * (pickHeadings):
  * - headings in markup, h1 to h3;
- * - numbered headings, as a plain-text book's are found (isChapterHeading: 第三回 …, 楔子),
- *   a volume's (卷之一梁惠王上, 卷一‧周鄭交質), a part's beside its neighbour (學而第一) and a
- *   numbered piece's beside its neighbour (45.  柏舟), at the start of a line (or running into
- *   the chapter's first words, 話說…); or a chapter's run on after the end of the one before, as Project Gutenberg's text has some (…且聽下回
- *   分解。第三回　姬昌解圍進妲己), never inside a sentence. A title line just above one of
+ * - numbered headings, known by their look (isChapterHeading: 第三回 …, 楔子; those of a
+ *   plain-text book are found by more, chapterHeadings), a volume's (卷之一梁惠王上, 卷一‧周鄭
+ *   交質), a part's beside its neighbour (學而第一) and a numbered piece's beside its neighbour
+ *   (45.  柏舟), at the start of a line (or running into the chapter's first words, 話說…); or a
+ *   chapter's run on after the end of the one before, as Project Gutenberg's text has some
+ *   (…且聽下回分解。第三回　姬昌解圍進妲己), never inside a sentence. A title line just above one of
  *   them names the section it opens (國風, 周南 above 1.  關睢);
  * - for a book with neither, a short line without the punctuation of a sentence, followed by
  *   prose: alone in its paragraph, first in one, or last in a short one (under the date of the
@@ -75,9 +76,9 @@ const CLOSE = 100
 const TELLING = /(?<=.{4})(?:話說|卻說|话说|却说)/
 
 /**
- * A chapter's heading, as a plain-text book's are found, but with a circle read as a zero
- * (三國志演義's 第一○○回), one character for one. (Not where the page marks its headings, nor
- * in a TXT book: a heading new there would move the places saved after it.)
+ * A chapter's heading by its look, with a circle read as a zero (三國志演義's 第一○○回), one
+ * character for one, as in a TXT book. (Not where the page marks its headings: a heading new
+ * there would move the places saved after it.)
  */
 function chapterHeading(line: string): boolean {
   return isChapterHeading(line.includes('○') ? line.replace(/○/g, '〇') : line)
