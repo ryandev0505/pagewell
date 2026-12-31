@@ -62,6 +62,58 @@ function open(data: Partial<BookData>): void {
 const annotations = (): Record<string, Annotation> => Object.fromEntries(useReader.getState().data.annotations.map((a) => [a.id, a]))
 beforeEach(() => vi.restoreAllMocks())
 
+describe('the places of a book whose chapters are made otherwise now', () => {
+  const now = (cfi: string): string => cfi.replace('!', '[c2-1]!')
+  const isNow = (cfi: string): boolean => cfi.includes('[c2-')
+  const OLD = `file-b/${LOCATIONS_VERSION - 1}`
+
+  it('are put where they are now, and saved so, before the book is shown', () => {
+    const asked: string[][] = []
+    open({
+      location: cfi(3),
+      readAloud: now(cfi(2)),
+      annotations: [
+        mark('from 1.10'),
+        mark('moved once', { cfi: cfi(2), quote, anchoredIn: OLD, earlierCfi: 'first' }),
+        mark('here already', { cfi: now(cfi(1)), quote, anchoredIn: KEY }),
+        mark('nowhere', { cfi: cfi(9) }),
+        mark('seen where it is', { cfi: cfi(7), quote, anchoredIn: KEY }),
+        mark('in another file', { cfi: cfi(4), quote, anchoredIn: OTHER }),
+        mark('lost', { cfi: cfi(5), quote, lostIn: OLD })
+      ],
+      bookmarks: [page('page', { cfi: cfi(6) }), page('of a PDF', { cfi: undefined, page: 3 })]
+    })
+    store.movePlaces('file-b', isNow, (cfis) => {
+      asked.push(cfis)
+      return new Map(cfis.filter((x) => x !== cfi(9)).map((x) => [x, now(x)]))
+    })
+    expect(asked).toEqual([[cfi(3), cfi(1), cfi(2), cfi(9), cfi(6)]])
+    const { data } = useReader.getState()
+    expect(data.location).toBe(now(cfi(3)))
+    expect(data.annotations.map((a) => [a.id, a.cfi, a.earlierCfi])).toEqual([
+      ['from 1.10', now(cfi(1)), cfi(1)],
+      ['moved once', now(cfi(2)), 'first'],
+      ['here already', now(cfi(1)), undefined],
+      ['nowhere', cfi(9), undefined],
+      ['seen where it is', cfi(7), undefined],
+      ['in another file', cfi(4), undefined],
+      ['lost', cfi(5), undefined]
+    ])
+    expect(data.bookmarks[0]).toMatchObject({ cfi: now(cfi(6)), earlierCfi: cfi(6) })
+    expect(saves).toHaveLength(1)
+    expect(saves[0].places).toEqual([{ was: cfi(3), cfi: now(cfi(3)) }])
+    expect(saves[0].annotations.map((a) => a.id)).toEqual(['from 1.10', 'moved once'])
+  })
+
+  it('are left alone where all are of now', () => {
+    open({ location: now(cfi(3)), annotations: [mark('a', { cfi: now(cfi(1)) })] })
+    store.movePlaces('file-b', isNow, () => {
+      throw new Error('nothing to look for')
+    })
+    expect(saves).toEqual([])
+  })
+})
+
 describe('what is where it says in this copy of the book', () => {
   it('is drawn, and nothing else is', () => {
     const list = [

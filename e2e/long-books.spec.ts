@@ -69,6 +69,7 @@ test.describe.serial('Pagewell long books', () => {
   test("a book's locations are the ones taken before they were taken faster: saved places and highlights stay where they were", async () => {
     // Taken by Pagewell 1.9 (fe95e97), before the locations were read without a rest. A
     // change that means to move them raises LOCATIONS_VERSION (pages.ts) and takes these again.
+    // (紅樓夢's say since 1.11 which way its chapters were made: txt-places.ts moves older ones.)
     const before: Record<string, Awaited<ReturnType<typeof savedLocations>>> = {
       Alice: {
         count: 168,
@@ -84,9 +85,9 @@ test.describe.serial('Pagewell long books', () => {
       },
       紅樓夢: {
         count: 920,
-        sha256: '1dced2b825daf19a84b32805616c0ab3d584e928b4b70213a51c91b560ef159b',
-        first: 'epubcfi(/6/2!/4,/2/1:0,/20/1:48)',
-        last: 'epubcfi(/6/246!/4,/156/1:212,/162/1:251)'
+        sha256: '5860747a344a953432867d4765989c9c1a09f8b730db238d14850bb065a8eace',
+        first: 'epubcfi(/6/2[c2-1]!/4,/2/1:0,/20/1:48)',
+        last: 'epubcfi(/6/246[c2-123]!/4,/156/1:212,/162/1:251)'
       }
     }
     for (const title of Object.keys(before)) expect(await savedLocations(ctx, title), title).toEqual(before[title])
