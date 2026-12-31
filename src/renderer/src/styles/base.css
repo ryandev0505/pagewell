@@ -742,8 +742,8 @@ input[type='range'].slider:hover::-webkit-slider-thumb {
   height: 12px;
   color: var(--text-secondary);
 }
-.menu-item.active,
-.menu-item:hover:not(.disabled) {
+/* (not :hover: the pointer may rest on one item while the keys are on another) */
+.menu-item.active:not(.disabled) {
   background: var(--subtle-hover);
 }
 .menu-item.disabled {

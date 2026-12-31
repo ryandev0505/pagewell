@@ -113,10 +113,10 @@
 .reader-toolbar.idle .back-btn {
   opacity: 0;
 }
-/* ...but never while a key has brought focus into it: the reader must see where they are */
-.reader-toolbar.idle:has(:focus-visible) .tb-commands,
-.reader-toolbar.idle:has(:focus-visible) .tb-title,
-.reader-toolbar.idle:has(:focus-visible) .back-btn {
+/* ...but never while a key has brought focus into it, or into its menu: the reader must see where they are */
+.reader-toolbar.idle:has(:focus-visible, .tb-btn[aria-haspopup][aria-expanded='true']) .tb-commands,
+.reader-toolbar.idle:has(:focus-visible, .tb-btn[aria-haspopup][aria-expanded='true']) .tb-title,
+.reader-toolbar.idle:has(:focus-visible, .tb-btn[aria-haspopup][aria-expanded='true']) .back-btn {
   opacity: 1;
 }
 /* an inactive window: the title bar steps back, as Windows title bars do */
