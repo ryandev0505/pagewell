@@ -142,7 +142,7 @@ async function main(): Promise<void> {
         await r.keyboard.press('Escape')
       }
       await selectText(r, 25)
-      await r.click('.sel-actions button >> nth=0') // add note
+      await r.click('.sel-actions button:has-text("加入筆記")')
       await r.keyboard.type('Remember this passage.')
       await shot(r, '19-epub-note-editor')
       await r.click('.note-actions .btn')
@@ -198,7 +198,7 @@ async function main(): Promise<void> {
 
     // ---------------------------------------------------------- TXT
     if (!only || only === 'txt') {
-      const r = await openReader(app, library, 'hongloumeng')
+      const r = await openReader(app, library, '紅樓夢')
       watch(r, 'txt')
       await waitReady(r)
       await r.click('button[aria-label="目錄"]')
@@ -231,7 +231,7 @@ async function main(): Promise<void> {
       await r.waitForTimeout(900)
       await shot(r, '53-pdf-scrolled')
       await r.click('button[aria-label="搜尋"]')
-      await r.fill('.search-panel input', 'trace')
+      await r.fill('.search-panel input', 'Rabbit')
       await r.waitForTimeout(2000)
       await r.click('.result-row >> nth=2')
       await r.waitForTimeout(900)

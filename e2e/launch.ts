@@ -169,6 +169,11 @@ export async function launchApp(
     }
   })
   endIfItStays(app)
+  // nothing a test or a screenshot script clicks opens a page, or a folder, on the PC it runs on
+  await app.evaluate(({ shell }) => {
+    shell.openExternal = async () => undefined
+    shell.showItemInFolder = () => undefined
+  })
   const library = await app.firstWindow()
   track(app, library, dir, !userData)
   await library.waitForLoadState('domcontentloaded')
