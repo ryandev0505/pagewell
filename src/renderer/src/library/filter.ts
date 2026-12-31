@@ -1,7 +1,7 @@
 import type { BookRecord, Collection, LibrarySort } from '@shared/types'
 import { partsInDigits } from '@shared/natural-order'
 import { albumsTogether } from '../lib/albums'
-import { folded } from '../lib/search-match'
+import { FOUND, Findable, findable, lookFor } from '../lib/search-match'
 
 export type SectionId = 'search' | 'settings' | 'store' | 'home' | 'all' | 'want' | 'finished' | `collection:${string}`
 
@@ -23,22 +23,30 @@ export function collectionIdOf(section: SectionId): string | null {
   return section.startsWith('collection:') ? section.slice('collection:'.length) : null
 }
 
-function normalize(text: string): string {
-  return folded(text.normalize('NFKC'))
+type Convert = (text: string) => string
+
+/** What a book is found by, kept while its record is the same: a library is searched with every letter typed. */
+const texts = new WeakMap<BookRecord, { oneForm?: Convert; of: Findable[] }>()
+
+/** A book's title, author and part, as they are searched. */
+function textsOf(book: BookRecord, oneForm?: Convert): Findable[] {
+  const kept = texts.get(book)
+  if (kept && kept.oneForm === oneForm) return kept.of
+  const of = [book.title, book.author, book.part].filter((text) => !!text).map((text) => findable(text!, oneForm))
+  texts.set(book, { oneForm, of })
+  return of
 }
 
 /**
- * Whether a book's title, author or part has what is typed. `oneForm` (chinese.ts), for a query
- * in Chinese: 三體 finds 三体, and 红楼梦 紅樓夢.
+ * Of some books in their order, those that have every word typed (search-match.ts), and first
+ * those that have it all as it stands. `oneForm` (chinese.ts) for a query in Chinese.
  */
-export function matchesQuery(book: BookRecord, query: string, oneForm?: (text: string) => string): boolean {
-  if (!query.trim()) return true
-  const q = normalize(query.trim())
-  // (nothing that shows was typed: a soft hyphen)
-  if (!q) return false
-  const texts = [book.title, book.author, book.part].map((text) => normalize(text ?? ''))
-  if (texts.some((text) => text.includes(q))) return true
-  return !!oneForm && texts.some((text) => oneForm(text).includes(oneForm(q)))
+function found(books: BookRecord[], query: string, inOrder: (books: BookRecord[]) => BookRecord[], oneForm?: Convert): BookRecord[] {
+  if (!query.trim()) return inOrder(books)
+  const look = lookFor(query, oneForm)
+  const how = new Map(books.map((book) => [book, look(textsOf(book, oneForm))]))
+  const list = inOrder(books.filter((book) => how.get(book)))
+  return FOUND.flatMap((well) => list.filter((book) => how.get(book) === well))
 }
 
 export function recency(book: BookRecord): number {
@@ -72,7 +80,7 @@ export function booksForSection(
   sort: LibrarySort,
   locale?: string,
   kind?: BookKind,
-  oneForm?: (text: string) => string
+  oneForm?: Convert
 ): BookRecord[] {
   let list: BookRecord[]
   const collectionId = collectionIdOf(section)
@@ -80,7 +88,7 @@ export function booksForSection(
     const collection = collections.find((c) => c.id === collectionId)
     const byId = new Map(books.map((b) => [b.id, b]))
     list = (collection?.bookIds ?? []).map((id) => byId.get(id)).filter((b): b is BookRecord => !!b)
-    if (sort === 'manual') return list.filter((b) => matchesQuery(b, query, oneForm))
+    if (sort === 'manual') return found(list, query, (same) => same, oneForm)
   } else {
     switch (section) {
       case 'want':
@@ -96,11 +104,7 @@ export function booksForSection(
         list = books
     }
   }
-  return sortBooks(
-    list.filter((b) => matchesQuery(b, query, oneForm)),
-    sort,
-    locale
-  )
+  return found(list, query, (books) => sortBooks(books, sort, locale), oneForm)
 }
 
 export interface HomeShelves {
