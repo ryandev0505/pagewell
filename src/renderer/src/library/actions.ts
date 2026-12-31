@@ -1,5 +1,6 @@
 import type { BookRecord, ImportResult, PictureQuestion, PicturesAs } from '@shared/types'
 import { choiceDialog, confirmDialog, promptDialog, showToast } from '../components/Dialogs'
+import { noDialogOpen } from '../components/dialog-focus'
 import type { MenuItem } from '../components/Menu'
 import type { Translate } from '../lib/app-store'
 import { formatBytes } from '../lib/data-health'
@@ -87,6 +88,7 @@ export async function importPaths(paths: string[], t: Translate): Promise<void> 
   }
   const results = [await add(paths)]
   const { question } = results[0]
+  if (question) await noDialogOpen()
   const as = question && (await askPictures(question, t))
   if (question && as) results.push(await add(question.folders, as))
   reportImport(togetherImported(results), t)

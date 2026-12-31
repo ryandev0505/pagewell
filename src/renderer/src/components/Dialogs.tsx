@@ -111,6 +111,8 @@ function DialogView({ dialog }: { dialog: DialogRequest }): React.JSX.Element {
         e.stopPropagation()
         finish(false)
       }
+      // (a key held down since the question before this one answers nothing here)
+      if (e.key === 'Enter' && e.repeat) e.preventDefault()
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)

@@ -373,6 +373,22 @@ test('a folder of pictures dropped on the library is a comic: one book or severa
     await expect(dialog.getByRole('radio', { name: '分成 2 本' })).toBeChecked()
     await library.keyboard.press('Escape')
     await expect(dialog).toHaveCount(0)
+
+    // while a book's details are edited, the question waits: the keys are for those
+    await library.click('nav >> text="全部"')
+    await library.locator('.book-tile', { hasText: 'Chapter 10' }).click({ button: 'right' })
+    await library.click('.menu .menu-item:has-text("編輯資訊…")')
+    const title = library.locator('.book-info-dialog input[aria-label="書名"]')
+    await title.fill('第十章')
+    await drop(second)
+    await library.waitForTimeout(500)
+    await expect(dialog).toHaveCount(1)
+    await expect(title).toBeFocused()
+    await library.keyboard.press('Enter')
+    await expect(dialog.locator('p')).toContainText('「Second」有 2 張圖片')
+    await library.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    expect(await titles()).toEqual(['Chapter 2', 'Paper Moon', '第十章'])
   } finally {
     await opened.app.close()
   }

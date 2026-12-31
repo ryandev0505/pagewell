@@ -34,6 +34,18 @@ function focusables(box: HTMLElement): HTMLElement[] {
 /** The dialogs open now, the last on top: only the top one keeps Tab. */
 const open: HTMLElement[] = []
 
+const isModalOpen = (): boolean => open.some((box) => box.dataset.focusTrap === 'modal')
+let waiting: (() => void)[] = []
+
+/**
+ * Waits until no modal dialog is open. For a question that comes by itself, some time after what
+ * it is about was asked for: over a dialog in use, or behind it, it would take the keys meant for
+ * that one.
+ */
+export function noDialogOpen(): Promise<void> {
+  return isModalOpen() ? new Promise((resolve) => waiting.push(resolve)) : Promise.resolve()
+}
+
 function onTab(e: KeyboardEvent): void {
   const box = open[open.length - 1]
   if (e.key !== 'Tab' || !box || e.defaultPrevented) return
@@ -88,6 +100,10 @@ export function useDialogFocus(ref: RefObject<HTMLElement | null>, options: Dial
     return () => {
       if (trap) {
         open.splice(open.indexOf(box), 1)
+        if (waiting.length && !isModalOpen()) {
+          for (const resolve of waiting) resolve()
+          waiting = []
+        }
         if (!open.length) document.removeEventListener('keydown', onTab, true)
       }
       // back to the opener, unless focus has moved on elsewhere (a click on the page)
