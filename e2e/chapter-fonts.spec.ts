@@ -8,7 +8,7 @@ import { launchApp, Launched, openReader } from './launch'
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 // The Chinese faces are the window's, lent to each chapter (lent-fonts.ts), and a chapter isn't
-// told when such a face has loaded, nor does it ask for one it lacks. In a book whose first paragraph names a font of its own, all
+// told when such a face has loaded. In a book whose first paragraph names a font of its own, all
 // the rest was drawn in the font it had fallen back to, and stayed in it.
 
 const TEXT = '天地玄黃宇宙洪荒日月盈昃辰宿列張寒來暑往秋收冬藏閏餘成歲律呂調陽雲騰致雨露結為霜金生麗水玉出崑岡劍號巨闕珠稱夜光果珍李柰菜重芥薑海鹹河淡鱗潛羽翔龍師火帝鳥官人皇始制文字乃服衣裳推位讓國有虞陶唐弔民伐罪周發殷湯坐朝問道垂拱平章愛育黎首臣伏戎羌遐邇壹體率賓歸王鳴鳳在竹白駒食場化被草木賴及萬方'
@@ -37,7 +37,7 @@ async function mixedBook(): Promise<string> {
     zip.file(
       `${n}.xhtml`,
       // the epigraph has a font of its own; nothing else names one, and one line is the style sheet's
-      `<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-TW"><head><title>${n}</title><style>.own { font-family: DFKai-SB, 標楷體, cursive; } #made::before { content: "${MADE[n]}"; }</style></head><body><p class="own">${part(n).slice(0, 12)}</p><h2 id="head">${part(n).slice(12, 24)}</h2><div id="made"></div>${Array.from({ length: 24 }, (_, i) => `<p id="p${i}">${part(n).slice(i, i + 40).repeat(5)}</p>`).join('')}</body></html>`
+      `<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-TW"><head><title>${n}</title><style>.own { font-family: DFKai-SB, 標楷體, cursive; } #made::before { content: "${MADE[n]}"; } #label::before { content: attr(data-label); }</style></head><body><p class="own">${part(n).slice(0, 12)}</p><h2 id="head">${part(n).slice(12, 24)}</h2><div id="made"></div><div id="label" data-label="蠟燭"><p>人</p></div>${Array.from({ length: 24 }, (_, i) => `<p id="p${i}">${part(n).slice(i, i + 40).repeat(5)}</p>`).join('')}</body></html>`
     )
   }
   const file = join(mkdtempSync(join(tmpdir(), 'pagewell-mixed-')), 'mixed.epub')
@@ -57,7 +57,7 @@ async function drawnIn(page: Page, index: number): Promise<Record<string, number
     const walk = async (node: any, inside: boolean): Promise<void> => {
       const attributes: string[] = node.attributes ?? []
       const id = attributes[attributes.indexOf('id') + 1]
-      if (inside && attributes.includes('id') && /^(p\d+|head|made)$/.test(id)) {
+      if (inside && attributes.includes('id') && /^(p\d+|head|made|label)$/.test(id)) {
         for (const nodeId of [node.nodeId, ...(node.pseudoElements ?? []).map((p: any) => p.nodeId)]) {
           for (const f of (await cdp.send('CSS.getPlatformFontsForNode', { nodeId })).fonts) count[f.familyName] = (count[f.familyName] ?? 0) + f.glyphCount
         }

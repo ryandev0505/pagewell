@@ -43,7 +43,9 @@ function facesOf(family: string): Promise<FontFace[]> {
       link.href = url
       link.onload = () => {
         try {
-          resolve(facesIn(link.sheet!.cssRules, url))
+          const faces = facesIn(link.sheet!.cssRules, url)
+          for (const face of faces) void face.loaded.then(() => cameLate(face), () => undefined)
+          resolve(faces)
         } catch (err) {
           console.warn('could not read the faces of', family, err)
           resolve([])
@@ -62,13 +64,24 @@ function facesOf(family: string): Promise<FontFace[]> {
   return faces
 }
 
-/** What each chapter has been lent, when it has it, and those of the faces that hadn't loaded as it was given them. */
-const loans = new WeakMap<Document, { families: Set<string>; arrived: Promise<unknown>; unread: Set<FontFace> }>()
+interface Loan {
+  families: Set<string>
+  /** when it has them */
+  arrived: Promise<unknown>
+  /** those of the faces that hadn't loaded as it was given them */
+  unread: Set<FontFace>
+  /** its text has been laid out, and drawn in what had loaded by then */
+  laidOut?: boolean
+}
+/** What each chapter has been lent, till it is taken away (returnFonts). */
+const loans = new Map<Document, Loan>()
 
 /**
- * Lends a chapter the faces its style names. (To lay its text out in one doesn't load it, as it
- * would a face the chapter declared: what isn't asked for with fonts.load stays in the font it
- * falls back to. loadTextFonts asks for all of a chapter's text.)
+ * Lends a chapter the faces its style names. (To lay its text out in one that hasn't loaded has
+ * the browser load it, as it would a face the chapter declared, but only the window is told that
+ * it has: the text stays in the font it fell back to until the chapter is given the face anew.
+ * So a chapter's text is asked for first (askFor), and what was missed is seen to: loadMissed
+ * for the first layout, cameLate for what changes later.)
  */
 export function lendFonts(doc: Document, css: string): void {
   let loan = loans.get(doc)
@@ -93,20 +106,63 @@ export function fontsLent(doc: Document): Promise<unknown> {
   return loans.get(doc)?.arrived ?? Promise.resolve()
 }
 
-/**
- * Has text drawn before its faces had loaded drawn in them. Of two chapters that wait for one
- * face, only the first to ask was told that it had loaded, and the other went on in the font it
- * had fallen back to: given the face anew, it looks again.
- */
-export function drawInLoaded(doc: Document): void {
-  const loan = loans.get(doc)
-  if (!loan) return
-  for (const face of loan.unread) {
-    if (face.status !== 'loaded') continue
-    loan.unread.delete(face)
+/** The faces that chapters have asked for: any other that loads is one that some text turned out to need. */
+const asked = new WeakSet<FontFace>()
+
+/** Loads the faces that a chapter's texts are set in, each a font and its letters; resolves once they are in, or failed. */
+export function askFor(doc: Document, texts: Iterable<[font: string, letters: string]>): Promise<unknown> {
+  const loading = Array.from(texts, ([font, letters]) => doc.fonts.load(font, letters).catch(() => []))
+  for (const face of loans.get(doc)?.unread ?? []) if (face.status === 'loading') asked.add(face)
+  return Promise.all(loading)
+}
+
+/** Gives a chapter these faces anew, those that have loaded since it was lent them: its text is looked up in them again. */
+function giveAnew(doc: Document, loan: Loan, faces: Iterable<FontFace>): void {
+  for (const face of faces) {
+    if (face.status !== 'loaded' || !loan.unread.delete(face)) continue
     doc.fonts.delete(face)
     doc.fonts.add(face)
   }
+}
+
+/** Has text drawn before its faces had loaded drawn in them. */
+export function drawInLoaded(doc: Document): void {
+  const loan = loans.get(doc)
+  if (loan) giveAnew(doc, loan, loan.unread)
+}
+
+/**
+ * Lays a chapter out, and has it drawn in the faces that this showed it to need and nothing had
+ * asked for: a style sheet has many ways to put letters in, or give some a weight, that no element
+ * of the chapter has.
+ */
+export async function loadMissed(doc: Document): Promise<void> {
+  const loan = loans.get(doc)
+  if (!loan) return
+  // (it is laid out in these now)
+  for (const face of loan.unread) if (face.status === 'loaded') loan.unread.delete(face)
+  void doc.body?.offsetHeight
+  loan.laidOut = true
+  const missed = Array.from(loan.unread).filter((face) => face.status === 'loading' && !asked.has(face))
+  for (const face of missed) asked.add(face)
+  await Promise.all(missed.map((face) => face.loaded.catch(() => undefined)))
+  giveAnew(doc, loan, missed)
+}
+
+let late: FontFace[] = []
+
+/**
+ * A face has loaded. If no chapter had asked for it, one that is already shown turned out to need
+ * it: the app went dark, say, and the book's style sheet has lighter type for that. (Which one it
+ * was isn't known. A moment later, for all that came together to be given at once.)
+ */
+function cameLate(face: FontFace): void {
+  if (late.push(face) > 1) return
+  setTimeout(() => {
+    const faces = late.filter((one) => !asked.has(one))
+    late = []
+    for (const [doc, loan] of loans) if (loan.laidOut) giveAnew(doc, loan, faces)
+  }, 50)
 }
 
 /** Takes the faces back from a chapter that is taken away: they would keep all of it in memory. */
