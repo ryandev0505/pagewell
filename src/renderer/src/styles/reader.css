@@ -2334,6 +2334,10 @@
   white-space: nowrap;
   animation: read-aloud-in 0.2s cubic-bezier(0, 0, 0, 1);
 }
+/* (a message comes above it: the one of the sleep timer hid the buttons beside the one just pressed) */
+:root:has(.read-aloud-bar) .toast {
+  bottom: 83px;
+}
 :root[data-appearance='dark'] .read-aloud-bar {
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3), 0 1px 3px rgba(0, 0, 0, 0.2);
 }
