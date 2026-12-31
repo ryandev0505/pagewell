@@ -88,6 +88,8 @@ export class PdfEngine implements ReaderEngine {
   private scaleValue: string
   /** the pages are being drawn at the scale worked out here for 'page-fit' */
   private fitting = false
+  /** the display's scale that the pages were last drawn for */
+  private drawnFor = window.devicePixelRatio
   private texts = new Map<number, PageText>()
   /** where the entries of the contents go, by their ids: a place on their page */
   private destinations = new Map<string, OutlineNode['dest']>()
@@ -667,6 +669,11 @@ export class PdfEngine implements ReaderEngine {
     this.theme = theme
     if (!this.viewer || !this.pdf) return
     this.applyTheme()
+    // (the window has gone to a display of another scale, or that was changed: pdf.js draws for the one it began on)
+    if (this.drawnFor !== window.devicePixelRatio) {
+      this.drawnFor = window.devicePixelRatio
+      this.viewer.refresh()
+    }
     if (prev.scrollMode !== settings.scrollMode || prev.multipleColumns !== settings.multipleColumns) {
       this.layOut(() => {
         this.applyModes()
