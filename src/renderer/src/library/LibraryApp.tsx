@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { sortLocale } from '@shared/language'
 import type { LibrarySort, LibraryViewMode } from '@shared/types'
 import appIcon from '../../../../build/icon-small.svg'
@@ -126,6 +126,12 @@ export default function LibraryApp(): React.JSX.Element {
   const settings = useAppStore((s) => s.settings)
   const { books, collections, section, query, loaded, importing, kind } = useLibrary()
   const [fileDrag, setFileDrag] = useState(false)
+  const page = useRef<HTMLDivElement>(null)
+
+  // (the pages of the library share what scrolls them: each opens at its top, not as far down as the last was)
+  useLayoutEffect(() => {
+    page.current?.scrollTo(0, 0)
+  }, [section, query])
 
   useEffect(() => {
     document.documentElement.dataset.appearance = dark ? 'dark' : 'light'
@@ -352,7 +358,7 @@ export default function LibraryApp(): React.JSX.Element {
       <div className="lib-body">
         <Sidebar />
         <main className="lib-layer">
-          <div className="lib-content" onClick={(e) => e.target === e.currentTarget && useLibrary.getState().setSelection([])}>
+          <div className="lib-content" ref={page} onClick={(e) => e.target === e.currentTarget && useLibrary.getState().setSelection([])}>
             <LibraryNotices />
             {/* Settings shows the new version in its own card */}
             {section !== 'settings' && <UpdateBar />}
