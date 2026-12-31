@@ -1,4 +1,7 @@
 import JSZip from 'jszip'
+import { chapterHeadings, isChapterHeading, NUMERALS } from './chapter-headings'
+
+export { isChapterHeading }
 
 // ---------------------------------------------------------------------------
 // Encoding detection
@@ -304,7 +307,8 @@ export function unwrapLines(lines: string[]): string[] {
   // (Chinese lines typed by hand end a character or two early here and there)
   const slack = cjk ? 4 : 0
   const texts = all.lines.map((line) => line.trim())
-  const heading = texts.map(isChapterHeading)
+  // (the lines of the contents are no chapters, but each stays a line of its own)
+  const heading = chapterHeadings(texts).map((found, i) => found || isChapterHeading(texts[i]))
   const written = all.lines.filter((_, i) => texts[i])
   const indentStarts = written.filter((line) => indentOf(line) > 0).length < written.length / 2
   const out: string[] = []
@@ -358,21 +362,6 @@ export interface TxtChapter {
   paragraphs: string[]
   /** Project Gutenberg's notice before the text, or its licence after it */
   role?: 'notice' | 'licence'
-}
-
-const NUM = '0-9０-９〇零一二三四五六七八九十百千萬万两兩廿卅'
-const HEADING_PATTERNS: RegExp[] = [
-  new RegExp(`^第\\s*[${NUM}]+\\s*[章回節节卷集部篇幕話话](?:[\\s　:：、.．\\-—]+.{0,40})?$`),
-  /^(?:序章|序言|序|楔子|引子|前言|自序|後記|后记|尾聲|尾声|終章|终章|完本感言)(?:[\s　:：、.．\-—]+.{0,30})?$/,
-  /^番外.{0,30}$/,
-  /^(?:chapter|part|book)\s+(?:[0-9]+|[ivxlcdm]+|one|two|three|four|five|six|seven|eight|nine|ten)\b.{0,60}$/i,
-  /^(?:prologue|epilogue|preface|introduction|afterword)\b.{0,40}$/i
-]
-
-export function isChapterHeading(line: string): boolean {
-  const s = line.trim()
-  if (!s || s.length > 50) return false
-  return HEADING_PATTERNS.some((re) => re.test(s))
 }
 
 export function isCjkText(text: string): boolean {
@@ -453,7 +442,7 @@ function titleLike(s: string): boolean {
     [...s].length <= 40 &&
     /\p{L}/u.test(s) &&
     !isChapterHeading(s) &&
-    !new RegExp(`第\\s*[${NUM}]+\\s*[章回節节卷集部篇]`).test(s) &&
+    !new RegExp(`第\\s*[${NUMERALS}]+\\s*[章回節节卷集部篇]`).test(s) &&
     !/^(?:書名|书名|作\s*者|内容简介|內容簡介|简介|簡介|类别|類別|状态|狀態|字数|字數)/.test(s) &&
     !/[。；;]|[：:！？!?…，,]$|[，,].*[，,]/.test(s) &&
     !SITE.test(s)
@@ -682,14 +671,14 @@ export function splitChapters(
 
 /** The chapters of the text itself: by its headings, or in parts of about one length. */
 function textChapters(lines: string[], options: { bookTitle: string; partLabel: (n: number) => string; maxPartChars?: number }): TxtChapter[] {
-  const headingCount = lines.reduce((n, l) => n + (isChapterHeading(l) ? 1 : 0), 0)
+  const headings = chapterHeadings(lines)
   const chapters: TxtChapter[] = []
 
-  if (headingCount >= 2) {
+  if (headings.filter(Boolean).length >= 2) {
     let current: TxtChapter = { title: options.bookTitle, paragraphs: [] }
-    for (const raw of lines) {
+    for (const [i, raw] of lines.entries()) {
       const line = raw.trim()
-      if (isChapterHeading(line)) {
+      if (headings[i]) {
         if (current.paragraphs.length || chapters.length) chapters.push(current)
         current = { title: line.replace(/\s+/g, ' '), paragraphs: [] }
       } else if (line) {
