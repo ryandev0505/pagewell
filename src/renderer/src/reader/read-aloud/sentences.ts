@@ -31,13 +31,55 @@ const SPACE = /[\s 　]/
 /** CJK characters and punctuation, between which a line break or a space is not read */
 const CJK = /[⺀-⿟、-〿぀-ヿ㄀-ㄯ㆐-㇯㐀-䶿一-鿿豈-﫿︰-﹏＀-￯\ud840-𯰀-\udfff]/
 
+/** Among a block's pieces, a line break the page shows (<br>). One in the source is a space like any other. */
+export const LINE_BREAK = '\u2028'
+/** White space, and what the page puts in it that no one reads. */
+const GAP = /[\s\u00ad\u200b\u2060]+/g
+/** What parts words in one: a line break (the lines of a poem), a full-width space (第一回　甄士隱夢幻識通靈). */
+const PARTS = /[\u2028\u3000]/
+/** Words on both sides of a gap, with no mark there to rest at. */
+const WORD_BEFORE = /[\p{L}\p{N}][”’"'」』）)\]］}｝】〕〉》｣﹂﹄»›]{0,3}$/u
+const WORD_AFTER = /^[“‘"'「『（(\[［{｛【〔〈《｢﹁﹃«‹]{0,3}[\p{L}\p{N}]/u
+/** One letter on both sides: a title spaced letter by letter (目　錄, 作　者：). */
+const LETTER_BEFORE = /(?<![\p{L}\p{N}])[\p{L}\p{N}]$/u
+const LETTER_AFTER = /^[\p{L}\p{N}](?![\p{L}\p{N}])/u
+/** The marks of a line set with punctuation. */
+const PUNCTUATED = /[，、。；！？．]/
+/** What a voice is given for a gap that parts Chinese words: it rests at a comma, and says nothing for it. */
+const REST = '，'
+
 /**
- * Joins the text of a block's pieces (its text nodes, and a space for each line break) as
- * it is read: soft hyphens, word joiners and zero-width spaces left out, each run of white
- * space one space, none at either end, and none between two Chinese or Japanese characters. The text on the page is not changed:
- * each character keeps the piece and the offset it came from.
+ * Where in a text the gaps that part its words start. In a book whose text was wrapped at a fixed
+ * width (`wrapped`) none in a line with punctuation: a line of prose, or of a song written on as
+ * prose is, that ends in no mark was cut in the middle of its words (卻沒有我閑時節的好處。有詩為⏎證).
  */
-export function joinPieces(pieces: readonly string[]): JoinedText {
+function partings(text: string, wrapped: boolean): Set<number> {
+  const found = new Set<number>()
+  let line = { end: -1, punctuated: false }
+  for (const { 0: gap, index } of text.matchAll(GAP)) {
+    if (!PARTS.test(gap)) continue
+    if (wrapped && index > line.end) {
+      const next = text.indexOf(LINE_BREAK, index)
+      const end = next < 0 ? text.length : next
+      line = { end, punctuated: PUNCTUATED.test(text.slice(text.lastIndexOf(LINE_BREAK, index - 1) + 1, end)) }
+    }
+    // (the letters nearest to it, and the marks that can stand between)
+    const before = text.slice(Math.max(0, index - 5), index)
+    const after = text.slice(index + gap.length, index + gap.length + 5)
+    if (line.punctuated || !WORD_BEFORE.test(before) || !WORD_AFTER.test(after)) continue
+    if (!LETTER_BEFORE.test(before) || !LETTER_AFTER.test(after)) found.add(index)
+  }
+  return found
+}
+
+/**
+ * Joins the text of a block's pieces (its text nodes, and LINE_BREAK for each line break) as
+ * it is read: soft hyphens, word joiners and zero-width spaces left out, each run of white
+ * space one space, none at either end, and none between two Chinese or Japanese characters,
+ * but a rest where it parts their words. The text on the page is not changed: each character
+ * keeps the piece and the offset it came from.
+ */
+export function joinPieces(pieces: readonly string[], wrapped = false): JoinedText {
   let total = 0
   for (const p of pieces) total += p.length
   const chars: string[] = []
@@ -46,23 +88,30 @@ export function joinPieces(pieces: readonly string[]): JoinedText {
   let n = 0
   // a run of white space waits until the next character, to see whether it is read
   let pending: { piece: number; offset: number } | null = null
+  const parted = partings(pieces.join(''), wrapped)
+  let parts = false
+  let at = 0
   for (let i = 0; i < pieces.length; i++) {
     const text = pieces[i]
     for (let j = 0; j < text.length; j++) {
       const c = text[j]
+      if (parted.has(at++)) parts = true
       if (c === SOFT_HYPHEN || UNREAD.test(c)) continue
       if (SPACE.test(c)) {
         if (!pending) pending = { piece: i, offset: j }
         continue
       }
       if (pending) {
-        if (n > 0 && !(CJK.test(chars[n - 1]) && CJK.test(c))) {
-          chars.push(' ')
+        const beside = n > 0 ? [chars[n - 1], c].filter((mark) => CJK.test(mark)).length : 0
+        const read = parts && beside ? REST : beside < 2 ? ' ' : ''
+        if (n > 0 && read) {
+          chars.push(read)
           piece[n] = pending.piece
           offset[n] = pending.offset
           n++
         }
         pending = null
+        parts = false
       }
       chars.push(bookApostrophes(c))
       piece[n] = i
