@@ -303,6 +303,8 @@ export function ReadingPane(): React.JSX.Element {
   const paneRef = useRef<HTMLElement>(null)
   useDialogFocus(paneRef, { take: 'keyboard' })
   const isPdf = kind === 'pdf'
+  // (read by scrolling down it, a PDF is as wide as the window, not whole in it)
+  const scrolledDown = isPdf && scrollModeOf(reader, true) === 'vertical'
   // a PDF and a book of fixed pages are drawn as made: there is no type to set
   const reflows = !isPdf && !fixedLayout
   const dark = isDarkPage(reader, systemDark)
@@ -378,8 +380,8 @@ export function ReadingPane(): React.JSX.Element {
                 <button className="btn" title={t('zoomOut')} aria-label={t('zoomOut')} onClick={() => getEngine()?.zoom(-1)}>
                   −
                 </button>
-                <button className="btn" onClick={() => (isPdf && scrollModeOf(reader, true) === 'vertical' ? pdfEngine()?.setScale('page-width') : getEngine()?.zoomToFit())}>
-                  {t('fitPage')}
+                <button className="btn" onClick={() => (scrolledDown ? pdfEngine()?.setScale('page-width') : getEngine()?.zoomToFit())}>
+                  {t(scrolledDown ? 'fitWidth' : 'fitPage')}
                 </button>
                 <button className="btn" title={t('zoomIn')} aria-label={t('zoomIn')} onClick={() => getEngine()?.zoom(1)}>
                   +
