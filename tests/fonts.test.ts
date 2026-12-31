@@ -370,7 +370,7 @@ describe('As published', () => {
     expect(css).toMatch(/p\[data-folio-heading\] \{ break-after: avoid;/)
     expect(css).toContain('html[data-folio-wrapped] p[data-folio-heading] { break-before: column; }')
     // a page whose publisher names no font: justified, its lines at least 1.75 apart, in whole characters
-    expect(css).toContain(':where(html[data-folio-plain]) :where(p:not(:lang(en))) { text-align: justify; }')
+    expect(css).toContain(':where(html[data-folio-plain]) :where(p:not(:lang(en), [data-folio-aligned])) { text-align: justify; }')
     expect(css).toContain('html[data-folio-leading]')
     // (only the paragraphs whose publisher sets no margins beside them: a quotation keeps its own)
     expect(css).toContain('html[data-folio-plain] p[data-folio-measure]:not(:is(table, li, figure, aside) p) { box-sizing: border-box; width: min(100%, round(down, 100%, 1em) + 0.5px);')

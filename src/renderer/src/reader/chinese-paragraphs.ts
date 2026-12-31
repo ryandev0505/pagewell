@@ -295,12 +295,17 @@ export function chineseParagraphCss(): string[] {
   ]
 }
 
+/** Whether a line is centred, or set to where its lines end: at the right, and at the left in Arabic. */
+export function setApart({ textAlign, direction }: CSSStyleDeclaration): boolean {
+  // (<center> and align="right" have names of their own: -webkit-center)
+  return /center$|^end$/.test(textAlign) || textAlign.endsWith(direction === 'rtl' ? 'left' : 'right')
+}
+
 /** Marks the paragraphs of a rendered page that are centred or set right: they keep no indent. */
 export function markUnindented(doc: Document): void {
   const view = doc.defaultView
   if (!view) return
   for (const p of paragraphs(doc)) {
-    const align = view.getComputedStyle(p).textAlign
-    if (align === 'center' || align === 'right' || align === 'end') p.classList.add(NO_INDENT_CLASS)
+    if (setApart(view.getComputedStyle(p))) p.classList.add(NO_INDENT_CLASS)
   }
 }

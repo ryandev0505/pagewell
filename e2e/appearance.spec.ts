@@ -116,3 +116,49 @@ test('a setting changed again while the page is still being set: it shows the la
     await app.close()
   }
 })
+
+// A type style that justifies its text set a signature, a dedication and a centred line to the left with the rest.
+test('justified text leaves the lines that the book centres or sets to the right where they are', async () => {
+  const { app, library } = await launchApp()
+  try {
+    const text = '他們走過了長長的山路，天色漸漸暗下來，遠處的燈火一盞一盞亮起。'.repeat(4)
+    const zip = new JSZip()
+    zip.file('mimetype', 'application/epub+zip', { compression: 'STORE' })
+    zip.file('META-INF/container.xml', '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="c.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
+    zip.file('c.opf', '<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="i"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="i">aligned</dc:identifier><dc:title>對齊</dc:title><dc:language>zh-TW</dc:language></metadata><manifest><item id="c" href="c.xhtml" media-type="application/xhtml+xml"/><item id="n" href="n.xhtml" properties="nav" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c"/></spine></package>')
+    zip.file('n.xhtml', '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><body><nav epub:type="toc"><ol><li><a href="c.xhtml">一</a></li></ol></nav></body></html>')
+    zip.file(
+      'c.xhtml',
+      `<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-TW"><head><title>對齊</title><style>p { text-align: left } .sign { text-align: right } .verse { text-align: center }</style></head><body><p id="text">${text}</p><p id="sign" class="sign">理事長　賴洋助</p><div class="verse"><p id="inside" style="text-align: inherit">給遠方的你</p></div><p id="inline" style="text-align: center">＊</p><div align="right"><p id="box" style="text-align: inherit">民國一百年</p></div><p id="arabic" dir="rtl" style="text-align: right">${'كان يا ما كان في قديم الزمان '.repeat(12)}</p></body></html>`
+    )
+    const file = join(mkdtempSync(join(tmpdir(), 'pagewell-aligned-')), 'aligned.epub')
+    writeFileSync(file, await zip.generateAsync({ type: 'nodebuffer' }))
+    await library.evaluate((file) => window.folio.importFiles([file]), file)
+    await expect.poll(() => library.evaluate(async () => (await window.folio.getLibrary()).books[0]?.metadataReady)).toBe(true)
+    const reader = await openReader(app, library, '對齊')
+    await reader.waitForFunction(() => (window as any).__folioReader?.useReader.getState().relocation)
+    const set = (style: string): Promise<unknown> => library.evaluate((style) => window.folio.updateSettings({ reader: { chineseTypeStyle: style } } as never), style)
+    const shown = (): Promise<Record<string, string>> =>
+      reader.evaluate(() => {
+        const view = (window as any).__folioReader.getEngine().rendition?.manager?.views?.all().find((v: any) => v.contents)
+        // (none while the page is laid out again)
+        if (!view) return {}
+        return Object.fromEntries(
+          ['text', 'sign', 'inside', 'inline', 'box', 'arabic'].map((id) => {
+            const { textAlign, textIndent } = view.contents.window.getComputedStyle(view.contents.document.getElementById(id))
+            return [id, `${textAlign} ${textIndent === '0px' ? 'flush' : 'indented'}`]
+          })
+        )
+      })
+    const asInTheBook = { sign: 'right flush', inside: 'center flush', inline: 'center flush', box: '-webkit-right flush' }
+    for (const style of ['ming', 'book', 'hei']) {
+      await set(style)
+      // (as published, the book's own; in the others a Chinese paragraph is justified and indented)
+      // (in Arabic, the right is where a line begins)
+      const [text, arabic] = style === 'book' ? ['left flush', 'right flush'] : ['justify indented', 'justify indented']
+      await expect.poll(shown, style).toEqual({ text, arabic, ...asInTheBook })
+    }
+  } finally {
+    await app.close()
+  }
+})
