@@ -47,6 +47,9 @@ export interface PdfEngineOptions {
 /** A page's text to read: in one line, its ligatures and such as letters. */
 const readable = (page?: PageText): string => inOneLine(pdfjsLib.normalizeUnicode(page?.text ?? ''))
 
+/** A place in the scrolling view: its page, and how far down that the window begins (12@0.35). Turned, only the page counts. */
+const PLACE = /^(\d+)(?:@(0?\.\d+))?/
+
 interface OutlineNode {
   title: string
   dest: string | any[] | null
@@ -86,12 +89,15 @@ export class PdfEngine implements ReaderEngine {
   /** the pages are being drawn at the scale worked out here for 'page-fit' */
   private fitting = false
   private texts = new Map<number, PageText>()
+  /** where the entries of the contents go, by their ids: a place on their page */
+  private destinations = new Map<string, OutlineNode['dest']>()
 
   constructor(opts: PdfEngineOptions) {
     this.opts = opts
     this.settings = opts.settings
     this.theme = opts.theme
     this.scaleValue = opts.initialScale || defaultScale(opts.settings)
+    this.scrolledTo = opts.initialLocation
   }
 
   // ------------------------------------------------------------------ setup
@@ -114,6 +120,7 @@ export class PdfEngine implements ReaderEngine {
       this.opts.events.onLinkJump?.()
       await follow(dest)
     }
+    this.goToDestination = follow
     this.found = new FoundInPdf(this.eventBus)
     this.viewer = new PDFViewer({
       container: this.scroller,
@@ -150,7 +157,8 @@ export class PdfEngine implements ReaderEngine {
     if (this.destroyed) return
     this.pdf = pdf
 
-    const initPage = Math.min(pdf.numPages, Math.max(1, parseInt(this.opts.initialLocation ?? '1', 10) || 1))
+    const [, initial, down] = PLACE.exec(this.opts.initialLocation ?? '') ?? []
+    const initPage = Math.min(pdf.numPages, Math.max(1, Number(initial) || 1))
     const pagesInit = new Promise<void>((resolve) => {
       this.eventBus.on('pagesinit', () => resolve(), { once: true })
     })
@@ -163,6 +171,11 @@ export class PdfEngine implements ReaderEngine {
       this.drawPageAnnotations(e.pageNumber)
       // (its size is known now: until then it was taken for the first page's)
       if (this.scaleValue === 'page-fit' && this.pagesInView().includes(e.pageNumber)) this.fitAgain(this.viewer.currentPageNumber)
+    })
+    // (the size of every page is known: the place is where it was left once more)
+    this.eventBus.on('pagesloaded', () => {
+      const [, page, down] = PLACE.exec(this.scrolledTo ?? '') ?? []
+      if (page && this.settings.scrolled) this.showPlace(Number(page), Number(down ?? 0))
     })
     this.eventBus.on('textlayerrendered', (e: { pageNumber: number }) => this.drawPageAnnotations(e.pageNumber))
     this.eventBus.on('scalechanging', () => {
@@ -186,6 +199,7 @@ export class PdfEngine implements ReaderEngine {
     this.viewer.currentPageNumber = initPage
     this.page = initPage
     this.place = initPage
+    if (down) this.showPlace(initPage, Number(down))
     this.applyTheme()
 
     this.installInteractions()
@@ -209,6 +223,9 @@ export class PdfEngine implements ReaderEngine {
       this.metadata = {}
     }
   }
+
+  /** Goes to a place that a link or an entry of the contents names (pdf.js's own way there). */
+  private goToDestination: (dest: any) => Promise<void> = async () => undefined
 
   private async resolveDestPage(dest: OutlineNode['dest']): Promise<number | undefined> {
     const pdf = this.pdf
@@ -244,6 +261,7 @@ export class PdfEngine implements ReaderEngine {
           page,
           children: await convert(node.items ?? [], level + 1)
         }
+        if (page) this.destinations.set(item.id, node.dest)
         out.push(item)
       }
       return out
@@ -304,6 +322,13 @@ export class PdfEngine implements ReaderEngine {
       },
       { passive: false }
     )
+    // (pdf.js tells only of another page)
+    scroller.addEventListener('scroll', () => {
+      if (!this.settings.scrolled) return
+      this.scrolledTo = this.placeInView()
+      if (this.scrollTimer) clearTimeout(this.scrollTimer)
+      this.scrollTimer = setTimeout(() => this.emitRelocation(), 250)
+    })
     scroller.addEventListener('mousedown', () => this.opts.events.onContentMouseDown())
     scroller.addEventListener('mousemove', (e) => this.opts.events.onActivity(e))
     scroller.addEventListener('contextmenu', (e) => this.handleContextMenu(e))
@@ -471,6 +496,36 @@ export class PdfEngine implements ReaderEngine {
 
   // --------------------------------------------------------------- location
 
+  private scrollTimer: ReturnType<typeof setTimeout> | null = null
+  /**
+   * The place in the scrolling view as it was last scrolled, or gone to: it is there still when
+   * pages above it change height, as those of another size than the first do when pdf.js has read them.
+   */
+  private scrolledTo: string | undefined
+
+  /** The page that the top of the scrolling view is on, and how far down it that is. */
+  private placeInView(): string {
+    const top = this.scroller.scrollTop
+    const page = (n: number): HTMLElement => (this.viewer.getPageView(n - 1) as { div: HTMLElement }).div
+    // (pdf.js knows which page it is on only after this scroll has been told of)
+    let first = 1
+    let last = this.viewer.pagesCount
+    while (first < last) {
+      const middle = Math.ceil((first + last) / 2)
+      if (page(middle).offsetTop <= top + 1) first = middle
+      else last = middle - 1
+    }
+    const { offsetTop, offsetHeight } = page(first)
+    const down = Math.min(0.999, Math.max(0, (top - offsetTop) / offsetHeight))
+    return down > 0.002 ? `${first}@${down.toFixed(3)}` : String(first)
+  }
+
+  /** Shows a place in the scrolling view: a page, from so far down it. */
+  private showPlace(page: number, down: number): void {
+    const div = (this.viewer.getPageView(page - 1) as { div?: HTMLElement } | undefined)?.div
+    if (div && this.settings.scrollMode === 'vertical') this.scroller.scrollTop = div.offsetTop + down * div.offsetHeight
+  }
+
   private progressFor(page: number): number {
     const total = this.pdf?.numPages ?? 1
     return total <= 1 ? 1 : (page - 1) / (total - 1)
@@ -503,7 +558,7 @@ export class PdfEngine implements ReaderEngine {
     const chapter = this.chapterFor(page)
     const r: Relocation = {
       location: String(current),
-      place: String(this.place),
+      place: this.settings.scrollMode === 'vertical' ? (this.scrolledTo ?? String(this.place)) : String(this.place),
       progress: lastVisible >= total ? 1 : this.progressFor(page),
       chapterId: chapter?.id,
       chapterLabel: chapter?.label,
@@ -562,16 +617,24 @@ export class PdfEngine implements ReaderEngine {
   }
 
   async goTo(location: string): Promise<void> {
-    const page = parseInt(location, 10)
+    const [, number, down] = PLACE.exec(location) ?? []
+    const page = Number(number)
     if (page >= 1 && this.pdf && page <= this.pdf.numPages) {
       this.place = page
       this.viewer.currentPageNumber = page
       if (this.settings.scrolled) this.viewer.scrollPageIntoView({ pageNumber: page })
+      if (down) this.showPlace(page, Number(down))
+      this.scrolledTo = location
     }
   }
 
   async goToToc(item: TocItem): Promise<void> {
-    if (item.target) await this.goTo(item.target)
+    if (!item.target) return
+    const dest = this.destinations.get(item.id)
+    // (a heading can be far down its page: a page seen whole is gone to as one)
+    if (!dest || !(this.settings.scrolled || this.larger)) return this.goTo(item.target)
+    this.place = Number(item.target)
+    await this.goToDestination(dest)
   }
 
   async goToPage(page: number): Promise<void> {
@@ -619,6 +682,7 @@ export class PdfEngine implements ReaderEngine {
   /** Lays the pages out another way: the reader stays at the page they were at. */
   private layOut(change: () => void): void {
     this.layingOut = true
+    this.scrolledTo = undefined
     try {
       change()
       this.viewer.currentPageNumber = this.place
@@ -839,6 +903,7 @@ export class PdfEngine implements ReaderEngine {
 
   destroy(): void {
     this.destroyed = true
+    if (this.scrollTimer) clearTimeout(this.scrollTimer)
     this.resizeObserver?.disconnect()
     this.sizeObserver?.disconnect()
     try {
