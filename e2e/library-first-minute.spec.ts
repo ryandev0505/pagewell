@@ -792,6 +792,25 @@ test.describe.serial('Pagewell, keys and clicks that act on what they should', (
     await closeReaders(ctx)
   })
 
+  test('removing books asks about this book, or these', async () => {
+    const { library } = ctx
+    await library.click('nav >> text="全部"')
+    const tiles = library.locator('.book-tile')
+    const dialog = library.locator('.dialog-backdrop')
+    await tiles.first().focus()
+    await library.keyboard.press('Delete')
+    await expect(dialog).toContainText('以及這本書的畫線、筆記與書籤')
+    await library.keyboard.press('Escape')
+    await library.keyboard.press('Control+a')
+    await library.keyboard.press('Delete')
+    await expect(dialog).toContainText(`要從書櫃移除 ${await tiles.count()} 本書嗎？`)
+    await expect(dialog).toContainText('以及這些書的畫線、筆記與書籤')
+    await library.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    await library.keyboard.press('Escape')
+    await expect(library.locator('.book-tile.selected')).toHaveCount(0)
+  })
+
   test('Shift+click stretches the selection from one fixed book', async () => {
     const { library } = ctx
     await library.click('nav >> text="全部"')

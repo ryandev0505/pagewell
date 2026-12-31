@@ -59,6 +59,7 @@ export const zhCN: Record<Exclude<I18nKey, ChineseDictionaryKey>, string> = {
   removeConfirmTitle: '要从书库中移除《{title}》吗？',
   removeConfirmMany: '要从书库中移除 {n} 本书吗？',
   removeConfirmBody: '这会删除页页保存的文件副本，以及这本书的划线、笔记和书签；原文件不受影响。',
+  removeConfirmBodyMany: '这会删除页页保存的文件副本，以及这些书的划线、笔记和书签；原文件不受影响。',
   cancel: '取消',
   ok: '确定',
   done: '完成',
