@@ -71,11 +71,16 @@ describe('a hyphenated word under a double-click', () => {
     for (const part of ['jack', 'the', 'box']) expect(at(text, part)).toBe('jack-in-the-box')
     expect(at(text, 'morrow')).toBe('to\u2010morrow')
     expect(at(text, 'gone')).toBe('gone')
+    // the hyphen itself, which is what a click on the end of the letter before it selects
+    expect(at(text, '-')).toBe('good-natured')
+    expect(at(text, '\u2010')).toBe('to\u2010morrow')
   })
 
   it('doesn’t run over a dash, a figure, or into Chinese', () => {
     expect(at('he said--well, no', 'said')).toBe('said')
+    expect(at('he said - well, no', '-')).toBe('-')
     expect(at('from 1914-1918', '1914')).toBe('1914')
+    expect(at('from 1914-1918', '-')).toBe('-')
     expect(at('用e-mail寄', 'mail')).toBe('e-mail')
     expect(at('A-中文', '中文')).toBe('中文')
   })
