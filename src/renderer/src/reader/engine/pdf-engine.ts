@@ -84,6 +84,8 @@ export class PdfEngine implements ReaderEngine {
   private resizeObserver: ResizeObserver | null = null
   private sizeObserver: ResizeObserver | null = null
   private scaleValue: string
+  /** the pages are being drawn at the scale worked out here for 'page-fit' */
+  private fitting = false
   private texts = new Map<number, PageText>()
 
   constructor(opts: PdfEngineOptions) {
@@ -148,12 +150,17 @@ export class PdfEngine implements ReaderEngine {
     })
     this.eventBus.on('pagechanging', (e: { pageNumber: number }) => {
       this.page = e.pageNumber
+      if (!this.layingOut && this.scaleValue === 'page-fit') this.fitAgain(e.pageNumber)
       this.emitRelocation()
     })
-    this.eventBus.on('pagerendered', (e: { pageNumber: number }) => this.drawPageAnnotations(e.pageNumber))
+    this.eventBus.on('pagerendered', (e: { pageNumber: number }) => {
+      this.drawPageAnnotations(e.pageNumber)
+      // (its size is known now: until then it was taken for the first page's)
+      if (this.scaleValue === 'page-fit' && this.pagesInView().includes(e.pageNumber)) this.fitAgain(this.viewer.currentPageNumber)
+    })
     this.eventBus.on('textlayerrendered', (e: { pageNumber: number }) => this.drawPageAnnotations(e.pageNumber))
     this.eventBus.on('scalechanging', () => {
-      const value = String(this.viewer.currentScaleValue)
+      const value = this.fitting ? 'page-fit' : String(this.viewer.currentScaleValue)
       this.scaleValue = value
       this.opts.onScaleChange?.(value)
     })
@@ -162,7 +169,14 @@ export class PdfEngine implements ReaderEngine {
     this.linkService.setDocument(pdf, null)
     await pagesInit
     this.applyModes()
-    this.viewer.currentScaleValue = this.scaleValue
+    this.viewer.currentPageNumber = initPage
+    for (const n of this.pagesInView()) {
+      const view = this.viewer.getPageView(n - 1) as { pdfPage?: unknown; setPdfPage(page: unknown): void }
+      const page = await pdf.getPage(n).catch(() => null)
+      if (page && !view.pdfPage) view.setPdfPage(page)
+    }
+    if (this.destroyed) return
+    this.applyScale()
     this.viewer.currentPageNumber = initPage
     this.page = initPage
     this.place = initPage
@@ -611,7 +625,55 @@ export class PdfEngine implements ReaderEngine {
   setScale(value: string): void {
     if (!this.viewer) return
     this.scaleValue = value
-    this.viewer.currentScaleValue = value
+    this.applyScale()
+  }
+
+  private applyScale(): void {
+    const fit = this.scaleValue === 'page-fit' ? this.scaleToFit() : undefined
+    this.fitting = fit !== undefined
+    this.viewer.currentScaleValue = fit === undefined ? this.scaleValue : String(fit)
+    this.fitting = false
+  }
+
+  /** The page in view, or the two side by side, where pages are turned. */
+  private pagesInView(): number[] {
+    const current = this.viewer.currentPageNumber || 1
+    if (this.viewer.spreadMode !== SpreadMode.ODD) return [current]
+    const first = current % 2 === 0 ? current - 1 : current
+    return first < this.pageCount ? [first, first + 1] : [first]
+  }
+
+  /** Fits the pages turned to, which can have another size than those before them. */
+  private fitAgain(page: number): void {
+    const fit = this.scaleToFit()
+    if (fit === undefined || Math.abs(fit / this.viewer.currentScale - 1) < 0.001) return
+    this.layingOut = true
+    try {
+      this.applyScale()
+      // (given a scale, pdf.js shows the page it was at)
+      this.viewer.currentPageNumber = page
+    } finally {
+      this.layingOut = false
+    }
+  }
+
+  /**
+   * The scale at which the pages in view fit the window, all of them whole. pdf.js fits the first
+   * of two pages alone, and only when it is told to: in a PDF whose pages have several sizes, the
+   * next could be cut off. (With the room it leaves round them, so that nothing else changes.)
+   */
+  private scaleToFit(): number | undefined {
+    if (this.settings.scrolled) return undefined
+    const { clientWidth, clientHeight } = this.scroller
+    const double = this.viewer.spreadMode === SpreadMode.ODD
+    const sizes = this.pagesInView()
+      .map((n) => this.viewer.getPageView(n - 1) as { width: number; height: number; scale: number } | undefined)
+      .filter((view) => !!view)
+      .map(({ width, height, scale }) => ({ width: width / scale, height: height / scale }))
+    if (!sizes.length) return undefined
+    // (the last page, alone on its side, is as large as it would be beside another)
+    const width = sizes.reduce((sum, size) => sum + size.width, 0) * (double && sizes.length === 1 ? 2 : 1)
+    return Math.min((clientWidth - 40) / width, (clientHeight - 5) / Math.max(...sizes.map((size) => size.height)))
   }
 
   zoom(direction: 1 | -1): void {
@@ -652,9 +714,7 @@ export class PdfEngine implements ReaderEngine {
   resize(): void {
     if (!this.viewer || !this.pdf) return
     if (this.viewer.spreadMode !== this.spreadThatFits()) this.layOut(() => this.applyModes())
-    if (['auto', 'page-fit', 'page-width', 'page-actual'].includes(this.scaleValue)) {
-      this.viewer.currentScaleValue = this.scaleValue
-    }
+    if (['auto', 'page-fit', 'page-width', 'page-actual'].includes(this.scaleValue)) this.applyScale()
     this.viewer.update()
   }
 
