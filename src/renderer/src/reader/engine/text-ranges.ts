@@ -121,6 +121,32 @@ export function selectCjkWordAt(doc: Document, x: number, y: number): void {
   if (word) doc.getSelection()?.setBaseAndExtent(under.node, word.start, under.node, word.end)
 }
 
+/** The hyphens of a word: the one of the keyboard, and the two that typesetters have. */
+const HYPHEN = '[-\u2010\u2011]'
+/** The letters of words that hyphens join, with their apostrophes and soft hyphens. */
+const LETTERS = "[\\p{Script=Latin}\\p{Script=Greek}\\p{Script=Cyrillic}\\p{M}\\u00ad'’ʼ]+"
+const JOINED = new RegExp(`^${LETTERS}$`, 'u')
+const BEFORE = new RegExp(`(?:${LETTERS}${HYPHEN})+$`, 'u')
+const AFTER = new RegExp(`^(?:${HYPHEN}${LETTERS})+`, 'u')
+
+/** A word with the ones its hyphens join it to: good-natured, of which the browser takes the half that is clicked. */
+export function hyphenatedWord(text: string, start: number, end: number): { start: number; end: number } {
+  if (!JOINED.test(text.slice(start, end))) return { start, end }
+  return { start: start - (BEFORE.exec(text.slice(0, start))?.[0].length ?? 0), end: end + (AFTER.exec(text.slice(end))?.[0].length ?? 0) }
+}
+
+/** Selects all of a hyphenated word whose half a double-click has selected. */
+export function selectHyphenatedWord(doc: Document): void {
+  const selection = doc.getSelection()
+  if (!selection?.rangeCount) return
+  const { startContainer: node, endContainer, startOffset, endOffset } = selection.getRangeAt(0)
+  if (node !== endContainer || node.nodeType !== 3) return
+  // (some browsers take the space after the word as well)
+  const { data } = node as Text
+  const word = hyphenatedWord(data, startOffset, startOffset + data.slice(startOffset, endOffset).trimEnd().length)
+  if (word.start < startOffset || word.end > endOffset) selection.setBaseAndExtent(node, word.start, node, word.end)
+}
+
 /** The elements whose text is read as one paragraph. */
 const PARAGRAPH = 'p, li, dd, dt, td, th, blockquote, figcaption, pre, h1, h2, h3, h4, h5, h6, div, section, body'
 /** How much of the paragraph on each side of a selection is enough to tell its line by. */

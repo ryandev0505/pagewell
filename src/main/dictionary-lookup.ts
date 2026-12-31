@@ -186,7 +186,11 @@ class EnglishDictionary extends Dictionary {
   }
 
   protected pieces(phrase: string): string[] {
-    const words = phrase.split(/[^\p{L}'’-]+/u).filter(Boolean)
+    // (a word of two that has no entry has those of its halves: good, and humoured)
+    const words = phrase
+      .split(/[^\p{L}'’-]+/u)
+      .filter(Boolean)
+      .flatMap((word) => (word.includes('-') && !this.has(word) ? word.split('-').filter(Boolean) : word))
     return words.length < 2 ? [] : [...new Set(words)].filter((word) => this.has(word))
   }
 }

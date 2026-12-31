@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cjkWordAround, pageParts, tokenOffsets, wordBounds } from '../src/renderer/src/reader/engine/text-ranges'
+import { cjkWordAround, hyphenatedWord, pageParts, tokenOffsets, wordBounds } from '../src/renderer/src/reader/engine/text-ranges'
 
 const words = (text: string): string[] => tokenOffsets(text).map(([s, e]) => text.slice(s, e))
 
@@ -56,6 +56,28 @@ describe('selections widened to whole words', () => {
     const text = 'tired of sit­ting by'
     const b = wordBounds(text, 0, text, text.indexOf('sit') + 2)
     expect(text.slice(b.start, b.end)).toBe('tired of sit­ting')
+  })
+})
+
+describe('a hyphenated word under a double-click', () => {
+  const at = (text: string, half: string): string => {
+    const { start, end } = hyphenatedWord(text, text.indexOf(half), text.indexOf(half) + half.length)
+    return text.slice(start, end)
+  }
+
+  it('is all of the word, whichever half is clicked', () => {
+    const text = 'a good-natured jack-in-the-box, gone to\u2010morrow'
+    for (const half of ['good', 'natured']) expect(at(text, half)).toBe('good-natured')
+    for (const part of ['jack', 'the', 'box']) expect(at(text, part)).toBe('jack-in-the-box')
+    expect(at(text, 'morrow')).toBe('to\u2010morrow')
+    expect(at(text, 'gone')).toBe('gone')
+  })
+
+  it('doesn’t run over a dash, a figure, or into Chinese', () => {
+    expect(at('he said--well, no', 'said')).toBe('said')
+    expect(at('from 1914-1918', '1914')).toBe('1914')
+    expect(at('用e-mail寄', 'mail')).toBe('e-mail')
+    expect(at('A-中文', '中文')).toBe('中文')
   })
 })
 

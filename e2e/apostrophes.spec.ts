@@ -335,6 +335,29 @@ test("text taken from the page has the book's ’: selected, copied, highlighted
   await reader.mouse.dblclick(at.x, at.y)
   await expect.poll(() => reader.evaluate(() => (window as any).__folioReader.useReader.getState().selection?.text)).toBe('boys')
 
+  // ...and on a half of a word that a hyphen joins: all of it
+  const half = await reader.evaluate(() => {
+    const frame = document.querySelector('.reader-viewport iframe') as HTMLIFrameElement
+    const doc = frame.contentDocument!
+    const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT)
+    let node = walker.nextNode() as Text
+    while (!node.data.includes('Adventures')) node = walker.nextNode() as Text
+    const at = node.data.indexOf('Adventures')
+    node.data = `${node.data.slice(0, at)}good-natured ${node.data.slice(at)}`
+    const range = doc.createRange()
+    range.setStart(node, at + 5)
+    range.setEnd(node, at + 12)
+    const [r, f] = [range.getClientRects()[0], frame.getBoundingClientRect()]
+    return { x: f.left + r.left + r.width / 2, y: f.top + r.top + r.height / 2, node: node.data }
+  })
+  await reader.mouse.dblclick(half.x, half.y)
+  await expect.poll(() => reader.evaluate(() => (window as any).__folioReader.useReader.getState().selection?.text)).toBe('good-natured')
+  await reader.evaluate(() => {
+    const doc = (document.querySelector('.reader-viewport iframe') as HTMLIFrameElement).contentDocument!
+    const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT)
+    for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) if (node.data.includes('good-natured ')) node.data = node.data.replace('good-natured ', '')
+  })
+
   // highlighted: kept, and exported, with ’
   const part = await select(reader, 'Alice’s Adv', 'entures')
   await reader.evaluate(() => {

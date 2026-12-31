@@ -35,7 +35,7 @@ import {
 } from '../chinese'
 import { applyEpubPatches, layOutText, READER_STYLE_ID as STYLE_ID } from './epub-patches'
 import { isLockedEpub, LOCKED_BOOK } from './drm'
-import { aroundRange, copyWords, dropOuterApostrophes, selectCjkWordAt, selectedText, snapSelectionToWords } from './text-ranges'
+import { aroundRange, copyWords, dropOuterApostrophes, selectCjkWordAt, selectedText, selectHyphenatedWord, snapSelectionToWords } from './text-ranges'
 import { holdDocumentDashes } from './dashes'
 import { Hyphenator, hyphenateDocument, loadHyphenator, stripSoftHyphens } from './hyphenation'
 import { apostropheFont, bookApostrophes, showApostrophes, takenText, wideInPublishedFonts } from '../apostrophes'
@@ -1032,6 +1032,7 @@ export class EpubEngine implements ReaderEngine {
       // (held and dragged, a double-click goes on selecting words: the browser's to do)
       if (pressed && e.detail === 2 && Math.hypot(e.clientX - pressed.clientX, e.clientY - pressed.clientY) < 4) {
         selectCjkWordAt(doc, pressed.clientX, pressed.clientY)
+        selectHyphenatedWord(doc)
         dropOuterApostrophes(doc)
       }
       snapSelectionToWords(doc)
