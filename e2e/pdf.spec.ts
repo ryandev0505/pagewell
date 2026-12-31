@@ -1,0 +1,146 @@
+import { expect, Page, test } from '@playwright/test'
+import { mkdtempSync, writeFileSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
+import { launchApp, Launched, openReader } from './launch'
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
+// What PDFs have that a sample of even pages has not: pages of several sizes, citations, words
+// parted at the ends of lines, Chinese, headings far down a page, pages that are pictures.
+
+interface Sheet {
+  width?: number
+  height?: number
+  /** lines of text, from a height on the page */
+  lines?: [y: number, text: string][]
+  /** a link over that line, to a height on a page */
+  link?: { y: number; page: number; to: number }
+}
+
+/** A PDF of these pages, with entries in its contents. */
+function pdf(title: string, sheets: Sheet[], outline: { title: string; page: number; to: number }[] = []): Buffer {
+  const objects: string[] = []
+  const add = (body: string): number => objects.push(body)
+  const utf16 = (text: string): string => Buffer.from(text, 'utf16le').swap16().toString('hex')
+  // (the first two are the catalog and the tree of pages)
+  add('')
+  add('')
+  const latin = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>')
+  const info = add('<< /Type /FontDescriptor /FontName /MSung-Light /Flags 6 /FontBBox [-160 -249 1015 888] /ItalicAngle 0 /Ascent 880 /Descent -120 /CapHeight 880 /StemV 93 >>')
+  const letters = add(`<< /Type /Font /Subtype /CIDFontType0 /BaseFont /MSung-Light /CIDSystemInfo << /Registry (Adobe) /Ordering (CNS1) /Supplement 0 >> /FontDescriptor ${info} 0 R /DW 1000 >>`)
+  const chinese = add(`<< /Type /Font /Subtype /Type0 /BaseFont /MSung-Light /Encoding /UniCNS-UCS2-H /DescendantFonts [${letters} 0 R] >>`)
+  const pages = sheets.map(() => add(''))
+  sheets.forEach(({ width = 595, height = 842, lines = [], link }, i) => {
+    const content = lines
+      .map(([y, text]) => {
+        const han = /[^\x20-\x7e]/.test(text)
+        return `BT /${han ? 'C' : 'L'} 14 Tf 1 0 0 1 60 ${y} Tm ${han ? `<${utf16(text)}>` : `(${text})`} Tj ET`
+      })
+      .join('\n')
+    const stream = add(`<< /Length ${content.length} >>\nstream\n${content}\nendstream`)
+    const annotation = link && add(`<< /Type /Annot /Subtype /Link /Rect [60 ${link.y - 4} 200 ${link.y + 14}] /Border [0 0 0] /Dest [${pages[link.page - 1]} 0 R /XYZ 0 ${link.to} 3] >>`)
+    objects[pages[i] - 1] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${width} ${height}] /Resources << /Font << /L ${latin} 0 R /C ${chinese} 0 R >> >> /Contents ${stream} 0 R ${annotation ? `/Annots [${annotation} 0 R]` : ''} >>`
+  })
+  const root = outline.length ? add('') : 0
+  const entries = outline.map(() => add(''))
+  outline.forEach(({ title, page, to }, i) => {
+    objects[entries[i] - 1] = `<< /Title <feff${utf16(title)}> /Parent ${root} 0 R /Dest [${pages[page - 1]} 0 R /XYZ 0 ${to} null] ${i ? `/Prev ${entries[i - 1]} 0 R` : ''} ${entries[i + 1] ? `/Next ${entries[i + 1]} 0 R` : ''} >>`
+  })
+  if (root) objects[root - 1] = `<< /Type /Outlines /First ${entries[0]} 0 R /Last ${entries.at(-1)} 0 R /Count ${entries.length} >>`
+  objects[0] = `<< /Type /Catalog /Pages 2 0 R ${root ? `/Outlines ${root} 0 R` : ''} >>`
+  objects[1] = `<< /Type /Pages /Kids [${pages.map((n) => `${n} 0 R`).join(' ')}] /Count ${pages.length} >>`
+  const about = add(`<< /Title <feff${utf16(title)}> >>`)
+  let file = '%PDF-1.7\n'
+  const at = objects.map((body, i) => {
+    const start = file.length
+    file += `${i + 1} 0 obj\n${body}\nendobj\n`
+    return start
+  })
+  const table = file.length
+  file += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${at.map((n) => `${String(n).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R /Info ${about} 0 R >>\nstartxref\n${table}\n%%EOF\n`
+  return Buffer.from(file, 'latin1')
+}
+
+const FILLER: [number, string][] = Array.from({ length: 30 }, (_, i) => [780 - i * 22, `A line of the paper, number ${i + 1}, to fill the page`])
+const PAPER = pdf(
+  'Mixed Paper',
+  [
+    { width: 842, height: 595, lines: [[500, 'A slide lies on its side']] },
+    { lines: FILLER },
+    { lines: [...FILLER.slice(0, 20), [300, 'a new meth-'], [278, 'od for all, as in'], [256, 'citation'], [200, '這是本研究的重要線'], [178, '索與結論']], link: { y: 256, page: 8, to: 400 } },
+    { lines: FILLER },
+    { lines: [...FILLER.slice(0, 24), [150, 'A heading far down']] },
+    { lines: FILLER },
+    { lines: FILLER },
+    { lines: [[780, 'References'], ...FILLER.slice(1)] }
+  ],
+  [
+    { title: 'Start', page: 1, to: 595 },
+    { title: 'Far down', page: 5, to: 170 }
+  ]
+)
+
+let run: Launched
+const at = (reader: Page): Promise<{ page: number; atEnd: boolean; place: string; chapter?: string }> =>
+  reader.evaluate(() => {
+    const { pageLeft, atEnd, place, chapterLabel } = (window as any).__folioReader.useReader.getState().relocation
+    return { page: pageLeft, atEnd, place, chapter: chapterLabel }
+  })
+const book = (title: string): Promise<any> => run.library.evaluate(async (title) => (await window.folio.getLibrary()).books.find((b) => b.title === title), title)
+const set = (reader: Record<string, unknown>): Promise<unknown> => run.library.evaluate((reader) => window.folio.updateSettings({ reader } as never), reader)
+async function open(title: string): Promise<Page> {
+  const reader = await openReader(run.app, run.library, title)
+  await reader.waitForFunction(() => {
+    const state = (window as any).__folioReader?.useReader.getState()
+    return state?.relocation && state.status === 'ready'
+  })
+  return reader
+}
+/** the page shown, or the first of two, and the window it is in */
+const shown = (reader: Page, page: number): Promise<{ top: number; bottom: number; left: number; right: number; window: { top: number; bottom: number; left: number; right: number } }> =>
+  reader.evaluate((page) => {
+    const box = (el: Element): { top: number; bottom: number; left: number; right: number } => {
+      const { top, bottom, left, right } = el.getBoundingClientRect()
+      return { top, bottom, left, right }
+    }
+    return { ...box(document.querySelector(`.page[data-page-number="${page}"]`)!), window: box(document.querySelector('.pdf-scroller')!) }
+  }, page)
+
+test.describe.serial('A PDF', () => {
+  test.beforeAll(async () => {
+    run = await launchApp()
+    const dir = mkdtempSync(join(tmpdir(), 'pagewell-pdf-'))
+    const files = Object.entries({ 'paper.pdf': PAPER, 'scan.pdf': pdf('A Scan', [{}, {}, {}]) }).map(([name, data]) => {
+      writeFileSync(join(dir, name), data)
+      return join(dir, name)
+    })
+    await run.library.evaluate((files) => window.folio.importFiles(files), files)
+    await expect.poll(() => run.library.evaluate(async () => (await window.folio.getLibrary()).books.filter((b) => b.metadataReady).length)).toBe(2)
+  })
+  test.afterAll(async () => {
+    await run?.app.close()
+  })
+
+  test('is shown one page at a time when the reader says so, each whole whatever its size', async () => {
+    const reader = await open('Mixed Paper')
+    await reader.click('button[aria-label="閱讀設定"]')
+    await reader.locator('.reading-pane .rp-toggle:has-text("兩頁並排") button').click()
+    await reader.keyboard.press('Escape')
+    await expect.poll(() => run.library.evaluate(async () => (await window.folio.getLibrary()).settings.reader)).toMatchObject({ pdfTwoPages: false, customizations: {} })
+    await expect.poll(() => reader.locator('.pdfViewer .page').count()).toBe(1)
+    // a page on its side first, then upright ones, which were cut off at the size that fitted it
+    for (const page of [1, 2, 3]) {
+      await expect.poll(async () => (await at(reader)).page).toBe(page)
+      await reader.waitForTimeout(300)
+      const { window, ...box } = await shown(reader, page)
+      expect(box.top).toBeGreaterThanOrEqual(window.top)
+      expect(box.bottom).toBeLessThanOrEqual(window.bottom)
+      expect(box.right).toBeLessThanOrEqual(window.right)
+      // (and as large as that)
+      expect(Math.max((box.bottom - box.top) / (window.bottom - window.top), (box.right - box.left) / (window.right - window.left))).toBeGreaterThan(0.9)
+      await reader.keyboard.press('ArrowRight')
+    }
+    await reader.close()
+  })
+})

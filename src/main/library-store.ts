@@ -462,6 +462,8 @@ export function migrateReaderSettings(stored: Partial<ReaderSettings> | undefine
   const modes = ['paged', 'vertical', 'horizontal']
   if (!modes.includes(r.scrollMode as string)) out.scrollMode = 'paged'
   if (!modes.includes(r.pdfScrollMode as string)) delete out.pdfScrollMode
+  if (typeof r.pdfTwoPages !== 'boolean') delete out.pdfTwoPages
+  if (typeof r.fixedTwoPages !== 'boolean') delete out.fixedTwoPages
   if (!(typeof out.fontSize === 'number' && out.fontSize > 0)) out.fontSize = 100
   if (typeof out.cjkSpacing !== 'boolean') out.cjkSpacing = DEFAULT_READER_SETTINGS.cjkSpacing
   return out

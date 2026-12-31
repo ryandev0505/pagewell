@@ -163,7 +163,8 @@ export function engineSettings(
     hyphenate: settings.autoHyphenation,
     scrollMode,
     scrolled: scrollMode !== 'paged',
-    multipleColumns: style.multipleColumns,
+    // (of pages that have no columns, whether two are shown side by side)
+    multipleColumns: (kind === 'pdf' ? settings.pdfTwoPages : fixedLayout ? settings.fixedTwoPages : undefined) ?? style.multipleColumns,
     cjkSpacing: settings.cjkSpacing,
     traditional,
     taiwanTerms: traditional && !!chinese?.taiwanTerms,

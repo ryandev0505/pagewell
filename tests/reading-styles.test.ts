@@ -233,6 +233,17 @@ describe('scrolling', () => {
     expect(engineSettings(reader({ scrollMode: 'vertical' }), 'epub', undefined, 'hant', 1, true).scrollMode).toBe('paged')
   })
 
+  it('is apart from how many pages are shown, which PDFs, comics and books each have their own of', () => {
+    const two = (settings: ReaderSettings): boolean[] => [engineSettings(settings, 'pdf'), engineSettings(settings, 'epub', undefined, 'hant', 1, true), engineSettings(settings, 'epub')].map((s) => s.multipleColumns)
+    expect(two(reader({}))).toEqual([true, true, true])
+    expect(two(reader({ pdfTwoPages: false }))).toEqual([false, true, true])
+    expect(two(reader({ fixedTwoPages: false }))).toEqual([true, false, true])
+    // (until the reader has said, as the type style has its columns)
+    expect(two(reader({ typeStyle: 'classic', customizations: { classic: { multipleColumns: false } } }))).toEqual([false, false, false])
+    expect(migrateReaderSettings({ pdfTwoPages: 'yes', fixedTwoPages: false } as never)).toMatchObject({ fixedTwoPages: false })
+    expect('pdfTwoPages' in migrateReaderSettings({ pdfTwoPages: 'yes' } as never)).toBe(false)
+  })
+
   it('is stored, and one that is none is dropped', () => {
     expect(migrateReaderSettings({ scrollMode: 'paged', pdfScrollMode: 'vertical' })).toMatchObject({ scrollMode: 'paged', pdfScrollMode: 'vertical' })
     expect('pdfScrollMode' in migrateReaderSettings({ pdfScrollMode: 'sideways' } as never)).toBe(false)
