@@ -22,4 +22,7 @@ export function openPdfDocument(data: ArrayBuffer): pdfjsLib.PDFDocumentLoadingT
   })
 }
 
+/** Where the pictures are that pdf.js shows for notes made in other programs. */
+export const pdfImages = assetDir('images')
+
 export { pdfjsLib }

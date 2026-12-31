@@ -1,5 +1,5 @@
 // Order matters: lib/pdfjs installs globalThis.pdfjsLib before the viewer loads.
-import { openPdfDocument, pdfjsLib } from '../../lib/pdfjs'
+import { openPdfDocument, pdfImages, pdfjsLib } from '../../lib/pdfjs'
 import {
   EventBus,
   LinkTarget,
@@ -133,6 +133,7 @@ export class PdfEngine implements ReaderEngine {
       textLayerMode: 1,
       removePageBorders: false,
       annotationMode: pdfjsLib.AnnotationMode.ENABLE,
+      imageResourcesPath: pdfImages,
       enableAutoLinking: true
     } as any)
     this.linkService.setViewer(this.viewer)
