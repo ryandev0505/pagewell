@@ -73,6 +73,64 @@ describe('decodeText', () => {
     expect(result.encoding).toBe('gbk')
     expect(result.text).toBe(SAMPLE_HANS)
   })
+
+  it('reads UTF-8 with a few bytes missing as UTF-8, those characters replaced', () => {
+    const text = SAMPLE_HANT.repeat(20)
+    const bytes = new TextEncoder().encode(text)
+    const [lost, stray] = [5, 700].map((n) => new TextEncoder().encode(text.slice(0, n)).length)
+    // the last two bytes of 開 lost, and further on a byte that is none of UTF-8's
+    const damaged = new Uint8Array([...bytes.subarray(0, lost - 2), ...bytes.subarray(lost, stray), 0xff, ...bytes.subarray(stray)])
+    expect(decodeText(damaged)).toEqual({ text: `${text.slice(0, 4)}\ufffd${text.slice(5, 700)}\ufffd${text.slice(700)}`, encoding: 'utf-8' })
+    // ...cut in the middle of a character too, as the first 64 KB of a file are
+    for (const cut of [1, 2]) {
+      const start = decodeText(damaged.subarray(0, damaged.length - 1 - cut))
+      expect(start.encoding).toBe('utf-8')
+      expect(start.text.endsWith('遠方的天空'), start.text.slice(-5)).toBe(true)
+    }
+  })
+
+  it('recognises UTF-16 without a mark, of either order, cut anywhere', () => {
+    const utf16 = (text: string, little: boolean): Uint8Array => {
+      const out = new Uint8Array(text.length * 2)
+      const view = new DataView(out.buffer)
+      for (let i = 0; i < text.length; i++) view.setUint16(i * 2, text.charCodeAt(i), little)
+      return out
+    }
+    const texts = [
+      SAMPLE_HANT,
+      SAMPLE_HANS,
+      // no line break, no space: not one byte of it is a NUL
+      '他說這是我們的時候了，大家都在等著看他要做什麼。',
+      'It was the best of times, it was the worst of times.\r\n',
+      'それは私の本です。昨日、友達から借りました。\n'
+    ]
+    for (const text of texts) {
+      for (const [little, encoding] of [[true, 'utf-16le'], [false, 'utf-16be']] as const) {
+        const bytes = utf16(text, little)
+        expect(decodeText(bytes)).toEqual({ text, encoding })
+        expect(decodeText(bytes.subarray(0, bytes.length - 1)).text.slice(0, -1), 'cut in a character').toBe(text.slice(0, -1))
+      }
+    }
+  })
+
+  it('tells the older encodings apart as before, whatever a few of their bytes look like', () => {
+    const japanese = 'それは私の本です。昨日、友達から借りました。第一章を読んでいます。\n'
+    const samples: [string, string][] = [
+      [SAMPLE_HANT, 'big5'],
+      [SAMPLE_HANS, 'gbk'],
+      [japanese, 'shift_jis'],
+      // letters whose bytes in GBK make characters of UTF-8 (the two of 联通 are the known case)
+      ['联通的电话，他说是我们的。', 'gbk']
+    ]
+    for (const [text, encoding] of samples) {
+      const bytes = encode(text.repeat(10), encoding)
+      expect(decodeText(bytes), encoding).toEqual({ text: text.repeat(10), encoding })
+      expect(decodeText(bytes.subarray(0, bytes.length - 2)).encoding, `${encoding}, cut`).toBe(encoding)
+    }
+    // English with an accent or two in Windows-1252
+    const cafe = new Uint8Array([...'The caf'].map((c) => c.charCodeAt(0)).concat(0xe9, ...[...' was closed for the winter.'].map((c) => c.charCodeAt(0))))
+    expect(decodeText(cafe)).toEqual({ text: 'The café was closed for the winter.', encoding: 'windows-1252' })
+  })
 })
 
 describe('chapter detection', () => {
