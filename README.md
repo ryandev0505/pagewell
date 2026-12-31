@@ -62,7 +62,8 @@ Add books with **Add books**, `Ctrl+O`, or by dragging files or a whole folder i
 **Reading**
 - **Read aloud**: press Read aloud (the headphones in the toolbar, `Ctrl+Shift+U`), or select a passage and choose **Read aloud from here**, and a Windows voice reads from that page to the end of the book. The sentence being read is marked, and the pages and chapters turn by themselves, across, in vertical lines or scrolling. A bar at the foot of the page has the previous sentence, play and pause, the next sentence, the speed (0.5× to 2×), the voice, a sleep timer (15, 30 or 60 minutes, or the end of the chapter) and stop. It reads EPUB, TXT, MOBI and AZW3, remembers where it got to, and listening counts towards your reading goal. If your PC has no voice for the book's language, it says so and opens Windows' speech settings to add one.
 - Two pages side by side on a wide window; a single column keeps to about 70 characters a line. Turn pages with the arrows, the keyboard or the mouse wheel. A running footer shows the chapter, the pages left in it and about how long they take at your pace, and the page number.
-- Scroll through an EPUB continuously across chapters; scroll a PDF vertically or horizontally.
+- Scroll through an EPUB continuously across chapters; scroll a PDF vertically or horizontally, or read it one page at a time or two side by side. PDFs keep a choice of their own, and on a dark page their photographs stay as they were printed.
+- Enlarge the pages of a comic or a picture book with `Ctrl` and the wheel, at the pointer: each is read through before the next is turned to.
 - Pick the paper and the type separately. Six papers, each with a light and a dark page; by default the page follows Windows' dark mode. White, Rice Paper (with a fiber texture), Mist, Kraft, Celadon and High Contrast. Each book is offered the type styles that suit it, previewed with its own title: As Published, Classic, Elegant and Clear for a book in Latin letters; As Published, a Chinese serif and a Chinese sans for a Chinese one. As Published keeps the publisher's fonts and layout, and sets a Chinese book that names no font in Noto Serif, justified, with more leading.
 - Adjust any type style: font, bold, line spacing, character and word spacing, margins, justification and columns. Each style remembers its own changes.
 - Fonts: the publisher's, Windows fonts (Georgia, Palatino Linotype, Microsoft JhengHei and more), **the other reading fonts installed on your PC** (a PC that lacks it uses the type style's own font), and bundled open fonts (Charis SIL, Crimson Pro, Source Serif 4, Inter, Fira Sans, Noto Serif, Noto Sans, jf open huninn). Chinese text in a Latin serif falls back to Noto Serif, except in Classic (Georgia), which sets it in PMingLiU, and Elegant (Palatino), in DFKai-SB, where Windows has them. Simplified characters are set in the faces drawn for them (Noto Serif SC, Microsoft YaHei, SimSun, KaiTi), with punctuation where mainland China puts it; Traditional ones in the Taiwan faces (Noto Serif TC, Microsoft JhengHei, PMingLiU, DFKai-SB).
@@ -107,7 +108,8 @@ Add books with **Add books**, `Ctrl+O`, or by dragging files or a whole folder i
 | Notes and highlights | `Ctrl+Shift+N` |
 | Look up the selected word | `D` |
 | Search (library / book) | `Ctrl+F` |
-| Bigger / smaller / reset text | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` |
+| Back to where a link, a search or the contents was followed from / there again | `Alt+←` / `Alt+→`, or the buttons at the side of the mouse |
+| Bigger / smaller / reset: text, or the pages of a PDF or a comic | `Ctrl+=` / `Ctrl+-` / `Ctrl+0`, or `Ctrl` and the wheel |
 | Go to the start / end | `Home` / `End` |
 | Full screen | `F11` (`Esc` to leave) |
 | Add books / new collection / Settings | `Ctrl+O` / `Ctrl+N` / `Ctrl+,` |
