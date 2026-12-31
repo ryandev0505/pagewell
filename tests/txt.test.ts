@@ -198,9 +198,12 @@ describe('the chapters of web novels', () => {
     for (const headings of [
       ['第一章雪夜歸人', '第二章斷劍', '第三章「燈市」——求月票！', '第四章你是誰？', '第五章（上）', '第五章（下）'],
       ['第1章雪夜歸人', '第2章斷劍', '第4章驛站', '第5章故人來'],
+      ['第一章已死之人', '第二章明日之星', '第三章送上門來', '第四章今晚的月色', '第五章開始'],
       ['【第一章】雪夜歸人', '【第二章】斷劍', '【第三章】'],
       ['[第001章]雪夜归人', '[第002章]断剑'],
       ['正文 第一章 雪夜歸人', '正文 第二章 斷劍', '正文第三章驛站', '正文第四章故人來'],
+      ['第1章雪夜歸人（1）', '第1章雪夜歸人（2）', '第2章斷劍（1）', '第2章斷劍（2）'],
+      ['第一章總則', '第一節通則', '第二節附則', '第二章罰則', '第一節通則', '第二節附則'],
       ['第一百九十九章雪夜歸人', '第二○○章斷劍', '第二○一章 驛站'],
       ['楔子', '第一章雪夜歸人', '第二章斷劍', '番外一 阿福的一天', '番外：很久以後', '番外結婚', '番外明月夜', '後記']
     ]) {
@@ -255,6 +258,43 @@ describe('the chapters of web novels', () => {
     }
   })
 
+  it('takes what an author tells the readers for none, in a book whose chapters are only numbered too', () => {
+    const notes = { 3: ['第四章送上，求月票！', '第五章晚點更新'], 5: ['第一節車廂裡沒有人', '第二節車廂也是'], 6: ['第一回見到他是在冬天', 'Chapter 11 of the regulations says so'] }
+    for (const form of [(n: number) => `${n}、${n}號`, (n: number) => `00${n} 斷劍`, (n: number) => `${'一二三四五六七八九'[n - 1]}、斷劍`, (n: number) => `第${n}章斷劍`, (n: number) => `第${n}章 斷劍`]) {
+      const headings = Array.from({ length: 9 }, (_, i) => form(i + 1))
+      const found = titlesOf(novel(headings, notes))
+      expect(found.filter((title) => !title.startsWith('Chapter 11')), headings[0]).toEqual(headings)
+    }
+  })
+
+  it('counts chapters anew in each volume, one of them missing or its title like what an author says', () => {
+    const chapters = (titles: Record<number, string> = {}, missing = 0): string[] =>
+      ['雪夜歸人', '斷劍', '驛站', '故人來', '燈市', '北行'].flatMap((name, i) => (i + 1 === missing ? [] : [`第${'一二三四五六'[i]}章${titles[i + 1] ?? name}`]))
+    const volume = (n: number, list: string[]): string[] => [`第${'一二三'[n - 1]}卷 ${n}`, ...list]
+    for (const [second, last] of [
+      [chapters({}, 2), chapters()],
+      [chapters({ 2: '明天會更好' }), chapters({ 6: '結束了' })],
+      [chapters({ 1: '送上門來', 2: '寫完的信' }, 3), chapters({}, 2)]
+    ]) {
+      const headings = [...volume(1, chapters()), ...volume(2, second), ...volume(3, last)]
+      expect(titlesOf(novel(headings))).toEqual(headings)
+    }
+    // without the volumes' titles, and at the top of the book
+    const headings = [...chapters({}, 2), ...chapters({ 6: '結束了' })]
+    expect(titlesOf(novel(headings))).toEqual(headings)
+    // ...and what an author does say, of a chapter that comes or has been, is still none
+    const notes = { 1: ['第三章明天會有'], 2: ['第三章寫完了', '第四章晚點更新'], 5: ['第六章結束了，明天開始新的一卷'] }
+    expect(titlesOf(novel(chapters(), notes))).toEqual(chapters())
+  })
+
+  it('takes a volume’s title run on only right over a chapter’s, and 番外 only with a text of its own', () => {
+    const headings = ['第一卷青石鎮', '第一章雪夜歸人', '第二章斷劍', '第二卷長安', '第三章驛站', '第四章故人來', '番外結婚']
+    const [text] = [novel(headings.filter((h) => !h.includes('卷'))).replace('第一章', '第一卷青石鎮\n第一章').replace('第三章', '第二卷長安\n\n第三章')]
+    expect(titlesOf(text)).toEqual(headings)
+    const told = text.replace(/\n(第二章斷劍)/, '\n第一部電影上映時他才六歲\n番外不收費\n$1').replace(/\n(第四章故人來)/, '\n第二部戲裡沒有他\n第三卷明天開始！\n$1')
+    expect(titlesOf(told)).toEqual(headings)
+  })
+
   it('takes no list, date or number in the text for a chapter', () => {
     const chapters = ['第一章 雪夜歸人', '第二章 斷劍', '第三章 驛站', '第四章 故人來']
     const list = ['1. 米', '2. 鹽', '3. 燈油']
@@ -287,6 +327,14 @@ describe('the chapters of web novels', () => {
     const text = volumes.map((volume) => `${volume}\n${novel(chapters)}`).join('\n')
     expect(titlesOf(text)).toEqual([volumes[0], ...chapters, volumes[1], ...chapters])
     expect(titlesOf(`《青禾行》\n作者：雪落無聲\n${text}`)).toEqual([volumes[0], ...chapters, volumes[1], ...chapters])
+  })
+
+  it('takes a title that is said again under itself once, and keeps both lines', () => {
+    for (const headings of [['第一章 雪夜歸人', '第二章 斷劍', '第三章 驛站'], ['第一章雪夜歸人', '第二章斷劍', '第三章驛站'], ['1. 雪夜歸人', '2. 斷劍', '3. 驛站']]) {
+      const chapters = splitChapters(novel(headings).replace(/^([第\d].*)$/gmu, '$1\n\n$1'), { bookTitle: '書', partLabel })
+      expect(chapters.map((c) => c.title)).toEqual(headings)
+      expect(chapters.map((c) => c.paragraphs[0])).toEqual(headings)
+    }
   })
 
   it('leaves a list of contents whole, for the chapters it names', () => {
