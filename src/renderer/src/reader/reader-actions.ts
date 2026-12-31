@@ -34,8 +34,8 @@ function chineseVoice(): string {
 function bookLanguage(): string {
   const lang = useReader.getState().book?.language ?? ''
   if (/^zh/i.test(lang)) return chineseVoice()
-  if (lang) return lang
-  return getLanguage() === 'en' ? 'en-US' : chineseVoice()
+  // (what a Chinese voice is to read has Chinese in it, and has one already: speak)
+  return lang || 'en-US'
 }
 
 function pickVoice(lang: string): SpeechSynthesisVoice | undefined {
