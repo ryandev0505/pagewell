@@ -18,6 +18,7 @@ const BODY = `<p class="first"><span class="cap">O</span>nce more the <i>Pequod<
 <header>upper</header><footer>lower</footer><div>inward<hr/>bound</div><p>Fair<script>var fairweather = 1</script> weather.</p><noscript>No engine aboard.</noscript>
 <p id="notes">The whale<a href="#n1"><sup>12</sup></a> was seen, as page <a href="#n2">40</a> of the log has it.</p>
 <p>A gull was there, the gull<a href="#n3"><sup>3</sup></a> was seen, and the gull was gone.</p>
+<p><span class="cap"> <img alt="N" src="n.png"/></span>OT all the crew came back. <img alt="A" src="a.png"/> Dutchman did.</p>
 <table><tr><td>Monday</td><td>calm seas</td></tr><tr><td>Tuesday</td><td>a gale</td></tr></table>`
 
 // As Project Gutenberg's 紅樓夢 has it, in both sets of characters; and as a Simplified book does
@@ -81,12 +82,19 @@ test('finds what is typed, whatever stands among the words in the file, and goes
       // the mark of a note is no word between two others; a number that is a link can be
       ['whale was seen', 'whale was seen'],
       ['page 40 of', 'page 40 of'],
-      ['ㄏㄨㄚ', 'ㄏㄨㄚ']
+      ['ㄏㄨㄚ', 'ㄏㄨㄚ'],
+      // the first letter of a chapter, drawn as a picture
+      ['not all the crew', 'NOT all the crew']
     ]) {
       expect(await marked(typed), typed).toEqual([found])
     }
+    // (its place is that of the text after the picture, as it is for a search without the letter)
+    const place = (): Promise<string[]> => reader.evaluate(() => (window as any).__folioReader.useReader.getState().searchResults.map((r: any) => r.location))
+    const withLetter = await place()
+    expect(await marked('ot all the crew')).toEqual(['OT all the crew'])
+    expect(await place()).toEqual(withLetter)
     // what the page doesn't show is not found, nor words of two paragraphs as one
-    for (const typed of ['secret harbour', 'one paragraph', 'upperlower', 'inwardbound']) expect(await marked(typed), typed).toEqual([])
+    for (const typed of ['secret harbour', 'one paragraph', 'upperlower', 'inwardbound', 'a dutchman']) expect(await marked(typed), typed).toEqual([])
     // (in the order they stand in, with a note's mark in the way or without)
     expect(await marked('gull was')).toHaveLength(3)
     const order = await reader.evaluate(() => (window as any).__folioReader.useReader.getState().searchResults.map((r: any) => r.excerpt.slice(r.matchIndex + r.matchLength).trim().split(/\W/)[0]))

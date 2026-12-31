@@ -4,6 +4,7 @@
 
 import { excerptOf, placesOf } from '../../lib/search-match'
 import { markNoteLinks, NOTE_MARK_ATTR } from './notes'
+import { pictureInitial } from './picture-initials'
 
 /** A chapter to look through, in a document of its own. */
 export interface SearchedChapter {
@@ -74,6 +75,16 @@ function* runsOf(root: Node): Generator<Run> {
       if (name === 'br') for (const r of [run, unmarked]) r.text += '\n'
       // (a rule stands between two paragraphs, though neither is marked as one)
       if (name === 'hr') block = undefined
+      if (name === 'img') {
+        // (the first letter of a chapter, drawn as a picture: in the text, but in no node of it)
+        const own = (node as Element).closest(BLOCK)
+        const letter = pictureInitial(node as Element, (text) => text.parentElement?.closest(BLOCK) === own, () => (own === block ? run.text : ''))
+        if (letter) {
+          if (own !== block) yield* ended()
+          block = own
+          for (const r of [run, unmarked]) r.text += letter
+        }
+      }
       continue
     }
     const el = node.parentElement
@@ -128,12 +139,14 @@ export class ShownText {
       const places = new Map(placesOf(run.text, query, oneForm))
       if (asShown) for (const [start, end] of placesOf(asShown(run.text), query, oneForm)) places.set(start, end)
       for (const [start, end] of [...places].sort(([a], [b]) => a - b)) {
-        // the nodes its first and its last letter are in
+        // the nodes its first and its last letter are in, but for a letter that is a picture
         let last = run.nodes.length - 1
-        while (run.starts[last] >= end) last--
+        while (last > 0 && run.starts[last] >= end) last--
         let first = last
-        while (run.starts[first] > start) first--
-        holding.push({ run, start, end, first, last })
+        while (first > 0 && run.starts[first] > start) first--
+        const after = (i: number): number => run.starts[i] + run.nodes[i].length
+        if (first < last && start >= after(first)) first++
+        if (end > run.starts[first] && start < after(last)) holding.push({ run, start, end, first, last })
       }
     }
     if (!holding.length) return []
@@ -150,8 +163,8 @@ export class ShownText {
       if (!within(place).every((el) => shown.has(el))) continue
       const { run, start, end, first, last } = place
       const range = doc.createRange()
-      range.setStart(run.nodes[first], start - run.starts[first])
-      range.setEnd(run.nodes[last], end - run.starts[last])
+      range.setStart(run.nodes[first], Math.max(0, start - run.starts[first]))
+      range.setEnd(run.nodes[last], Math.min(run.nodes[last].length, end - run.starts[last]))
       const cfi = chapter.cfiFromRange(range)
       // (one paragraph, with its notes' marks and without: quoted without)
       found.set(cfi, { cfi, ...excerptOf(run.text, start, end) })
