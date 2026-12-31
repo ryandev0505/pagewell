@@ -859,5 +859,25 @@ test.describe.serial('Pagewell, keys and clicks that act on what they should', (
     await expect(reader.locator('.jump-btn')).toHaveCount(0)
     await reader.close()
   })
+
+  test('a page of the library opens at its top, however far down the last one was', async () => {
+    const { app, library } = ctx
+    const bounds = await app.evaluate(({ BrowserWindow }, id) => {
+      const window = BrowserWindow.fromId(id)!
+      const was = window.getBounds()
+      window.setBounds({ width: 760, height: 500 })
+      return was
+    }, await (await app.browserWindow(library)).evaluate((window) => window.id))
+    const down = (): Promise<number> => library.evaluate(() => document.querySelector('.lib-content')!.scrollTop)
+    await library.click('nav >> text="首頁"')
+    await expect.poll(() => library.evaluate(() => window.innerHeight)).toBeLessThan(560)
+    await library.evaluate(() => document.querySelector('.lib-content')!.scrollTo(0, 150))
+    await expect.poll(down).toBe(150)
+    // (the sidebar has only its icons at this size)
+    await library.keyboard.press('Control+,')
+    await expect(library.locator('.page-title')).toHaveText('設定')
+    expect(await down()).toBe(0)
+    await (await app.browserWindow(library)).evaluate((window, was) => window.setBounds(was), bounds)
+  })
 })
 
