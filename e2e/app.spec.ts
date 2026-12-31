@@ -1179,6 +1179,24 @@ test.describe.serial('Pagewell', () => {
     })
     await reader.click('.sel-color >> nth=0')
     await expect.poll(async () => (await readerState(reader)).data.annotations.map((a: any) => a.text)).toEqual(['東勝神洲'])
+
+    // the book's author is in the characters of the page too, as its title is: on a quote card,
+    // over its contents, and in its exported notes
+    const { id, author } = await bookByTitle('西游记')
+    await library.evaluate((book) => window.folio.updateBook(book, { author: '吴承恩' }), id)
+    await reader.evaluate(() => (window as any).__folioReader.useReader.setState({ cardDraft: { id: 1, quote: '東勝神洲' } }))
+    await expect(reader.locator('.card-dialog .qc-head')).toHaveText('《西遊記》　吳承恩')
+    await reader.keyboard.press('Escape')
+    await reader.click('button[aria-label="目錄"]')
+    await expect(reader.locator('.panel-book')).toHaveText('西遊記吳承恩')
+    await reader.keyboard.press('Escape')
+    await reader.locator('.tb-btn[aria-label="筆記與書籤"]').click()
+    await reader.locator('.notes-export').click()
+    await reader.locator('[role=menuitem]', { hasText: '複製為純文字' }).click()
+    await expect.poll(() => app.evaluate(() => (globalThis as { __pagewellClipboard?: string }).__pagewellClipboard)).toContain('西遊記\n吳承恩')
+    await reader.locator('.tb-btn[aria-label="筆記與書籤"]').click()
+    await library.evaluate(([book, was]) => window.folio.updateBook(book, { author: was }), [id, author] as const)
+
     await reader.click('button[aria-label="閱讀設定"]')
     const pane = reader.locator('.reading-pane')
     await expect(pane.locator('.rp-chinese')).toBeVisible()

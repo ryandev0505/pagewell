@@ -138,7 +138,8 @@ export function TocPanel({ anchorRef }: { anchorRef: RefObject<HTMLElement | nul
   const toc = useReader((s) => s.toc)
   const kind = useReader((s) => s.engineKind)
   const currentId = useReader((s) => s.relocation?.chapterId)
-  const book = useReader((s) => s.book)
+  const title = useReader((s) => s.shownTitle)
+  const author = useReader((s) => s.shownAuthor)
   useReader((s) => s.relocation) // re-render when page numbers update
   const initialTab = useReader((s) => s.tocTab)
   const [tab, setTab] = useState<Tab>(kind === 'pdf' && (!toc.length || initialTab === 'thumbs') ? 'thumbs' : 'toc')
@@ -167,8 +168,8 @@ export function TocPanel({ anchorRef }: { anchorRef: RefObject<HTMLElement | nul
     >
       <div className="panel-head">
         <div className="panel-book">
-          <div className="panel-book-title">{book?.title}</div>
-          {book?.author && <div className="panel-book-author">{book.author}</div>}
+          <div className="panel-book-title">{title}</div>
+          {author && <div className="panel-book-author">{author}</div>}
         </div>
         {tabs.length > 1 && (
           <div className="segmented panel-tabs">

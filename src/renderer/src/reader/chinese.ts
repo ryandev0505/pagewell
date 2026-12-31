@@ -189,6 +189,20 @@ export function loadDisplayConverter(display: {
   return Promise.resolve(null)
 }
 
+/**
+ * A surname, before one or two characters more, that Traditional writes as Simplified does, and
+ * that a converter of text takes for a word: 余华 is 余華, and not 餘華.
+ */
+const SAME_SURNAME = /(?<!\p{Script=Han})([余范于郁岳涂游朴干])(?=\p{Script=Han}{1,2}(?:[主选選][编編]|[编編]?[著译譯]|[编編撰绘繪注校等文图圖])?(?!\p{Script=Han})|[·・‧•])/u
+
+/** An author's name (or several) in the characters a book is shown in. */
+export function convertName(name: string, convert: Convert): string {
+  return name
+    .split(SAME_SURNAME)
+    .map((part, i) => (i % 2 ? part : convert(part)))
+    .join('')
+}
+
 /** What a book's opening sections showed of its Chinese. */
 export interface BookChinese {
   /** the text is Chinese */

@@ -29,6 +29,7 @@ export function CardComposer({ draft }: { draft: CardDraft }): React.JSX.Element
   const language = useAppStore((s) => s.settings.language)
   const book = useReader((s) => s.book)
   const shownTitle = useReader((s) => s.shownTitle)
+  const shownAuthor = useReader((s) => s.shownAuthor)
   const verticalBook = useReader((s) => !!s.data.chinese?.vertical)
   const script = usePageScript()
   const cjk = HAN.test(draft.quote)
@@ -61,7 +62,7 @@ export function CardComposer({ draft }: { draft: CardDraft }): React.JSX.Element
     quote,
     note: showNote && draft.note?.trim() ? clampText(draft.note, MAX_NOTE_LENGTH) : undefined,
     title: shownTitle || book?.title || '',
-    author: book?.author || undefined,
+    author: shownAuthor || book?.author || undefined,
     paper,
     dark,
     typeStyle,

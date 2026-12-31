@@ -8,15 +8,15 @@ import { useReader } from './reader-store'
 
 /** Saves this book's highlights and notes to a file the reader names, or copies them. */
 async function exportBookNotes(format: NotesFormat, to: 'file' | 'clipboard', t: Translate): Promise<void> {
-  const { book, shownTitle, data } = useReader.getState()
+  const { book, shownTitle, shownAuthor, data } = useReader.getState()
   if (!book) return
   if (!data.annotations.length) {
     showToast(t('exportNothing'))
     return
   }
-  // the title as shown (in Traditional when the book is shown so), like its quotes
+  // the title and the author as shown (in Traditional when the book is shown so), like its quotes
   const title = shownTitle || book.title
-  const text = bookNotes({ title, author: book.author, annotations: data.annotations }, useAppStore.getState().settings.language, format)
+  const text = bookNotes({ title, author: shownAuthor || book.author, annotations: data.annotations }, useAppStore.getState().settings.language, format)
   let failure: SaveFailure = 'other'
   try {
     if (to === 'clipboard') {

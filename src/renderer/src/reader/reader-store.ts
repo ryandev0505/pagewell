@@ -93,8 +93,9 @@ interface ReaderState {
   mixedBook: boolean
   /** the other characters the book is offered in, once: in Traditional, or in Simplified */
   conversionPrompt: 'traditional' | 'simplified' | null
-  /** the book's title as shown: in the other characters when the book is */
+  /** the book's title and its author as shown: in the other characters when the book is */
   shownTitle: string
+  shownAuthor: string
   /** the passage being made into a quote card */
   cardDraft: CardDraft | null
   /** the highlights and bookmarks not found while a chapter that may hold them can't be read, by id */
@@ -147,6 +148,7 @@ export const useReader = create<ReaderState>(() => ({
   mixedBook: false,
   conversionPrompt: null,
   shownTitle: '',
+  shownAuthor: '',
   cardDraft: null,
   unread: new Set(),
   jump: null,

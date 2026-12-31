@@ -44,6 +44,7 @@ export function Toolbar({ refs, title, bookmarked, onHoverChange }: ToolbarProps
   const pressedHidden = useRef(false)
   const ready = useReader((s) => s.status === 'ready')
   const book = useReader((s) => s.book)
+  const author = useReader((s) => s.shownAuthor)
   // reading aloud: a book read on and on, or a PDF's page
   const speakingPdf = useReader((s) => s.engineKind === 'pdf' && s.speaking)
   const readingAloud = useReadAloud((s) => s.phase !== 'off')
@@ -51,8 +52,8 @@ export function Toolbar({ refs, title, bookmarked, onHoverChange }: ToolbarProps
 
   const more = (el: HTMLElement): void => {
     if (!book) return
-    // the title as shown (in Traditional when the book is shown so)
-    const text = book.author ? `${title}${t('listSeparator')}${book.author}` : title
+    // the title and the author as shown (in Traditional when the book is shown so)
+    const text = author ? `${title}${t('listSeparator')}${author}` : title
     openMenuBelow(el, [
       {
         label: t('copyBookTitle'),

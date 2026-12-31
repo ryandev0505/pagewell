@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { stripSoftHyphens } from '../src/renderer/src/reader/engine/hyphenation'
 import {
+  convertName,
   cornerQuotes,
   curlyQuotes,
   tidyCjkSpaces,
@@ -10,6 +11,7 @@ import {
   fullWidthPunctuation,
   isChineseText,
   lengthKeeping,
+  loadDisplayConverter,
   loadOneForm,
   loadSimplified,
   loadSimplifiedDisplay,
@@ -212,6 +214,35 @@ describe('Simplified books shown in Traditional', () => {
     expect(looksMixed(TRADITIONAL, toTraditional)).toBe(false)
     // it is set in the Traditional faces
     expect(shownScript({ chinese: true, simplified: true, mixed: true }, undefined, 'zh-TW')).toBe('hant')
+  })
+
+  it('converts an author’s name, but for a surname Traditional writes the same', async () => {
+    const convert = (await loadDisplayConverter({ traditional: true, taiwanTerms: true, simplified: false, mainlandTerms: false }))!
+    const names = {
+      雪落无声: '雪落無聲',
+      钱钟书: '錢鍾書',
+      // (OpenCC takes these surnames for words: 剩餘, 規範, 於是, 旅遊, 憂鬱, 乾淨)
+      余华: '余華',
+      余秋雨: '余秋雨',
+      范小青: '范小青',
+      于是之: '于是之',
+      游国恩: '游國恩',
+      郁达夫: '郁達夫',
+      干宝: '干寶',
+      '莫言、余华 著': '莫言、余華 著',
+      '[清]范寅；岳南': '[清]范寅；岳南',
+      余秋雨著: '余秋雨著',
+      游国恩等: '游國恩等',
+      余华主编: '余華主編',
+      '范·戴克': '范·戴克',
+      // a pen name that is words is no name with a surname
+      游戏人生: '遊戲人生',
+      'Lewis Carroll': 'Lewis Carroll',
+      '': ''
+    }
+    expect(Object.fromEntries(Object.keys(names).map((name) => [name, convertName(name, convert)]))).toEqual(names)
+    const simplify = (await loadDisplayConverter({ traditional: false, taiwanTerms: false, simplified: true, mainlandTerms: true }))!
+    expect(['余華', '吳承恩'].map((name) => convertName(name, simplify))).toEqual(['余华', '吴承恩'])
   })
 
   it('uses Taiwan terms only where they keep the length', async () => {

@@ -12,7 +12,7 @@ import { txtToEpub } from '../lib/txt'
 import { mobiToEpub, OTHER_KINDLE } from '../lib/mobi'
 import { comicMetadata, comicToEpub } from '../lib/comic'
 import { fb2ToEpub } from '../lib/fb2'
-import { isChineseText, loadDisplayConverter, loadSimplified, loadTraditional, looksMixed, looksSimplified, looksTraditional, offeredConversion } from './chinese'
+import { convertName, isChineseText, loadDisplayConverter, loadSimplified, loadTraditional, looksMixed, looksSimplified, looksTraditional, offeredConversion } from './chinese'
 import '../styles/reader.css'
 import { CardComposer } from './CardComposer'
 import { ReadingPane } from './ReadingPane'
@@ -940,21 +940,24 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
     })
   }, [engSettings, theme, status])
 
-  // A book shown in the other characters has its title shown in them too.
+  // A book shown in the other characters has its title and its author shown in them too.
   const { traditional, taiwanTerms, simplified, mainlandTerms } = engSettings
   const title = book?.title ?? ''
+  const author = book?.author ?? ''
   useEffect(() => {
     let live = true
-    void loadDisplayConverter({ traditional, taiwanTerms, simplified, mainlandTerms }).then((convert) => {
+    // (a name has no terms in it: 布尔加科夫 isn't a boolean, 布林)
+    const names = loadDisplayConverter({ traditional, taiwanTerms: false, simplified, mainlandTerms: false })
+    void Promise.all([loadDisplayConverter({ traditional, taiwanTerms, simplified, mainlandTerms }), names]).then(([convert, convertNames]) => {
       if (!live) return
       const shown = convert ? convert(title) : title
-      useReader.setState({ shownTitle: shown })
+      useReader.setState({ shownTitle: shown, shownAuthor: convertNames ? convertName(author, convertNames) : author })
       if (shown) document.title = shown
     })
     return () => {
       live = false
     }
-  }, [title, traditional, taiwanTerms, simplified, mainlandTerms])
+  }, [title, author, traditional, taiwanTerms, simplified, mainlandTerms])
 
   // Theme → chrome colours + native caption buttons.
   useEffect(() => {
