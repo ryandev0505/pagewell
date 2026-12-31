@@ -1,4 +1,7 @@
 import { expect, Page, test } from '@playwright/test'
+import JSZip from 'jszip'
+import { writeFileSync } from 'fs'
+import { join } from 'path'
 import { importFixtures, launchApp, Launched, openReader, selectWords } from './launch'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -1041,6 +1044,33 @@ test.describe.serial('Pagewell read aloud', () => {
     expect(poems).toContain('那河畔的金柳，是夕陽中的新娘，波光裡的艷影，在我的心頭蕩漾')
     // lines that end in marks are read as they were
     expect(poems.join('')).not.toMatch(/[。；，]，/)
+  })
+
+  test('the first letter of a chapter, a picture, is read with its word; no other picture is', async () => {
+    const letter = (alt: string): string => `<span style="float: left"> <img alt="${alt}" src="letter.svg"/></span>`
+    const body = `<h2>CHAPTER II.</h2><p>${letter('M')}R. BENNET was among the earliest. He came.</p><p>${letter('“I')} hope, my dear, all is well.</p>
+      <p><img alt="A" src="letter.svg"/></p><p>Few came with <img alt="a crown" src="letter.svg"/> crowns <img alt="B" src="letter.svg"/> on.</p>
+      <p><img alt="T" aria-hidden="true" src="letter.svg"/>HE end.</p>`
+    const zip = new JSZip()
+    zip.file('mimetype', 'application/epub+zip', { compression: 'STORE' })
+    zip.file('META-INF/container.xml', '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="p.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
+    zip.file('letter.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40"/></svg>')
+    zip.file('a.xhtml', `<html xmlns="http://www.w3.org/1999/xhtml"><head><title>a</title></head><body>${body}</body></html>`)
+    zip.file('nav.xhtml', '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><body><nav epub:type="toc"><ol><li><a href="a.xhtml">A</a></li></ol></nav></body></html>')
+    zip.file('p.opf', '<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="i"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="i">initials</dc:identifier><dc:title>Pictured Initials</dc:title><dc:language>en</dc:language></metadata><manifest><item id="a" href="a.xhtml" media-type="application/xhtml+xml"/><item id="s" href="letter.svg" media-type="image/svg+xml"/><item id="n" href="nav.xhtml" properties="nav" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="a"/></spine></package>')
+    const file = join(ctx.userData, 'initials.epub')
+    writeFileSync(file, await zip.generateAsync({ type: 'nodebuffer' }))
+    await ctx.library.evaluate((f) => window.folio.importFiles([f]), file)
+    await expect.poll(() => ctx.library.evaluate(async () => (await window.folio.getLibrary()).books.map((b) => b.title))).toContain('Pictured Initials')
+    const reader = await openBook('Pictured Initials', { msPerChar: 15 })
+    await reader.keyboard.press('Control+Shift+U')
+    await expect.poll(async () => (await aloud(reader)).sentence?.text).toBe('MR. BENNET was among the earliest.')
+    // the sentence is marked on the page
+    await expect.poll(() => markInView(reader)).toBe(true)
+    await expect.poll(async () => (await aloud(reader)).phase, { timeout: 30_000 }).toBe('off')
+    const spoken: string = (await aloud(reader)).spoken.map((s: any) => s.text).join(' ')
+    expect(spoken).toContain('“I hope, my dear, all is well. Few came with crowns on. HE end.')
+    await reader.close()
   })
 
   test('a scrolled page scrolls with the voice', async () => {
