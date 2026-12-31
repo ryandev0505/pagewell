@@ -75,7 +75,7 @@ import {
   TypeStyleId,
   Typography
 } from '../shared/types'
-import { type MarkAnchors, withAnchors } from '../shared/anchors'
+import { type MarkAnchors, withAnchors, withPlaces } from '../shared/anchors'
 import { storedFontKey } from '../shared/font-name'
 import { isLanguage } from '../shared/language'
 import { PAPERS, TYPE_STYLE_TYPOGRAPHY, TYPE_STYLES } from '../shared/reader-themes'
@@ -2464,16 +2464,19 @@ export class LibraryStore {
 
   /**
    * Where a window found the words of a book's highlights and bookmarks, put onto them as they
-   * are here by now: another PC's may have been taken in since. No change the reader made, so
-   * the data isn't changed later for it (dataChangedAt). Undefined when it is nothing new.
+   * are here by now: another PC's may have been taken in since. And where the place it was left
+   * at is, when that has another CFI: the reader went there when they did (placeAt). No change the
+   * reader made, so the data isn't changed later for it (dataChangedAt). Undefined when it is
+   * nothing new.
    */
   saveAnchors(id: string, anchors: MarkAnchors): BookData | undefined {
     if (!this.getBook(id)) return undefined
     const data = this.getBookData(id)
     const annotations = withAnchors(data.annotations, anchors.annotations)
     const bookmarks = withAnchors(data.bookmarks, anchors.bookmarks)
-    if (annotations === data.annotations && bookmarks === data.bookmarks) return undefined
-    const next = { ...data, annotations, bookmarks }
+    const placed = withPlaces(data, anchors.places)
+    if (annotations === data.annotations && bookmarks === data.bookmarks && placed === data) return undefined
+    const next = { ...placed, annotations, bookmarks }
     this.bookData.set(id, next)
     this.scheduleDataSave(id)
     return next

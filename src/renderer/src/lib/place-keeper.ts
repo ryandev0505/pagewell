@@ -45,6 +45,12 @@ export class PlaceKeeper {
     this.withdraw()
   }
 
+  /** The place the book opens at has another CFI now, for the same words (lib/txt-places.ts): it is gone nowhere. */
+  moved(was: string | undefined, location: string | undefined): void {
+    if (this.sent.location === was) this.sent = { ...this.sent, location }
+    if (this.kept.location === was) this.kept = { ...this.kept, location }
+  }
+
   /**
    * Whether another PC's place has come, and the window has gone nowhere since: laid out anew at
    * the place it was left at (its size changes, or the type's), paused, or closed there, it doesn't

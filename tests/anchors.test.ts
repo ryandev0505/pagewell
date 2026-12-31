@@ -80,6 +80,19 @@ describe('in the library', () => {
     expect(new LibraryStore(join(dir, 'library'), 'en').getBookData(id)).toEqual(data)
   })
 
+  it('is put to the place the book was left at too, and where reading aloud was; it was gone to when it was', () => {
+    store.saveBookData(id, { location: 'first page', progress: 0 })
+    store.saveBookData(id, { location: 'left here', readAloud: 'read here', progress: 0.4 })
+    const { placeAt } = store.getBookData(id)
+    expect(placeAt).toBeGreaterThan(0)
+    const none = { annotations: [], bookmarks: [] }
+    const places = [{ was: 'left here', cfi: 'left there' }, { was: 'read here', cfi: 'read there' }]
+    expect(store.saveAnchors(id, markAnchors({ ...none, places }))).toMatchObject({ location: 'left there', readAloud: 'read there', progress: 0.4, placeAt })
+    // the reader has gone on meanwhile, or there is nothing to put: as it was
+    expect(store.saveAnchors(id, { ...none, places })).toBeUndefined()
+    expect(markAnchors({ ...none, places: [{ was: 1, cfi: 'x' }, { was: 'left there' }, null] })).toEqual(none)
+  })
+
   it('changes nothing, and writes nothing, when it is nothing new', () => {
     store.saveBookData(id, { annotations: [mark('h', { quote, anchoredIn: 'f/4' })] })
     store.flushBookData(id)
