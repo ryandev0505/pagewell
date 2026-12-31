@@ -422,6 +422,22 @@ export function updateAnnotation(id: string, patch: Partial<Annotation>): void {
   setAnnotations(list)
 }
 
+/**
+ * Saves what was typed in the editor of a highlight's note, over the note it `opened` with. What
+ * another PC or window has made of the note since stays: as it is when nothing was typed, and
+ * else after what was. `closing`: the window closes on the editor, and nobody said it was done.
+ * An empty box then takes no note away.
+ */
+export function saveNote(id: string, typed: string, opened: string, closing = false): void {
+  const text = typed.trim()
+  const annotation = useReader.getState().data.annotations.find((a) => a.id === id)
+  if (!annotation || text === opened.trim() || (closing && !text)) return
+  const now = annotation.note ?? ''
+  const theirs = now === opened || text.includes(now) ? '' : now
+  const note = [text, theirs].filter(Boolean).join('\n\n')
+  if (note !== now) updateAnnotation(id, { note: note || undefined })
+}
+
 export function removeAnnotation(id: string): void {
   setAnnotations(
     useReader.getState().data.annotations.filter((a) => a.id !== id),

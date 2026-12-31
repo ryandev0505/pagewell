@@ -322,6 +322,60 @@ test.describe('The place saved as a window closes', () => {
     expect(onDisk(id).annotations.map((a: { id: string }) => a.id)).toEqual(['last'])
   })
 
+  test.describe('a note being typed', () => {
+    const highlight = (id: string, more: Record<string, unknown> = {}): any => ({ id, color: 'yellow', cfi: 'epubcfi(/6/4!/4/2,/1:0,/1:4)', text: id, createdAt: 1, updatedAt: 1, ...more })
+    const notes = (id: string): Record<string, string | undefined> => Object.fromEntries((onDisk(id).annotations ?? []).map((a: any) => [a.id, a.note]))
+    /** The book open with these highlights, and the note of the first being written. */
+    async function editing(id: string, ...annotations: any[]): Promise<Page> {
+      await ctx.library.evaluate(([book, list]) => window.folio.saveBookData(book, { annotations: list }), [id, annotations] as const)
+      await expect.poll(() => Object.keys(notes(id))).toEqual(annotations.map((a) => a.id))
+      const reader = await open('Wonderland')
+      await reader.evaluate((first) => (window as any).__folioReader.useReader.setState({ noteEditor: { id: first, rect: new DOMRect(300, 200, 40, 20) } }), annotations[0].id)
+      await expect(reader.locator('.note-editor textarea')).toBeFocused()
+      return reader
+    }
+
+    test('is kept when the window closes', async () => {
+      const id = await bookId('Wonderland')
+      const reader = await editing(id, highlight('new'), highlight('other', { note: 'as it was' }))
+      await reader.keyboard.type('half a thought')
+      await closeWindow(reader, id)
+      expect(notes(id)).toEqual({ new: 'half a thought', other: 'as it was' })
+    })
+
+    test('is kept with what another PC wrote in the moment before', async () => {
+      const id = await bookId('Wonderland')
+      const reader = await editing(id, highlight('mine'))
+      await reader.keyboard.type('half a thought')
+      writeFileSync(join(folder, 'data', `${id}.json`), JSON.stringify({ ...onDisk(id), annotations: [highlight('mine'), highlight('theirs', { note: 'from the other PC' })] }))
+      await closeWindow(reader, id)
+      expect(notes(id)).toEqual({ mine: 'half a thought', theirs: 'from the other PC' })
+    })
+
+    test('takes no note away when the window closes on an empty box, or on one nothing was typed in', async () => {
+      const id = await bookId('Wonderland')
+      const emptied = await editing(id, highlight('mine', { note: 'as it was' }))
+      await emptied.keyboard.press('Control+A')
+      await emptied.keyboard.press('Delete')
+      await closeWindow(emptied, id)
+      expect(notes(id)).toEqual({ mine: 'as it was' })
+      const untouched = await editing(id, highlight('mine', { note: 'as it was' }))
+      writeFileSync(join(folder, 'data', `${id}.json`), JSON.stringify({ ...onDisk(id), annotations: [highlight('mine', { note: 'changed on the other PC', updatedAt: 2 })] }))
+      await expect.poll(() => untouched.evaluate(() => (window as any).__folioReader.useReader.getState().data.annotations[0].note)).toBe('changed on the other PC')
+      await closeWindow(untouched, id)
+      expect(notes(id)).toEqual({ mine: 'changed on the other PC' })
+    })
+
+    test('is kept when the app quits', async () => {
+      const id = await bookId('Wonderland')
+      const reader = await editing(id, highlight('new'))
+      await reader.keyboard.type('half a thought')
+      await ctx.app.close()
+      expect(notes(id)).toEqual({ new: 'half a thought' })
+      ctx = await launchApp(ctx.userData)
+    })
+  })
+
   test('an audiobook: a paused player doesn’t take back the place listened to on another PC; one moved is saved', async () => {
     const id = await bookId('tone-audiobook')
     const seek = (player: Page, to: number): Promise<void> =>

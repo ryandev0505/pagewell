@@ -397,3 +397,48 @@ describe('anchorMarks', () => {
     expect(annotations().a).toMatchObject({ cfi: cfi(5), earlierCfi: cfi(1) })
   })
 })
+
+describe('the note typed in a highlight’s editor', () => {
+  /** What is kept of the note of `a` when `typed` stands in the editor, opened on `opened`, and the note is `now`. */
+  const kept = (typed: string, opened: string | undefined, now: string | undefined, closing = false): string | undefined => {
+    open({ annotations: [mark('a', { note: now }), mark('b', { note: 'another' })] })
+    store.saveNote('a', typed, opened ?? '', closing)
+    const { a, b } = Object.fromEntries(useReader.getState().data.annotations.map((x) => [x.id, x]))
+    expect(b).toEqual(mark('b', { note: 'another' }))
+    // (an edit only where there is one: libraries are merged by when that was)
+    expect(a.updatedAt > 1).toBe(a.note !== now)
+    return a.note
+  }
+
+  it('is the highlight’s note, and an empty box is none', () => {
+    expect(kept(' a thought\n', undefined, undefined)).toBe('a thought')
+    expect(kept('a thought, and more', 'a thought', 'a thought')).toBe('a thought, and more')
+    expect(kept(' ', 'a thought', 'a thought')).toBeUndefined()
+    expect(kept('', undefined, undefined)).toBeUndefined()
+  })
+
+  it('is kept as the window closes, but an empty box then takes no note away', () => {
+    expect(kept('half a tho', undefined, undefined, true)).toBe('half a tho')
+    expect(kept('a thought, and', 'a thought', 'a thought', true)).toBe('a thought, and')
+    expect(kept('', 'a thought', 'a thought', true)).toBe('a thought')
+  })
+
+  for (const closing of [false, true]) {
+    it(`undoes nothing another PC wrote of it meanwhile${closing ? ', as the window closes' : ''}`, () => {
+      // (nothing was typed: the box still has the note it opened with)
+      expect(kept('a thought', 'a thought', 'their thought', closing)).toBe('their thought')
+      expect(kept('', undefined, 'their thought', closing)).toBe('their thought')
+      expect(kept('a thought', 'a thought', undefined, closing)).toBeUndefined()
+      expect(kept('mine', undefined, 'their thought', closing)).toBe('mine\n\ntheir thought')
+      expect(kept('mine, and their thought', undefined, 'their thought', closing)).toBe('mine, and their thought')
+      expect(kept('mine', 'a thought', undefined, closing)).toBe('mine')
+      expect(kept('', 'a thought', 'their thought', closing)).toBe('their thought')
+    })
+  }
+
+  it('of a highlight deleted meanwhile on another PC brings nothing back', () => {
+    open({ annotations: [mark('b')] })
+    store.saveNote('a', 'a thought', '')
+    expect(useReader.getState().data.annotations).toEqual([mark('b')])
+  })
+})

@@ -14,6 +14,7 @@ import {
   openCard,
   openLookup,
   removeAnnotation,
+  saveNote,
   updateAnnotation,
   useReader
 } from './reader-store'
@@ -182,10 +183,28 @@ export function NoteEditor(): React.JSX.Element | null {
   const annotation = useReader((s) => s.data.annotations.find((a) => a.id === s.noteEditor?.id))
   const [value, setValue] = useState(annotation?.note ?? '')
   const ref = useRef<HTMLTextAreaElement>(null)
+  /** the note as the editor opened with it */
+  const opened = useRef('')
   const id = editor?.id
 
+  const save = (closing = false): void => {
+    if (id) saveNote(id, value, opened.current, closing)
+    useReader.setState({ noteEditor: null })
+  }
+  const saveNow = useRef(save)
+  saveNow.current = save
+
+  // What is being typed as the window closes, or the app quits, is saved too. (Before ReaderApp's
+  // flush, as a capturing listener is: that waits until what was sent has arrived.)
   useEffect(() => {
-    setValue(annotation?.note ?? '')
+    const flush = (): void => saveNow.current(true)
+    window.addEventListener('beforeunload', flush, true)
+    return () => window.removeEventListener('beforeunload', flush, true)
+  }, [])
+
+  useEffect(() => {
+    opened.current = annotation?.note ?? ''
+    setValue(opened.current)
     ref.current?.focus({ preventScroll: true })
     const timer = setTimeout(() => ref.current?.focus({ preventScroll: true }), 60)
     return () => clearTimeout(timer)
@@ -193,13 +212,8 @@ export function NoteEditor(): React.JSX.Element | null {
   }, [id])
 
   if (!editor || !annotation) return null
-  const save = (): void => {
-    const note = value.trim()
-    if ((annotation.note ?? '') !== note) updateAnnotation(annotation.id, { note: note || undefined })
-    useReader.setState({ noteEditor: null })
-  }
   return (
-    <Popover anchorRect={editor.rect} onClose={save} placement="bottom" width={300} className="note-editor" label={t('editNote')}>
+    <Popover anchorRect={editor.rect} onClose={() => save()} placement="bottom" width={300} className="note-editor" label={t('editNote')}>
       <div className="note-quote" style={{ borderColor: HIGHLIGHT_COLORS[annotation.color] }}>
         {annotation.text}
       </div>
@@ -215,7 +229,7 @@ export function NoteEditor(): React.JSX.Element | null {
         }}
       />
       <div className="note-actions">
-        <button className="btn accent" onClick={save}>
+        <button className="btn accent" onClick={() => save()}>
           {t('done')}
         </button>
       </div>
