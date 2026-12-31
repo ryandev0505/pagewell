@@ -345,4 +345,126 @@ test.describe('The place saved as a window closes', () => {
     await closeWindow(again, id)
     expect(onDisk(id).location).toBe('2')
   })
+
+  /** Ten minutes of nothing, as a WAV of 8,000 bytes a second. */
+  function silence(): Buffer {
+    const bytes = 600 * 8000
+    const wav = Buffer.alloc(44 + bytes, 0x80)
+    wav.write('RIFF', 0, 'latin1')
+    wav.writeUInt32LE(36 + bytes, 4)
+    wav.write('WAVEfmt ', 8, 'latin1')
+    wav.writeUInt32LE(16, 16)
+    for (const [i, n] of [1, 1, 8000, 0, 8000, 0, 1, 8].entries()) wav.writeUInt16LE(n, 20 + i * 2)
+    wav.write('data', 36, 'latin1')
+    wav.writeUInt32LE(bytes, 40)
+    return wav
+  }
+  const shownAt = (player: Page): Promise<number> => player.evaluate(() => Math.floor(document.querySelector('audio')?.currentTime ?? -1))
+
+  test('an audiobook: a paused player offers the place listened to on another PC, and the way back', async () => {
+    const file = join(dirname(folder), 'silence.wav')
+    writeFileSync(file, silence())
+    await ctx.library.evaluate((path) => window.folio.importFiles([path]), file)
+    const id = await bookId('silence')
+    await ctx.library.evaluate((book) => window.folio.saveBookData(book, { location: '65', progress: 0.1 }), id)
+    const player = await openReader(ctx.app, ctx.library, 'silence')
+    await expect.poll(() => shownAt(player)).toBe(65)
+    const notice = player.getByTestId('listen-on')
+    const hold = (key: string): Promise<void> => player.keyboard.down(key).then(() => player.keyboard.down(key)).then(() => player.keyboard.up(key))
+    await expect(notice).toHaveCount(0)
+    await readOnElsewhere(id, { location: '310', progress: 0.52, placeAt: Date.now() + 1000 } as Place)
+    await expect(notice).toContainText('另一台電腦聽到 5:10')
+    expect(await shownAt(player)).toBe(65)
+    await notice.getByRole('button', { name: '前往' }).click()
+    await expect.poll(() => shownAt(player)).toBe(310)
+    await expect(notice).toContainText('已跳到另一台電腦聽到的地方')
+    await notice.getByRole('button', { name: '返回' }).click()
+    await expect.poll(() => shownAt(player)).toBe(65)
+    await expect(notice).toHaveCount(0)
+    await expect.poll(() => onDisk(id).location).toBe('65')
+    // two clicks go there, not there and back; nor does Enter held down, and Space presses the button
+    for (const [n, press] of [() => notice.getByRole('button', { name: '前往' }).dblclick(), () => hold('Enter'), () => player.keyboard.press('Space')].entries()) {
+      const to = 320 + n * 40
+      await readOnElsewhere(id, { location: String(to), progress: to / 600, placeAt: Date.now() + 1000 } as Place)
+      await expect(notice).toContainText(`5:${to - 300}`.replace('5:60', '6:00').replace('5:100', '6:40'))
+      await notice.getByRole('button', { name: '前往' }).focus()
+      await press()
+      await expect.poll(() => shownAt(player)).toBe(to)
+      await player.waitForTimeout(300)
+      expect(await player.evaluate(() => document.querySelector('audio')!.paused)).toBe(true)
+      expect(await shownAt(player)).toBe(to)
+      await expect.poll(() => onDisk(id).location).toBe(String(to))
+      await notice.getByRole('button', { name: '返回' }).click()
+      await expect.poll(() => shownAt(player)).toBe(65)
+      await expect.poll(() => onDisk(id).location).toBe('65')
+    }
+    // a move made while paused is kept at once
+    await player.evaluate(() => void (document.querySelector('audio')!.currentTime = 90))
+    await expect.poll(() => onDisk(id).location).toBe('90')
+    // once more, and the window is closed without an answer: that place is kept
+    await readOnElsewhere(id, { location: '400', progress: 0.67, placeAt: Date.now() + 5000 } as Place)
+    await expect(notice).toContainText('6:40')
+    await closeWindow(player, id)
+    expect(onDisk(id).location).toBe('400')
+  })
+
+  test('an audiobook in chapters: the offer leads to another chapter, and back', async () => {
+    const wav = silence()
+    let slow = 0
+    await ctx.app.context().route('https://archive.org/**', async (route) => {
+      await new Promise((r) => setTimeout(r, slow))
+      const [, from = '0', to = ''] = /bytes=(\d*)-(\d*)/.exec(route.request().headers().range ?? '') ?? []
+      const [start, end] = [Number(from), to ? Number(to) : wav.length - 1]
+      const headers = { 'content-type': 'audio/wav', 'accept-ranges': 'bytes', 'content-range': `bytes ${start}-${end}/${wav.length}` }
+      await route.fulfill({ status: 206, headers, body: wav.subarray(start, end + 1) })
+    })
+    const id = await ctx.library.evaluate(async () => {
+      const tracks = [1, 2, 3].map((n) => ({ title: `Part ${n}`, url: `https://archive.org/download/test/${n}.wav`, duration: 600 }))
+      return (await window.folio.storeGet({ kind: 'audiobook', source: 'test:chapters', title: 'In chapters', author: '', tracks })).book.id
+    })
+    await ctx.library.evaluate((book) => window.folio.saveBookData(book, { location: '0:65', progress: 0.03 }), id)
+    const player = await openReader(ctx.app, ctx.library, 'In chapters')
+    const chapter = player.getByTestId('audio-chapter')
+    const notice = player.getByTestId('listen-on')
+    await expect.poll(() => shownAt(player)).toBe(65)
+    await readOnElsewhere(id, { location: '2:310', progress: 0.84, placeAt: Date.now() + 1000 } as Place)
+    await expect(notice).toContainText('另一台電腦聽到第 3 章 5:10')
+    await expect(chapter).toContainText('Part 1')
+    await notice.getByRole('button', { name: '前往' }).click()
+    await expect(chapter).toContainText('Part 3')
+    await expect.poll(() => shownAt(player)).toBe(310)
+    expect(await player.evaluate(() => document.querySelector('audio')!.paused)).toBe(true)
+    // (the way back stays, as the player tells of where it is now)
+    await player.waitForTimeout(500)
+    await notice.getByRole('button', { name: '返回' }).click()
+    await expect(chapter).toContainText('Part 1')
+    await expect.poll(() => shownAt(player)).toBe(65)
+    await expect.poll(() => onDisk(id)).toMatchObject({ location: '0:65', progress: 0.03 })
+    // the other PC heard it to its end: there, not at the start of its last chapter
+    await readOnElsewhere(id, { location: '2:600', progress: 1, placeAt: Date.now() + 1000 } as Place)
+    await notice.getByRole('button', { name: '前往' }).click()
+    await expect.poll(() => shownAt(player)).toBe(599)
+    await notice.getByRole('button', { name: '返回' }).click()
+    await expect.poll(() => shownAt(player)).toBe(65)
+    // there and back before the other chapter is loaded, a book that plays goes on
+    await player.click('button[aria-label="播放"]')
+    slow = 1500
+    await player.click('button[aria-label="下一章"]')
+    await player.click('button[aria-label="上一章"]')
+    await expect(chapter).toContainText('Part 1')
+    await expect.poll(() => player.evaluate(() => !document.querySelector('audio')!.paused && document.querySelector('audio')!.currentTime > 0.5)).toBe(true)
+    await player.click('button[aria-label="暫停"]')
+    await closeWindow(player, id)
+    // gone to before the sound is loaded, it starts there
+    await ctx.library.evaluate((book) => window.folio.saveBookData(book, { location: '0:65', progress: 0.03 }), id)
+    slow = 4000
+    const again = await openReader(ctx.app, ctx.library, 'In chapters')
+    await expect(again.getByTestId('audio-chapter')).toContainText('Part 1')
+    await readOnElsewhere(id, { location: '0:310', progress: 0.17, placeAt: Date.now() + 1000 } as Place)
+    await again.getByTestId('listen-on').getByRole('button', { name: '前往' }).click()
+    expect(await again.evaluate(() => document.querySelector('audio')!.readyState)).toBe(0)
+    await expect.poll(() => shownAt(again)).toBe(310)
+    await closeWindow(again, id)
+    expect(onDisk(id).location).toBe('0:310')
+  })
 })
