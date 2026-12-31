@@ -26,6 +26,8 @@ interface MenuState {
 
 /** What had the focus as the menu opened. The arrow keys take it into the menu, and it goes back as the menu closes. */
 let opener: Element | null = null
+/** The menu closes and gives the focus back to the page itself: nobody has pressed on the page. */
+let givingBack = false
 /** The button it opened from, when it is one: it says that its menu is open. */
 let button: HTMLElement | null = null
 
@@ -51,8 +53,10 @@ const useMenuStore = create<MenuState>((set) => ({
     const inMenu = focused instanceof HTMLElement && !!focused.closest('.menu')
     // (the frame of a page gave it up as the menu opened)
     if (inMenu || (opener instanceof HTMLIFrameElement && focused === document.body)) {
+      givingBack = true
       if (opener instanceof HTMLElement && opener !== document.body) opener.focus({ preventScroll: true })
       else if (inMenu) focused.blur()
+      givingBack = false
     }
     opener = null
     button?.setAttribute('aria-expanded', 'false')
@@ -314,6 +318,19 @@ function MenuList({
   )
 }
 
+/**
+ * The click that puts a menu away does only that, as in Windows: it doesn't go on to open the
+ * book under it, or to follow the link.
+ */
+function swallowClick(on: Window): void {
+  const swallow = (click: MouseEvent): void => {
+    click.stopPropagation()
+    click.preventDefault()
+  }
+  on.addEventListener('click', swallow, { capture: true, once: true })
+  setTimeout(() => on.removeEventListener('click', swallow, true), 600)
+}
+
 export function MenuHost(): React.JSX.Element | null {
   const menu = useMenuStore((s) => s.menu)
   const close = useMenuStore((s) => s.close)
@@ -323,17 +340,14 @@ export function MenuHost(): React.JSX.Element | null {
     const onDown = (e: MouseEvent): void => {
       if ((e.target as HTMLElement).closest?.('.menu')) return
       close()
-      // the click that puts a menu away does only that, as in Windows: it doesn't go on to
-      // open the book under it
-      if (e.button !== 0) return
-      const swallow = (click: MouseEvent): void => {
-        click.stopPropagation()
-        click.preventDefault()
-      }
-      document.addEventListener('click', swallow, { capture: true, once: true })
-      setTimeout(() => document.removeEventListener('click', swallow, true), 600)
+      if (e.button === 0) swallowClick(window)
     }
-    const onBlur = (): void => close()
+    const onBlur = (): void => {
+      // (a press on a book's page, which is a frame: all that is seen of it here)
+      const page = document.activeElement
+      if (!givingBack && page instanceof HTMLIFrameElement && page.contentWindow) swallowClick(page.contentWindow)
+      close()
+    }
     document.addEventListener('mousedown', onDown, true)
     window.addEventListener('blur', onBlur)
     window.addEventListener('resize', onBlur)
