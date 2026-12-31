@@ -105,7 +105,7 @@ export class PdfEngine implements ReaderEngine {
     this.opts = opts
     this.settings = opts.settings
     this.theme = opts.theme
-    this.scaleValue = opts.initialScale || defaultScale(opts.settings)
+    this.scaleValue = scaleToOpen(opts.initialScale, opts.settings)
     this.scrolledTo = opts.initialLocation
   }
 
@@ -1003,6 +1003,15 @@ export class PdfEngine implements ReaderEngine {
 
 function defaultScale(settings: EngineSettings): string {
   return settings.scrollMode === 'vertical' ? 'auto' : 'page-fit'
+}
+
+/**
+ * The scale a PDF was left at, unless that is how pages are fitted in the other way of reading:
+ * one left scrolling, as wide as the window, was opened so where pages are turned, and cut off.
+ */
+function scaleToOpen(left: string | undefined, settings: EngineSettings): string {
+  const chosen = left && (Number(left) || (settings.scrollMode === 'vertical' ? left !== 'page-fit' : left === 'page-fit'))
+  return chosen ? left : defaultScale(settings)
 }
 
 /** Merge rectangles that sit on the same text line and touch/overlap. */
