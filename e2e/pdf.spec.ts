@@ -87,6 +87,14 @@ const PAPER = pdf(
   ]
 )
 
+// the first page has a note near the foot of the third of four, and the third one on itself
+const NOTED = pdf('Noted Paper', [
+  { lines: [[256, 'to a note'], ...FILLER.slice(0, 20)], link: { y: 256, page: 3, to: 130 } },
+  { lines: FILLER },
+  { lines: [[256, 'to a note'], ...FILLER.slice(0, 20)], link: { y: 256, page: 3, to: 130 } },
+  { lines: FILLER }
+])
+
 const PHOTOS = pdf('Photographs', [
   {
     lines: [[780, 'A photograph, and a drawing']],
@@ -127,12 +135,12 @@ test.describe.serial('A PDF', () => {
   test.beforeAll(async () => {
     run = await launchApp()
     const dir = mkdtempSync(join(tmpdir(), 'pagewell-pdf-'))
-    const files = Object.entries({ 'paper.pdf': PAPER, 'scan.pdf': pdf('A Scan', [{}, {}, {}]), 'photos.pdf': PHOTOS }).map(([name, data]) => {
+    const files = Object.entries({ 'paper.pdf': PAPER, 'scan.pdf': pdf('A Scan', [{}, {}, {}]), 'photos.pdf': PHOTOS, 'noted.pdf': NOTED }).map(([name, data]) => {
       writeFileSync(join(dir, name), data)
       return join(dir, name)
     })
     await run.library.evaluate((files) => window.folio.importFiles(files), files)
-    await expect.poll(() => run.library.evaluate(async () => (await window.folio.getLibrary()).books.filter((b) => b.metadataReady).length)).toBe(3)
+    await expect.poll(() => run.library.evaluate(async () => (await window.folio.getLibrary()).books.filter((b) => b.metadataReady).length)).toBe(4)
   })
   test.afterAll(async () => {
     await run?.app.close()
@@ -199,6 +207,54 @@ test.describe.serial('A PDF', () => {
     await reader.keyboard.press('ArrowRight')
     await expect.poll(async () => (await book('Mixed Paper')).finished).toBe(true)
     await reader.close()
+  })
+
+  test('is finished by reading on, and not by where a link leads', async () => {
+    await set({ pdfScrollMode: 'vertical' })
+    let reader = await open('Noted Paper')
+    await reader.locator('.page[data-page-number="1"] .annotationLayer a').click()
+    // (the window begins near the foot of the third page: most of it is the last, which is told of a moment later)
+    await expect.poll(async () => (await at(reader)).atEnd).toBe(true)
+    await reader.waitForTimeout(600)
+    expect((await book('Noted Paper')).finished).toBe(false)
+    await reader.close()
+
+    await set({ pdfScrollMode: 'paged' })
+    reader = await open('Noted Paper')
+    await reader.evaluate(() => (window as any).__folioReader.getEngine().goTo('3'))
+    await expect.poll(async () => (await at(reader)).page).toBe(3)
+    // a link to the page it is on, and then the end
+    await reader.locator('.page[data-page-number="3"] .annotationLayer a').click()
+    await expect(reader.locator('.jump-btn')).toHaveCount(1)
+    await reader.keyboard.press('ArrowRight')
+    await expect.poll(async () => (await book('Noted Paper')).finished).toBe(true)
+    await reader.close()
+  })
+
+  test('stays fitted to the window through its changes of size', async () => {
+    await set({ pdfTwoPages: true })
+    // (opened at the second page of two)
+    const { id } = await book('Noted Paper')
+    await run.library.evaluate((id) => window.folio.saveBookData(id, { location: '4', progress: 1 }), id)
+    const reader = await open('Noted Paper')
+    const window = await run.app.browserWindow(reader)
+    const was = await window.evaluate((window) => window.getBounds())
+    const scale = (): Promise<string> => reader.evaluate(() => (window as any).__folioReader.getEngine().scale)
+    for (const [width, height] of [[1130, 860], [800, 860], [1130, 860], [800, 1000], [1280, 800], [960, 900], [1300, 800], [700, 500]]) {
+      await window.evaluate((window, size) => window.setBounds(size), { width, height })
+      await reader.waitForTimeout(350)
+      // (the notes beside the page make its room narrower, and wide again)
+      for (let i = 0; i < 2; i++) {
+        await reader.keyboard.press('Control+Shift+N')
+        await reader.waitForTimeout(350)
+      }
+      expect(await scale(), `${width} × ${height}`).toBe('page-fit')
+      expect(await reader.evaluate(() => (window as any).__folioReader.getEngine().larger), `${width} × ${height}`).toBe(false)
+      expect((await at(reader)).place).toBe('4')
+    }
+    await window.evaluate((window, was) => window.setBounds(was), was)
+    await reader.close()
+    await set({ pdfTwoPages: false })
   })
 
   test('is searched for words parted at the end of a line, and gives Chinese without spaces', async () => {
