@@ -1914,6 +1914,18 @@ export class EpubEngine implements ReaderEngine {
     let relocated = this.nextRelocation()
     await rendition.display(items[items.length - 1].href)
     let loc = await relocated
+    if (this.settings.scrolled) {
+      // to the foot of it, wherever that is once the chapter, and those that come in above it, have
+      // their heights (a turn of a page's height stops where the last of them begins)
+      const view = (rendition as unknown as { manager: { container: HTMLElement } }).manager.container
+      for (let height = 0, still = 0; still < 3 && this.rendition === rendition && !this.destroyed; ) {
+        still = view.scrollHeight === height ? still + 1 : 0
+        height = view.scrollHeight
+        view.scrollTop = height
+        await new Promise((resolve) => setTimeout(resolve, 60))
+      }
+      return
+    }
     for (let i = 0; i < 400 && loc && !atEnd() && this.rendition === rendition && !this.destroyed; i++) {
       this.moved = true
       relocated = this.nextRelocation()
