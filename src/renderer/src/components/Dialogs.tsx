@@ -25,21 +25,28 @@ type DialogRequest =
   | ({ kind: 'prompt'; resolve(v: string | null): void } & PromptOptions)
 
 interface DialogState {
-  dialog: DialogRequest | null
+  /** shown one after the other: one that comes while another is open waits for its answer */
+  dialogs: (DialogRequest & { id: number })[]
   toast: { id: number; text: string } | null
 }
 
-const useDialogStore = create<DialogState>(() => ({ dialog: null, toast: null }))
+const useDialogStore = create<DialogState>(() => ({ dialogs: [], toast: null }))
+
+let dialogsAsked = 0
+function ask(dialog: DialogRequest): void {
+  const id = ++dialogsAsked
+  useDialogStore.setState(({ dialogs }) => ({ dialogs: [...dialogs, { ...dialog, id }] }))
+}
 
 export function confirmDialog(options: ConfirmOptions): Promise<boolean> {
   return new Promise((resolve) => {
-    useDialogStore.setState({ dialog: { kind: 'confirm', resolve, ...options } })
+    ask({ kind: 'confirm', resolve, ...options })
   })
 }
 
 export function promptDialog(options: PromptOptions): Promise<string | null> {
   return new Promise((resolve) => {
-    useDialogStore.setState({ dialog: { kind: 'prompt', resolve, ...options } })
+    ask({ kind: 'prompt', resolve, ...options })
   })
 }
 
@@ -62,7 +69,7 @@ function DialogView({ dialog }: { dialog: DialogRequest }): React.JSX.Element {
   useDialogFocus(formRef)
 
   const finish = (ok: boolean): void => {
-    useDialogStore.setState({ dialog: null })
+    useDialogStore.setState(({ dialogs }) => ({ dialogs: dialogs.slice(1) }))
     if (dialog.kind === 'confirm') dialog.resolve(ok)
     // (a password is as typed: spaces at its ends are part of it)
     else dialog.resolve(ok ? (dialog.inputType === 'password' ? value : value.trim()) || null : null)
@@ -131,11 +138,11 @@ function DialogView({ dialog }: { dialog: DialogRequest }): React.JSX.Element {
 }
 
 export function DialogHost(): React.JSX.Element {
-  const dialog = useDialogStore((s) => s.dialog)
+  const dialog = useDialogStore((s) => s.dialogs[0])
   const toast = useDialogStore((s) => s.toast)
   return (
     <>
-      {dialog && <DialogView key={dialog.title} dialog={dialog} />}
+      {dialog && <DialogView key={dialog.id} dialog={dialog} />}
       {toast && (
         <div key={toast.id} className="toast" role="status">
           <span>{withAppName(toast.text)}</span>
