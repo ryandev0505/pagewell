@@ -143,4 +143,25 @@ test.describe.serial('A PDF', () => {
     }
     await reader.close()
   })
+
+  test('is read down a page larger than the window, by the keys, before the next', async () => {
+    const reader = await open('Mixed Paper')
+    await reader.evaluate(() => (window as any).__folioReader.getEngine().goTo('2'))
+    await reader.evaluate(() => {
+      for (let i = 0; i < 6; i++) (window as any).__folioReader.getEngine().zoom(1)
+    })
+    const down = (): Promise<number> => reader.evaluate(() => document.querySelector('.pdf-scroller')!.scrollTop)
+    await reader.waitForTimeout(400)
+    const from = await down()
+    await reader.keyboard.press('Space')
+    await expect.poll(down).toBeGreaterThan(from + 100)
+    expect((await at(reader)).page).toBe(2)
+    for (let i = 0; i < 6 && (await at(reader)).page === 2; i++) {
+      await reader.keyboard.press('PageDown')
+      await reader.waitForTimeout(300)
+    }
+    expect((await at(reader)).page).toBe(3)
+    await reader.keyboard.press('Control+0')
+    await reader.close()
+  })
 })
