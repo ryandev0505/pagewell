@@ -159,3 +159,34 @@
   height: 16px;
   flex: none;
 }
+/* where another PC has listened on to (ListenOnNotice.tsx): at the foot of the window */
+.audio-listen-on {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 48px;
+  margin-top: auto;
+  padding: 7px 8px 7px 16px;
+  border: 1px solid var(--card-stroke);
+  border-radius: 8px;
+  background: var(--card);
+  animation: flyout-in 0.2s cubic-bezier(0, 0, 0, 1);
+}
+.audio-listen-on span {
+  flex: 1;
+  min-width: 0;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+  text-wrap: balance;
+}
+.audio-listen-on .btn {
+  flex: none;
+}
+/* (a low window has room for it under a smaller cover: what else is there takes so much) */
+.audio-body:has(.audio-listen-on) .audio-cover {
+  --cover-h: min(300px, 42vh, 100vh - 390px);
+}
+.audio-body:has(.audio-listen-on):has(.audio-chapter, .audio-part) .audio-cover {
+  --cover-h: min(300px, 42vh, 100vh - 428px);
+}

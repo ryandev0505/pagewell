@@ -20,26 +20,14 @@ import { partOf } from '../lib/albums'
 import { useAppStore, useLibraryDark, useT } from '../lib/app-store'
 import '../styles/library.css'
 import '../styles/audio.css'
+import { useListenOn } from './listen-on'
+import { ListenOnNotice } from './ListenOnNotice'
+import { formatTime, parseAudioLocation } from './location'
 import { useMediaSession } from './media-session'
 
 const SKIP_SECONDS = 15
 const SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2]
 const SLEEP_MINUTES = [5, 10, 15, 30, 45, 60]
-
-export function formatTime(seconds: number): string {
-  const s = Math.max(0, Math.floor(seconds))
-  const h = Math.floor(s / 3600)
-  const m = Math.floor((s % 3600) / 60)
-  const sec = String(s % 60).padStart(2, '0')
-  return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`
-}
-
-/** Saved position: "seconds" for a single file, "track:seconds" for chaptered audiobooks. */
-export function parseAudioLocation(location: string | undefined): { track: number; time: number } {
-  if (!location) return { track: 0, time: 0 }
-  const [a, b] = location.split(':')
-  return b === undefined ? { track: 0, time: Number(a) || 0 } : { track: Number(a) || 0, time: Number(b) || 0 }
-}
 
 /** Audiobook player window. */
 export default function AudioPlayerApp({ bookId }: { bookId: string }): React.JSX.Element {
@@ -61,8 +49,6 @@ export default function AudioPlayerApp({ bookId }: { bookId: string }): React.JS
   // the audio source is attached only after the saved position is known
   const [dataReady, setDataReady] = useState(false)
   const finishedRef = useRef(false)
-  /** the place the main process has from this window: the one it opened at, or sent since */
-  const sentPlace = useRef<string | undefined>(undefined)
 
   // streaming audiobooks (LibriVox) are a list of chapter tracks
   const tracks = book?.tracks ?? []
@@ -81,12 +67,15 @@ export default function AudioPlayerApp({ bookId }: { bookId: string }): React.JS
       finishedRef.current = !!record?.finished
       if (record) document.title = record.title
       const data = await window.folio.getBookData(bookId)
-      sentPlace.current = data.location
+      place.opened(data)
       const loc = parseAudioLocation(data.location)
       const count = record?.tracks?.length ?? 0
       setTrack(count ? Math.min(Math.max(0, loc.track), count - 1) : 0)
       resumeAt.current = loc.time
       setDataReady(true)
+    })
+    const offData = window.folio.onBookDataChanged((id, data) => {
+      if (id === bookId) place.came(data)
     })
     const off = window.folio.onLibraryChanged((state) => {
       useAppStore.getState().setSettings(state.settings)
@@ -98,8 +87,10 @@ export default function AudioPlayerApp({ bookId }: { bookId: string }): React.JS
     const offSettings = window.folio.onSettingsChanged((settings) => useAppStore.getState().setSettings(settings))
     return () => {
       off()
+      offData()
       offSettings()
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bookId])
 
   useEffect(() => {
@@ -116,14 +107,27 @@ export default function AudioPlayerApp({ bookId }: { bookId: string }): React.JS
     const total = bookTotal || audio.duration
     return { location: `${track}:${seconds}`, progress: Math.min(1, (before + audio.currentTime) / total) }
   }
-  const send = (pos: { location: string; progress: number }): void => {
-    sentPlace.current = pos.location
-    void window.folio.saveBookData(bookId, pos)
+  /** Opens a track at a moment; the one that is open is left as it is. */
+  const openTrack = (i: number, at: number, play: boolean): void => {
+    resumeAt.current = at
+    autoplay.current = play
+    setTime(at)
+    setDuration(0)
+    setTrack(i)
   }
-  const save = (): void => {
-    const pos = position()
-    if (pos) send(pos)
-  }
+  const place = useListenOn({
+    position,
+    isPlaying: () => audioRef.current?.paused === false,
+    goTo: (location) => {
+      const to = parseAudioLocation(location)
+      const audio = audioRef.current
+      if (!audio) return
+      if (multi && to.track !== track) openTrack(Math.min(to.track, tracks.length - 1), to.time, !audio.paused)
+      else audio.currentTime = to.time
+    },
+    save: (at) => void window.folio.saveBookData(bookId, at)
+  })
+  const { save } = place
 
   // position saving, listening time (counts toward Reading Goals) and the sleep timer
   useEffect(() => {
@@ -147,10 +151,9 @@ export default function AudioPlayerApp({ bookId }: { bookId: string }): React.JS
 
   useEffect(() => {
     const flush = (): void => {
-      const pos = position()
       // (as the reader's window does: a paused player left open doesn't take back the place
       // listened to since on another PC)
-      if (pos && (audioRef.current?.currentTime ?? 0) > 0) window.folio.saveBookDataSync(bookId, pos.location === sentPlace.current ? {} : pos)
+      if ((audioRef.current?.currentTime ?? 0) > 0) window.folio.saveBookDataSync(bookId, place.atClosing())
     }
     window.addEventListener('beforeunload', flush)
     return () => window.removeEventListener('beforeunload', flush)
@@ -169,12 +172,8 @@ export default function AudioPlayerApp({ bookId }: { bookId: string }): React.JS
   const goToTrack = (i: number, play: boolean): void => {
     if (i < 0 || i >= tracks.length || i === track) return
     save()
-    resumeAt.current = 0
-    autoplay.current = play
-    setTime(0)
-    setDuration(0)
-    setTrack(i)
-    send({
+    openTrack(i, 0, play)
+    place.sends({
       location: `${i}:0`,
       progress: bookTotal ? Math.min(1, tracks.slice(0, i).reduce((n, tr) => n + (tr.duration ?? 0), 0) / bookTotal) : 0
     })
@@ -289,7 +288,10 @@ export default function AudioPlayerApp({ bookId }: { bookId: string }): React.JS
             void audio.play()
           }
         }}
-        onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
+        onTimeUpdate={(e) => {
+          setTime(e.currentTarget.currentTime)
+          place.shown()
+        }}
         onPlay={() => setPlaying(true)}
         onPause={() => {
           setPlaying(false)
@@ -426,6 +428,7 @@ export default function AudioPlayerApp({ bookId }: { bookId: string }): React.JS
             />
           </label>
         </div>
+        <ListenOnNotice place={place} chapters={multi} />
       </div>
       <MenuHost />
       <DialogHost />
