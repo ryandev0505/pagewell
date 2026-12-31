@@ -985,6 +985,52 @@ test.describe.serial('Pagewell, keys and clicks that act on what they should', (
     await reader.close()
   })
 
+  test('the click on a page that puts a menu away follows no link', async () => {
+    const { app, library } = ctx
+    const reader = await openReader(app, library, 'Alice')
+    await waitReady(reader)
+    const place = (): Promise<string> => reader.evaluate(() => (window as any).__folioReader.useReader.getState().relocation.location)
+    // the book's own list of its chapters
+    const opened = await place()
+    await reader.evaluate(() => (window as any).__folioReader.getEngine().goToProgress(0.3))
+    await expect.poll(place).not.toBe(opened)
+    const link = (): Promise<{ x: number; y: number } | null> =>
+      reader.evaluate(() => {
+        for (const frame of document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')) {
+          const at = frame.getBoundingClientRect()
+          for (const a of frame.contentDocument!.querySelectorAll('a[href^="#"], a[href*="html"]')) {
+            const r = a.getBoundingClientRect()
+            const [x, y] = [at.left + r.left + r.width / 2, at.top + r.top + r.height / 2]
+            if (r.width > 20 && x > 0 && x < innerWidth && y > 40 && y < innerHeight - 40) return { x, y }
+          }
+        }
+        return null
+      })
+    await reader.evaluate(() => (window as any).__folioReader.getEngine().goToProgress(0))
+    for (let turns = 0; turns < 8 && !(await link()); turns++) {
+      const from = await place()
+      await reader.keyboard.press('ArrowRight')
+      await expect.poll(place).not.toBe(from)
+      await reader.waitForTimeout(300)
+    }
+    const at = (await link())!
+    const here = await place()
+    await reader.mouse.click(at.x, at.y + 60, { button: 'right' })
+    await expect(reader.locator('.menu')).toBeVisible()
+    await reader.mouse.click(at.x, at.y)
+    await expect(reader.locator('.menu')).toHaveCount(0)
+    await reader.waitForTimeout(800)
+    expect(await place()).toBe(here)
+    // the next click follows it, also right after a menu closed by a key
+    await reader.mouse.click(at.x, at.y + 60, { button: 'right' })
+    await expect(reader.locator('.menu')).toBeVisible()
+    await reader.keyboard.press('Escape')
+    await expect(reader.locator('.menu')).toHaveCount(0)
+    await reader.mouse.click(at.x, at.y)
+    await expect.poll(place).not.toBe(here)
+    await reader.close()
+  })
+
   test('a page of the library opens at its top, however far down the last one was', async () => {
     const { app, library } = ctx
     const bounds = await app.evaluate(({ BrowserWindow }, id) => {
