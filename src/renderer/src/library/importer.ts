@@ -219,8 +219,8 @@ function chineseNames(patch: Partial<BookRecord>, identifier?: string): Partial<
 }
 
 async function extractTxt(data: ArrayBuffer, fileTitle: string): Promise<ExtractedMetadata> {
-  const { decodeText, isCjkText, txtMetadata } = await import('../lib/txt')
-  const { text } = decodeText(new Uint8Array(data.slice(0, 64 * 1024)))
+  const { decodeText, isCjkText, plainText, txtMetadata } = await import('../lib/txt')
+  const text = plainText(decodeText(new Uint8Array(data.slice(0, 64 * 1024))).text)
   const language = isCjkText(text) ? 'zh' : 'en'
   const { title, author } = txtMetadata(text, fileTitle)
   return { patch: chineseNames({ language, ...(title ? { title } : {}), ...(author ? { author } : {}) }) }

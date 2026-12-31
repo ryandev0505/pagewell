@@ -3,7 +3,7 @@
 // it have other numbers: a place would then be at other words. Where it was is told by the letters
 // before it, which are the same however the text is cut into chapters.
 
-import { CHAPTERS_ID, decodeText, isRule, NOT_IN_XML, splitChapters, type TxtChapter } from './txt'
+import { CHAPTERS_ID, decodeText, isRule, NOT_IN_XML, plainText, splitChapters, type TxtChapter } from './txt'
 
 /** Whether a CFI was made in a plain-text book's chapters as they are made now: each says so (txtToEpub). */
 export function isPlaceNow(cfi: string): boolean {
@@ -28,7 +28,8 @@ interface Laid {
   chapters: number[]
 }
 
-const lettersOf = (text: string): string => text.replace(NOT_IN_XML, '').replace(/\s+/g, '')
+/** (without the codes that are left out now, and were shown before) */
+const lettersOf = (text: string): string => plainText(text).replace(NOT_IN_XML, '').replace(/\s+/g, '')
 
 function lay(chapters: TxtChapter[]): Laid {
   const blocks: Block[] = []
