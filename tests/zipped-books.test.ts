@@ -1,3 +1,4 @@
+import { spawnSync } from 'child_process'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { basename, join } from 'path'
@@ -212,7 +213,7 @@ describe('a zip of books', () => {
     expect(await titlesOf('three.zip', { 'a.txt': `${NOVEL}a`, 'b.txt': `${NOVEL}b`, 'c.txt': `${NOVEL}c` }, marked(16, 1, 4, 'b.txt'))).toEqual(['a.txt', 'c.txt', 'b.txt: unreadable'])
   })
 
-  it('takes one book out at a time; what an app that ended has left goes a day later', async () => {
+  it('takes one book out at a time; what an app that ended has left goes at the next start', async () => {
     const zip = await ZippedBooks.open(await zipOf('two.zip', { 'a.txt': `${NOVEL}a`, 'b.txt': `${NOVEL}b` }), false)
     if (!zip || 'refused' in zip) throw new Error('no books')
     for (const book of zip.books) {
@@ -221,14 +222,15 @@ describe('a zip of books', () => {
     }
     await zip.close()
     expect(folders()).toEqual([])
-    const [old, fresh] = [0, 0].map(() => mkdtempSync(join(tmpdir(), 'pagewell-unzip-test-')))
+    // one of an app that ended, one of an app at work, and one of an app at work that is two days old
+    const ended = spawnSync(process.execPath, ['-e', '']).pid
+    const [left, fresh, old] = [ended, process.pid, process.pid].map((pid) => mkdtempSync(join(tmpdir(), `pagewell-unzip-${pid}-`)))
+    writeFileSync(join(left, 'a.txt'), NOVEL)
     writeFileSync(join(old, 'a.txt'), NOVEL)
     const twoDaysAgo = Date.now() / 1000 - 2 * 24 * 60 * 60
     utimesSync(old, twoDaysAgo, twoDaysAgo)
     await sweepUnzipped()
-    expect(folders()).not.toContain(basename(old))
-    expect(folders()).toContain(basename(fresh))
-    rmSync(fresh, { recursive: true })
+    expect(folders()).toEqual([basename(fresh)])
   })
 
   it('writes no file outside its folder, whatever the names in it', async () => {
@@ -238,7 +240,7 @@ describe('a zip of books', () => {
     const taken: string[] = []
     for (const book of opened.books) {
       const path = await opened.take(book)
-      expect(basename(join(path, '..'))).toMatch(/^pagewell-unzip-\w+$/)
+      expect(basename(join(path, '..'))).toMatch(/^pagewell-unzip-\d+-\w+$/)
       expect(join(path, '..', '..')).toBe(tmpdir())
       expect(readdirSync(join(path, '..'))).toEqual([basename(path)])
       taken.push(basename(path))
