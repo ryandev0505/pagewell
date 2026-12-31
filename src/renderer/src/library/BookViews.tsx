@@ -117,6 +117,7 @@ const BookTile = memo(function BookTile({ book, selected, dropBefore, tabStop, s
         <button
           className="tile-more btn subtle icon"
           aria-label={t('moreFor', { title: book.title })}
+          aria-haspopup="menu"
           // Tab reaches the menu button of the book that has the tab stop
           tabIndex={tabStop ? 0 : -1}
           onClick={(e) => {

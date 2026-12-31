@@ -55,6 +55,7 @@ function MoreButton({ book, tabbable }: { book: BookRecord; tabbable: boolean })
     <button
       className="tile-more btn subtle icon"
       aria-label={t('moreFor', { title: book.title })}
+      aria-haspopup="menu"
       tabIndex={tabbable ? 0 : -1}
       onClick={(e) => {
         e.stopPropagation()
