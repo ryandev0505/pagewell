@@ -206,6 +206,62 @@ export function fontsSettled(
   return Promise.race([settled, timeout]).finally(() => clearTimeout(timer))
 }
 
+/**
+ * A mark is drawn over its words, line by line. Of a paragraph wholly in it, marks-pane took the
+ * paragraph's own box for that of its lines, and drew a block as wide as the page.
+ */
+function patchMarkedWords(): void {
+  Highlight.prototype.filteredRanges = function () {
+    const { range } = this
+    const doc = range?.startContainer.ownerDocument
+    if (!range || !doc) return []
+    const boxes: DOMRect[] = []
+    const words = doc.createRange()
+    const root = range.commonAncestorContainer
+    const texts = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+    for (let text = root.nodeType === Node.TEXT_NODE ? root : texts.nextNode(); text; text = texts.nextNode()) {
+      if (!range.intersectsNode(text)) {
+        if (boxes.length) break
+        continue
+      }
+      words.selectNodeContents(text)
+      if (text === range.startContainer) words.setStart(text, range.startOffset)
+      if (text === range.endContainer) words.setEnd(text, range.endOffset)
+      boxes.push(...Array.from(words.getClientRects()).filter(({ width, height }) => width > 0 && height > 0))
+    }
+    return boxes
+  }
+}
+
+/**
+ * An underline is a line under each line of its words, in its own ink; in vertical lines at their
+ * right, where a reader's marks go in print. marks-pane draws a thin black one, not to be seen on
+ * a dark paper, and a box round the words for a press on them: given the ink, the box had it too.
+ */
+function patchUnderline(): void {
+  const { prototype } = Underline
+  prototype.render = function () {
+    const { element, container } = this
+    const doc = this.range?.startContainer.ownerDocument
+    if (!element || !container || !doc?.defaultView) return
+    const vertical = doc.body && doc.defaultView.getComputedStyle(doc.body).writingMode.startsWith('vertical')
+    element.replaceChildren()
+    const from = element.getBoundingClientRect()
+    const to = container.getBoundingClientRect()
+    const draw = (name: string, attributes: Record<string, number | string>): void => {
+      const el = document.createElementNS('http://www.w3.org/2000/svg', name)
+      for (const [key, value] of Object.entries(attributes)) el.setAttribute(key, String(value))
+      element.append(el)
+    }
+    for (const box of this.filteredRanges()) {
+      const [x, y] = [box.left - from.left + to.left, box.top - from.top + to.top]
+      draw('rect', { x, y, width: box.width, height: box.height, fill: 'none', stroke: 'none' })
+      if (vertical) draw('line', { x1: x + box.width - 1, x2: x + box.width - 1, y1: y, y2: y + box.height })
+      else draw('line', { x1: x, x2: x + box.width, y1: y + box.height - 1, y2: y + box.height - 1 })
+    }
+  }
+}
+
 /** The id of the <style> the reader puts in every chapter (its type, colours and fonts). */
 export const READER_STYLE_ID = 'folio-reader-style'
 
@@ -1004,6 +1060,8 @@ export function applyEpubPatches(): void {
   patchNextSpread()
   patchVerticalMoveTo()
   patchSoftHyphenOffsets()
+  patchMarkedWords()
+  patchUnderline()
   patchPlaceAfterFonts()
   patchTakenAwayChapter()
   patchScrollToPlace()
