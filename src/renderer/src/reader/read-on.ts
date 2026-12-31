@@ -20,6 +20,7 @@ const keeper = new PlaceKeeper({
 })
 
 export const placeOpened = (data: BookData): void => keeper.opened(data)
+export const placeMoved = (was: string | undefined, now: string | undefined): void => keeper.moved(was, now)
 export const placeToSend = (): Place | undefined => keeper.toSend()
 export const placeAtClosing = (): Place => keeper.atClosing()
 export const placeCame = (data: BookData): void => keeper.came(data)

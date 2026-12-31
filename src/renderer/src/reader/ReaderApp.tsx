@@ -9,6 +9,7 @@ import { isMenuOpen, MenuHost, openMenu } from '../components/Menu'
 import { updateReaderSettings, useAppStore, useT } from '../lib/app-store'
 import { t, translate } from '../lib/i18n'
 import { txtToEpub } from '../lib/txt'
+import { isPlaceNow, placesNow } from '../lib/txt-places'
 import { mobiToEpub, OTHER_KINDLE } from '../lib/mobi'
 import { comicMetadata, comicToEpub } from '../lib/comic'
 import { fb2ToEpub } from '../lib/fb2'
@@ -35,6 +36,7 @@ import {
   recordJump,
   saveLocation,
   anchorMarks,
+  movePlaces,
   drawable,
   setEngine,
   takeMarks,
@@ -48,7 +50,7 @@ import {
 } from './reader-store'
 import { SearchPanel } from './SearchPanel'
 import { LostNotice, useLostNotice } from './LostNotice'
-import { placeAtClosing, placeCame, placeOpened, placeShown, placeToSend } from './read-on'
+import { placeAtClosing, placeCame, placeMoved, placeOpened, placeShown, placeToSend } from './read-on'
 import { ReadOnNotice } from './ReadOnNotice'
 import { StoryEnd } from './StoryEnd'
 import { BookNotePopover } from './BookNotePopover'
@@ -917,14 +919,19 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
         // where a book converted from plain text opens the first time: past Project
         // Gutenberg's notice, at its text
         let textStart: string | undefined
+        let kept = data.location
         if (record.format === 'txt') {
           const lang = app.settings.language
-          const converted = await txtToEpub(new Uint8Array(file), record.title, (n) =>
+          const bytes = new Uint8Array(file)
+          const converted = await txtToEpub(bytes, record.title, (n) =>
             lang === 'en' ? `Part ${n}` : `第 ${n} 部分`
           )
           epubData = converted.epub
           cjk = converted.book.cjk
           textStart = converted.start
+          movePlaces(opened, isPlaceNow, (cfis) => placesNow(cfis, bytes, converted.book.chapters))
+          kept = useReader.getState().data.location
+          placeMoved(data.location, kept)
         }
         const { EpubEngine } = await loadEngine(() => import('./engine/epub-engine'))
         created = new EpubEngine({
@@ -933,7 +940,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
           events,
           settings: readerSettings,
           theme: th,
-          initialLocation: data.location ?? textStart,
+          initialLocation: kept ?? textStart,
           // locations taken on an older version of the chapter markup are generated again
           cachedLocations: data.locationsVersion === LOCATIONS_VERSION ? data.locations : undefined,
           cachedPageCounts: data.pageCounts,
