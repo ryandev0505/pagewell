@@ -64,3 +64,20 @@ test.describe.serial('the profile of a test', () => {
     expect(existsSync(profile)).toBe(false)
   })
 })
+
+// (an error as a window is drawn takes all of it away: the library was an empty window, for a book without an author)
+test('a window that could not be drawn says so, and comes back', async () => {
+  const { app, library } = await launchApp()
+  try {
+    await importFixtures(library, ['alice.epub'])
+    const reader = await openReader(app, library, 'Alice')
+    await reader.waitForFunction(() => (window as any).__folioReader?.useReader.getState().relocation)
+    await reader.evaluate(() => (window as any).__folioReader.useReader.setState({ panel: 'toc', toc: undefined }))
+    await expect(reader.locator('.window-failed')).toContainText('這個視窗出了問題')
+    await reader.click('.window-failed button')
+    await reader.waitForFunction(() => (window as any).__folioReader?.useReader.getState().relocation)
+    await expect(reader.locator('.window-failed')).toHaveCount(0)
+  } finally {
+    await app.close()
+  }
+})

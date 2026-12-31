@@ -1,4 +1,5 @@
 import { createRoot } from 'react-dom/client'
+import { WindowFailed } from './components/WindowFailed'
 import { moveInRadioGroup } from './components/radio-keys'
 import './styles/base.css'
 
@@ -39,16 +40,16 @@ async function start(): Promise<void> {
   const root = createRoot(document.getElementById('root')!)
   if (windowKind === 'reader') {
     const { default: ReaderApp } = await import('./reader/ReaderApp')
-    root.render(<ReaderApp bookId={bookId} />)
+    root.render(<WindowFailed><ReaderApp bookId={bookId} /></WindowFailed>)
   } else if (windowKind === 'audio') {
     const { default: AudioPlayerApp } = await import('./audio/AudioPlayerApp')
-    root.render(<AudioPlayerApp bookId={bookId} />)
+    root.render(<WindowFailed><AudioPlayerApp bookId={bookId} /></WindowFailed>)
   } else if (windowKind === 'card') {
     const { default: CardWindow } = await import('./card/CardWindow')
     root.render(<CardWindow />)
   } else {
     const { default: LibraryApp } = await import('./library/LibraryApp')
-    root.render(<LibraryApp />)
+    root.render(<WindowFailed><LibraryApp /></WindowFailed>)
   }
 }
 void start()
