@@ -372,6 +372,40 @@ test.describe.serial('Pagewell read aloud', () => {
     await reader.close()
   })
 
+  for (const scrollMode of ['paged', 'vertical']) {
+    test(`a book the voice has read to its end is finished, after a look elsewhere and back too (${scrollMode})`, async () => {
+      const finished = (set?: boolean): Promise<boolean> =>
+        ctx.library.evaluate(async (set) => {
+          const book = (await window.folio.getLibrary()).books.find((b) => b.title.includes('Published'))!
+          if (set !== undefined) await window.folio.updateBook(book.id, { finished: set })
+          return !!book.finished
+        }, set)
+      const setScroll = (scrollMode: string): Promise<unknown> =>
+        ctx.library.evaluate((scrollMode) => window.folio.updateSettings({ reader: { scrollMode } as any }), scrollMode)
+      if (scrollMode === 'paged') await importFixtures(ctx.library, ['published.epub'])
+      await finished(false)
+      await setScroll(scrollMode)
+      const reader = await openBook('Published', { msPerChar: 2 })
+      await goToChapter(reader, 'CHAPTER I.')
+      // (a page turned: the way back from the contents is to this page, not to where the book opened)
+      const first = (await aloud(reader)).location
+      await reader.keyboard.press('PageDown')
+      await expect.poll(async () => (await aloud(reader)).location).not.toBe(first)
+      await reader.keyboard.press('Control+Shift+U')
+      await expect.poll(async () => (await aloud(reader)).sentence?.section ?? -1).toBe(1)
+      await reader.click('button[aria-label="目錄"]')
+      await reader.click('.toc-row:has-text("Imprint")')
+      await expect.poll(async () => (await aloud(reader)).section).toBe(0)
+      await reader.keyboard.press('Alt+ArrowLeft')
+      await expect.poll(() => reader.evaluate(() => !!(window as any).__folioReader.useReader.getState().jump?.forward)).toBe(true)
+      expect(await finished()).toBe(false)
+      // (from here on, no key and no click)
+      await expect.poll(() => finished(), { timeout: 60_000 }).toBe(true)
+      await reader.close()
+      await setScroll('paged')
+    })
+  }
+
   test('turning the page while it reads: it reads on from the page turned to', async () => {
     const reader = await openBook('Wonderland', { msPerChar: 30 })
     await goToChapter(reader, 'CHAPTER I.')

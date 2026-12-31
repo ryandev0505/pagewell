@@ -355,7 +355,8 @@ function hasItsOwnTap(el: Element): boolean {
 
 /** Back to where a link, a search or the contents was followed from, or there again, as in a browser. */
 function goBackOrOn(way: 'back' | 'on'): void {
-  if (useReader.getState().status !== 'ready') return
+  const { status, jump } = useReader.getState()
+  if (status !== 'ready' || !(way === 'back' ? jump?.back : jump?.forward)) return
   onlyShown = true
   void (way === 'back' ? jumpBack() : jumpForward())
 }
@@ -510,18 +511,34 @@ let pageSetAs = ''
 /** this sitting's reading pace, for the minutes left in a chapter (one book per window) */
 const pace = new ReadingPace()
 
-/** The reader turns the page, or moves it, themself: from where a link led to, they read on. */
+/**
+ * The reader turns the page, or moves it, themself, or has it read to them: from where a link led
+ * to, they read on.
+ */
 function readerGoesOn(): void {
-  if (!onlyShown) return
+  const { status, relocation } = useReader.getState()
+  // (a click while the book is still opening moves nothing)
+  if (!onlyShown || status !== 'ready') return
   onlyShown = false
-  const { relocation } = useReader.getState()
   sawNotAtEnd = !!relocation && !relocation.atEnd && !relocation.storyEnded
 }
 
+/** Books adds a book to Finished automatically at its end, once the reader has read up to it. */
+function reachedEnd(): void {
+  const { book } = useReader.getState()
+  if (onlyShown || !sawNotAtEnd || !book || book.finished || autoFinished) return
+  autoFinished = true
+  void window.folio.updateBook(book.id, { finished: true })
+  showToast(t('addedToFinished'))
+}
+
 function makeEvents(bookId: string): EngineEvents {
+  // (in the scrolling view, the last words are read out before the page is at its foot)
+  readAloud.onBookRead = reachedEnd
   return {
     onRelocate: (r) => {
       pace.record(r.pageRight ?? r.pageLeft, Date.now())
+      if (readAloud.turnedPage) readerGoesOn()
       // a note's slip stays with its page: a turn of the wheel or a scroll takes it away
       const was = useReader.getState()
       useReader.setState((was.bookNote || was.lookup) && was.relocation?.location !== r.location ? { relocation: r, bookNote: null, lookup: null } : { relocation: r })
@@ -529,19 +546,13 @@ function makeEvents(bookId: string): EngineEvents {
       scheduleSave(bookId, readAloud.place() ?? r.place, r.progress)
       placeShown(useReadAloud.getState().phase !== 'off')
       readAloud.relocated()
-      // Books adds a book to Finished automatically at its end — only when the
-      // reader actually reaches it (not when a book opens on its last page). A book's end
-      // is its story's, before Project Gutenberg's licence.
-      const book = useReader.getState().book
+      // finished only when the reader actually reaches the end (not when a book opens on its last
+      // page). A book's end is its story's, before Project Gutenberg's licence.
       // (a paper's references are its last pages: a look at one is not the end of reading it. And a PDF
       // left near the foot of its last page but one opens there, and then is on the last)
       if (onlyShown) return
       if (!r.atEnd && !r.storyEnded) sawNotAtEnd = true
-      else if (sawNotAtEnd && book && !book.finished && !autoFinished) {
-        autoFinished = true
-        void window.folio.updateBook(book.id, { finished: true })
-        showToast(t('addedToFinished'))
-      }
+      else reachedEnd()
     },
     onContextMenu: (info) => {
       useReader.setState({ selection: null, activeAnnotation: null, panel: null })

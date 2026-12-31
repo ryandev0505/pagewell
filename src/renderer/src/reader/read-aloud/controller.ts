@@ -546,9 +546,13 @@ class ReadAloudController {
     return engine.shownSections().find((s) => s.index === section) ?? null
   }
 
+  /** Told when the voice has read the book to its end. */
+  onBookRead: () => void = () => undefined
+
   private finish(): void {
     this.stop()
     showToast(t('readAloudEnd'))
+    this.onBookRead()
   }
 
   private useChapter(chapter: ChapterText): void {
@@ -701,12 +705,23 @@ class ReadAloudController {
     this.lastPlace = place
     const byReader = !!epub()?.readerMoving
     if (this.moving && !byReader) return
-    // a page turned or scrolled by reading aloud tells where it is a moment later (scrolling, a
-    // while later: as the book's pages actually are, vertical lines turning even in scroll view)
-    if (!byReader && Date.now() - this.movedAt < (epub()?.scrolled ? 1500 : 400)) return
+    if (!byReader && this.movedLately()) return
     if (went) this.strayed = true
     if (useReadAloud.getState().phase !== 'playing' || !this.chapter || this.inView(this.index)) return
     void this.start(this.startAgain())
+  }
+
+  /**
+   * A page turned or scrolled by reading aloud tells where it is a moment later (scrolling, a
+   * while later: as the book's pages actually are, vertical lines turning even in scroll view).
+   */
+  private movedLately(): boolean {
+    return Date.now() - this.movedAt < (epub()?.scrolled ? 1500 : 400)
+  }
+
+  /** Whether the place now told of is one that reading aloud turned (or scrolled) to, not the reader. */
+  get turnedPage(): boolean {
+    return !epub()?.readerMoving && (this.moving || this.movedLately())
   }
 
   /**
