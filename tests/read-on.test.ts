@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BookData, Bookmark } from '../src/shared/types'
 import type { ReaderEngine } from '../src/renderer/src/reader/engine/types'
+import type { PlaceFinder } from '../src/renderer/src/reader/txt-places'
 
 // A book open here while it is read on another PC: which place the window sends, and when it
 // offers to go where the other PC is. The main process stands by as `main`, with its times.
@@ -13,7 +14,7 @@ Object.assign(globalThis, {
   localStorage: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) },
   document: { hasFocus: () => focused }
 })
-const { setEngine, useReader } = await import('../src/renderer/src/reader/reader-store')
+const { movePlaces, setEngine, useReader } = await import('../src/renderer/src/reader/reader-store')
 const { goReadOn, placeAtClosing, placeCame, placeMoved, placeOpened, placeShown, placeToSend, stayHere } = await import('../src/renderer/src/reader/read-on')
 
 const START = 1_800_000_000_000
@@ -79,17 +80,54 @@ describe('the place another PC has read on to in a PDF', () => {
   })
 })
 
-describe('a place whose words have another CFI now', () => {
+describe('a place of an older version, whose words have another CFI now', () => {
+  const now = (place: string): string => `${place}[c2-1]`
+  const find: PlaceFinder = (places) => places.map(({ cfi }) => ({ cfi: now(cfi), chapter: '' }))
+  afterEach(() => setEngine(null))
+  /** The book is opened, its place put where it is in the chapters made now. */
+  function openNow(saved: boolean): void {
+    open(data('p10', 0.1, START - 1000))
+    movePlaces('b', find)
+    placeMoved(saved)
+    visible = [now('p10')]
+    useReader.setState((s) => ({ data: { ...s.data, location: now('p10') } }))
+  }
+
   it('is where the book opens, and no place gone to', () => {
-    open(data('old', 0.1, START - 1000))
-    placeMoved('old', 'new')
-    useReader.setState((s) => ({ data: { ...s.data, location: 'new', progress: 0.1 } }))
+    openNow(true)
     expect(placeAtClosing()).toEqual({})
-    // (another PC's that came while the book was made ready still is the later one)
-    open(data('old', 0.1, START - 1000))
+    // (laid out anew there)
+    expect(placeToSend()?.location).toBe(now('p10'))
+  })
+
+  it('stays as it was in the library, when its file is another, until the reader goes elsewhere', () => {
+    openNow(false)
+    expect(placeAtClosing()).toEqual({})
+    expect(placeToSend()).toBeUndefined()
+    show(now('p11'), 0.11)
+    expect(main.location).toBe(now('p11'))
+  })
+
+  it('is one of now when it comes from another PC, and is offered', async () => {
+    openNow(true)
     comes('p50', 0.5)
-    placeMoved('old', 'new')
-    useReader.setState((s) => ({ data: { ...s.data, location: 'new', progress: 0.1 } }))
+    expect(useReader.getState().readOn).toEqual({ location: now('p50'), progress: 0.5 })
+    // the same place again is no news, nor taken back
+    comes('p50', 0.5, main.placeAt)
+    expect(placeToSend()).toBeUndefined()
+    await goReadOn()
+    expect(went).toEqual([now('p50')])
+    comes('p10', 0.1)
+    expect(offered(), 'it is where the window is').toBeUndefined()
+  })
+
+  it('that came while the book was made ready is offered as it is now, and is the later one', () => {
+    open(data('p10', 0.1, START - 1000))
+    comes('p50', 0.5)
+    movePlaces('b', find)
+    placeMoved(true)
+    useReader.setState((s) => ({ data: { ...s.data, location: now('p10') } }))
+    expect(offered()).toBe(now('p50'))
     expect(placeToSend()).toBeUndefined()
     expect(main.location).toBe('p50')
   })

@@ -8,12 +8,11 @@ import { IconChevronLeft, IconChevronRight } from '../components/Icons'
 import { isMenuOpen, MenuHost, openMenu } from '../components/Menu'
 import { updateReaderSettings, useAppStore, useT } from '../lib/app-store'
 import { t, translate } from '../lib/i18n'
-import { txtToEpub } from '../lib/txt'
-import { isPlaceNow, placesNow } from '../lib/txt-places'
+import { parseTxt, type TxtChapter, txtToEpub } from '../lib/txt'
 import { mobiToEpub, OTHER_KINDLE } from '../lib/mobi'
 import { comicMetadata, comicToEpub } from '../lib/comic'
 import { fb2ToEpub } from '../lib/fb2'
-import { convertName, isChineseText, loadDisplayConverter, loadSimplified, loadTraditional, looksMixed, looksSimplified, looksTraditional, offeredConversion } from './chinese'
+import { convertName, isChineseText, loadDisplayConverter, loadOneForm, loadSimplified, loadTraditional, looksMixed, looksSimplified, looksTraditional, offeredConversion } from './chinese'
 import '../styles/reader.css'
 import { CardComposer } from './CardComposer'
 import { ReadingPane } from './ReadingPane'
@@ -61,6 +60,7 @@ import { publishedLayout, REFLOWABLE } from './published-layout'
 import { engineSettings, FIXED_PAGE_MARGIN, marginPx, readerThemeColors, readingMarginPx, singleLine, stepFontSize, textStyle, verticalPageBox } from './themes'
 import { TocPanel } from './TocPanel'
 import { Finger, followFinger, madeForTouch, type Side, sideOf } from './touch'
+import { hasOldPlaces, placeFinder } from './txt-places'
 import { contextMenuItems, readAloudKey, stopSpeaking } from './reader-actions'
 import { isReadingAloud, readAloud, readAloudTestApi, stopReadAloud, useReadAloud } from './read-aloud/controller'
 import { ReadAloudBar } from './read-aloud/ReadAloudBar'
@@ -918,15 +918,18 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
         if (record.format === 'txt') {
           const lang = app.settings.language
           const bytes = new Uint8Array(file)
-          const converted = await txtToEpub(bytes, record.title, (n) =>
-            lang === 'en' ? `Part ${n}` : `第 ${n} 部分`
-          )
+          const partLabel = (n: number): string => (lang === 'en' ? `Part ${n}` : `第 ${n} 部分`)
+          const converted = await txtToEpub(bytes, record.title, partLabel)
           epubData = converted.epub
           cjk = converted.book.cjk
           textStart = converted.start
-          movePlaces(opened, isPlaceNow, (cfis) => placesNow(cfis, bytes, converted.book.chapters))
+          // (another PC's can come later: the book's chapters are not held till then, a novel's are long)
+          let chapters: TxtChapter[] | undefined = converted.book.chapters
+          const converts = readerSettings.traditional || readerSettings.simplified
+          const oneForm = converts && hasOldPlaces(useReader.getState().data) ? await loadOneForm().catch(() => undefined) : undefined
+          placeMoved(movePlaces(opened, placeFinder(bytes, () => chapters ?? parseTxt(bytes, record.title, partLabel).chapters, oneForm)))
+          chapters = undefined
           kept = useReader.getState().data.location
-          placeMoved(data.location, kept)
         }
         const { EpubEngine } = await loadEngine(() => import('./engine/epub-engine'))
         created = new EpubEngine({
