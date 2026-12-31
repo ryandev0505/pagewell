@@ -20,6 +20,8 @@ export interface BookWindow {
   isHere(location: string): boolean
   /** Whether two places are one, but for where on a page the window begins: a page laid out anew isn't read on in. */
   isOne?(a: string, b: string): boolean
+  /** A place as this version of the app has it: one an older version kept can be of another form (reader/txt-places.ts). */
+  asNow?(location: string): string
   /** Whether the book goes on in it by itself, with nothing done in the window. */
   isGoingOn?(): boolean
   offered(): ElsewherePlace | null
@@ -47,10 +49,23 @@ export class PlaceKeeper {
     this.withdraw()
   }
 
-  /** The place the book opens at has another CFI now, for the same words (lib/txt-places.ts): it is gone nowhere. */
-  moved(was: string | undefined, location: string | undefined): void {
-    if (this.sent.location === was) this.sent = { ...this.sent, location }
-    if (this.kept.location === was) this.kept = { ...this.kept, location }
+  private asNow(location: string): string {
+    return this.window.asNow?.(location) ?? location
+  }
+
+  /**
+   * The book opens at its place as this version has it (BookWindow.asNow): it is gone nowhere.
+   * `saved`: the main process has it so too; else it keeps the one it has until the reader goes
+   * elsewhere.
+   */
+  moved(saved: boolean): void {
+    const was = this.sent.location
+    if (was !== undefined) {
+      this.sent = { ...this.sent, location: this.asNow(was) }
+      if (saved && this.kept.location === was) this.kept = { ...this.kept, location: this.sent.location }
+    }
+    const offered = this.window.offered()
+    if (offered) this.window.offer({ ...offered, location: this.asNow(offered.location) })
   }
 
   /**
@@ -99,19 +114,20 @@ export class PlaceKeeper {
     this.kept = { location, at: Math.max(this.kept.at, placeAt) }
     // (no news: a highlight has changed, say. It may be a place of this window's own, which has gone on)
     if (location === undefined || location === known || !later) return
+    const place = { location: this.asNow(location), progress }
     // (they are back where this window is)
-    if (this.isOne(location, this.window.here().location) || this.window.isHere(location)) return this.withdraw()
+    if (this.isOne(place.location, this.window.here().location) || this.window.isHere(place.location)) return this.withdraw()
     if (typeof progress !== 'number') return
     if (this.window.isGoingOn?.()) {
       // (an offer that was there already leads to the last place, not to one before it)
-      if (this.window.offered()) this.window.offer({ location, progress })
+      if (this.window.offered()) this.window.offer({ ...place, progress })
       return
     }
     // (a page with the focus in it has it as well)
     if (this.staying && document.hasFocus() && Date.now() - this.staying < AWAY_MS) return
     this.staying = 0
     this.atOffer = { from: this.window.here().location }
-    this.window.offer({ location, progress })
+    this.window.offer({ ...place, progress })
   }
 
   /**

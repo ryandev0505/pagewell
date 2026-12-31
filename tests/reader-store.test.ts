@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MarkAnchors } from '../src/shared/anchors'
 import type { Annotation, BookData, Bookmark, BookRecord } from '../src/shared/types'
 import type { Placed, PlaceRequest, ReaderEngine, SelectionInfo } from '../src/renderer/src/reader/engine/types'
+import type { PlaceFinder } from '../src/renderer/src/reader/txt-places'
 
 // What the reader does with where the words of highlights and bookmarks are (C1): which it draws
 // and which it takes for the page's bookmark, what it saves of them, and that no edit made
@@ -45,6 +46,7 @@ class Engine {
     this.asked.push(items)
     return new Promise((end, fail) => this.answers.push({ tell: (placed) => onPlaced(new Map(Object.entries(placed))), end, fail }))
   }
+  chapterOf = (cfi: string): string => `Chapter at ${cfi}`
   isBookmarkVisible = (b: Bookmark): boolean => this.visible.includes(b.cfi ?? '')
   currentBookmark = async (): Promise<object> => ({ cfi: this.visible[0], excerpt: 'the words the page starts with', progress: 0.3 })
   clearSelection = (): void => undefined
@@ -64,17 +66,27 @@ beforeEach(() => vi.restoreAllMocks())
 
 describe('the places of a book whose chapters are made otherwise now', () => {
   const now = (cfi: string): string => cfi.replace('!', '[c2-1]!')
-  const isNow = (cfi: string): boolean => cfi.includes('[c2-')
   const OLD = `file-b/${LOCATIONS_VERSION - 1}`
+  const fresh = { exact: 'the words', prefix: 'anew ', suffix: '' }
+  let asked: string[][]
+  /** Finds every place but that of cfi(9), and the words of those kept with `the words`. */
+  const find: PlaceFinder = (kept) => {
+    if (kept.length) asked.push(kept.map((x) => x.cfi))
+    return kept.map(({ cfi: was, words }) => (was === cfi(9) ? undefined : { cfi: now(was), ...(words?.startsWith('the words') ? { quote: fresh } : {}) }))
+  }
+  /** The library's file of the book, when it isn't the one open in the window. */
+  const another = (): void => useReader.setState({ book: { id: 'b', hash: 'file-a' } as BookRecord })
+  beforeEach(() => void (asked = []))
+  afterEach(() => store.setEngine(null))
 
   it('are put where they are now, and saved so, before the book is shown', () => {
-    const asked: string[][] = []
     open({
       location: cfi(3),
       readAloud: now(cfi(2)),
       annotations: [
-        mark('from 1.10'),
+        mark('from 1.10', { chapter: 'Part 3' }),
         mark('moved once', { cfi: cfi(2), quote, anchoredIn: OLD, earlierCfi: 'first' }),
+        mark('its words not surely there', { cfi: cfi(8), text: 'others' }),
         mark('here already', { cfi: now(cfi(1)), quote, anchoredIn: KEY }),
         mark('nowhere', { cfi: cfi(9) }),
         mark('seen where it is', { cfi: cfi(7), quote, anchoredIn: KEY }),
@@ -83,34 +95,78 @@ describe('the places of a book whose chapters are made otherwise now', () => {
       ],
       bookmarks: [page('page', { cfi: cfi(6) }), page('of a PDF', { cfi: undefined, page: 3 })]
     })
-    store.movePlaces('file-b', isNow, (cfis) => {
-      asked.push(cfis)
-      return new Map(cfis.filter((x) => x !== cfi(9)).map((x) => [x, now(x)]))
-    })
-    expect(asked).toEqual([[cfi(3), cfi(1), cfi(2), cfi(9), cfi(6)]])
+    expect(store.movePlaces('file-b', find)).toBe(true)
+    expect(asked).toEqual([[cfi(3)], [cfi(1), cfi(2), cfi(8), cfi(9)], [cfi(6)]])
     const { data } = useReader.getState()
     expect(data.location).toBe(now(cfi(3)))
     expect(data.annotations.map((a) => [a.id, a.cfi, a.earlierCfi])).toEqual([
       ['from 1.10', now(cfi(1)), cfi(1)],
       ['moved once', now(cfi(2)), 'first'],
+      ['its words not surely there', now(cfi(8)), cfi(8)],
       ['here already', now(cfi(1)), undefined],
       ['nowhere', cfi(9), undefined],
       ['seen where it is', cfi(7), undefined],
       ['in another file', cfi(4), undefined],
       ['lost', cfi(5), undefined]
     ])
-    expect(data.bookmarks[0]).toMatchObject({ cfi: now(cfi(6)), earlierCfi: cfi(6) })
+    // known to be there, with its words as they are in the text now (its chapter has no name yet)
+    expect(data.annotations[0]).toMatchObject({ quote: fresh, anchoredIn: KEY, chapter: 'Part 3' })
+    expect(data.annotations[2]).not.toHaveProperty('anchoredIn')
+    expect(data.bookmarks[0]).toMatchObject({ cfi: now(cfi(6)), earlierCfi: cfi(6), quote: fresh })
     expect(saves).toHaveLength(1)
     expect(saves[0].places).toEqual([{ was: cfi(3), cfi: now(cfi(3)) }])
-    expect(saves[0].annotations.map((a) => a.id)).toEqual(['from 1.10', 'moved once'])
+    expect(saves[0].annotations.map((a) => a.id)).toEqual(['from 1.10', 'moved once', 'its words not surely there'])
+  })
+
+  it('have the chapters they are in now named as the contents show them, once those are shown', async () => {
+    open({ annotations: [mark('from 1.10', { chapter: 'Part 3' }), mark('here already', { cfi: now(cfi(2)), chapter: 'as it was named', quote, anchoredIn: KEY })], bookmarks: [page('page', { cfi: cfi(6), chapter: 'Part 3' })] })
+    store.movePlaces('file-b', find)
+    saves.length = 0
+    void store.anchorMarks()
+    await settle()
+    const named = { 'from 1.10': `Chapter at ${now(cfi(1))}`, 'here already': 'as it was named' }
+    expect(Object.fromEntries(useReader.getState().data.annotations.map((a) => [a.id, a.chapter]))).toEqual(named)
+    expect(useReader.getState().data.bookmarks[0].chapter).toBe(`Chapter at ${now(cfi(6))}`)
+    expect(saves[0]).toMatchObject({ annotations: [{ id: 'from 1.10', was: now(cfi(1)), set: { chapter: named['from 1.10'] } }], bookmarks: [{ id: 'page' }] })
+    // those that come later as well
+    saves.length = 0
+    useReader.setState({ status: 'ready' })
+    store.takeMarks({ annotations: [mark('new', { cfi: cfi(4), chapter: 'Part 5' })], bookmarks: [] })
+    await settle()
+    expect(annotations().new.chapter).toBe(`Chapter at ${now(cfi(4))}`)
   })
 
   it('are left alone where all are of now', () => {
     open({ location: now(cfi(3)), annotations: [mark('a', { cfi: now(cfi(1)) })] })
-    store.movePlaces('file-b', isNow, () => {
-      throw new Error('nothing to look for')
-    })
+    expect(store.movePlaces('file-b', find)).toBe(true)
+    expect([asked, saves]).toEqual([[], []])
+  })
+
+  it('are of this window only when the library has another file of the book', () => {
+    open({ location: cfi(3), annotations: [mark('a'), mark('its words not surely there', { cfi: cfi(8), text: 'others' })] })
+    another()
+    expect(store.movePlaces('file-b', find)).toBe(false)
+    // (what isn't surely there keeps the CFI that is right in the library's file)
+    expect(useReader.getState().data).toMatchObject({ location: now(cfi(3)), annotations: [{ cfi: now(cfi(1)) }, { cfi: cfi(8) }] })
+    store.takeMarks({ annotations: [mark('a'), mark('theirs', { cfi: cfi(4) })], bookmarks: [] })
+    expect(annotations().theirs.cfi).toBe(now(cfi(4)))
     expect(saves).toEqual([])
+  })
+
+  it('that come from a PC with an older version while the book is open are put there too, and saved', () => {
+    open({ annotations: [mark('a')] })
+    store.movePlaces('file-b', find)
+    saves.length = 0
+    store.takeMarks({ annotations: [{ ...mark('a'), note: 'theirs', updatedAt: 5 }, mark('new', { cfi: cfi(4) })], bookmarks: [page('page', { cfi: cfi(6) })] })
+    expect(annotations()).toMatchObject({ a: { cfi: now(cfi(1)), note: 'theirs' }, new: { cfi: now(cfi(4)), anchoredIn: KEY, earlierCfi: cfi(4) } })
+    expect(engine.drawn).toEqual(['a', 'new'])
+    expect(saves).toHaveLength(1)
+    expect(saves[0]).toMatchObject({ annotations: [{ id: 'a', was: cfi(1) }, { id: 'new', was: cfi(4) }], bookmarks: [{ id: 'page', was: cfi(6) }] })
+    // the place it has gone on to is of this version as well, when it is asked for
+    expect([store.placeNow(cfi(5)), store.placeNow(now(cfi(5))), store.placeNow(cfi(9))]).toEqual([now(cfi(5)), now(cfi(5)), cfi(9)])
+    // ...and as it was once the window has another book
+    store.setEngine(null)
+    expect(store.placeNow(cfi(5))).toBe(cfi(5))
   })
 })
 

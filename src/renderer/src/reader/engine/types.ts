@@ -234,6 +234,8 @@ export interface ReaderEngine {
   foundWords(): DOMRect | null
   clearSearchHighlight(): void
   currentBookmark(): Promise<BookmarkSnapshot | null>
+  /** the name of the chapter a CFI is in, as the contents show it */
+  chapterOf?(cfi: string): string | undefined
   /** where the words of highlights and bookmarks are in this copy of the book, told as it is known (a book that reflows) */
   placeMarks?(items: PlaceRequest[], onPlaced: (placed: Map<string, Placed>) => void): Promise<void>
   isBookmarkVisible(bookmark: Bookmark): boolean
