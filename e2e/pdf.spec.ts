@@ -237,4 +237,20 @@ test.describe.serial('A PDF', () => {
     await again.close()
     await set({ pdfScrollMode: 'paged' })
   })
+
+  test('is drawn anew for a display of another scale', async () => {
+    const reader = await open('Mixed Paper')
+    const drawn = (): Promise<number> =>
+      reader.evaluate(() => {
+        const canvas = document.querySelector<HTMLCanvasElement>('.pdfViewer .page canvas')
+        return canvas ? canvas.width / canvas.getBoundingClientRect().width : 0
+      })
+    await expect.poll(drawn).toBeCloseTo(await reader.evaluate(() => devicePixelRatio), 1)
+    const size = await reader.evaluate(() => ({ width: innerWidth, height: innerHeight }))
+    const cdp = await reader.context().newCDPSession(reader)
+    await cdp.send('Emulation.setDeviceMetricsOverride', { ...size, deviceScaleFactor: 2, mobile: false })
+    await expect.poll(drawn).toBeCloseTo(2, 1)
+    await cdp.send('Emulation.clearDeviceMetricsOverride')
+    await reader.close()
+  })
 })
