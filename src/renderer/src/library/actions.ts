@@ -98,7 +98,7 @@ export async function removeBooksWithConfirm(books: BookRecord[], t: Translate):
   if (!books.length) return
   const ok = await confirmDialog({
     title: books.length === 1 ? t('removeConfirmTitle', { title: books[0].title }) : t('removeConfirmMany', { n: books.length }),
-    body: t('removeConfirmBody'),
+    body: books.length === 1 ? t('removeConfirmBody') : t('removeConfirmBodyMany'),
     okLabel: t('removeShort'),
     danger: true
   })
