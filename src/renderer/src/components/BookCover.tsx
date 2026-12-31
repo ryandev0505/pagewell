@@ -2,6 +2,7 @@ import { useMemo, useState, type CSSProperties } from 'react'
 import type { BookFormat, BookRecord } from '@shared/types'
 import { useAppStore } from '../lib/app-store'
 import { coverDesign, coverShifts } from '../lib/covers'
+import { chineseName } from '../lib/short-title'
 
 export function coverUrl(book: BookRecord): string {
   return `folio://cover/${book.id}?v=${book.coverVersion}`
@@ -42,8 +43,8 @@ export function GeneratedCover({
           <div className={`gc-slip${design.lines > 1 ? ' two' : ''}`}>
             <span className="gc-slip-title">{title}</span>
           </div>
-          {/* a romanised name doesn't run down the cover */}
-          {author && /[㐀-鿿]/.test(author) && <span className="gc-thread-author">{author}</span>}
+          {/* a romanised name doesn't run down the cover, nor one after the Chinese in brackets */}
+          {author && /[㐀-鿿]/.test(author) && <span className="gc-thread-author">{chineseName(author)}</span>}
         </div>
         <span className="gc-seal" aria-hidden="true">
           頁
