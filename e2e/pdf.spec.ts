@@ -210,4 +210,31 @@ test.describe.serial('A PDF', () => {
     await expect.poll(() => reader.evaluate(() => (window as any).__folioReader.useReader.getState().selection?.text)).toBe('這是本研究的重要線索與結論')
     await reader.close()
   })
+
+  test('scrolled, opens as far down its page as it was left, and at its headings', async () => {
+    await set({ pdfScrollMode: 'vertical' })
+    const reader = await open('Mixed Paper')
+    const down = (page: number, reader: Page): Promise<number> =>
+      reader.evaluate((page) => {
+        const scroller = document.querySelector('.pdf-scroller')!
+        const sheet = document.querySelector<HTMLElement>(`.page[data-page-number="${page}"]`)!
+        return (scroller.scrollTop - sheet.offsetTop) / sheet.offsetHeight
+      }, page)
+    await reader.evaluate(() => {
+      const sheet = document.querySelector<HTMLElement>('.page[data-page-number="4"]')!
+      document.querySelector('.pdf-scroller')!.scrollTop = sheet.offsetTop + sheet.offsetHeight * 0.4
+    })
+    await expect.poll(async () => (await at(reader)).place).toMatch(/^4@0\.(39|4)/)
+    const { id } = await book('Mixed Paper')
+    await expect.poll(() => run.library.evaluate(async (id) => (await window.folio.getBookData(id)).location, id)).toMatch(/^4@0\.(39|4)/)
+    await reader.close()
+    const again = await open('Mixed Paper')
+    await expect.poll(() => down(4, again)).toBeCloseTo(0.4, 1)
+    // the entry's heading is most of the way down page 5
+    await again.click('button[aria-label="目錄"]')
+    await again.locator('.toc-row', { hasText: 'Far down' }).click()
+    await expect.poll(() => down(5, again)).toBeGreaterThan(0.6)
+    await again.close()
+    await set({ pdfScrollMode: 'paged' })
+  })
 })
