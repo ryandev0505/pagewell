@@ -260,7 +260,8 @@ function baseOptions(colors: TitleBarColors, bounds: WindowBounds): BrowserWindo
 function hardenWebContents(win: BrowserWindow): void {
   const contents = win.webContents
   contents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//i.test(url)) void shell.openExternal(url)
+    // (an address in a PDF is a link that opens a window)
+    if (/^https?:\/\//i.test(url) || /^mailto:[^\s]+$/i.test(url)) void shell.openExternal(url)
     return { action: 'deny' }
   })
   const blockExternalNavigation = (event: Electron.Event, url: string): void => {
