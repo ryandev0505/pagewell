@@ -474,6 +474,8 @@ function handleKey(e: KeyboardEvent): void {
 
 let autoFinished = false
 let sawNotAtEnd = false
+/** a link was followed: where it leads is looked up, not read up to */
+let followedLink = false
 /** the settings and paper the page was last set in (one book per window) */
 let pageSetAs = ''
 /** this sitting's reading pace, for the minutes left in a chapter (one book per window) */
@@ -494,6 +496,11 @@ function makeEvents(bookId: string): EngineEvents {
       // reader actually reaches it (not when a book opens on its last page). A book's end
       // is its story's, before Project Gutenberg's licence.
       const book = useReader.getState().book
+      if (followedLink) {
+        followedLink = false
+        // (a paper's references are its last pages: a look at one is not the end of reading it)
+        sawNotAtEnd = false
+      }
       if (!r.atEnd && !r.storyEnded) sawNotAtEnd = true
       else if (sawNotAtEnd && book && !book.finished && !autoFinished) {
         autoFinished = true
@@ -524,7 +531,10 @@ function makeEvents(bookId: string): EngineEvents {
     onExternalLink: (url) => void window.folio.openExternal(url),
     onNote: (note) => useReader.setState({ bookNote: note, selection: null, activeAnnotation: null, panel: null, lookup: null }),
     // a link in the text went elsewhere in the book: the footer offers the way back
-    onLinkJump: () => recordJump(),
+    onLinkJump: () => {
+      recordJump()
+      followedLink = true
+    },
     onLocationsReady: (serialized) => void window.folio.saveBookData(bookId, { locations: serialized, locationsVersion: LOCATIONS_VERSION }),
     onTocChanged: (toc) => useReader.setState({ toc }),
     onPageCounts: (pageCounts) => void window.folio.saveBookData(bookId, { pageCounts })
