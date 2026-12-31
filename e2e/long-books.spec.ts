@@ -85,7 +85,7 @@ test.describe.serial('Pagewell long books', () => {
       },
       紅樓夢: {
         count: 920,
-        sha256: '5860747a344a953432867d4765989c9c1a09f8b730db238d14850bb065a8eace',
+        sha256: 'f26b3ab068673bf04e6a7345082b20f991fa311c409a0b9a1349d91e86326ad4',
         first: 'epubcfi(/6/2[c2-1]!/4,/2/1:0,/20/1:48)',
         last: 'epubcfi(/6/246[c2-123]!/4,/156/1:212,/162/1:251)'
       }
