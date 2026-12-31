@@ -18,6 +18,8 @@ export interface BookWindow {
   here(): Place
   /** Whether a place is where the window is: on the page in view, or a moment from it. */
   isHere(location: string): boolean
+  /** Whether two places are one, but for where on a page the window begins: a page laid out anew isn't read on in. */
+  isOne?(a: string, b: string): boolean
   /** Whether the book goes on in it by itself, with nothing done in the window. */
   isGoingOn?(): boolean
   offered(): ElsewherePlace | null
@@ -51,7 +53,11 @@ export class PlaceKeeper {
    * take that back.
    */
   private leftBehind(): boolean {
-    return this.sent.location === this.window.here().location && this.sent.location !== this.kept.location
+    return this.isOne(this.sent.location, this.window.here().location) && this.sent.location !== this.kept.location
+  }
+
+  private isOne(a: string | undefined, b: string | undefined): boolean {
+    return a === b || (a !== undefined && b !== undefined && !!this.window.isOne?.(a, b))
   }
 
   /** The place to send, unless another PC's is the later one. */
@@ -88,7 +94,7 @@ export class PlaceKeeper {
     // (no news: a highlight has changed, say. It may be a place of this window's own, which has gone on)
     if (location === undefined || location === known || !later) return
     // (they are back where this window is)
-    if (location === this.window.here().location || this.window.isHere(location)) return this.withdraw()
+    if (this.isOne(location, this.window.here().location) || this.window.isHere(location)) return this.withdraw()
     if (typeof progress !== 'number') return
     if (this.window.isGoingOn?.()) {
       // (an offer that was there already leads to the last place, not to one before it)
@@ -111,7 +117,7 @@ export class PlaceKeeper {
     const offered = this.window.offered()
     if (!offered) return
     if (this.window.isHere(offered.location)) return this.withdraw()
-    if (hidden || this.window.here().location === this.atOffer.from) return
+    if (hidden || this.isOne(this.window.here().location, this.atOffer.from)) return
     this.atOffer.wentOnSince ??= Date.now()
     if (Date.now() - this.atOffer.wentOnSince > WENT_ON_MS) this.withdraw()
   }
