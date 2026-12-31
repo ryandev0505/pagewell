@@ -241,7 +241,11 @@ function handleWheel(e: WheelEvent): void {
     else void updateReaderSettings({ fontSize: stepFontSize(settings.fontSize, way) })
     return
   }
-  if (engine.scrolled) return
+  if (engine.scrolled) {
+    // (reading aloud leaves the page to the reader meanwhile)
+    if (isEpub(engine)) engine.scrolledByReader()
+    return
+  }
   const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY
   const dir: 1 | -1 = delta > 0 ? 1 : -1
   // Pages larger than the window scroll first, then turn at the edge (sideways, they only scroll).

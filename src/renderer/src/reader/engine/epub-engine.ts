@@ -864,6 +864,7 @@ export class EpubEngine implements ReaderEngine {
   /** Scroll the continuous view by a pixel amount (keyboard arrows). */
   scrollBy(dy: number): void {
     this.moved = true
+    this.scrolledByReader()
     const el = this.opts.container.querySelector('.epub-container') as HTMLElement | null
     el?.scrollBy({ top: dy })
     this.extendScroll()
@@ -1806,6 +1807,11 @@ export class EpubEngine implements ReaderEngine {
    */
   get readerMoving(): boolean {
     return Date.now() < this.readerMovesUntil
+  }
+
+  /** The reader scrolls the page, with the wheel or the arrows: where to is told of once it rests. */
+  scrolledByReader(): void {
+    if (this.settings.scrolled) this.readerMovesUntil = Date.now() + READER_MOVE_MS
   }
 
   private async byReader(move: Promise<unknown>): Promise<void> {
