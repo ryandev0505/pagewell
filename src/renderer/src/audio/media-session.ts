@@ -9,6 +9,7 @@ interface NowPlaying {
   playing: boolean
   audio: HTMLAudioElement | null
   skip(seconds: number): void
+  pause(): void
   /** undefined at the first or the last chapter, or in a book of one file */
   previousChapter?: () => void
   nextChapter?: () => void
@@ -29,7 +30,7 @@ function setAction(session: MediaSession, action: MediaSessionAction, handler: M
  * cover, and the buttons there and the keyboard's media keys: play and pause, skip back and
  * on, seek, and the previous and next chapter.
  */
-export function useMediaSession({ book, chapter, playing, audio, skip, previousChapter, nextChapter }: NowPlaying): void {
+export function useMediaSession({ book, chapter, playing, audio, skip, pause, previousChapter, nextChapter }: NowPlaying): void {
   const session = typeof navigator !== 'undefined' && 'mediaSession' in navigator ? navigator.mediaSession : null
 
   useEffect(() => {
@@ -48,8 +49,8 @@ export function useMediaSession({ book, chapter, playing, audio, skip, previousC
 
   // the player makes new functions each time it draws: the session's handlers call the latest
   // ones, and are handed over again only when a chapter button comes or goes
-  const latest = useRef({ skip, previousChapter, nextChapter })
-  latest.current = { skip, previousChapter, nextChapter }
+  const latest = useRef({ skip, pause, previousChapter, nextChapter })
+  latest.current = { skip, pause, previousChapter, nextChapter }
   const hasPrevious = !!previousChapter
   const hasNext = !!nextChapter
 
@@ -57,7 +58,7 @@ export function useMediaSession({ book, chapter, playing, audio, skip, previousC
     if (!session || !audio) return
     const set = (action: MediaSessionAction, handler: MediaSessionActionHandler | null): void => setAction(session, action, handler)
     set('play', () => void audio.play())
-    set('pause', () => audio.pause())
+    set('pause', () => latest.current.pause())
     set('seekbackward', (d) => latest.current.skip(-(d.seekOffset ?? SKIP_SECONDS)))
     set('seekforward', (d) => latest.current.skip(d.seekOffset ?? SKIP_SECONDS))
     set('seekto', (d) => {

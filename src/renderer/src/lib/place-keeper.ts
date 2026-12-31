@@ -1,6 +1,6 @@
 // The place in a book that another PC has open too: which of this window's is sent to be kept,
 // and when there is an offer to go where the other PC has gone on to since the window was left.
-// The reader's window (reader/read-on.ts) and the audiobook player's (audio/use-read-on.ts) each
+// The reader's window (reader/read-on.ts) and the audiobook player's (audio/listen-on.ts) each
 // have one.
 import type { BookData } from '@shared/types'
 
@@ -89,10 +89,14 @@ export class PlaceKeeper {
     if (location === undefined || location === known || !later) return
     // (they are back where this window is)
     if (location === this.window.here().location || this.window.isHere(location)) return this.withdraw()
-    if (this.window.isGoingOn?.()) return
+    if (typeof progress !== 'number') return
+    if (this.window.isGoingOn?.()) {
+      // (an offer that was there already leads to the last place, not to one before it)
+      if (this.window.offered()) this.window.offer({ location, progress })
+      return
+    }
     // (a page with the focus in it has it as well)
     if (this.staying && document.hasFocus() && Date.now() - this.staying < AWAY_MS) return
-    if (typeof progress !== 'number') return
     this.staying = 0
     this.atOffer = { from: this.window.here().location }
     this.window.offer({ location, progress })
