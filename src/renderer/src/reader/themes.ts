@@ -7,6 +7,7 @@ import { ALIGNED_ATTR, ALIGNMENTS_KNOWN_ATTR, CHINESE_LEADING, INITIAL_ATTR, JUS
 import { cssFamily, installedFamily, installedFont, installedKey, type PageFont } from './installed-fonts'
 import { INK_ATTR, INK_VAR } from './engine/ink-pictures'
 import { NOTE_MARK_ATTR } from './engine/notes'
+import { TYPE_SCALE_VAR } from './engine/type-sizes'
 
 /**
  * A page is a paper (its colours, light or dark) and a type style (a font with its
@@ -929,7 +930,9 @@ export function buildEpubCss(
   const font = fontCss(settings.fontFamily, settings.script, chinese, settings.bitmapFree, !settings.vertical)
   const rules: string[] = [
     `@namespace epub url("http://www.idpf.org/2007/ops");`,
-    `html { font-size: ${textPercent(settings.fontSize)}% !important; color-scheme: ${theme.dark ? 'dark' : 'light'}; }`,
+    `html { font-size: ${textPercent(settings.fontSize)}% !important; ${TYPE_SCALE_VAR}: ${textPercent(settings.fontSize) / 100}; color-scheme: ${theme.dark ? 'dark' : 'light'}; }`,
+    // (the words of a drawing are of the drawing's size)
+    `svg { ${TYPE_SCALE_VAR}: 1; }`,
     // A raised note number or other superscript takes no room of its own above its line: set
     // with the line's spacing at its smaller size and raised, it stood above the line and
     // pushed that line 3px further from the one before (Standard Ebooks raise a note's number
