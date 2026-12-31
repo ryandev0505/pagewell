@@ -107,7 +107,14 @@ export class PdfEngine implements ReaderEngine {
     container.appendChild(this.scroller)
 
     this.eventBus = new EventBus()
-    this.linkService = new PDFLinkService({ eventBus: this.eventBus, externalLinkTarget: LinkTarget.BLANK })
+    // (a link goes to its place, and leaves the pages as large as the reader has them)
+    this.linkService = new PDFLinkService({ eventBus: this.eventBus, externalLinkTarget: LinkTarget.BLANK, ignoreDestinationZoom: true })
+    const follow = this.linkService.goToDestination.bind(this.linkService)
+    this.linkService.goToDestination = async (dest) => {
+      // (the reader can go back from there, as from a link in any book)
+      this.opts.events.onLinkJump?.()
+      await follow(dest)
+    }
     this.found = new FoundInPdf(this.eventBus)
     this.viewer = new PDFViewer({
       container: this.scroller,
