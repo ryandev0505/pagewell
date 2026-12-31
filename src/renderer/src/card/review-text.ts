@@ -1,6 +1,7 @@
 import { type ChineseScript, languageScript } from '@shared/language'
 import type { ReadingReview, ReviewPeriod } from '@shared/review'
 import type { Language } from '@shared/types'
+import { shortTitle } from '../lib/short-title'
 
 /**
  * The words of a reading review in Chinese, in each set of characters. Written for each
@@ -84,6 +85,9 @@ export function hourOfDay(hour: number, language: Language): string {
   if (language === 'en') return `${h12} ${hour < 12 ? 'am' : 'pm'}`
   return `${dayPart(hour)} ${h12} ${WORDS[languageScript(language)].oClock}`
 }
+
+/** The most characters of a title that a line of the colophon has room for, beside its label. */
+const LINE_OF_THE_COLOPHON = 14
 
 /** The period's heading: 2026 年的閱讀, 2026 年 11 月的阅读; Your 2026 in reading. */
 export function periodHeading(period: ReviewPeriod, language: Language): string {
@@ -188,7 +192,7 @@ export function colophonEntries(r: ReadingReview, language: Language): [string, 
       [w.finished, r.finished.length ? `${num(r.finished.length)}${w.volumes}` : w.noneYet]
     ]
     if (r.peakHour !== undefined) entries.push([w.usually, chineseHour(r.peakHour, script)])
-    if (r.topBook) entries.push([w.longestWith, `《${r.topBook.title}》`])
+    if (r.topBook) entries.push([w.longestWith, `《${shortTitle(r.topBook.title, LINE_OF_THE_COLOPHON)}》`])
     return entries
   }
   const entries: [string, string][] = [

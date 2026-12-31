@@ -326,6 +326,7 @@
   padding: 8px 0 4px;
 }
 .ledger.vertical .ledger-head {
+  flex: none;
   font-size: 30px;
   letter-spacing: 0.12em;
   color: var(--label);
@@ -353,7 +354,12 @@
   background: radial-gradient(circle, var(--ink) 1.3px, transparent 1.8px) center top / 4px 22px repeat-y;
 }
 .ledger.vertical .ledger-tail {
-  flex: none;
+  flex: 0 1 auto;
+  min-height: 0;
+  /* (across the line nothing is cut: the letters are wider than it) */
+  overflow-x: visible;
+  overflow-y: clip;
+  text-overflow: ellipsis;
   font-size: 50px;
   letter-spacing: 0.06em;
   white-space: nowrap;
