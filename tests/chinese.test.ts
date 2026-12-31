@@ -21,7 +21,8 @@ import {
   looksTraditional,
   offeredConversion,
   readsAsSimplified,
-  shownScript
+  shownScript,
+  withNames
 } from '../src/renderer/src/reader/chinese'
 
 // The opening of Journey to the West (public domain), as printed in Traditional.
@@ -243,6 +244,17 @@ describe('Simplified books shown in Traditional', () => {
     expect(Object.fromEntries(Object.keys(names).map((name) => [name, convertName(name, convert)]))).toEqual(names)
     const simplify = (await loadDisplayConverter({ traditional: false, taiwanTerms: false, simplified: true, mainlandTerms: true }))!
     expect(['余華', '吳承恩'].map((name) => convertName(name, simplify))).toEqual(['余华', '吴承恩'])
+  })
+
+  it('writes a book’s author as a name in its text too', async () => {
+    const convert = (await loadDisplayConverter({ traditional: true, taiwanTerms: false, simplified: false, mainlandTerms: false }))!
+    expect(convert('余华')).toBe('餘華')
+    expect(withNames(convert, '余华')('余华著\n余华说，这本书的作者是余华。其余华人')).toBe('余華著\n余華說，這本書的作者是余華。其餘華人')
+    expect(withNames(convert, '于丹')('由于丹麦人')).toBe(convert('由于丹麦人'))
+    expect(withNames(convert, '莫言、余秋雨著')('余秋雨与莫言')).toBe('余秋雨與莫言')
+    // (nothing to keep: the same converter, by which what it converted is kept)
+    expect(withNames(convert, '钱钟书')).toBe(convert)
+    expect(withNames(convert, '')).toBe(convert)
   })
 
   it('uses Taiwan terms only where they keep the length', async () => {

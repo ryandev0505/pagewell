@@ -29,6 +29,7 @@ import {
   hasHan,
   horizontalMarkup,
   loadDisplayConverter,
+  withNames,
   tidyDocumentSpaces,
   verticalMarkup
 } from '../chinese'
@@ -236,6 +237,8 @@ export class EpubEngine implements ReaderEngine {
   private hyphenatorLoaded = false
   /** Simplified to Traditional (or Traditional to Simplified) for this book's pages, when the reader asked for it */
   private converter: Convert | null = null
+  /** the one it is made of (withNames) */
+  private converterOfText: Convert | null = null
   /** one-ink pictures as their ink alone, shown on light papers */
   private inkPictures = new InkPictures()
   private navItems: NavItem[] = []
@@ -2017,7 +2020,11 @@ export class EpubEngine implements ReaderEngine {
   }
 
   private async ensureConverter(): Promise<void> {
-    this.converter = await loadDisplayConverter(this.settings)
+    const convert = await loadDisplayConverter(this.settings)
+    // (the same one as before for the same settings: what was converted is kept by it)
+    if (convert === this.converterOfText) return
+    this.converterOfText = convert
+    this.converter = convert && withNames(convert, this.metadata.author ?? '')
   }
 
   /** Text from the book as it is shown: in the other characters when the reader asked for it. */
