@@ -24,6 +24,8 @@ import { pixelRatio, usePixelRatio } from './pixel-ratio'
 import {
   canLookUp,
   clearJump,
+  jumpBack,
+  jumpForward,
   getEngine,
   isChineseStyled,
   isEpub,
@@ -412,6 +414,13 @@ function handleKey(e: KeyboardEvent): void {
     return
   }
   if (!engine || useReader.getState().status !== 'ready') return
+  if (e.altKey) {
+    // back to where a link, a search or the contents was followed from, and there again, as in a browser
+    if (key !== 'ArrowLeft' && key !== 'ArrowRight') return
+    e.preventDefault()
+    void (key === 'ArrowLeft' ? jumpBack() : jumpForward())
+    return
+  }
   if (!onThePage(e) && key !== 'F11' && key !== 'Escape') return
 
   switch (key) {
