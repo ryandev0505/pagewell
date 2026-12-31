@@ -44,6 +44,9 @@ describe('LibraryStore', () => {
     await store.importFiles(['1', '2', '3'].map((n) => file(`part ${n}.mp3`, `sound ${n}`)))
     const manual = [...store.getState().books].sort((a, b) => a.order - b.order)
     expect(manual.map((b) => b.title)).toEqual(['part 1', 'part 2', 'part 3', 'old'])
+    // and by when they were added, which is how the shelf shows them at first
+    const latestFirst = [...store.getState().books].sort((a, b) => b.addedAt - a.addedAt)
+    expect(latestFirst.map((b) => b.title)).toEqual(['part 1', 'part 2', 'part 3', 'old'])
   })
 
   it('keeps no more of what a file says of itself than a title or an author could be', async () => {

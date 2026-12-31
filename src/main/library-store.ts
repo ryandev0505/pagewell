@@ -1855,13 +1855,16 @@ export class LibraryStore {
     if (!result.added.length && !result.duplicates.length && !result.rejected.length) {
       for (const path of paths) if (passedOver.some((zip) => zip.startsWith(path))) reject(path, 'noBooks')
     }
-    // books added together stand in the order they came in (a folder's, by name), not the last first
+    // books added together stand in the order they came in (a folder's, by name), not the last
+    // first: where the reader orders them, and by when they were added
     const orders = result.added.map((b) => b.order).sort((a, b) => a - b)
+    const latest = result.added.at(-1)?.addedAt ?? 0
     result.added.forEach((b, i) => {
-      b.order = orders[i]
+      const place = { order: orders[i], addedAt: latest - i }
+      Object.assign(b, place)
       // (its record is another one once another PC's library.json has been taken in)
       const book = this.getBook(b.id)
-      if (book) book.order = orders[i]
+      if (book) Object.assign(book, place)
     })
     this.adding = false
     if (result.added.length) this.flushLibrary()
