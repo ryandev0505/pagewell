@@ -637,6 +637,19 @@ describe('text wrapped at a fixed width', () => {
     expect(lines.filter((l) => !l)).toHaveLength(LAOZI.length * 2)
   })
 
+  it('joins a line of nothing but the marks that end a sentence, cut from it', () => {
+    // 紅樓夢 has 亦是此書立意本旨 at the end of a line, and ． alone on the next
+    for (const end of ['。', '．', '」', '！」', '。”', '……」', "'。”"]) {
+      const paragraphs = LAOZI.map(([, text]) => text.slice(0, 67).replace(/.$/u, '也') + end)
+      const lines = paragraphs.flatMap((p) => [...cut(`　${p}`, 34), ''])
+      expect(lines.filter((l) => l === end).length, end).toBeGreaterThan(3)
+      expect(unwrapLines(lines).filter(Boolean).map((l) => l.trim()), end).toEqual(paragraphs)
+    }
+    // a paragraph of dots, a rule, or a mark after a blank line stays by itself
+    const text = [...wrapped, ...cut(LAOZI[0][1].slice(0, 68), 34), '……', ...cut(LAOZI[0][1].slice(0, 68), 34), '***', '', '」']
+    expect(unwrapLines(text).slice(-6)).toEqual([LAOZI[0][1].slice(0, 68), '……', LAOZI[0][1].slice(0, 68), '***', '', '」'])
+  })
+
   it('ends a paragraph at an indent, without a blank line', () => {
     const body = LAOZI.map(([, text]) => cut(`　　${text}`, 34)).flat()
     expect(unwrapLines(body).map((l) => l.trim())).toEqual(LAOZI.map(([, text]) => text))

@@ -258,6 +258,8 @@ function indentOf(line: string): number {
 
 /** A letter or a digit: what a line of text has and a rule (-----, * * *) has not. */
 const WORD = /[\p{L}\p{N}]/u
+/** A line of nothing but marks that end a sentence or a quotation (。, ！」, ……」): no paragraph is that alone. */
+const CLOSING_MARKS = /^[…—]*[，。、；：？！．,.;:?!」』”’"'）)〉》】][，。、；：？！．,.;:?!」』”’"'）)〉》】…—]*$/
 
 /** What a line starts with that could not be broken: a Chinese character, or a word. */
 function firstUnit(text: string): string {
@@ -277,7 +279,7 @@ function between(a: string, b: string): string {
   const tail = a.charCodeAt(a.length - 1)
   const last = tail >= 0xdc00 && tail <= 0xdfff ? a.codePointAt(a.length - 2)! : tail
   const first = b.codePointAt(0)!
-  if (isWide(last) || isWide(first)) return ''
+  if (isWide(last) || isWide(first) || CLOSING_MARKS.test(b)) return ''
   // a word broken at its hyphen: well-| known
   if (/[A-Za-z]-$/.test(a) && /^[a-z]/.test(b)) return ''
   return ' '
@@ -293,11 +295,11 @@ const MAX_UNWRAPPED = 8000
 /**
  * The lines of plain text with every paragraph on one line, when the text was wrapped at a
  * fixed width (see wrapWidth); the lines as they are otherwise. A line is continued by the
- * next when the next one's first word or character would not have fitted on it. A blank
- * line, a chapter heading, and a line indented further than the one before start anew; so
- * does any indented line, unless most of the text is indented (a block set in as a whole).
- * A rule of dashes or asterisks stays a line of its own. No paragraph grows past
- * MAX_UNWRAPPED characters. `asBefore`: as the versions before 1.11 did it (SplitOptions).
+ * next when the next one's first word or character would not have fitted on it, or when the
+ * next is the end of its sentence, a 。 or 」 cut from it. A blank line, a chapter heading, and
+ * a line indented further than the one before start anew; so does any indented line, unless
+ * most of the text is indented (a block set in as a whole). A rule of dashes or asterisks stays
+ * a line of its own. No paragraph grows past MAX_UNWRAPPED characters. `asBefore`: as the versions before 1.11 did it (SplitOptions).
  */
 export function unwrapLines(lines: string[], asBefore = false): string[] {
   const all = measured(lines)
@@ -338,17 +340,18 @@ export function unwrapLines(lines: string[], asBefore = false): string[] {
     length += text.length
     const next = all.lines[i + 1] ?? ''
     const nextText = texts[i + 1] ?? ''
+    const ends = cjk && !asBefore && CLOSING_MARKS.test(nextText)
     open =
       !!text &&
       !!nextText &&
       !heading[i] &&
       !heading[i + 1] &&
       WORD.test(text) &&
-      WORD.test(nextText) &&
+      (ends || WORD.test(nextText)) &&
       indentOf(next) <= indentOf(line) &&
       !(indentStarts && indentOf(next) > 0) &&
       length < MAX_UNWRAPPED &&
-      all.widths[i] + (isWide(nextText.codePointAt(0)!) ? 0 : 1) + columns(firstUnit(nextText), cjk) > width - slack
+      (ends || all.widths[i] + (isWide(nextText.codePointAt(0)!) ? 0 : 1) + columns(firstUnit(nextText), cjk) > width - slack)
   }
   if (parts.length) out.push(parts.join(''))
   return out
@@ -640,7 +643,8 @@ export interface SplitOptions {
   maxPartChars?: number
   /**
    * the chapters as the versions before 1.11 made them, which places kept by those are in
-   * (txt-places.ts): only a line's own look made it a heading
+   * (txt-places.ts): only a line's own look made it a heading, and a 。 cut from its sentence
+   * was a paragraph
    */
   asBefore?: boolean
 }
