@@ -746,7 +746,8 @@ function textChapters(lines: string[], options: SplitOptions): TxtChapter[] {
     for (const [i, raw] of lines.entries()) {
       const line = raw.trim()
       if (headings[i]) {
-        if (current.paragraphs.length || chapters.length) chapters.push(current)
+        // (第一卷 at the very top, 第一章 right under it: a chapter of its own, which was left out before)
+        if (current.paragraphs.length || (options.asBefore ? chapters.length : !current.titleAdded)) chapters.push(current)
         current = { title: line.replace(/\s+/g, ' '), paragraphs: [] }
       } else if (line) {
         current.paragraphs.push(line)
@@ -756,7 +757,7 @@ function textChapters(lines: string[], options: SplitOptions): TxtChapter[] {
     // the book opens at its first chapter, not at a page that says its title twice
     const [front] = chapters
     if (chapters.length > 1 && (options.asBefore ? front.paragraphs.every((p) => LABEL_LINE.test(p)) : front.titleAdded && isTitlePage(front.paragraphs))) front.paragraphs = []
-    return chapters.filter((c, i) => c.paragraphs.length > 0 || i > 0)
+    return chapters.filter((c, i) => c.paragraphs.length > 0 || i > 0 || (!options.asBefore && !c.titleAdded))
   }
 
   const maxChars = options.maxPartChars ?? 6000

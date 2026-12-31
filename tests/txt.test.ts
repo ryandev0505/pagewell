@@ -282,6 +282,13 @@ describe('the chapters of web novels', () => {
     expect(titlesOf(`${piece}\n${novel(Array.from({ length: 8 }, () => '他走進屋裡。'))}`).every((t) => /^第 \d+ 部分$/.test(t))).toBe(true)
   })
 
+  it('keeps a heading that another follows directly, the first one too', () => {
+    const [volumes, chapters] = [['第一卷 青石鎮', '第二卷 長安'], ['第一章雪夜歸人', '第二章斷劍']]
+    const text = volumes.map((volume) => `${volume}\n${novel(chapters)}`).join('\n')
+    expect(titlesOf(text)).toEqual([volumes[0], ...chapters, volumes[1], ...chapters])
+    expect(titlesOf(`《青禾行》\n作者：雪落無聲\n${text}`)).toEqual([volumes[0], ...chapters, volumes[1], ...chapters])
+  })
+
   it('leaves a list of contents whole, for the chapters it names', () => {
     const headings = ['第一章雪夜歸人', '第二章斷劍', '第三章驛站', '第四章故人來']
     const chapters = splitChapters(`目錄\n${headings.join('\n')}\n${novel(headings)}`, { bookTitle: '書', partLabel })
