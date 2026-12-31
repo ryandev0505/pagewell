@@ -365,7 +365,13 @@ export default function AudioPlayerApp({ bookId }: { bookId: string }): React.JS
         )}
         <div className="audio-author">{book?.author || t('unknownAuthor')}</div>
         {multi && (
-          <button className="btn subtle audio-chapter" data-testid="audio-chapter" title={t('chapters')} onClick={(e) => chapterMenu(e.currentTarget)}>
+          <button
+            className="btn subtle audio-chapter"
+            data-testid="audio-chapter"
+            title={t('chapters')}
+            aria-haspopup="menu"
+            onClick={(e) => chapterMenu(e.currentTarget)}
+          >
             <IconList />
             <span className="audio-chapter-count">
               {track + 1}/{tracks.length}
@@ -438,7 +444,13 @@ export default function AudioPlayerApp({ bookId }: { bookId: string }): React.JS
           )}
         </div>
         <div className="audio-extras">
-          <button className="btn subtle" title={t('playbackSpeed')} aria-label={t('playbackSpeed')} onClick={(e) => speedMenu(e.currentTarget)}>
+          <button
+            className="btn subtle"
+            title={t('playbackSpeed')}
+            aria-label={t('playbackSpeed')}
+            aria-haspopup="menu"
+            onClick={(e) => speedMenu(e.currentTarget)}
+          >
             <IconSpeed />
             <span className="audio-rate">{rate}×</span>
           </button>
@@ -446,6 +458,7 @@ export default function AudioPlayerApp({ bookId }: { bookId: string }): React.JS
             className={`btn subtle${sleepAt ? ' on' : ''}`}
             title={t('sleepTimer')}
             aria-label={t('sleepTimer')}
+            aria-haspopup="menu"
             onClick={(e) => sleepMenu(e.currentTarget)}
           >
             <IconMoon />
