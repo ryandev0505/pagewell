@@ -552,6 +552,34 @@ test.describe.serial('The place in a scrolled book', () => {
     expect(off).toEqual([])
     await reader.close()
   })
+  test('the End key goes to the foot of the book, and Home to its top', async () => {
+    for (const title of ['紅樓夢', 'Shared Files']) {
+      const reader = await open(title)
+      /** how far the view is from the top, and from the foot, of what is laid out */
+      const from = (): Promise<{ top: number; foot: number }> =>
+        reader.evaluate(() => {
+          const view = document.querySelector('.epub-container')!
+          return { top: Math.round(view.scrollTop), foot: Math.round(view.scrollHeight - view.clientHeight - view.scrollTop) }
+        })
+      const atEnd = (): Promise<boolean> => reader.evaluate(() => (window as any).__folioReader.useReader.getState().relocation.atEnd)
+      await reader.keyboard.press('End')
+      await expect.poll(atEnd, title).toBe(true)
+      await reader.waitForTimeout(800)
+      expect((await from()).foot, title).toBeLessThanOrEqual(1)
+      // (Home pressed right after End, too: the reader's last word counts)
+      for (const wait of [800, 0, 150]) {
+        await reader.keyboard.press('End')
+        await reader.waitForTimeout(wait)
+        await reader.keyboard.press('Home')
+        await expect.poll(atEnd, title).toBe(false)
+        await reader.waitForTimeout(1000)
+        // (at its first letter, a margin down)
+        expect((await from()).top, `${title}, ${wait} ms after End`).toBeLessThan(60)
+      }
+      await reader.close()
+    }
+  })
+
   // A page that shows no letter, a gap or a picture with long text below: every letter of the
   // texts below was looked at for the first in view, seconds' worth at every move
   test('a page that shows no letter is placed at once', async () => {
