@@ -14,7 +14,7 @@ import { launchApp, Launched, openReader } from './launch'
 const TEXT = '天地玄黃宇宙洪荒日月盈昃辰宿列張寒來暑往秋收冬藏閏餘成歲律呂調陽雲騰致雨露結為霜金生麗水玉出崑岡劍號巨闕珠稱夜光果珍李柰菜重芥薑海鹹河淡鱗潛羽翔龍師火帝鳥官人皇始制文字乃服衣裳推位讓國有虞陶唐弔民伐罪周發殷湯坐朝問道垂拱平章愛育黎首臣伏戎羌遐邇壹體率賓歸王鳴鳳在竹白駒食場化被草木賴及萬方'
 /** ...and words its style sheet puts in, which its text doesn't have. */
 const MADE = ['鬱鬱蒼蒼', '鸚鵡學舌', '鑿壁偷光', '魑魅魍魎']
-/** Each chapter has characters of its own: their slices of the font aren't loaded before. */
+/** Each chapter has characters of its own: their slices of the font aren't loaded before. (Its lighter and bolder parts take them from another font than the rest: regular-faces.mjs.) */
 const part = (n: number): string => TEXT.slice(n * 32, n * 32 + 64)
 
 async function mixedBook(): Promise<string> {
@@ -37,7 +37,7 @@ async function mixedBook(): Promise<string> {
     zip.file(
       `${n}.xhtml`,
       // the epigraph has a font of its own; nothing else names one, and one line is the style sheet's
-      `<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-TW"><head><title>${n}</title><style>.own { font-family: DFKai-SB, 標楷體, cursive; } #made::before { content: "${MADE[n]}"; }</style></head><body><p class="own">${part(n).slice(0, 12)}</p><h2 id="head">${part(n).slice(12, 24)}</h2><div id="made"></div>${Array.from({ length: 24 }, (_, i) => `<p id="p${i}">${part(n).slice(i, i + 40).repeat(5)}</p>`).join('')}</body></html>`
+      `<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-TW"><head><title>${n}</title><style>.own { font-family: DFKai-SB, 標楷體, cursive; } #made::before { content: "${MADE[n]}"; } #p1 { font-weight: 300; } #p2 { font-weight: 600; } #p3::first-letter { font-weight: bold; } #p4::first-line { font-weight: bold; } #p5::before { content: "註："; font-weight: bold; } #p6::before { content: "鷓鴣"; font-weight: 300; } #p7:hover { font-weight: bold; }</style></head><body><p class="own">${part(n).slice(0, 12)}</p><h2 id="head">${part(n).slice(12, 24)}</h2><div id="made"></div>${Array.from({ length: 24 }, (_, i) => `<p id="p${i}">${part(n).slice(i, i + 40).repeat(5)}</p>`).join('')}</body></html>`
     )
   }
   const file = join(mkdtempSync(join(tmpdir(), 'pagewell-mixed-')), 'mixed.epub')
@@ -53,6 +53,12 @@ async function drawnIn(page: Page, index: number): Promise<Record<string, number
     await cdp.send('CSS.enable')
     const frame = await page.evaluate((n) => (window as any).__folioReader.getEngine().rendition.manager.views.all().find((v: any) => v.section.index === n).iframe.id as string, index)
     const { root } = await cdp.send('DOM.getDocument', { depth: -1, pierce: true })
+    /** (as if the pointer were on it) */
+    const pointedAt = async (node: any): Promise<void> => {
+      if (node.attributes?.includes('p7')) await cdp.send('CSS.forcePseudoState', { nodeId: node.nodeId, forcedPseudoClasses: ['hover'] })
+      for (const child of [...(node.children ?? []), ...(node.contentDocument ? [node.contentDocument] : [])]) await pointedAt(child)
+    }
+    await pointedAt(root)
     const count: Record<string, number> = {}
     const walk = async (node: any, inside: boolean): Promise<void> => {
       const attributes: string[] = node.attributes ?? []

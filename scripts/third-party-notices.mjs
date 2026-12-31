@@ -150,10 +150,12 @@ async function render() {
   )
   const hyphenation = clean(readFileSync(join(root, 'scripts', 'notices', 'hyphenation.md'), 'utf8'))
   const notoSerifSc = clean(readFileSync(join(root, 'scripts', 'notices', 'noto-serif-sc.md'), 'utf8'))
+  const notoSerifRegular = clean(readFileSync(join(root, 'scripts', 'notices', 'noto-serif-regular.md'), 'utf8'))
 
   const summary = [...libraries, ...fonts]
     .map((entry) => `| ${entry.name} | ${entry.license} |`)
     .concat('| Noto Serif SC, cut for Pagewell (build/fonts) | OFL-1.1 |')
+    .concat('| Noto Serif TC and SC, the regular weight (build/fonts) | OFL-1.1 |')
     .concat('| pdf.js resources (character maps, colour profile, standard fonts, image decoders) | see below |')
     .concat('| Hyphenation patterns (hyph-utf8) | MIT, BSD-3-Clause and a permissive notice; see below |')
 
@@ -170,6 +172,7 @@ async function render() {
     'The reading fonts are copied into the app by `scripts/copy-fonts.mjs`, each with its licence file.',
     ...fonts.map(section),
     notoSerifSc,
+    notoSerifRegular,
     '## pdf.js resources',
     'pdf.js (under Libraries) loads these files at run time; `scripts/copy-pdfjs-assets.mjs` ships them with the app.',
     ...pdfjsAssets.map(section),
