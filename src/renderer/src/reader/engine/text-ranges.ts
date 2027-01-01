@@ -157,6 +157,26 @@ export function selectHyphenatedWord(doc: Document): void {
   if (word.start < startOffset || word.end > endOffset) selection.setBaseAndExtent(node, word.start, node, word.end)
 }
 
+/**
+ * Has a selection made with the mouse in `target` keep whole words ("sit|ting" → "sitting"), and a
+ * double-click take all of a Chinese word, or of a hyphenated one.
+ */
+export function selectWholeWords(target: HTMLElement | Document): void {
+  const doc = target.ownerDocument ?? (target as Document)
+  let pressed: MouseEvent | undefined
+  target.addEventListener('mousedown', (e) => (pressed = (e as MouseEvent).detail === 2 ? (e as MouseEvent) : undefined))
+  target.addEventListener('mouseup', (event) => {
+    const e = event as MouseEvent
+    // (held and dragged, a double-click goes on selecting words: the browser's to do)
+    if (pressed && e.detail === 2 && Math.hypot(e.clientX - pressed.clientX, e.clientY - pressed.clientY) < 4) {
+      selectCjkWordAt(doc, pressed.clientX, pressed.clientY)
+      selectHyphenatedWord(doc)
+      dropOuterApostrophes(doc)
+    }
+    snapSelectionToWords(doc)
+  })
+}
+
 /** The elements whose text is read as one paragraph. */
 const PARAGRAPH = 'p, li, dd, dt, td, th, blockquote, figcaption, pre, h1, h2, h3, h4, h5, h6, div, section, body'
 /** How much of the paragraph on each side of a selection is enough to tell its line by. */

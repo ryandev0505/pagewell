@@ -35,7 +35,7 @@ import {
 } from '../chinese'
 import { applyEpubPatches, layOutText, READER_STYLE_ID as STYLE_ID } from './epub-patches'
 import { isLockedEpub, LOCKED_BOOK } from '@shared/drm'
-import { aroundRange, copyWords, dropOuterApostrophes, selectCjkWordAt, selectedText, selectHyphenatedWord, snapSelectionToWords } from './text-ranges'
+import { aroundRange, copyWords, selectedText, selectWholeWords } from './text-ranges'
 import { holdDocumentDashes } from './dashes'
 import { Hyphenator, hyphenateDocument, loadHyphenator, stripSoftHyphens } from './hyphenation'
 import { apostropheFont, bookApostrophes, showApostrophes, takenText, wideInPublishedFonts } from '../apostrophes'
@@ -1028,18 +1028,7 @@ export class EpubEngine implements ReaderEngine {
     doc.addEventListener('contextmenu', (e) => this.handleContextMenu(e, contents))
     doc.addEventListener('copy', (e) => copyWords(e, doc))
     doc.addEventListener('mouseup', (e) => this.opts.events.onSideButton(e))
-    // a selection made with the mouse keeps whole words ("sit|ting" → "sitting")
-    let pressed: MouseEvent | undefined
-    doc.addEventListener('mousedown', (e) => (pressed = e.detail === 2 ? e : undefined))
-    doc.addEventListener('mouseup', (e) => {
-      // (held and dragged, a double-click goes on selecting words: the browser's to do)
-      if (pressed && e.detail === 2 && Math.hypot(e.clientX - pressed.clientX, e.clientY - pressed.clientY) < 4) {
-        selectCjkWordAt(doc, pressed.clientX, pressed.clientY)
-        selectHyphenatedWord(doc)
-        dropOuterApostrophes(doc)
-      }
-      snapSelectionToWords(doc)
-    })
+    selectWholeWords(doc)
     doc.addEventListener(
       'click',
       (e) => {
