@@ -8,7 +8,17 @@ export const LOCKED_BOOK = 'locked-book'
 const FONT_OBFUSCATION = new Set(['http://www.idpf.org/2008/embedding', 'http://ns.adobe.com/pdf/enc#RC'])
 
 /** Files that come with a book locked by Apple's FairPlay, or by Readium LCP. */
-const LOCK_FILES = new Set(['META-INF/sinf.xml', 'META-INF/license.lcpl'])
+export const LOCK_FILES = new Set(['META-INF/sinf.xml', 'META-INF/license.lcpl'])
+/** The file that says what of an EPUB is encrypted. */
+export const ENCRYPTION_XML = 'META-INF/encryption.xml'
+
+/**
+ * An EncryptionMethod tag, and the algorithm it names. A tag is matched up to the next "<" and no
+ * further, and the algorithm looked for in that alone: the file can be made to say anything, and a
+ * pattern that looks on from every tag to the end of it takes minutes for a few megabytes.
+ */
+const METHOD_TAG = /<(?:[\w-]+:)?EncryptionMethod\b[^<>]*/g
+const ALGORITHM = /\bAlgorithm\s*=\s*["']([^"']*)["']/
 
 /**
  * Whether an EPUB is locked by DRM, from the names of its files and its
@@ -20,6 +30,9 @@ const LOCK_FILES = new Set(['META-INF/sinf.xml', 'META-INF/license.lcpl'])
 export function isLockedEpub(names: string[], encryptionXml: string | null): boolean {
   if (names.some((name) => LOCK_FILES.has(name))) return true
   if (!encryptionXml) return false
-  const methods = encryptionXml.matchAll(/<(?:[\w-]+:)?EncryptionMethod\b[^>]*?\bAlgorithm\s*=\s*["']([^"']*)["']/g)
-  return [...methods].some((m) => !FONT_OBFUSCATION.has(m[1].trim()))
+  for (const [tag] of encryptionXml.matchAll(METHOD_TAG)) {
+    const algorithm = ALGORITHM.exec(tag)?.[1]
+    if (algorithm !== undefined && !FONT_OBFUSCATION.has(algorithm.trim())) return true
+  }
+  return false
 }

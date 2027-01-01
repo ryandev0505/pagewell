@@ -34,7 +34,7 @@ import {
   verticalMarkup
 } from '../chinese'
 import { applyEpubPatches, layOutText, READER_STYLE_ID as STYLE_ID } from './epub-patches'
-import { isLockedEpub, LOCKED_BOOK } from './drm'
+import { isLockedEpub, LOCKED_BOOK } from '@shared/drm'
 import { aroundRange, copyWords, dropOuterApostrophes, selectCjkWordAt, selectedText, selectHyphenatedWord, snapSelectionToWords } from './text-ranges'
 import { holdDocumentDashes } from './dashes'
 import { Hyphenator, hyphenateDocument, loadHyphenator, stripSoftHyphens } from './hyphenation'

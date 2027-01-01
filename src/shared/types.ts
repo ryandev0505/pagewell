@@ -95,6 +95,8 @@ export interface BookRecord {
   publisher?: string
   language?: string
   description?: string
+  /** its text is encrypted (DRM): only the app of the store that sold it can open it */
+  locked?: boolean
   /** true once title/author/cover were extracted from the file */
   metadataReady: boolean
   pageCount?: number

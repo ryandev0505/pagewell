@@ -43,6 +43,7 @@ import { isReadable, ZippedBooks } from './zipped-books'
 import { areNotes, comicsBeside, fits, type FolderComic, type Found, isOfPictures, plansOf, zipComic } from './comic-folder'
 import { mergeBookData, notesSince } from './book-data-merge'
 import { bookKind } from './book-kind'
+import { isLocked } from './locked'
 import { readHere } from './read-here'
 import { bothRecords, forget, forgetAll, isOnRecord, markedAt, noteRemoved, parseReadRecords, type ReadRecords, removedRead } from './read-records'
 import { atOnce, inTurns } from './in-turns'
@@ -209,7 +210,8 @@ const EDITABLE_BOOK_FIELDS: (keyof BookRecord)[] = [
   'pageCount',
   'duration',
   'album',
-  'part'
+  'part',
+  'locked'
 ]
 
 /**
@@ -1945,6 +1947,7 @@ export class LibraryStore {
           metadataReady: false,
           order: minOrder - 1
         }
+        if (await isLocked(path, format)) record.locked = true
         this.state.books.push(record)
         result.added.push(record)
         // a crash or a power cut in a long import loses at most the last few books
@@ -2085,6 +2088,7 @@ export class LibraryStore {
       const value = patch[key]
       // (a book always has these, if only as nothing: the windows show them as they are)
       if ((key === 'title' || key === 'author') && typeof value !== 'string') continue
+      if (key === 'locked' && typeof value !== 'boolean') continue
       const longest = LONGEST_TEXT[key]
       // (a character of two halves is not cut in two)
       const kept = typeof value === 'string' && longest ? value.slice(0, longest).replace(/[\ud800-\udbff]$/, '') : value
@@ -2314,6 +2318,7 @@ export class LibraryStore {
     book.hash = await hashFile(path)
     book.fileSize = info.size
     book.originalPath = path
+    book.locked = (await isLocked(path, book.format)) || undefined
     // perhaps another edition: its locations and page counts are taken again (the place and
     // the notes stay, as CFIs into chapters of the same names)
     const data = this.getBookData(id)

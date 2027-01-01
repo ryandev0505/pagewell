@@ -2,7 +2,7 @@
 // the order of the collections.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { expect, Locator, Page, test } from '@playwright/test'
-import { mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { FIXTURES, importFixtures, Launched, launchApp, openReader } from './launch'
@@ -275,4 +275,51 @@ test.describe.serial('books read before, and books removed', () => {
     await expect(shelf(YEAR)).toHaveCount(1)
     await expect(library.locator('.removed-read')).toHaveCount(0)
   })
+})
+
+test('a book locked by DRM is added, and the message and its badge say that it cannot be read', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pagewell-e2e-locked-'))
+  // as a Kindle book is sold: its text marked as encrypted
+  const bytes = readFileSync(join(FIXTURES, 'alice.azw3'))
+  bytes.writeUInt16BE(2, bytes.readUInt32BE(78) + 12)
+  const path = join(dir, 'Bought.azw3')
+  writeFileSync(path, bytes)
+  const { app, library } = await launchApp(undefined, { PAGEWELL_IMPORT_PATHS: JSON.stringify([path]) })
+  try {
+    await importFixtures(library, ['sample.pdf'])
+    await library.click('nav >> text="全部"')
+    await library.getByRole('button', { name: '加入書籍' }).click()
+    await expect(library.locator('.toast')).toHaveText('《Bought》有版權保護（DRM），頁頁無法開啟')
+    const tile = library.locator('.book-tile', { hasText: 'Alice' })
+    await expect(tile.locator('.badge.locked')).toHaveText('版權保護')
+    await expect(tile).toHaveAttribute('aria-label', /版權保護$/)
+    await expect(library.locator('.badge')).toHaveCount(1)
+    // (one book picked opens, but not one that can't)
+    expect(app.windows()).toHaveLength(1)
+    await library.evaluate(() => window.folio.updateSettings({ libraryView: 'list' }))
+    await expect(library.locator('.bl-row', { hasText: 'Alice' }).locator('.badge.locked')).toBeVisible()
+    await library.click('nav >> text="首頁"')
+    await expect(library.locator('.shelf-item .badge.locked')).toHaveCount(1)
+
+    // (nor is one picked with it opened in its place: two were picked)
+    await library.evaluate(async () => window.folio.removeBooks((await window.folio.getLibrary()).books.map((b) => b.id)))
+    await expect(library.locator('.shelf-item')).toHaveCount(0)
+    await app.evaluate((_, paths) => (process.env.PAGEWELL_IMPORT_PATHS = paths), JSON.stringify([path, join(FIXTURES, 'sample.pdf')]))
+    await library.evaluate(() => window.folio.updateSettings({ libraryView: 'grid' }))
+    await library.keyboard.press('Control+o')
+    await expect(library.locator('.toast')).toHaveText('已加入 2 本書；《Bought》有版權保護（DRM），頁頁無法開啟')
+    await expect(library.locator('.shelf-item', { hasText: 'Alice' }).locator('.badge.locked')).toHaveCount(1)
+    expect(await library.evaluate(async () => (await window.folio.getLibrary()).books.map((b) => !!b.lastOpenedAt))).toEqual([false, false])
+
+    // one that was added by an earlier version says so once it was tried
+    const id = await idOf(library, 'Alice')
+    await library.evaluate((book) => window.folio.updateBook(book, { locked: false }), id)
+    await expect(library.locator('.badge.locked')).toHaveCount(0)
+    const [reader] = await Promise.all([app.waitForEvent('window'), library.evaluate((book) => window.folio.openBook(book), id)])
+    await expect(reader.locator('.reader-overlay.error')).toContainText('這本書有版權保護（DRM）')
+    await expect(library.locator('.badge.locked')).toHaveCount(1)
+  } finally {
+    await app.close()
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

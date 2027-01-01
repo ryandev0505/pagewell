@@ -5,7 +5,7 @@ import { BookCover, useCoverShifts } from '../components/BookCover'
 import { IconEllipsis } from '../components/Icons'
 import { openMenu, openMenuBelow } from '../components/Menu'
 import { byline, partOf } from '../lib/albums'
-import { useT } from '../lib/app-store'
+import { type Translate, useT } from '../lib/app-store'
 import { bookMenuItems, targetBooks } from './actions'
 import { bookKeyDown, clickBook, useBookTabStop } from './book-keys'
 import { neverOpened, progressLabel } from './filter'
@@ -26,14 +26,27 @@ function formatLabel(book: BookRecord, audio: string, comic: string): string {
   return book.format.toUpperCase()
 }
 
+/** What a screen reader says of a book: its title and author, and that it can't be read. */
+export function spokenName(book: BookRecord, t: Translate): string {
+  return [book.title, byline(book, ''), book.locked && t('lockedBadge')].filter(Boolean).join(t('listSeparator'))
+}
+
 /**
  * How far a book is read: a progress bar, or a Finished pill. A new book has a dot on its
  * cover instead (BookCover's fresh), and a page or shelf of finished books doesn't say
- * Finished under each of them.
+ * Finished under each of them. A book locked by DRM has a pill that says so.
  */
 export function BookStatus({ book, onFinishedShelf }: { book: BookRecord; onFinishedShelf?: boolean }): React.JSX.Element | null {
   const t = useT()
-  if (book.finished) return onFinishedShelf ? null : <span className="badge finished">{t('finishedBadge')}</span>
+  if (book.finished && !onFinishedShelf) return <span className="badge finished">{t('finishedBadge')}</span>
+  if (book.locked) {
+    return (
+      <span className="badge locked" title={t('openLockedBody')}>
+        {t('lockedBadge')}
+      </span>
+    )
+  }
+  if (book.finished) return null
   const label = progressLabel(book)
   if (!label) return null
   return (
@@ -87,7 +100,7 @@ const BookTile = memo(function BookTile({ book, selected, dropBefore, tabStop, s
       data-book-id={book.id}
       role="option"
       aria-selected={selected}
-      aria-label={[book.title, byline(book, '')].filter(Boolean).join(t('listSeparator'))}
+      aria-label={spokenName(book, t)}
       tabIndex={tabStop ? 0 : -1}
       onFocus={(e) => e.target === e.currentTarget && actions.focused(book.id)}
       onKeyDown={(e) => bookKeyDown(e, book, 'grid', t)}

@@ -629,6 +629,10 @@ input[type='range'].slider:hover::-webkit-slider-thumb {
   font-weight: 600;
   white-space: nowrap;
 }
+.badge.locked {
+  background: var(--subtle-hover);
+  color: var(--text-secondary);
+}
 .badge.finished {
   background: color-mix(in srgb, var(--success) 16%, transparent);
   color: var(--success);

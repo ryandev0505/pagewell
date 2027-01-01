@@ -16,7 +16,7 @@ import { convertName, isChineseText, loadDisplayConverter, loadOneForm, loadSimp
 import '../styles/reader.css'
 import { CardComposer } from './CardComposer'
 import { ReadingPane } from './ReadingPane'
-import { LOCKED_BOOK } from './engine/drm'
+import { LOCKED_BOOK } from '@shared/drm'
 import type { EngineEvents, ReaderEngine, Relocation } from './engine/types'
 import { PDF_PASSWORD_REFUSED } from './engine/types'
 import { NotesSidebar } from './NotesSidebar'
@@ -987,6 +987,8 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
     load().catch((err) => {
       console.error('Failed to open book', err)
       const message = String(err?.message ?? err)
+      // (one added before the library looked for it: it says so from now on)
+      if (message === LOCKED_BOOK) void window.folio.updateBook(bookId, { locked: true })
       // the book's file has gone missing: said as much, not "damaged"
       if (!disposed) useReader.setState({ status: 'error', error: message.includes(BOOK_FILE_MISSING) ? BOOK_FILE_MISSING : message })
     })

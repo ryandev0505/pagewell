@@ -69,6 +69,9 @@ export function importSummary(result: ImportResult, t: Translate): string | null
   }
   if (duplicates === 1 && !added && !rejected) parts.push(t('alreadyInLibrary', { title: result.duplicates[0].title }))
   else if (duplicates) parts.push(duplicates === 1 ? t('importDuplicatesOne') : t('importDuplicatesMany', { n: count(duplicates) }))
+  // (they are in the library, and can't be opened: said now, not when one is)
+  const locked = result.added.filter((b) => b.locked)
+  if (locked.length) parts.push(locked.length === 1 ? t('importLockedOne', { title: locked[0].title }) : t('importLockedMany', { n: count(locked.length) }))
   if (rejected) {
     const items = result.rejected.slice(0, NAMED).map((path) =>
       t('importFailedItem', {

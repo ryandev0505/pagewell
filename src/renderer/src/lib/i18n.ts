@@ -700,7 +700,11 @@ const zh = {
   forgetRead: '刪除《{title}》的讀完紀錄',
   forgetReadConfirm: '要刪除《{title}》的讀完紀錄嗎？',
   forgetReadBody: '它不再計入 {year} 年的閱讀目標與閱讀回顧。',
-  clearGoalsRecords: '讀完後移除的書，讀完紀錄也會一起刪除，不再計入閱讀目標與閱讀回顧。'
+  clearGoalsRecords: '讀完後移除的書，讀完紀錄也會一起刪除，不再計入閱讀目標與閱讀回顧。',
+  // books locked by DRM
+  lockedBadge: '版權保護',
+  importLockedOne: '《{title}》有版權保護（DRM），頁頁無法開啟',
+  importLockedMany: '{n} 本有版權保護（DRM），頁頁無法開啟'
 }
 
 export type I18nKey = keyof typeof zh
@@ -1399,7 +1403,11 @@ const en: Record<I18nKey, string> = {
   forgetRead: 'Delete the record of finishing “{title}”',
   forgetReadConfirm: 'Delete the record of finishing “{title}”?',
   forgetReadBody: 'It will no longer count in your reading goal and recap of {year}.',
-  clearGoalsRecords: 'The records of books you finished and then removed go too, and no longer count in your reading goal and recap.'
+  clearGoalsRecords: 'The records of books you finished and then removed go too, and no longer count in your reading goal and recap.',
+  // books locked by DRM
+  lockedBadge: 'Protected',
+  importLockedOne: '“{title}” is protected by DRM, so Pagewell can’t open it',
+  importLockedMany: '{n} are protected by DRM, so Pagewell can’t open them'
 }
 
 const dictionaries: Record<Language, Partial<Record<I18nKey, string>>> = { 'zh-TW': zh, 'zh-CN': zhCN, en }

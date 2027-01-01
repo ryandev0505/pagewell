@@ -21,7 +21,8 @@ const notAddedMs = (files: number): number => 8000 + 4000 * (Math.min(files, 3) 
 export function reportImport(result: ImportResult, t: Translate): void {
   // what was added, what was there already, and why each file that wasn't added wasn't
   const summary = importSummary(result, t)
-  if (summary) showToast(summary, result.rejected.length ? notAddedMs(result.rejected.length) : 3200)
+  const locked = result.added.some((b) => b.locked)
+  if (summary) showToast(summary, result.rejected.length || locked ? notAddedMs(result.rejected.length || 1) : 3200)
 }
 
 let opened: { result: ImportResult; until: number } | undefined
@@ -42,9 +43,9 @@ export function reportOpened(results: ImportResult[], t: Translate): void {
 export async function addBooksViaDialog(t: Translate): Promise<void> {
   const result = await window.folio.importFiles()
   reportImport(result, t)
-  // one book picked: it opens, as a book opened from File Explorer does
+  // one book picked: it opens, as a book opened from File Explorer does (but one that can't be)
   const books = [...result.added, ...result.duplicates]
-  if (books.length === 1 && !result.rejected.length) openBook(books[0].id)
+  if (books.length === 1 && !result.rejected.length && !result.added[0]?.locked) openBook(books[0].id)
 }
 
 /** How many of the books are named. */

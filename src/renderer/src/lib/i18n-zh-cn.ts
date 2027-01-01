@@ -704,5 +704,9 @@ export const zhCN: Record<Exclude<I18nKey, ChineseDictionaryKey>, string> = {
   forgetRead: '删除《{title}》的读完记录',
   forgetReadConfirm: '要删除《{title}》的读完记录吗？',
   forgetReadBody: '它不再计入 {year} 年的阅读目标和阅读回顾。',
-  clearGoalsRecords: '读完后移除的书，读完记录也会一并删除，不再计入阅读目标和阅读回顾。'
+  clearGoalsRecords: '读完后移除的书，读完记录也会一并删除，不再计入阅读目标和阅读回顾。',
+  // books locked by DRM
+  lockedBadge: '版权保护',
+  importLockedOne: '《{title}》有版权保护（DRM），页页打不开',
+  importLockedMany: '{n} 本有版权保护（DRM），页页打不开'
 }

@@ -8,7 +8,7 @@ import { useAppStore, useT } from '../lib/app-store'
 import type { Translate } from '../lib/app-store'
 import { bookMenuItems, openBook } from './actions'
 import { bookKeyDown, useBookTabStop } from './book-keys'
-import { BookStatus } from './BookViews'
+import { BookStatus, spokenName } from './BookViews'
 import { homeShelves, lastReadDay, neverOpened, progressLabel, SectionId } from './filter'
 import { useLibrary } from './library-store'
 import { ReadingGoals } from './ReadingGoals'
@@ -36,7 +36,7 @@ function cardHandlers(book: BookRecord, t: Translate, focus: ShelfFocus): React.
   return {
     draggable: true,
     role: 'option',
-    'aria-label': [book.title, byline(book, '')].filter(Boolean).join(t('listSeparator')),
+    'aria-label': spokenName(book, t),
     tabIndex: focus.tabStop === book.id ? 0 : -1,
     onFocus: (e) => e.target === e.currentTarget && focus.focused(book.id),
     onKeyDown: (e) => bookKeyDown(e, book, 'shelf', t),

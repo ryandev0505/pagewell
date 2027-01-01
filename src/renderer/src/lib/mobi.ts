@@ -11,7 +11,7 @@
 
 import JSZip from 'jszip'
 import type { MobiBook, MobiTocItem } from 'foliate-js/mobi.js'
-import { LOCKED_BOOK } from '../reader/engine/drm'
+import { LOCKED_BOOK } from '@shared/drm'
 import { escapeXml } from './txt'
 
 /** What the reader is told when a Kindle book is in a format Pagewell can't open (KFX, Topaz). */
