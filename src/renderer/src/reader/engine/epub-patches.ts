@@ -397,15 +397,15 @@ export function weightedParts(rules: Iterable<CSSRule>, inScheme = false): Weigh
  * in one wave before the page is laid out, instead of in waves while it is, each laying the
  * whole chapter out again (seconds on a long chapter). What it leaves out is seen to by loadMissed.
  */
-function loadTextFonts(doc: Document | undefined): Promise<unknown> {
+async function loadTextFonts(doc: Document | undefined): Promise<void> {
   const win = doc?.defaultView
-  if (!doc?.fonts || !doc.body || !win) return Promise.resolve()
-  const wanted = new Map<string, Set<string>>()
+  if (!doc?.fonts || !doc.body || !win) return
+  const wanted = new Map<string, string[]>()
   const want = (style: CSSStyleDeclaration, text: string, weight = style.fontWeight): void => {
     const font = `${style.fontStyle} ${weight} ${style.fontSize} ${style.fontFamily}`
-    const letters = wanted.get(font) ?? new Set()
-    wanted.set(font, letters)
-    for (const letter of text) letters.add(letter)
+    const texts = wanted.get(font)
+    if (texts) texts.push(text)
+    else wanted.set(font, [text])
   }
   const texts = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT)
   let within: Element | null = null
@@ -427,7 +427,8 @@ function loadTextFonts(doc: Document | undefined): Promise<unknown> {
   // and the ellipsis: a Chinese book in a Latin font takes it from a face of its own, 1 em wide,
   // which must not arrive after the page is placed (themes.ts)
   const added = '…' + lettersOfStyles(sheets)
-  return askFor(doc, Array.from(wanted, ([font, letters]) => [font, [...letters].join('') + added]))
+  const all = Array.from(wanted, ([font, letters]): [string, string] => [font, [...new Set(letters.join(''))].join('') + added])
+  await askFor(doc, all)
 }
 
 /**

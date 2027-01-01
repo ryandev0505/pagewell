@@ -173,11 +173,13 @@ export function edgeChar(node: Node | null | undefined, edge: 'first' | 'last'):
  * ever marked, never unmarked: once marked, the reader's own margins are what it shows.
  */
 function markMeasures(doc: Document, view: Window): void {
-  for (const p of Array.from(doc.getElementsByTagNameNS('*', 'p'))) {
-    if (p.hasAttribute(MEASURE_ATTR)) continue
+  // (all are read before any is marked, which has the browser work out the styles again)
+  const even = Array.from(doc.getElementsByTagNameNS('*', 'p')).filter((p) => {
+    if (p.hasAttribute(MEASURE_ATTR)) return false
     const style = view.getComputedStyle(p)
-    if (parseFloat(style.marginLeft) === 0 && parseFloat(style.marginRight) === 0) p.setAttribute(MEASURE_ATTR, '')
-  }
+    return parseFloat(style.marginLeft) === 0 && parseFloat(style.marginRight) === 0
+  })
+  for (const p of even) p.setAttribute(MEASURE_ATTR, '')
 }
 
 /**
