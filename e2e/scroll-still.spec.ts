@@ -382,4 +382,29 @@ test.describe.serial('The scrolling view', () => {
     expect(moved).toBeLessThan(1)
     await reader.close()
   })
+  // The place was taken while the chapter at the top was blank: the next one's first line, as far down
+  // as the foot of the view, and it stayed that once the lines above it were there
+  test('a stop in a chapter that is blank yet is a place in that chapter', async () => {
+    const reader = await open('A Vertical Chapter')
+    await jump(reader, 0)
+    const scroll = (by: number): Promise<void> => reader.evaluate((by) => void ((window as any).__folioReader.getEngine().rendition.manager.container.scrollTop += by), by)
+    const first = (): Promise<{ letGo: boolean; bottom: number }> =>
+      reader.evaluate(() => {
+        const { manager } = (window as any).__folioReader.getEngine().rendition
+        const view = manager.views.all()[0]
+        return { letGo: view.section.index === 0 && !view.iframe, bottom: view.element.getBoundingClientRect().bottom - manager.container.getBoundingClientRect().top }
+      })
+    await expect.poll(async () => (await scroll(200), (await first()).letGo), { intervals: [100] }).toBe(true)
+    // (as on a slow PC)
+    await reader.evaluate(() => {
+      const view = (window as any).__folioReader.getEngine().rendition.manager.views.all()[0]
+      const chapter = view.sectionRender
+      view.sectionRender = new Promise((done) => setTimeout(done, 700)).then(() => chapter)
+    })
+    await scroll((await first()).bottom - 400)
+    await reader.waitForTimeout(2000)
+    expect(await atTop(reader)).toBe(0)
+    expect(await reader.evaluate(() => (window as any).__folioReader.useReader.getState().relocation.place)).toMatch(/^epubcfi\(\/6\/2!/)
+    await reader.close()
+  })
 })
