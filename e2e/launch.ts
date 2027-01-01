@@ -183,6 +183,16 @@ export async function launchApp(
   return { app, library, userData: dir }
 }
 
+/** From now on, holds the processor back to a part of itself in each window that opens, from its first moment on, as on a slow PC. */
+export async function slowWindows(app: ElectronApplication, times: number): Promise<void> {
+  await app.evaluate(({ app }, rate) => {
+    app.on('web-contents-created', (_event, contents) => {
+      contents.debugger.attach('1.3')
+      void contents.debugger.sendCommand('Emulation.setCPUThrottlingRate', { rate })
+    })
+  }, times)
+}
+
 export async function importFixtures(library: Page, names: string[]): Promise<void> {
   const paths = names.map((n) => join(FIXTURES, n))
   await library.evaluate((p) => window.folio.importFiles(p), paths)

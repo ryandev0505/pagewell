@@ -2,7 +2,7 @@ import { expect, Page, test } from '@playwright/test'
 import { mkdtempSync, readFileSync, statSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { importFixtures, launchApp, Launched, openReader } from './launch'
+import { importFixtures, launchApp, Launched, openReader, slowWindows } from './launch'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -439,6 +439,51 @@ test.describe.serial('Pagewell reading progress', () => {
       const reader = await openReader(ctx.app, ctx.library, 'Alice')
       await waitReady(reader)
       expect(await relocation(reader)).toEqual(place)
+    } finally {
+      await ctx.app.close()
+    }
+  })
+
+  // Where the story of a book ends, before its licence, was found a moment after the page was shown:
+  // a book left at 76% opened at 49%, and the library was told so.
+  test('how far a book is read is told right from the first as it opens again, on a slow PC', async () => {
+    const ctx = await launchApp()
+    try {
+      await ctx.app.context().addInitScript(() => {
+        const told: unknown[] = ((window as any).__told = [])
+        let reader: any
+        Object.defineProperty(window, '__folioReader', {
+          configurable: true,
+          get: () => reader,
+          set: (given) => {
+            reader = given
+            given.useReader.subscribe((s: any, was: any) => {
+              if (s.relocation && s.relocation !== was.relocation) told.push([s.relocation.progress, s.relocation.totalPages, s.relocation.storyEnded])
+            })
+          }
+        })
+      })
+      const told = (page: Page): Promise<unknown[]> => page.evaluate(() => (window as any).__told)
+      for (const [i, file] of ['alice.azw3', 'alice.epub'].entries()) {
+        await importFixtures(ctx.library, [file])
+        const id = await ctx.library.evaluate(async (ending) => (await window.folio.getLibrary()).books.find((b) => b.originalPath?.endsWith(ending))!.id, file)
+        const open = async (): Promise<Page> => {
+          const [page] = await Promise.all([ctx.app.waitForEvent('window', (p) => p.url().includes(id)), ctx.library.evaluate((id) => window.folio.openBook(id), id)])
+          await waitReady(page)
+          return page
+        }
+        const first = await open()
+        await first.evaluate(() => (window as any).__folioReader.getEngine().goToProgress(0.42))
+        await turnPages(first, 2)
+        await first.waitForFunction(() => (window as any).__folioReader.useReader.getState().relocation.pagesCounted, null, { timeout: 60_000 })
+        const left = (await told(first)).at(-1)
+        await closeReader(first)
+        if (!i) await slowWindows(ctx.app, 4)
+        const again = await open()
+        await again.waitForTimeout(2500)
+        for (const place of await told(again)) expect(place, file).toEqual(left)
+        await closeReader(again)
+      }
     } finally {
       await ctx.app.close()
     }
