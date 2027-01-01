@@ -530,10 +530,13 @@ function readerGoesOn(): void {
   sawNotAtEnd = !!relocation && !relocation.atEnd && !relocation.storyEnded
 }
 
-/** Books adds a book to Finished automatically at its end, once the reader has read up to it. */
+/**
+ * Books adds a book to Finished automatically at its end, once the reader has read up to it. (One
+ * read before, on no day known, is finished today like any other.)
+ */
 function reachedEnd(): void {
   const { book } = useReader.getState()
-  if (onlyShown || !sawNotAtEnd || !book || book.finished || autoFinished) return
+  if (onlyShown || !sawNotAtEnd || !book || (book.finished && book.finishedAt) || autoFinished) return
   autoFinished = true
   void window.folio.updateBook(book.id, { finished: true })
   showToast(t('addedToFinished'))

@@ -1,9 +1,10 @@
-import type { BookRecord, ImportResult, PictureQuestion, PicturesAs } from '@shared/types'
+import type { BookRecord, FinishedMarks, ImportResult, PictureQuestion, PicturesAs } from '@shared/types'
 import { choiceDialog, confirmDialog, promptDialog, showToast } from '../components/Dialogs'
 import { noDialogOpen } from '../components/dialog-focus'
 import type { MenuItem } from '../components/Menu'
 import type { Translate } from '../lib/app-store'
 import { formatBytes } from '../lib/data-health'
+import type { I18nKey } from '../lib/i18n'
 import { editBookInfo } from './BookInfoDialog'
 import { collectionIdOf } from './filter'
 import { importSummary, togetherImported } from './import-summary'
@@ -123,18 +124,40 @@ function toDateInput(ts: number): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-/** "Edit Finished Date" for a finished book. */
-export async function editFinishedDate(book: BookRecord, t: Translate): Promise<void> {
+/** "Edit Finished Date" for finished books. */
+export async function editFinishedDate(books: BookRecord[], t: Translate): Promise<void> {
   const value = await promptDialog({
     title: t('finishedDate'),
-    body: book.title,
-    defaultValue: toDateInput(book.finishedAt ?? Date.now()),
+    body: books.length === 1 ? books[0].title : t('nBooksMany', { n: books.length }),
+    defaultValue: toDateInput(books[0].finishedAt ?? Date.now()),
     inputType: 'date'
   })
   if (!value) return
   const [y, m, d] = value.split('-').map(Number)
   if (!y || !m || !d) return
-  await window.folio.updateBook(book.id, { finishedAt: new Date(y, m - 1, d, 12).getTime() })
+  const finishedAt = new Date(y, m - 1, d, 12).getTime()
+  for (const book of books) void window.folio.updateBook(book.id, { finishedAt })
+}
+
+/** How long a message with a button is shown: to be read, and the button reached. */
+const ACTION_MS = 10_000
+
+/**
+ * Marks books as finished, and says as what: those read in Pagewell today, the others as read
+ * before. That is a guess, so the message has a button that turns it round. `as`: the reader says.
+ */
+export async function markFinished(ids: string[], t: Translate, as?: keyof FinishedMarks): Promise<void> {
+  const { today, before } = await window.folio.markFinished(ids, as)
+  const said = (marked: string[], one: I18nKey, many: I18nKey): string[] => {
+    if (!marked.length) return []
+    const title = useLibrary.getState().books.find((b) => b.id === marked[0])?.title ?? ''
+    return [marked.length === 1 ? t(one, { title: shortTitle(title) }) : t(many, { n: marked.length })]
+  }
+  const parts = [...said(before, 'markedBeforeOne', 'markedBeforeMany'), ...said(today, 'markedTodayOne', 'markedTodayMany')]
+  if (!parts.length) return
+  const label = t(!before.length ? 'changeToBefore' : today.length ? 'changeAllToToday' : 'changeToToday')
+  const run = (): void => void (before.length ? markFinished(before, t, 'today') : markFinished(today, t, 'before'))
+  showToast(parts.join(t('importPartsSeparator')), ACTION_MS, { label, run })
 }
 
 /** Menu shown by the "…" button and on right-click for one or more books. */
@@ -153,7 +176,8 @@ export function bookMenuItems(books: BookRecord[], t: Translate): MenuItem[] {
   items.push({
     label: allFinished ? t('markStillReading') : t('markFinished'),
     onSelect: () => {
-      for (const b of books) void window.folio.updateBook(b.id, { finished: !allFinished })
+      if (!allFinished) return void markFinished(ids, t)
+      for (const b of books) void window.folio.updateBook(b.id, { finished: false })
     }
   })
   items.push({
@@ -180,8 +204,9 @@ export function bookMenuItems(books: BookRecord[], t: Translate): MenuItem[] {
       onSelect: () => void window.folio.removeFromCollection(currentCollection, ids)
     })
   }
-  if (single?.finished) {
-    items.push({ label: t('editFinishedDate'), onSelect: () => void editFinishedDate(single, t) })
+  if (allFinished) {
+    items.push({ label: t('editFinishedDate'), onSelect: () => void editFinishedDate(books, t) })
+    if (books.some((b) => b.finishedAt)) items.push({ label: t('changeToBefore'), onSelect: () => void markFinished(ids, t, 'before') })
   }
   items.push({ separator: true })
   if (single) {

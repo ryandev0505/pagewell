@@ -43,6 +43,7 @@ import { isReadable, ZippedBooks } from './zipped-books'
 import { areNotes, comicsBeside, fits, type FolderComic, type Found, isOfPictures, plansOf, zipComic } from './comic-folder'
 import { mergeBookData, notesSince } from './book-data-merge'
 import { bookKind } from './book-kind'
+import { readHere } from './read-here'
 import { atOnce, inTurns } from './in-turns'
 import { sleepSync } from './while-held'
 import type { CopiedAhead, FileToCopy } from './copy-ahead'
@@ -60,6 +61,7 @@ import {
   ComicContents,
   DEFAULT_READER_SETTINGS,
   DEFAULT_SETTINGS,
+  FinishedMarks,
   formatOfFile,
   ImportResult,
   isOtherComic,
@@ -2043,6 +2045,7 @@ export class LibraryStore {
   updateBook(id: string, patch: Partial<BookRecord>): BookRecord | undefined {
     const book = this.getBook(id)
     if (!book) return undefined
+    const wasFinished = book.finished
     for (const key of EDITABLE_BOOK_FIELDS) {
       if (!(key in patch)) continue
       const value = patch[key]
@@ -2058,10 +2061,33 @@ export class LibraryStore {
     }
     if (typeof book.progress !== 'number' || !Number.isFinite(book.progress)) book.progress = 0
     book.progress = Math.min(1, Math.max(0, book.progress))
-    if (patch.finished === true && !book.finishedAt) book.finishedAt = Date.now()
+    if (patch.finished === true && !book.finishedAt) {
+      book.finishedAt = Date.now()
+      // (read before, and now here: it was marked already, and the day alone is the change)
+      if (wasFinished) changedNow(book, 'finished')
+    }
     if (patch.finished === false) book.finishedAt = undefined
     this.scheduleSave()
     return book
+  }
+
+  /**
+   * Marks books as finished: today if they were read here (readHere), else as read before, which
+   * has no day and counts in no year. Those marked already keep the day they have, unless the
+   * reader says what they are (`as`).
+   */
+  markFinished(ids: string[], as?: keyof FinishedMarks): FinishedMarks {
+    const marks: FinishedMarks = { today: [], before: [] }
+    for (const id of ids) {
+      const book = this.getBook(id)
+      if (!book || (book.finished && (!as || (as === 'before' && !book.finishedAt)))) continue
+      const when = as ?? (readHere(book, this.state.stats.books?.[id]) ? 'today' : 'before')
+      Object.assign(book, { finished: true, finishedAt: when === 'today' ? Date.now() : undefined })
+      changedNow(book, 'finished')
+      marks[when].push(id)
+    }
+    this.scheduleSave()
+    return marks
   }
 
   async removeBooks(ids: string[]): Promise<void> {

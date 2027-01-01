@@ -1014,6 +1014,12 @@ function registerIpc(): void {
     }
   })
 
+  ipcMain.handle(IPC.markFinished, (_e, ids: unknown, as: unknown) => {
+    const marks = store.markFinished(strArray(ids), as === 'today' || as === 'before' ? as : undefined)
+    broadcastLibrary()
+    return marks
+  })
+
   ipcMain.handle(IPC.removeBooks, async (_e, ids: unknown) => {
     const list = strArray(ids)
     // (gone before the files are: a window still open reads its book's file, which would be

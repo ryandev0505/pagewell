@@ -12,7 +12,7 @@ import {
 } from '../components/Icons'
 import { openMenu } from '../components/Menu'
 import { useT } from '../lib/app-store'
-import { newCollection } from './actions'
+import { markFinished, newCollection } from './actions'
 import type { SectionId } from './filter'
 import { useLibrary } from './library-store'
 
@@ -118,7 +118,7 @@ export function Sidebar(): React.JSX.Element {
           icon={<IconFinished />}
           label={t('finished')}
           droppable
-          onDropBooks={(ids) => ids.forEach((id) => void window.folio.updateBook(id, { finished: true }))}
+          onDropBooks={(ids) => void markFinished(ids, t)}
         />
         {/* the free catalogue, books and audiobooks, apart from the reader's own */}
         <div className="nav-divider" role="separator" />

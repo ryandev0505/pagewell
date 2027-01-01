@@ -86,6 +86,7 @@ export interface BookRecord {
   /** 0..1 */
   progress: number
   finished: boolean
+  /** the day it was finished; a finished book without one was read before it was added, and counts in no year */
   finishedAt?: number
   wantToRead: boolean
   hasCover: boolean
@@ -456,6 +457,12 @@ export interface LibraryState {
   userName: string
 }
 
+/** What marking books as finished came to, by their ids: finished today, or read before, on no day known. */
+export interface FinishedMarks {
+  today: string[]
+  before: string[]
+}
+
 export interface ImportResult {
   added: BookRecord[]
   duplicates: BookRecord[]
@@ -503,6 +510,11 @@ export interface FolioApi {
   takeOpenReports(): Promise<ImportResult[]>
   pathForFile(file: File): string
   updateBook(id: string, patch: Partial<BookRecord>): Promise<void>
+  /**
+   * marks books as finished: today if they were read here, else as read before. `as`: the reader
+   * says which, also of books marked already
+   */
+  markFinished(ids: string[], as?: keyof FinishedMarks): Promise<FinishedMarks>
   removeBooks(ids: string[]): Promise<void>
   reorderBooks(ids: string[]): Promise<void>
   saveCover(id: string, bytes: Uint8Array): Promise<void>
@@ -637,6 +649,7 @@ export const IPC = {
   openReport: 'event:open-report',
   takeOpenReports: 'library:take-open-reports',
   updateBook: 'library:update-book',
+  markFinished: 'library:mark-finished',
   removeBooks: 'library:remove-books',
   reorderBooks: 'library:reorder-books',
   saveCover: 'library:save-cover',

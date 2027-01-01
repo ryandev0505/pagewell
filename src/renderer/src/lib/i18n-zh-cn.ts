@@ -686,5 +686,14 @@ export const zhCN: Record<Exclude<I18nKey, ChineseDictionaryKey>, string> = {
   // the engines loaded with each book (1.9 performance)
   openAppDamaged: '页页缺少打开这本书所需的文件',
   openAppDamagedBody: '这本书没有问题，是页页自己的文件不完整。请在 Windows 设置的“应用”中修复页页，或重新安装页页。',
-  countingPages: '正在计算这本书的页数…'
+  countingPages: '正在计算这本书的页数…',
+  // marked as finished: today, or read before the book was added
+  readBefore: '以前读过',
+  markedTodayOne: '《{title}》记为今天读完',
+  markedTodayMany: '{n} 本书记为今天读完',
+  markedBeforeOne: '《{title}》记为以前读过，不计入今年',
+  markedBeforeMany: '{n} 本书记为以前读过，不计入今年',
+  changeToToday: '改为今天读完',
+  changeAllToToday: '都改为今天读完',
+  changeToBefore: '改为以前读过'
 }

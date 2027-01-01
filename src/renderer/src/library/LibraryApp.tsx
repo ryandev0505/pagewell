@@ -343,7 +343,7 @@ export default function LibraryApp(): React.JSX.Element {
         {finishedTimeline(visible).map((group) => (
           <section key={group.year} className="section timeline-year">
             <div className="section-header">
-              <h2>{group.year}</h2>
+              <h2>{group.year ?? t('readBefore')}</h2>
             </div>
             <BookGrid books={group.books} sort={sort} reorderable={false} finishedShelf />
           </section>

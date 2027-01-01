@@ -36,6 +36,8 @@ const open: HTMLElement[] = []
 
 const isModalOpen = (): boolean => open.some((box) => box.dataset.focusTrap === 'modal')
 let waiting: (() => void)[] = []
+/** What goes as a modal dialog opens (onDialogOpen). */
+const givingWay = new Set<() => void>()
 
 /**
  * Waits until no modal dialog is open. For a question that comes by itself, some time after what
@@ -44,6 +46,22 @@ let waiting: (() => void)[] = []
  */
 export function noDialogOpen(): Promise<void> {
   return isModalOpen() ? new Promise((resolve) => waiting.push(resolve)) : Promise.resolve()
+}
+
+/** Calls back as a modal dialog opens, for what would lie over its buttons; the way to stop. */
+export function onDialogOpen(cb: () => void): () => void {
+  givingWay.add(cb)
+  return () => givingWay.delete(cb)
+}
+
+/**
+ * Gives the focus to the first of these that is still there, as what had it goes. If none is, and
+ * a key was pressed last, to the library's page in the sidebar: it would be lost to the keys.
+ * (After the pointer it is left to the page, whose keys act on the books selected.)
+ */
+export function focusFirst(...elements: (Element | null | undefined)[]): void {
+  const found = elements.find((el) => el?.isConnected && el !== document.body) ?? (keyboardLast ? document.querySelector('.nav-item.selected') : null)
+  if (found instanceof HTMLElement) found.focus({ preventScroll: true })
 }
 
 function onTab(e: KeyboardEvent): void {
@@ -90,6 +108,7 @@ export function useDialogFocus(ref: RefObject<HTMLElement | null>, options: Dial
       box.dataset.focusTrap = when === 'always' ? 'modal' : 'panel'
       open.push(box)
       if (open.length === 1) document.addEventListener('keydown', onTab, true)
+      if (when === 'always') for (const giveWay of givingWay) giveWay()
     }
     if (take && !box.contains(document.activeElement)) {
       const first = (initial && box.querySelector<HTMLElement>(initial)) || focusables(box)[0] || box

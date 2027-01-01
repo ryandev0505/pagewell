@@ -134,17 +134,20 @@ export function homeShelves(books: BookRecord[]): HomeShelves {
   return { continueReading, wantToRead, recentlyAdded, finished }
 }
 
-/** Finished books grouped by the year they were finished (newest first). */
-export function finishedTimeline(books: BookRecord[]): { year: number; books: BookRecord[] }[] {
-  const groups = new Map<number, BookRecord[]>()
+/**
+ * Finished books grouped by the year they were finished (newest first), and at the foot those
+ * read before they were added, which have no year.
+ */
+export function finishedTimeline(books: BookRecord[]): { year: number | null; books: BookRecord[] }[] {
+  const groups = new Map<number | null, BookRecord[]>()
   for (const b of books) {
-    const year = new Date(b.finishedAt ?? b.lastOpenedAt ?? b.addedAt).getFullYear()
+    const year = b.finishedAt ? new Date(b.finishedAt).getFullYear() : null
     const list = groups.get(year) ?? []
     list.push(b)
     groups.set(year, list)
   }
   return [...groups.entries()]
-    .sort((a, b) => b[0] - a[0])
+    .sort((a, b) => (b[0] ?? 0) - (a[0] ?? 0))
     .map(([year, list]) => ({ year, books: list.sort((a, b) => (b.finishedAt ?? 0) - (a.finishedAt ?? 0)) }))
 }
 
@@ -163,9 +166,9 @@ export function lastReadDay(at: number, now = Date.now()): LastReadDay {
   return { key: 'date', date: at }
 }
 
-/** A book never opened: marked new by a dot on its cover until it is. */
+/** A book never opened: marked new by a dot on its cover until it is, or is said to have been read. */
 export function neverOpened(book: BookRecord): boolean {
-  return !book.lastOpenedAt && book.progress === 0
+  return !book.lastOpenedAt && book.progress === 0 && !book.finished
 }
 
 /**

@@ -21,6 +21,7 @@ const api: FolioApi = {
   takeOpenReports: () => ipcRenderer.invoke(IPC.takeOpenReports),
   pathForFile: (file) => webUtils.getPathForFile(file),
   updateBook: (id, patch) => ipcRenderer.invoke(IPC.updateBook, id, patch),
+  markFinished: (ids, as) => ipcRenderer.invoke(IPC.markFinished, ids, as),
   removeBooks: (ids) => ipcRenderer.invoke(IPC.removeBooks, ids),
   reorderBooks: (ids) => ipcRenderer.invoke(IPC.reorderBooks, ids),
   saveCover: (id, bytes) => ipcRenderer.invoke(IPC.saveCover, id, bytes),

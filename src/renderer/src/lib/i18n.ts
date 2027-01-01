@@ -682,7 +682,16 @@ const zh = {
   // the engines loaded with each book (1.9 performance): when one won't load
   openAppDamaged: '頁頁缺少開啟這本書需要的檔案',
   openAppDamagedBody: '這本書沒有問題，是頁頁自己的檔案不完整。請在 Windows 設定的「應用程式」中修復頁頁，或重新安裝頁頁。',
-  countingPages: '正在計算這本書的頁數…'
+  countingPages: '正在計算這本書的頁數…',
+  // marked as finished: today, or read before the book was added
+  readBefore: '以前讀過',
+  markedTodayOne: '《{title}》記為今天讀完',
+  markedTodayMany: '{n} 本書記為今天讀完',
+  markedBeforeOne: '《{title}》記為以前讀過，不計入今年',
+  markedBeforeMany: '{n} 本書記為以前讀過，不計入今年',
+  changeToToday: '改為今天讀完',
+  changeAllToToday: '都改為今天讀完',
+  changeToBefore: '改為以前讀過'
 }
 
 export type I18nKey = keyof typeof zh
@@ -1363,7 +1372,16 @@ const en: Record<I18nKey, string> = {
   // the engines loaded with each book (1.9 performance)
   openAppDamaged: 'Pagewell is missing a file it needs to open this book',
   openAppDamagedBody: 'The book is fine: Pagewell’s own files are incomplete. Repair Pagewell in Windows Settings under Apps, or install it again.',
-  countingPages: 'Counting the book’s pages…'
+  countingPages: 'Counting the book’s pages…',
+  // marked as finished: today, or read before the book was added
+  readBefore: 'Read before',
+  markedTodayOne: '“{title}” is marked as finished today',
+  markedTodayMany: '{n} books are marked as finished today',
+  markedBeforeOne: '“{title}” is marked as read before, not counted this year',
+  markedBeforeMany: '{n} books are marked as read before, not counted this year',
+  changeToToday: 'Change to today',
+  changeAllToToday: 'Change all to today',
+  changeToBefore: 'Change to read before'
 }
 
 const dictionaries: Record<Language, Partial<Record<I18nKey, string>>> = { 'zh-TW': zh, 'zh-CN': zhCN, en }

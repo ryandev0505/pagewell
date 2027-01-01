@@ -962,6 +962,16 @@ form.dialog > .dialog-buttons,
   pointer-events: none;
   max-width: 70vw;
 }
+.toast.with-action {
+  pointer-events: auto;
+}
+.toast-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: -4px -8px -4px 0;
+}
 .toast::before {
   content: 'i';
   flex: none;

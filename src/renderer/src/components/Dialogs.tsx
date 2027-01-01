@@ -1,8 +1,9 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
 import { useT } from '../lib/app-store'
 import { withAppName } from './AppName'
-import { useDialogFocus } from './dialog-focus'
+import { focusFirst, onDialogOpen, useDialogFocus } from './dialog-focus'
+import { IconX } from './Icons'
 
 interface ConfirmOptions {
   title: string
@@ -34,10 +35,16 @@ type DialogRequest =
   | ({ kind: 'prompt'; resolve(v: string | null): void } & PromptOptions)
   | ({ kind: 'choice'; resolve(v: string | null): void } & ChoiceOptions<string>)
 
+/** A button in a message, that undoes or changes what it tells of. */
+interface ToastAction {
+  label: string
+  run(): void
+}
+
 interface DialogState {
   /** shown one after the other: one that comes while another is open waits for its answer */
   dialogs: (DialogRequest & { id: number })[]
-  toast: { id: number; text: string } | null
+  toast: { id: number; text: string; action?: ToastAction } | null
 }
 
 const useDialogStore = create<DialogState>(() => ({ dialogs: [], toast: null }))
@@ -68,9 +75,9 @@ export function choiceDialog<T extends string>(options: ChoiceOptions<T>): Promi
 }
 
 let toastTimer: ReturnType<typeof setTimeout> | null = null
-export function showToast(text: string, ms = 2200): void {
+export function showToast(text: string, ms = 2200, action?: ToastAction): void {
   const id = Date.now()
-  useDialogStore.setState({ toast: { id, text } })
+  useDialogStore.setState({ toast: { id, text, action } })
   if (toastTimer) clearTimeout(toastTimer)
   toastTimer = setTimeout(() => useDialogStore.setState({ toast: null }), ms)
 }
@@ -182,6 +189,41 @@ function DialogView({ dialog }: { dialog: DialogRequest }): React.JSX.Element {
   )
 }
 
+/**
+ * A message with a button: it can be closed, as the reader's notices can, and goes as a dialog
+ * opens, whose buttons it could lie over. The focus goes back to what had it as it came.
+ */
+function ToastActions({ action }: { action: ToastAction }): React.JSX.Element {
+  const t = useT()
+  const ref = useRef<HTMLDivElement>(null)
+  const [from] = useState(() => document.activeElement)
+  const close = (): void => useDialogStore.setState({ toast: null })
+  useEffect(() => onDialogOpen(close), [])
+  // (a layout effect: its clean-up runs while the buttons are still on the page)
+  useLayoutEffect(() => {
+    const box = ref.current
+    return () => {
+      if (box?.contains(document.activeElement)) focusFirst(from)
+    }
+  }, [from])
+  return (
+    <div ref={ref} className="toast-actions">
+      <button
+        className="btn"
+        onClick={() => {
+          close()
+          action.run()
+        }}
+      >
+        {action.label}
+      </button>
+      <button className="btn subtle icon" aria-label={t('close')} title={t('close')} onClick={close}>
+        <IconX />
+      </button>
+    </div>
+  )
+}
+
 export function DialogHost(): React.JSX.Element {
   const dialog = useDialogStore((s) => s.dialogs[0])
   const toast = useDialogStore((s) => s.toast)
@@ -189,8 +231,9 @@ export function DialogHost(): React.JSX.Element {
     <>
       {dialog && <DialogView key={dialog.id} dialog={dialog} />}
       {toast && (
-        <div key={toast.id} className="toast" role="status">
+        <div key={toast.id} className={`toast${toast.action ? ' with-action' : ''}`} role="status">
           <span>{withAppName(toast.text)}</span>
+          {toast.action && <ToastActions action={toast.action} />}
         </div>
       )}
     </>

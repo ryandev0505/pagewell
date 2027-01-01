@@ -70,7 +70,8 @@ export default function AudioPlayerApp({ bookId }: { bookId: string }): React.JS
       useAppStore.getState().setSettings(state.settings)
       const record = state.books.find((b) => b.id === bookId) ?? null
       setBook(record)
-      finishedRef.current = !!record?.finished
+      // (one listened to before, on no day known, is finished today like any other)
+      finishedRef.current = !!record?.finished && !!record.finishedAt
       if (record) document.title = record.title
       const data = await window.folio.getBookData(bookId)
       const count = record?.tracks?.length ?? 0
