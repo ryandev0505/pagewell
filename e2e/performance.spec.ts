@@ -270,7 +270,8 @@ test.describe.serial('Pagewell background work', () => {
     })
     expect(lent).toMatchObject({ another: true, same: true, left: 0 })
     expect(lent.faces).toBeGreaterThan(100)
-    expect(lent.inUse).toBeGreaterThan(20)
+    // (the characters are in one file, each of the marks in another)
+    expect(lent.inUse).toBeGreaterThan(5)
     await closeReader(page)
   })
 

@@ -2,12 +2,13 @@
 // (Charis SIL, Crimson Pro, Source Serif 4, Inter, Fira Sans, jf open 粉圓, 思源宋體,
 // 思源黑體) into the renderer's public dir and writes fonts/folio-fonts.css with
 // their @font-face rules (relative URLs, so EPUB content documents can @import it).
-import { copyFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'fs'
+import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'fs'
 import { dirname, join, resolve, sep } from 'path'
 import { fileURLToPath } from 'url'
+import { brotliDecompressSync } from 'zlib'
 import { LATIN, latinFaces } from './latin-faces.mjs'
 import { notoSerifScFaces } from './noto-serif-sc-faces.mjs'
-import { hasRegular, withRegular } from './regular-faces.mjs'
+import { partedAt, regularFaces, regularOf } from './regular-faces.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const dest = join(root, 'src', 'renderer', 'public', 'fonts')
@@ -51,6 +52,8 @@ copyFileSync(join(huninn, 'LICENSE'), join(dest, 'huninn-LICENSE.txt'))
 const regular = JSON.parse(readFileSync(join(root, 'build', 'fonts', 'regular.json'), 'utf8'))
 /** rule → those that take its place in the chapters' stylesheets; the app's own windows, with a few words in it, keep the one */
 const parted = new Map()
+/** family → the rules of its regular weight, which go before those */
+const regulars = new Map()
 for (const name of ['Noto Sans TC', 'Noto Serif TC', 'Noto Sans SC', 'Noto Serif SC']) {
   const dir = name.toLowerCase().replace(/ /g, '-')
   const pkg = join(root, 'node_modules', '@fontsource-variable', dir)
@@ -64,18 +67,21 @@ for (const name of ['Noto Sans TC', 'Noto Serif TC', 'Noto Sans SC', 'Noto Serif
   if (!faceCss.includes(`url(${dir}/`) || faceCss.includes('./files/') || !faceCss.includes(`'Folio ${name}'`)) {
     throw new Error(`unexpected ${name} CSS format`)
   }
-  if (hasRegular(regular, dir, JSON.parse(readFileSync(join(pkg, 'metadata.json'), 'utf8')).version)) {
+  const made = regularOf(regular, dir, JSON.parse(readFileSync(join(pkg, 'metadata.json'), 'utf8')).version)
+  if (made) {
     const folder = `${dir}-${regular.weight}`
     mkdirSync(join(dest, folder), { recursive: true })
-    const files = readdirSync(join(root, 'build', 'fonts', folder))
-    if (files.length !== regular.packages[dir].files) throw new Error(`${folder} has ${files.length} files, not ${regular.packages[dir].files}`)
-    for (const file of files) copyFileSync(join(root, 'build', 'fonts', folder, file), join(dest, folder, file))
-    const unused = new Set(files)
-    for (const rule of faceCss.match(/@font-face\s*\{[^}]*\}/g)) {
-      const file = `${/\/([\w-]+)-wght-normal\.woff2/.exec(rule)?.[1]}-${regular.weight}-normal.woff2`
-      parted.set(rule, withRegular(rule, unused.delete(file) ? `${folder}/${file}` : undefined, regular.weight))
+    const files = made.faces.map((face) => face.file)
+    for (const file of files) {
+      const from = join(root, 'build', 'fonts', folder, file)
+      // (read as it is: to unpack the large one as a book opens took 45 ms)
+      if (file.endsWith('.ttf')) writeFileSync(join(dest, folder, file), brotliDecompressSync(readFileSync(`${from}.br`)))
+      else copyFileSync(from, join(dest, folder, file))
     }
-    if (unused.size) throw new Error(`${folder} has files for no slice of ${dir}: ${[...unused].join(', ')}`)
+    // (of an earlier version)
+    for (const file of readdirSync(join(dest, folder))) if (!files.includes(file)) rmSync(join(dest, folder, file))
+    regulars.set(`Folio ${name}`, regularFaces(`Folio ${name}`, folder, made, regular.weight))
+    for (const rule of faceCss.match(/@font-face\s*\{[^}]*\}/g)) parted.set(rule, partedAt(rule, /-\d+-wght-normal\.woff2/.test(rule), regular.weight))
   }
   css.push(faceCss)
   copyFileSync(join(pkg, 'LICENSE'), join(dest, `${dir}-LICENSE.txt`))
@@ -131,7 +137,7 @@ const notoSerifSc = JSON.parse(readFileSync(join(root, 'node_modules', '@fontsou
 for (const { family, file, rule } of notoSerifScFaces(extras, notoSerifSc.version)) {
   copyFileSync(join(root, 'build', 'fonts', file), join(dest, file))
   css.push(rule)
-  if (family === 'Folio Noto Serif SC') parted.set(rule, withRegular(rule, undefined, regular.weight))
+  if (family === 'Folio Noto Serif SC') parted.set(rule, partedAt(rule, false, regular.weight))
 }
 
 writeFileSync(join(dest, 'folio-fonts.css'), css.join('\n') + '\n')
@@ -139,7 +145,7 @@ writeFileSync(join(dest, 'folio-fonts.css'), css.join('\n') + '\n')
 // Each family's rules on their own as well, folio-fonts-<family>.css (themes.ts
 // bundledFamilyCssUrl): a chapter imports only the families its style names. All 556 faces
 // in every chapter left about 2 MB in the reader for each chapter laid out.
-const families = new Map()
+const families = new Map(regulars)
 for (const rule of css.join('\n').match(/@font-face\s*\{[^}]*\}/g)) {
   const family = /font-family:\s*'([^']+)'/.exec(rule)?.[1]
   if (!family?.startsWith('Folio ')) throw new Error(`unexpected @font-face rule ${rule.slice(0, 80)}`)
