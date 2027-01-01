@@ -1421,9 +1421,23 @@
   padding: 12px 18px 4px;
   background: var(--flyout-bg);
 }
+/* (it lies over the entry's focus ring, and leaves it its room) */
+.dict-body:focus-visible .dict-head {
+  border: 2px solid transparent;
+  border-bottom: none;
+  border-radius: 8px 8px 0 0;
+  background-clip: padding-box;
+  padding: 10px 16px 4px;
+}
+.dict-body:focus-visible .dict-form + .dict-head {
+  padding-top: 0;
+}
 /* (under the way back to a note) */
 .dict-back ~ .dict-body .dict-entry:first-child > .dict-head:first-child {
   padding-top: 6px;
+}
+.dict-back ~ .dict-body:focus-visible .dict-entry:first-child > .dict-head:first-child {
+  padding-top: 4px;
 }
 /* (what scrolls under it fades out, once something does) */
 .dict-head::after {

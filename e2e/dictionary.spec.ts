@@ -464,6 +464,13 @@ test.describe.serial('Looking a word up (1.10)', () => {
     await choose(2, 'countenance')
     await page.keyboard.press('d')
     await expect(page.locator('.dict-body h2')).toHaveText('countenance')
+    // (the entry has the focus: the way back lies over none of the ring round it, nor does the headword)
+    const ring = await page.evaluate(() => {
+      const [back, body, head] = ['.dict-back', '.dict-body', '.dict-head'].map((part) => document.querySelector(part)!)
+      const { borderTopWidth, backgroundClip } = getComputedStyle(head)
+      return { focused: document.activeElement === body, room: body.getBoundingClientRect().top >= back.getBoundingClientRect().bottom, head: [borderTopWidth, backgroundClip] }
+    })
+    expect(ring).toEqual({ focused: true, room: true, head: ['2px', 'padding-box'] })
     await page.locator('.dict-back').click()
     await expect(note).toBeVisible()
     await page.keyboard.press('d')
