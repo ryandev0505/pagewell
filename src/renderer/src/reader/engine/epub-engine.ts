@@ -389,6 +389,10 @@ export class EpubEngine implements ReaderEngine {
     }
     // (read before a chapter is shown, which takes it: its chapters are read the same way)
     if (this.chinese) this.fullStops = endsWithFullStops(await this.sampleText())
+    if (this.fullStops) {
+      for (const section of this.readFirst ?? []) section.unload()
+      this.readFirst?.clear()
+    }
     const nav = await this.book.loaded.navigation
     this.navItems = nav.toc
     this.buildToc(nav.toc)
@@ -405,6 +409,8 @@ export class EpubEngine implements ReaderEngine {
     // a Chinese book converted from plain text lists no chapters: find them in the text
     this.chaptersSought = this.chinese && this.flatToc.length <= 2
     await this.createRendition(this.placeFor(this.opts.initialLocation) ?? (await this.startOfText()))
+    for (const section of this.readFirst ?? []) if (!this.onPage(section.index)) section.unload()
+    this.readFirst = null
     void this.locateAnchors()
     void this.tellPlaces()
     if (this.chaptersSought) void this.findChapters()
@@ -431,6 +437,17 @@ export class EpubEngine implements ReaderEngine {
     this.opts.container.addEventListener('scroll', () => this.afterScroll(), { capture: true, passive: true })
     this.resizeObserver = new ResizeObserver(() => this.scheduleResize())
     this.resizeObserver.observe(this.opts.container)
+  }
+
+  /**
+   * The chapters read before the first page is shown, for what the book is and where it begins:
+   * one of them is nearly always that page's, and is not read again for it. (None are kept after it.)
+   */
+  private readFirst: Set<Section> | null = new Set()
+
+  private letGo(section: Section): void {
+    if (this.readFirst) this.readFirst.add(section)
+    else section.unload()
   }
 
   /** Whether the book is locked by DRM (drm.ts), from the files of its zip. */
@@ -465,7 +482,7 @@ export class EpubEngine implements ReaderEngine {
     } catch {
       return undefined
     } finally {
-      first.unload()
+      this.letGo(first)
     }
     try {
       // the notice heads the first file of the text, and ends its page (themes.ts); a
@@ -480,7 +497,7 @@ export class EpubEngine implements ReaderEngine {
     } catch {
       return second.href
     } finally {
-      second.unload()
+      this.letGo(second)
     }
   }
 
@@ -2096,7 +2113,7 @@ export class EpubEngine implements ReaderEngine {
       } catch {
         // skip a section that doesn't load
       } finally {
-        item.unload()
+        this.letGo(item)
       }
     }
     return sample
