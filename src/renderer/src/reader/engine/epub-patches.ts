@@ -795,7 +795,7 @@ function patchChaptersAbove(): void {
     if (this.goneTo && !atRest(this, this.goneTo)) this.goneTo = undefined
     if (!this.goneTo && this.settings.axis === 'vertical') {
       // (what changed above since the page was last drawn came before this scroll)
-      const scrolled = !this.line || !isWhereLeft(this.container, this.line.scrollTop)
+      const scrolled = !this.line || this.line.passed || !isWhereLeft(this.container, this.line.scrollTop)
       fit(this)
       hold(this)
       if (scrolled) note(this)
