@@ -25,6 +25,7 @@ import { insertedIn } from './dashes'
 import { type HeldLine, holdLine, isWhereLeft, noteLine, type ScrolledChapter } from './held-line'
 import { rawOffset, SHY, visibleOffset } from './hyphenation'
 import { askFor, drawInLoaded, fontsLent, loadMissed, returnFonts } from './lent-fonts'
+import { blanksCome, drawStanding, leaveBlank, standIn } from './stand-in'
 import { tokenOffsets } from './text-ranges'
 
 function splitTextNodeIntoRanges(node: Node): Range[] {
@@ -410,6 +411,7 @@ async function loadTextFonts(doc: Document | undefined): Promise<void> {
     else wanted.set(font, [text])
   }
   const texts = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT)
+  const chinese = new Map<Element, CSSStyleDeclaration>()
   let within: Element | null = null
   let style: CSSStyleDeclaration | undefined
   for (let node = texts.nextNode(); node; node = texts.nextNode()) {
@@ -417,6 +419,7 @@ async function loadTextFonts(doc: Document | undefined): Promise<void> {
     if (!node.parentElement || !/\S/.test(text)) continue
     if (node.parentElement !== within) style = win.getComputedStyle((within = node.parentElement))
     want(style!, text)
+    if (/\p{Script=Han}/u.test(text)) chinese.set(within!, style!)
   }
   const sheets = Array.from(doc.styleSheets, (sheet) => ({ styleSheet: sheet }) as unknown as CSSRule)
   for (const { selector, weight, letters } of weightedParts(sheets)) {
@@ -429,8 +432,12 @@ async function loadTextFonts(doc: Document | undefined): Promise<void> {
   // and the ellipsis: a Chinese book in a Latin font takes it from a face of its own, 1 em wide,
   // which must not arrive after the page is placed (themes.ts)
   const added = '…' + lettersOfStyles(sheets)
-  const all = Array.from(wanted, ([font, letters]): [string, string] => [font, [...new Set(letters.join(''))].join('') + added])
-  await askFor(doc, all)
+  // (a long chapter in pages is laid out in a blank, its own fonts having loaded: stand-in.ts)
+  const begin = isHeld(doc) ? standIn(doc, chinese) : undefined
+  await askFor(doc, Array.from(wanted, ([font, letters]) => [font, [...new Set(letters.join(''))].join('') + added]))
+  if (begin) await blanksCome()
+  // (not one that is shown already, for which they took too long)
+  if (isHeld(doc)) begin?.()
 }
 
 /**
@@ -493,6 +500,7 @@ interface ViewProto {
   settings: { flow?: string }
   /** the marks drawn over the chapter, if it has any */
   pane?: { render(): void }
+  show(): void
   load(contents: string): Promise<unknown>
   onLoad(event: unknown, promise: unknown): void
   setLayout(layout: PageLayout): void
@@ -524,7 +532,7 @@ const sizeOf = ({ columnWidth, gap, height, divisor }: PageLayout): string => [c
  */
 function patchPlaceAfterFonts(): void {
   const proto = (IframeView as unknown as { prototype: ViewProto }).prototype
-  const { display, load, onLoad, setLayout } = proto
+  const { display, load, onLoad, setLayout, show } = proto
   // A chapter in place can be laid out for another size of page, as when the page's margins
   // follow the window: what depends on where its text falls is done again for it.
   proto.setLayout = function (this: ViewProto, layout) {
@@ -534,6 +542,11 @@ function patchPlaceAfterFonts(): void {
     this.setFor = sizeOf(layout)
     this.contents?.onTypeSet?.()
     this.expand()
+  }
+  // (one laid out in a blank is drawn from now on: each page of it before it is painted)
+  proto.show = function (this: ViewProto) {
+    show.call(this)
+    drawStanding(this)
   }
   // (its marks are put on before that, and drawn after: where they are isn't known till then)
   for (const { prototype } of [Highlight, Underline]) {
@@ -596,6 +609,7 @@ function patchPlaceAfterFonts(): void {
     const doc = this.document
     destroyView.call(this)
     returnFonts(doc)
+    leaveBlank(doc)
     this.takeAway?.()
     this.showing = undefined
   }
@@ -605,6 +619,7 @@ function patchPlaceAfterFonts(): void {
     const doc = view.document
     destroy.call(this, view)
     returnFonts(doc)
+    leaveBlank(doc)
     view.takeAway?.()
   }
 }

@@ -8,7 +8,7 @@ import { fileURLToPath } from 'url'
 import { brotliDecompressSync } from 'zlib'
 import { LATIN, latinFaces } from './latin-faces.mjs'
 import { notoSerifScFaces } from './noto-serif-sc-faces.mjs'
-import { partedAt, regularFaces, regularOf } from './regular-faces.mjs'
+import { blankFace, partedAt, regularFaces, regularOf } from './regular-faces.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const dest = join(root, 'src', 'renderer', 'public', 'fonts')
@@ -52,7 +52,7 @@ copyFileSync(join(huninn, 'LICENSE'), join(dest, 'huninn-LICENSE.txt'))
 const regular = JSON.parse(readFileSync(join(root, 'build', 'fonts', 'regular.json'), 'utf8'))
 /** rule → those that take its place in the chapters' stylesheets; the app's own windows, with a few words in it, keep the one */
 const parted = new Map()
-/** family → the rules of its regular weight, which go before those */
+/** family → the rules of its regular weight, which go before those, and the rule of its blanks */
 const regulars = new Map()
 for (const name of ['Noto Sans TC', 'Noto Serif TC', 'Noto Sans SC', 'Noto Serif SC']) {
   const dir = name.toLowerCase().replace(/ /g, '-')
@@ -71,7 +71,7 @@ for (const name of ['Noto Sans TC', 'Noto Serif TC', 'Noto Sans SC', 'Noto Serif
   if (made) {
     const folder = `${dir}-${regular.weight}`
     mkdirSync(join(dest, folder), { recursive: true })
-    const files = made.faces.map((face) => face.file)
+    const files = [made.blank, ...made.faces.map((face) => face.file)]
     for (const file of files) {
       const from = join(root, 'build', 'fonts', folder, file)
       // (read as it is: to unpack the large one as a book opens took 45 ms)
@@ -80,7 +80,7 @@ for (const name of ['Noto Sans TC', 'Noto Serif TC', 'Noto Sans SC', 'Noto Serif
     }
     // (of an earlier version)
     for (const file of readdirSync(join(dest, folder))) if (!files.includes(file)) rmSync(join(dest, folder, file))
-    regulars.set(`Folio ${name}`, regularFaces(`Folio ${name}`, folder, made, regular.weight))
+    regulars.set(`Folio ${name}`, { faces: regularFaces(`Folio ${name}`, folder, made, regular.weight), blank: blankFace(`Folio ${name}`, folder, made) })
     for (const rule of faceCss.match(/@font-face\s*\{[^}]*\}/g)) parted.set(rule, partedAt(rule, /-\d+-wght-normal\.woff2/.test(rule), regular.weight))
   }
   css.push(faceCss)
@@ -145,7 +145,7 @@ writeFileSync(join(dest, 'folio-fonts.css'), css.join('\n') + '\n')
 // Each family's rules on their own as well, folio-fonts-<family>.css (themes.ts
 // bundledFamilyCssUrl): a chapter imports only the families its style names. All 556 faces
 // in every chapter left about 2 MB in the reader for each chapter laid out.
-const families = new Map(regulars)
+const families = new Map([...regulars].map(([family, { faces }]) => [family, faces]))
 for (const rule of css.join('\n').match(/@font-face\s*\{[^}]*\}/g)) {
   const family = /font-family:\s*'([^']+)'/.exec(rule)?.[1]
   if (!family?.startsWith('Folio ')) throw new Error(`unexpected @font-face rule ${rule.slice(0, 80)}`)
@@ -168,5 +168,6 @@ const writeFamily = (family, rules, suffix = '') => {
   writeFileSync(file, rules.join('\n') + '\n')
 }
 for (const [family, rules] of families) writeFamily(family, rules)
+for (const [family, { blank }] of regulars) writeFamily(family, [blank], '-blank')
 for (const [family, rules] of more) writeFamily(family, rules, '-more')
 console.log('fonts copied to', dest)

@@ -41,3 +41,9 @@ export function regularFaces(family, folder, { faces }, weight = 400) {
     return `@font-face { font-family: '${family}'; font-style: normal; font-weight: ${weight}; font-display: swap; src: url(${folder}/${file}) format('${format}'); unicode-range: ${unicodeRange}; }`
   })
 }
+
+/** The rule of the font that has a blank for each of those characters, at every weight (src/renderer/src/reader/engine/stand-in.ts). */
+export function blankFace(family, folder, { blank, faces: [{ unicodeRange }] }) {
+  const [rule] = regularFaces(`${family} Blank`, folder, { faces: [{ file: blank, unicodeRange }] })
+  return rule.replace('font-weight: 400;', 'font-weight: 200 900;')
+}

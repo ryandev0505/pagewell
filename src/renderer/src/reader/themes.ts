@@ -555,6 +555,8 @@ export const BUNDLED_FAMILIES: readonly string[] = [
   'Folio Noto Sans SC',
   'Folio Noto Serif SC',
   'Folio Noto Serif SC Punctuation',
+  'Folio Noto Serif TC Blank',
+  'Folio Noto Serif SC Blank',
   'Folio Punctuation Serif TC',
   'Folio Punctuation Serif SC',
   'Folio Punctuation Sans TC',
@@ -586,6 +588,15 @@ export function bundledFamilyCssUrl(family: string, part: '' | '-more' = ''): st
 
 /** The large ones, a hundred files each: lent to each chapter (lent-fonts.ts) and not imported by it. */
 export const LENT_FAMILIES: readonly string[] = ['Folio Huninn', 'Folio Noto Sans TC', 'Folio Noto Serif TC', 'Folio Noto Sans SC', 'Folio Noto Serif SC']
+
+/**
+ * Those of them that have a font with one blank for every Chinese character, as wide and as high
+ * (scripts/make-regular-serif.py), in which a long chapter is laid out first (engine/stand-in.ts).
+ */
+export const BLANK_FAMILIES: readonly { family: string; blank: string }[] = [
+  { family: 'Folio Noto Serif TC', blank: 'Folio Noto Serif TC Blank' },
+  { family: 'Folio Noto Serif SC', blank: 'Folio Noto Serif SC Blank' }
+]
 
 /** Those that a style names. */
 export const lentFamilies = (css: string): string[] => LENT_FAMILIES.filter((family) => css.includes(`'${family}'`))
