@@ -1265,8 +1265,17 @@ export class EpubEngine implements ReaderEngine {
       return place
     }
     const top = this.topOf(loc)
-    this.placedAt = this.screenTop(top)
+    // (until the chapter at the top is seen, the first line in view is no place to keep)
+    this.placedAt = this.blankAtTop() ? undefined : this.screenTop(top)
     return top
+  }
+
+  /** Whether the chapter at the top of the scrolling view is blank yet: one scrolled back into is laid out again. */
+  private blankAtTop(): boolean {
+    const { container, views } = this.rendition!.manager
+    const top = container.getBoundingClientRect().top
+    const view = views.all().find(({ element }: { element: HTMLElement }) => element.getBoundingClientRect().bottom > top + 1)
+    return !!view && (!view.contents || view.element.style.visibility === 'hidden')
   }
 
   /** How far down the window a place's first letter or picture is drawn; undefined when it isn't. */

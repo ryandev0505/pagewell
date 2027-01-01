@@ -672,6 +672,8 @@ interface ScrollingManager {
   goneTo?: GoneTo
   /** ...and from then on the line at the top of the view */
   line?: HeldLine
+  scrollTop: number
+  scrollLeft: number
   createView(section: unknown, forceRight?: boolean): ScrolledView
   counter(size: unknown): void
   onScroll(): void
@@ -683,6 +685,7 @@ interface ScrollingManager {
   erase(view: ScrolledView, above?: unknown): void
   fill(): Promise<unknown>
   scrollBy(x: number, y: number, silent: boolean): void
+  emit(event: 'scrolled', to: { top: number; left: number }): void
 }
 
 /** A place gone to in the scrolling view: what in which chapter, and where the view was left. */
@@ -883,11 +886,14 @@ function patchChaptersAbove(): void {
       })
       return showing
     }
-    // (blank until now, where the reader had scrolled into it: what they see first is held from here on)
+    // Blank until now, where the reader had scrolled into it: what they see first is held from here
+    // on, and where they are is told again (the first line in view was the next chapter's).
     view.show = () => {
       const blank = element.style.visibility === 'hidden'
       show.call(view)
-      if (blank && this.line && this.settings.axis === 'vertical') note(this)
+      if (!blank || !this.line || this.settings.axis !== 'vertical') return
+      note(this)
+      if (!this.goneTo) this.emit('scrolled', { top: this.scrollTop, left: this.scrollLeft })
     }
     return view
   }
