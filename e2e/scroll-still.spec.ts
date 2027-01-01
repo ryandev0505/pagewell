@@ -175,6 +175,17 @@ test.describe.serial('The scrolling view', () => {
         })
       }
       document.addEventListener('load', late, true)
+      // (what each observer of sizes looks at)
+      const { observe, disconnect } = ResizeObserver.prototype
+      const watched: Map<ResizeObserver, Element[]> = ((window as any).__watched = new Map())
+      ResizeObserver.prototype.observe = function (target, options) {
+        watched.set(this, [...(watched.get(this) ?? []), target])
+        observe.call(this, target, options)
+      }
+      ResizeObserver.prototype.disconnect = function () {
+        watched.delete(this)
+        disconnect.call(this)
+      }
     })
     await ctx.library.evaluate(() => window.folio.updateSettings({ reader: { scrollMode: 'vertical' } } as never))
     const hebrew = 'בראשית ברא אלהים את השמים ואת הארץ והארץ היתה תהו ובהו וחשך על פני תהום. '
@@ -192,9 +203,15 @@ test.describe.serial('The scrolling view', () => {
         'Late Pictures',
         'en',
         Array.from({ length: 8 }, (_, c) => ({ body: c === 6 ? '<p><img src="p.svg" alt=""/></p>' : `<h2>Chapter ${c}</h2>${paragraphs(14, (i) => (i % 2 ? '<img src="p.svg" alt=""/>' : `${c}.${i} ${'It was the age of wisdom, it was the age of foolishness, it was the epoch of belief. '.repeat(4)}`))}` }))
+      ),
+      // (each a screen or two, and a little longer than the one before)
+      await epub(
+        'Sixty Chapters',
+        'en',
+        Array.from({ length: 60 }, (_, c) => ({ body: `<h2>Chapter ${c}</h2>${paragraphs(11 + (c % 7), (i) => `${c}.${i} ${'It was the age of wisdom, it was the age of foolishness, it was the epoch of belief. '.repeat(1 + (c % 2))}${'word '.repeat((c * 7 + i) % 23)}`)}` }))
       )
     ])
-    const books = 3
+    const books = 4
     await expect.poll(() => ctx.library.evaluate(async () => (await window.folio.getLibrary()).books.filter((b) => b.metadataReady).length), { timeout: 60_000 }).toBe(books)
     await ctx.library.evaluate(async () => {
       for (const book of (await window.folio.getLibrary()).books) await window.folio.saveBookData(book.id, { chinese: { asked: true } } as never)
@@ -413,6 +430,55 @@ test.describe.serial('The scrolling view', () => {
     await reader.waitForTimeout(2000)
     expect(await atTop(reader)).toBe(0)
     expect(await reader.evaluate(() => (window as any).__folioReader.useReader.getState().relocation.place)).toMatch(/^epubcfi\(\/6\/2!/)
+    await reader.close()
+  })
+  // (what holds the line must never take back what the reader does: steps back as long as the chapter
+  // just put in above were undone once, for a turn of the wheel that had gone wrong, without end)
+  test('a key held down goes on through the chapters put in above', async () => {
+    const reader = await open('Sixty Chapters')
+    await jump(reader, 55)
+    const at: number[] = [55]
+    for (let i = 0; i < 240; i++) {
+      await reader.keyboard.down('PageUp')
+      await reader.waitForTimeout(33)
+      if (i % 40 === 39) at.push(await atTop(reader))
+    }
+    await reader.keyboard.up('PageUp')
+    // (at least a chapter in each second and a half, until the book's first)
+    expect(at.filter((chapter, i) => i && chapter && chapter >= at[i - 1]), at.join(' ')).toEqual([])
+    await reader.close()
+  })
+
+  test('the scroll bar held at its top goes on to the start of the book', async () => {
+    const reader = await open('Sixty Chapters')
+    await jump(reader, 20)
+    await reader.evaluate(() => (window as any).__folioReader.getEngine().scrollBy(700))
+    await reader.waitForTimeout(1200)
+    const { x, top, thumb } = await reader.evaluate(() => {
+      const view: HTMLElement = (window as any).__folioReader.getEngine().rendition.manager.container
+      const box = view.getBoundingClientRect()
+      const long = Math.max(20, box.height ** 2 / view.scrollHeight)
+      return { x: box.right - (view.offsetWidth - view.clientWidth) / 2, top: box.top, thumb: box.top + (view.scrollTop / view.scrollHeight) * box.height + long / 2 }
+    })
+    const mouse = await reader.context().newCDPSession(reader)
+    const send = (type: string, y: number): Promise<unknown> =>
+      mouse.send('Input.dispatchMouseEvent', { type: type as 'mouseMoved', x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: type === 'mouseMoved' ? 0 : 1 })
+    await send('mousePressed', thumb)
+    for (let y = thumb; y > top - 40; y -= 10) {
+      await send('mouseMoved', y)
+      await reader.waitForTimeout(40)
+    }
+    await expect.poll(() => atTop(reader), { timeout: 15_000 }).toBe(0)
+    await send('mouseReleased', top - 40)
+    await reader.close()
+  })
+  // (an observer left on one had the window draw sixty frames a second for as long as it was open)
+  test('a chapter that is gone is looked at no longer', async () => {
+    const reader = await open('Sixty Chapters')
+    for (const chapter of [30, 10, 50]) await jump(reader, chapter)
+    await wheel(reader, 20)
+    const left = await reader.evaluate(() => [...((window as any).__watched as Map<unknown, Element[]>).values()].flat().filter((target) => !target.ownerDocument.defaultView).length)
+    expect(left).toBe(0)
     await reader.close()
   })
 })
