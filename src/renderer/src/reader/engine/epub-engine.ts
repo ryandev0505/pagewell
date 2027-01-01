@@ -33,7 +33,7 @@ import {
   tidyDocumentSpaces,
   verticalMarkup
 } from '../chinese'
-import { applyEpubPatches, layOutText, READER_STYLE_ID as STYLE_ID } from './epub-patches'
+import { applyEpubPatches, layOutText, nextFrameOrSoon, READER_STYLE_ID as STYLE_ID } from './epub-patches'
 import { isLockedEpub, LOCKED_BOOK } from '@shared/drm'
 import { aroundRange, copyWords, selectedText, selectWholeWords } from './text-ranges'
 import { holdDocumentDashes } from './dashes'
@@ -411,9 +411,13 @@ export class EpubEngine implements ReaderEngine {
     await this.createRendition(this.placeFor(this.opts.initialLocation) ?? (await this.startOfText()))
     for (const section of this.readFirst ?? []) if (!this.onPage(section.index)) section.unload()
     this.readFirst = null
-    void this.locateAnchors()
     void this.tellPlaces()
-    if (this.chaptersSought) void this.findChapters()
+    // (these read whole chapters, for which the first page would wait)
+    void this.firstPage().then(() => {
+      if (this.destroyed) return
+      void this.locateAnchors()
+      if (this.chaptersSought) void this.findChapters()
+    })
 
     if (!this.locationsReady) {
       // Generating locations reads the whole book; do it after first paint.
@@ -437,6 +441,12 @@ export class EpubEngine implements ReaderEngine {
     this.opts.container.addEventListener('scroll', () => this.afterScroll(), { capture: true, passive: true })
     this.resizeObserver = new ResizeObserver(() => this.scheduleResize())
     this.resizeObserver.observe(this.opts.container)
+  }
+
+  /** Resolves once the book's first page has been drawn. */
+  async firstPage(): Promise<void> {
+    if (!this.location) await this.nextRelocation()
+    await new Promise<void>((resolve) => nextFrameOrSoon(() => setTimeout(resolve)))
   }
 
   /**
