@@ -192,9 +192,17 @@ test.describe.serial('The scrolling view', () => {
         'Late Pictures',
         'en',
         Array.from({ length: 8 }, (_, c) => ({ body: c === 6 ? '<p><img src="p.svg" alt=""/></p>' : `<h2>Chapter ${c}</h2>${paragraphs(14, (i) => (i % 2 ? '<img src="p.svg" alt=""/>' : `${c}.${i} ${'It was the age of wisdom, it was the age of foolishness, it was the epoch of belief. '.repeat(4)}`))}` }))
+      ),
+      await epub(
+        'A Page by Share',
+        'en',
+        Array.from({ length: 3 }, (_, c) => ({
+          head: '<style>html, body { height: 100%; position: relative } div { position: absolute; bottom: 0 }</style>',
+          body: `<h2>Chapter ${c}</h2>${paragraphs(14, () => 'It was the age of wisdom, it was the age of foolishness. '.repeat(6))}<div>At the foot of the page.</div>`
+        }))
       )
     ])
-    const books = 3
+    const books = 4
     await expect.poll(() => ctx.library.evaluate(async () => (await window.folio.getLibrary()).books.filter((b) => b.metadataReady).length), { timeout: 60_000 }).toBe(books)
     await ctx.library.evaluate(async () => {
       for (const book of (await window.folio.getLibrary()).books) await window.folio.saveBookData(book.id, { chinese: { asked: true } } as never)
@@ -413,6 +421,17 @@ test.describe.serial('The scrolling view', () => {
     await reader.waitForTimeout(2000)
     expect(await atTop(reader)).toBe(0)
     expect(await reader.evaluate(() => (window as any).__folioReader.useReader.getState().relocation.place)).toMatch(/^epubcfi\(\/6\/2!/)
+    await reader.close()
+  })
+  // (a page as high as its frame, and a frame as high as all that is in the page: with a line set at the
+  // foot of the page, below its margin, the two grew by each other for as long as the book was open)
+  test('a page that is a share of its frame has its own height', async () => {
+    const reader = await open('A Page by Share')
+    await jump(reader, 1)
+    const height = (): Promise<number> => reader.evaluate(() => (window as any).__folioReader.getEngine().rendition.manager.container.scrollHeight)
+    const before = await height()
+    await reader.waitForTimeout(1000)
+    expect(await height()).toBe(before)
     await reader.close()
   })
 })

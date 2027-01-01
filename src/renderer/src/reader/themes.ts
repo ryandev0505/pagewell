@@ -1106,6 +1106,9 @@ export function buildEpubCss(
   }
   if (scrolled) {
     rules.push(
+      // Its frame is as tall as what is in it: a page that is a share of its frame, with something
+      // set at its foot, made the two grow by each other without end.
+      `html, body { height: auto !important; min-height: 0 !important; }`,
       `body { box-sizing: border-box !important; max-width: 38em !important; margin-left: auto !important; margin-right: auto !important; padding-left: 40px !important; padding-right: 40px !important; }`
     )
   }
