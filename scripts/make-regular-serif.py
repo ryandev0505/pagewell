@@ -2,6 +2,9 @@
 # are set in, as fonts of that one weight, in build/fonts/<package>-400:
 #   <package>-han-400.ttf.br            every Chinese character of the package, in one font
 #   <package>-<slice>-400-normal.woff2  what else a slice of the package has (marks, kana, bopomofo)
+#   <package>-blank.woff2               a font in which each of those characters is the same
+#                                       blank, as wide and as high: a chapter is laid out in it
+#                                       as in the font itself, before that is read
 # and build/fonts/regular.json, what each holds and what they were made from, for
 # scripts/copy-fonts.mjs.
 #
@@ -68,6 +71,7 @@ import fontTools  # noqa: E402
 from fontTools import subset  # noqa: E402
 from fontTools.ttLib import TTFont  # noqa: E402
 from fontTools.ttLib.tables._c_m_a_p import CmapSubtable  # noqa: E402
+from fontTools.ttLib.tables._g_l_y_f import Glyph  # noqa: E402
 from fontTools.varLib import instancer  # noqa: E402
 
 
@@ -166,7 +170,38 @@ def joined(fonts, slices):
     font.setGlyphOrder(order)
     glyf.glyphOrder = order
     set_cmap(font, cmap)
+    em = font['head'].unitsPerEm
+    if any(font[table][name][0] != em for table in ('hmtx', 'vmtx') for name in cmap.values()):
+        raise RuntimeError('a Chinese character is not an em wide and high: blank() needs them to be')
     return font, sorted(cmap)
+
+
+def blank(data, codes):
+    """
+    That font with one blank for all its characters: the same metrics, and nothing to draw. (But
+    for 一, which has a blank of its own: a book can have it set closer in vertical lines, vpal.)
+    """
+    font = opened(data)
+    em = font['head'].unitsPerEm
+    one = font.getBestCmap()[0x4E00]
+    font['GPOS'].ensureDecompiled(recurse=True)
+    for table in ('GSUB', 'GDEF', 'STAT'):
+        if table in font:
+            del font[table]
+    nothing = Glyph()
+    nothing.numberOfContours = 0
+    glyf, names = font['glyf'], ['.notdef', 'blank', one]
+    glyf.glyphs = {'.notdef': glyf['.notdef'], 'blank': nothing, one: nothing}
+    for table in ('hmtx', 'vmtx'):
+        font[table].metrics = {'.notdef': font[table]['.notdef'], 'blank': (em, 0), one: (em, 0)}
+    font.setGlyphOrder(names)
+    glyf.glyphOrder = names
+    set_cmap(font, {code: one if code == 0x4E00 else 'blank' for code in codes})
+    # (told from the font by its name, as in the tests)
+    for record in font['name'].names:
+        if record.nameID in (1, 3, 4, 6, 16):
+            record.string = 'FolioBlank' if record.nameID == 6 else 'Folio Blank'
+    return font
 
 
 def main():
@@ -192,6 +227,10 @@ def main():
             f.write(compress(out.getvalue()))
         faces = [{'file': name, 'unicodeRange': unicode_range(han)}]
 
+        nothing = blank(out.getvalue(), han)
+        nothing.flavor = 'woff2'
+        nothing.save(os.path.join(folder, f'{package}-blank.woff2'))
+
         for number, codes in slices.items():
             part = opened(fonts[number])
             rest = [code for code in codes if not is_han(code) and code in part.getBestCmap()]
@@ -205,7 +244,7 @@ def main():
 
         with open(os.path.join(source, 'metadata.json'), encoding='utf-8') as f:
             # (copy-fonts.mjs checks it: they stand in for the slices of one version)
-            manifest['packages'][package] = {'version': json.load(f)['version'], 'faces': faces}
+            manifest['packages'][package] = {'version': json.load(f)['version'], 'blank': f'{package}-blank.woff2', 'faces': faces}
         print(package, len(han), 'characters;', len(faces) - 1, 'slices with others;', sum(os.path.getsize(os.path.join(folder, file)) for file in os.listdir(folder)), 'bytes')
     with open(os.path.join(OUT, 'regular.json'), 'w', encoding='utf-8', newline='\n') as f:
         json.dump(manifest, f, indent=2)

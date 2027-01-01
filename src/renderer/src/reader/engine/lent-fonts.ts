@@ -32,7 +32,7 @@ export function facesIn(rules: Iterable<CSSRule>, sheet: string): FontFace[] {
 const made = new Map<string, Promise<FontFace[]>>()
 
 /** A family's faces: its stylesheet read once, applied to nothing. None when it can't be read (the next font in line is used). */
-function facesOf(family: string): Promise<FontFace[]> {
+export function facesOf(family: string): Promise<FontFace[]> {
   let faces = made.get(family)
   if (!faces) {
     const url = bundledFamilyCssUrl(family)!
