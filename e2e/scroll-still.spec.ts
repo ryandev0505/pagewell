@@ -290,8 +290,16 @@ test.describe.serial('The scrolling view', () => {
     for (const notches of [-45, 15, -40]) await wheel(reader, notches)
 
     // closed and opened again, it stays at the line it was left at while those above it come in
+    // (in a paragraph with four pictures before it, its first line gone up out of view)
     await jump(reader, 3)
-    await wheel(reader, 20)
+    await reader.waitForTimeout(1000)
+    await reader.evaluate(() => {
+      const { manager } = (window as any).__folioReader.getEngine().rendition
+      const view = manager.views.all().find((v: any) => v.section.index === 3)
+      const text: Element = view.contents.document.querySelectorAll('p')[8]
+      manager.container.scrollTop += view.iframe.getBoundingClientRect().top + text.getBoundingClientRect().top - manager.container.getBoundingClientRect().top + 30
+    })
+    await reader.waitForTimeout(1500)
     const place: string = await reader.evaluate(() => (window as any).__folioReader.useReader.getState().relocation.place)
     await reader.close()
     reader = await open('Late Pictures')
