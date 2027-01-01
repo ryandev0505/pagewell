@@ -1,0 +1,158 @@
+import { expect, Page, test } from '@playwright/test'
+import { mkdtempSync, writeFileSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
+import JSZip from 'jszip'
+import { launchApp, Launched, openReader } from './launch'
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
+// The scrolling view moves as far as the reader scrolls it, and not at all while they don't.
+
+let ctx: Launched
+const folder = mkdtempSync(join(tmpdir(), 'pagewell-still-'))
+
+interface Chapter {
+  head?: string
+  body: string
+}
+
+/** An EPUB of these chapters; `spine`: what its package document says of them (which way its pages turn). */
+async function epub(title: string, lang: string, chapters: Chapter[], spine = ''): Promise<string> {
+  const zip = new JSZip()
+  zip.file('mimetype', 'application/epub+zip', { compression: 'STORE' })
+  zip.file('META-INF/container.xml', `<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>`)
+  zip.file(
+    'OEBPS/content.opf',
+    `<?xml version="1.0" encoding="utf-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">${title}</dc:identifier><dc:title>${title}</dc:title><dc:language>${lang}</dc:language><meta property="dcterms:modified">2027-01-02T00:00:00Z</meta></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="p" href="p.svg" media-type="image/svg+xml"/>${chapters.map((_, i) => `<item id="c${i}" href="c${i}.xhtml" media-type="application/xhtml+xml"/>`).join('')}</manifest><spine${spine}>${chapters.map((_, i) => `<itemref idref="c${i}"/>`).join('')}</spine></package>`
+  )
+  zip.file('OEBPS/nav.xhtml', `<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>Contents</title></head><body><nav epub:type="toc"><ol>${chapters.map((_, i) => `<li><a href="c${i}.xhtml">Chapter ${i}</a></li>`).join('')}</ol></nav></body></html>`)
+  zip.file('OEBPS/p.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400" viewBox="0 0 600 400"><rect width="600" height="400" fill="#987"/></svg>')
+  chapters.forEach(({ head = '', body }, i) => zip.file(`OEBPS/c${i}.xhtml`, `<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>${i}</title>${head}</head><body>${body}</body></html>`))
+  const path = join(folder, `${title}.epub`)
+  writeFileSync(path, await zip.generateAsync({ type: 'nodebuffer', mimeType: 'application/epub+zip' }))
+  return path
+}
+
+const paragraphs = (n: number, text: (i: number) => string): string => Array.from({ length: n }, (_, i) => `<p>${text(i)}</p>`).join('')
+
+async function open(title: string): Promise<Page> {
+  const page = await openReader(ctx.app, ctx.library, title)
+  await page.waitForFunction(
+    () => {
+      const state = (window as any).__folioReader?.useReader.getState()
+      return state?.status === 'ready' && !!state.relocation
+    },
+    null,
+    { timeout: 60_000 }
+  )
+  await watch(page)
+  return page
+}
+
+/**
+ * From now on notes, each time the page is drawn, how far the line has moved that was at the top
+ * of the view when it was drawn before.
+ */
+const watch = (page: Page): Promise<void> =>
+  page.evaluate(() => {
+    const moves: number[] = ((window as any).__moves = [])
+    let line: { frame: Element; range: Range; top: number } | undefined
+    const at = ({ frame, range }: { frame: Element; range: Range }): number | undefined =>
+      frame.isConnected && range.startContainer.isConnected ? frame.getBoundingClientRect().top + range.getBoundingClientRect().top : undefined
+    const drawn = new MessageChannel()
+    drawn.port1.onmessage = () => {
+      const { manager } = (window as any).__folioReader.getEngine().rendition
+      const now = line && at(line)
+      if (now !== undefined && Math.abs(now - line!.top) > 0.5) moves.push(now - line!.top)
+      line = undefined
+      const page = manager.container.getBoundingClientRect()
+      for (let y = page.top + 4; y < page.bottom && !line; y += 12) {
+        const view = manager.views.all().find((v: any) => v.contents && v.element.getBoundingClientRect().top <= y && v.element.getBoundingClientRect().bottom > y)
+        if (!view) continue
+        const frame = view.iframe.getBoundingClientRect()
+        const range: Range | null = view.contents.document.caretRangeFromPoint(page.left + page.width / 2 - frame.left, y - frame.top)
+        const text = range?.startContainer
+        if (!range || !text || text.nodeType !== Node.TEXT_NODE || range.startOffset >= (text as Text).length) continue
+        range.setEnd(text, range.startOffset + 1)
+        if (range.getBoundingClientRect().height) line = { frame: view.iframe, range, top: frame.top + range.getBoundingClientRect().top }
+      }
+    }
+    // (a message sent as a frame begins is heard once it is drawn)
+    const look = (): void => {
+      drawn.port2.postMessage(0)
+      requestAnimationFrame(look)
+    }
+    look()
+  })
+
+/** How far the line at the top has moved since this was last asked, and how often up and down. */
+const moved = (page: Page): Promise<{ by: number; up: number; down: number }> =>
+  page.evaluate(() => {
+    const moves: number[] = (window as any).__moves.splice(0)
+    return { by: Math.round(moves.reduce((sum, d) => sum + d, 0)), up: moves.filter((d) => d < -2).length, down: moves.filter((d) => d > 2).length }
+  })
+
+/**
+ * Turns the wheel, a notch each 50 ms (up when `notches` is negative), and rests. The text goes
+ * the way of the wheel and no further: that it does is looked at here, how far it went is given.
+ */
+async function wheel(page: Page, notches: number): Promise<number> {
+  const room = (await page.locator('.reader-viewport').boundingBox())!
+  await page.mouse.move(room.x + room.width / 2, room.y + room.height / 2)
+  await moved(page)
+  for (let i = 0; i < Math.abs(notches); i++) {
+    await page.mouse.wheel(0, 120 * Math.sign(notches))
+    await page.waitForTimeout(50)
+  }
+  await page.waitForTimeout(1500)
+  const { by, up, down } = await moved(page)
+  expect(notches > 0 ? down : up, `${notches} notches: moves against the wheel`).toBe(0)
+  expect(Math.abs(by), `${notches} notches: no further than the wheel`).toBeLessThanOrEqual(Math.abs(notches) * 120 + 2)
+  return -by
+}
+
+/** The chapter at the top of the view. */
+const atTop = (page: Page): Promise<number> =>
+  page.evaluate(() => {
+    const { manager } = (window as any).__folioReader.getEngine().rendition
+    const top = manager.container.getBoundingClientRect().top
+    return manager.views.all().find((v: any) => v.element.getBoundingClientRect().bottom > top + 1).section.index
+  })
+
+const jump = async (page: Page, chapter: number): Promise<void> => {
+  await page.evaluate((n) => {
+    const engine = (window as any).__folioReader.getEngine()
+    return engine.goToToc(engine.flatToc[n].item)
+  }, chapter)
+  await page.waitForTimeout(1000)
+}
+
+test.describe.serial('The scrolling view', () => {
+  test.beforeAll(async () => {
+    ctx = await launchApp()
+    await ctx.library.evaluate(() => window.folio.updateSettings({ reader: { scrollMode: 'vertical' } } as never))
+    const hebrew = 'בראשית ברא אלהים את השמים ואת הארץ והארץ היתה תהו ובהו וחשך על פני תהום. '
+    await ctx.library.evaluate((paths) => window.folio.importFiles(paths), [
+      await epub('Right to Left', 'he', Array.from({ length: 6 }, (_, c) => ({ body: `<div dir="rtl"><h2>${c}</h2>${paragraphs(c % 2 ? 4 : 16, (i) => `${c}.${i} ${hebrew.repeat(4)}`)}</div>` })), ' page-progression-direction="rtl"')
+    ])
+    await expect.poll(() => ctx.library.evaluate(async () => (await window.folio.getLibrary()).books.filter((b) => b.metadataReady).length), { timeout: 60_000 }).toBe(1)
+  })
+
+  test.afterAll(async () => {
+    await ctx?.app.close()
+  })
+
+  // epub.js took how far down the page is for how far to the left: the chapter before came in, up
+  // to the first, and the one after never
+  test('a book whose pages turn right to left is read on from chapter to chapter, and back', async () => {
+    const reader = await open('Right to Left')
+    await jump(reader, 2)
+    await wheel(reader, 60)
+    const top = await atTop(reader)
+    expect(top, 'the chapter read on to').toBeGreaterThan(2)
+    await wheel(reader, -70)
+    expect(await atTop(reader), 'the chapter read back to').toBeLessThan(top)
+    await reader.close()
+  })
+})
