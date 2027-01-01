@@ -108,6 +108,8 @@ const NOTCHES_APART_MS = 300
 const APPLY_LIMIT_MS = 10_000
 /** How often what is counted so far is saved, so a window closed halfway resumes from it. */
 const PAGE_COUNTS_SAVE_MS = 10_000
+/** How long it may take to find where a book's story ends, as it opens, before its place is told all the same. */
+const STORY_END_LIMIT_MS = 3000
 const XML_NS = 'http://www.w3.org/XML/1998/namespace'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -294,6 +296,8 @@ export class EpubEngine implements ReaderEngine {
    * after its last character, and how far into the book that is, once the book is measured.
    */
   private storyEnd: { index: number; cfi: string; share?: number } | null = null
+  /** whether where the book is is told: not at first, as it opens (tellPlaces) */
+  private telling = false
   /** the book's pages counted in the layouts it was read in (BookData.pageCounts), newest first */
   private pageCounts: PageCounts[]
   /** the counts taken from those for the layout in use, to check them against the chapters shown */
@@ -402,7 +406,7 @@ export class EpubEngine implements ReaderEngine {
     this.chaptersSought = this.chinese && this.flatToc.length <= 2
     await this.createRendition(this.placeFor(this.opts.initialLocation) ?? (await this.startOfText()))
     void this.locateAnchors()
-    void this.locateStoryEnd()
+    void this.tellPlaces()
     if (this.chaptersSought) void this.findChapters()
 
     if (!this.locationsReady) {
@@ -520,6 +524,17 @@ export class EpubEngine implements ReaderEngine {
     } finally {
       for (const section of loaded) section.unload()
     }
+  }
+
+  /**
+   * Tells where the book is from now on: once it is known where its story ends, on which the number
+   * of its pages and how far it is read hang. (Told before, a book opened at 49%, a moment later at
+   * 76%, and the library kept the one or the other.) The page itself is shown meanwhile.
+   */
+  private async tellPlaces(): Promise<void> {
+    await Promise.race([this.locateStoryEnd(), new Promise((late) => setTimeout(late, STORY_END_LIMIT_MS))])
+    this.telling = true
+    this.emitRelocation()
   }
 
   /** Whether the pages in view reach the end of the story (locateStoryEnd). */
@@ -1750,7 +1765,7 @@ export class EpubEngine implements ReaderEngine {
       this.readerMovesUntil = Date.now() + READER_MOVE_MS
       return
     }
-    this.opts.events.onRelocate(relocation)
+    if (this.telling) this.opts.events.onRelocate(relocation)
     // (between two notches of the wheel the page rests, and is told of, but is still the reader's)
     if (!this.readerMoves) this.readerMovesUntil = this.scrolledAt + NOTCHES_APART_MS
   }
@@ -1877,7 +1892,7 @@ export class EpubEngine implements ReaderEngine {
       const place = this.wentThrough
       if (place && !this.goingThrough && !this.destroyed) {
         this.wentThrough = null
-        this.opts.events.onRelocate(place)
+        if (this.telling) this.opts.events.onRelocate(place)
         this.readerMovesUntil = 0
       }
     }
