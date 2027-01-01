@@ -1,4 +1,4 @@
-import { copyBookText, showsApostrophes, takenText } from '../apostrophes'
+import { bookApostrophes, copyBookText, showsApostrophes, takenText } from '../apostrophes'
 import { stripSoftHyphens } from './hyphenation'
 import { lineFlow, type LineFlow } from './notes'
 
@@ -225,21 +225,25 @@ export function selectedText(selection: Selection): string {
   return (nearRuby(range) && wordsOf(range, true)) || selection.toString()
 }
 
-/** Copying from the keyboard, as the selection's menu copies: words with ruby without their glosses. */
-export function copyWords(e: ClipboardEvent, doc: Document): void {
+/**
+ * Copying from the keyboard, as the selection's menu copies: words with ruby without their glosses,
+ * and apostrophes shown in a letter of their own (`apostrophes`) as the book has them.
+ */
+export function copyWords(e: ClipboardEvent, doc: Document, apostrophes = showsApostrophes(doc)): void {
   const selection = doc.getSelection()
   if (!e.clipboardData || !selection?.rangeCount) return
   const range = selection.getRangeAt(0)
   const words = nearRuby(range) && wordsOf(range, true)
   if (!words) {
-    if (showsApostrophes(doc)) copyBookText(e, doc)
+    if (apostrophes) copyBookText(e, doc)
     return
   }
   const copy = document.createElement('div')
   copy.append(document.importNode(range.cloneContents(), true))
   for (const gloss of copy.querySelectorAll('rt, rp')) gloss.remove()
-  e.clipboardData.setData('text/plain', takenText(doc, stripSoftHyphens(words)))
-  e.clipboardData.setData('text/html', takenText(doc, copy.innerHTML))
+  const taken = (text: string): string => (apostrophes ? bookApostrophes(text) : text)
+  e.clipboardData.setData('text/plain', taken(stripSoftHyphens(words)))
+  e.clipboardData.setData('text/html', taken(copy.innerHTML))
   e.preventDefault()
 }
 

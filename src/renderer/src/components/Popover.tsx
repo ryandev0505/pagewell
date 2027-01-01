@@ -1,5 +1,6 @@
 import { ReactNode, RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useDialogFocus } from './dialog-focus'
+import { isMenuOpen } from './Menu'
 
 interface PopoverProps {
   /** Element the popover points at (usually the toolbar button). */
@@ -7,6 +8,8 @@ interface PopoverProps {
   /** Alternatively an explicit rectangle in viewport coordinates. */
   anchorRect?: DOMRect | null
   onClose(): void
+  /** Escape, when it puts away less than a press elsewhere does (what was opened from it first) */
+  onEscape?(): void
   children: ReactNode
   width?: number
   className?: string
@@ -54,6 +57,7 @@ export function Popover({
   anchorRef,
   anchorRect,
   onClose,
+  onEscape = onClose,
   children,
   width,
   className,
@@ -71,6 +75,8 @@ export function Popover({
   const [pos, setPos] = useState<Position | null>(null)
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
+  const onEscapeRef = useRef(onEscape)
+  onEscapeRef.current = onEscape
 
   useLayoutEffect(() => {
     const el = ref.current
@@ -117,13 +123,14 @@ export function Popover({
       if (ref.current?.contains(target)) return
       if (anchorRef?.current?.contains(target)) return
       // Menus/dialogs opened from inside the popover are rendered elsewhere.
-      if ((target as HTMLElement).closest?.('.menu, .dialog-backdrop')) return
+      if ((target as HTMLElement).closest?.('.menu, .selection-menu, .dialog-backdrop')) return
       onCloseRef.current()
     }
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') {
+      // (a menu open over it is put away first)
+      if (e.key === 'Escape' && !e.defaultPrevented && !isMenuOpen()) {
         e.stopPropagation()
-        onCloseRef.current()
+        onEscapeRef.current()
       }
     }
     const openedAt = performance.now()
