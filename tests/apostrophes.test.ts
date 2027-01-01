@@ -93,9 +93,11 @@ describe('the apostrophes of English words in Chinese text', () => {
 
   it('are found in a paragraph of any length in no time', () => {
     const long = 'It’s 他說 the boys’ book，'.repeat(20_000)
+    const started = performance.now()
     expect(apostrophesIn(long, true)).toHaveLength(40_000)
     expect(shownPieces([`‘${long}`])[0]).toHaveLength(long.length + 1)
     expect(verticalMarkup(`<p>‘${long}’</p>`)).toContain('』')
+    expect(performance.now() - started).toBeLessThan(5000)
   })
 
   it('are shown as ʼ, a character for a character, and read as ’ again', () => {
