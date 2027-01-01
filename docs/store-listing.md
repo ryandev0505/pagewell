@@ -94,7 +94,7 @@ English:
 
 ### What's new
 
-The text for **What's new in this version** in each listing. It opens with one sentence of what readers get, and keeps to three points. 1.10's is under [Listings for 1.10](#listings-for-110-draft-not-yet-in-partner-center).
+The text for **What's new in this version** in each listing. It opens with one sentence of what readers get, and keeps to three points. 1.10's is under [Listings for 1.10](#listings-for-110), and 1.11's, which tells of more, under [Listings for 1.11](#listings-for-111).
 
 1.9 (繁體中文):
 
@@ -530,9 +530,9 @@ Copyright © 2026 ryandev0505。采用 GPL-3.0-or-later 许可证。
 
 **Developed by**: ryandev0505
 
-## Listings for 1.10 (approved, not yet in Partner Center)
+## Listings for 1.10
 
-> **Approved by the owner on 2026-12-18, not yet in Partner Center.** These take the place of the listings above when 1.10 is submitted. The 繁體中文 product name goes back to **頁頁 Pagewell**: with it, a search for 頁頁 found Pagewell first in Taiwan (2026-12-11); under 頁頁 電子書閱讀器 that search found nothing, and the generic words ranked no better (2026-12-15 and 12-17). The other product names, the copyright line and the developer stay as they are. Each listing changes one keyword, for what 1.10 opens: 漫畫閱讀器 in place of mobi 閱讀器, 漫画阅读器 in place of MOBI阅读器, and cbz reader in place of mobi reader. (That is a guess at what someone with such a file types: check it with `tasks/probes/store-rank.py` after the release.) None repeats 頁頁 or 页页, which Partner Center drops without a word. After saving, open each listing again and count its seven keywords.
+> **In the Store since 1.10.1 (2026-12-20).** These took the place of the listings above. The 繁體中文 product name goes back to **頁頁 Pagewell**: with it, a search for 頁頁 found Pagewell first in Taiwan (2026-12-11); under 頁頁 電子書閱讀器 that search found nothing, and the generic words ranked no better (2026-12-15 and 12-17). The other product names, the copyright line and the developer stay as they are. Each listing changes one keyword, for what 1.10 opens: 漫畫閱讀器 in place of mobi 閱讀器, 漫画阅读器 in place of MOBI阅读器, and cbz reader in place of mobi reader. (That is a guess at what someone with such a file types: check it with `tasks/probes/store-rank.py` after the release.) None repeats 頁頁 or 页页, which Partner Center drops without a word. After saving, open each listing again and count its seven keywords.
 
 ### 1.10: 繁體中文
 
@@ -804,4 +804,101 @@ EPUB阅读器
 TXT阅读器
 小说
 漫画阅读器
+```
+
+## Listings for 1.11
+
+Everything not given here stays as it is under [Listings for 1.10](#listings-for-110): the names, the keywords and the pictures too.
+
+### 1.11: 繁體中文
+
+**What's new**
+
+```text
+中文長篇開得更快，.txt 小說排得更整齊，漫畫和 PDF 也更好讀。
+• 更快：長篇中文小說，開書的時間少了四成到一半，換章節幾乎不用等。
+• .txt 小說：認得更多章節寫法，像「1.」「【第一章】」「番外」；檔案裡壞了一個字，不會再整本變成亂碼。
+• 你的字型：閱讀設定列得出這台電腦安裝的字型，中文書會先列中文字型。
+• 漫畫：按住 Ctrl 滾動滾輪就能放大。整個資料夾的圖片，拖進來就能讀。
+• PDF：一次看一頁或兩頁都行，會記得你讀到頁面的哪裡；點了引用，一鍵就能回來。
+• 觸控螢幕：滑一下，或點左右兩側，就能翻頁。
+• 畫線跟著原文：書檔換了版本，畫線和書籤會回到原來那句話（PDF 除外），找不到的也留在筆記裡。
+• 找得到：書櫃可以一次打好幾個詞，順序不拘；在書裡搜尋不分繁體簡體。
+• 免費書庫：多了孟子、古文觀止、世說新語、三俠五義和東周列國志。
+也修好了選擇捲動時直排書和漫畫滾輪沒反應、編輯資訊讓書櫃變空白等問題。
+一樣免費：書和畫線都沒有數量上限，沒有廣告，不用帳號。
+```
+
+**Description**, the line on type under 讀起來像書:
+
+```text
+• 字體風格、字級、行距、邊界都能調，內附思源宋體，也能用電腦裡安裝的字型。
+```
+
+**Product features**, the line on papers:
+
+```text
+六種紙、六種字體風格，各有淺色與深色；也能用電腦裡安裝的字型
+```
+
+### 1.11: English
+
+**What's new**
+
+```text
+Long Chinese books open faster, text files are set better, and comics and PDFs are easier to read.
+• Faster: a long Chinese novel opens in 40 to 50% less time, and another chapter is there almost at once.
+• Text files: chapters written the way web novels write them are found, and one damaged letter no longer turns a whole book into gibberish.
+• Your own fonts: the reading settings list the fonts installed on your PC.
+• Comics: hold Ctrl and turn the wheel to enlarge a page. Drop a folder of pictures on the library to read it.
+• PDFs: one page at a time or two, open where you left them on the page, with a way back after a link.
+• Touch: swipe, or tap near a side, to turn the page.
+• Highlights that find their words when a book's file is replaced (not in PDFs). Any that can't be found stay in your notes.
+• Search: type several words in any order in the library; in a book, Chinese is found in Simplified or Traditional characters.
+• Free Books: five more Chinese classics: 孟子, 古文觀止, 世說新語, 三俠五義 and 東周列國志.
+Also fixed: the wheel did nothing in vertical books and comics when you had chosen to scroll, and Edit info could leave the library blank.
+Still free: no limits on books or highlights, no ads, no account.
+```
+
+**Description**, the line on type styles:
+
+```text
+• Type styles that suit each book, or a font installed on your PC. Change the size, the spacing and the margins; long words are hyphenated.
+```
+
+**Product features**, the line on papers:
+
+```text
+Six papers and six type styles, each light or dark, and the fonts installed on your PC
+```
+
+### 1.11: 简体中文
+
+**What's new**
+
+```text
+中文长篇打开得更快，.txt 小说排得更整齐，漫画和 PDF 也更好读。
+• 更快：长篇中文小说，打开的时间少了四成到一半，换章节几乎不用等。
+• .txt 小说：认得更多章节写法，像“1.”“【第一章】”“番外”；文件里坏了一个字，不会再整本变成乱码。
+• 你的字体：阅读设置能列出这台电脑上安装的字体，中文书会先列中文字体。
+• 漫画：按住 Ctrl 滚动滚轮就能放大。整个文件夹的图片，拖进来就能读。
+• PDF：一次看一页或两页都行，会记得你读到页面的哪里；点了引用，一键就能回来。
+• 触摸屏：滑一下，或点左右两侧，就能翻页。
+• 划线跟着原文：书的文件换了版本，划线和书签会回到原来那句话（PDF 除外），找不到的也留在笔记里。
+• 搜得到：书库可以一次输入好几个词，顺序不限；在书里搜索不分繁体简体。
+• 免费书城：多了孟子、古文观止、世说新语、三侠五义和东周列国志。
+也修好了选择滚动时竖排书和漫画滚轮没反应、编辑信息让书库变空白等问题。
+一样免费：书和划线都没有数量上限，没有广告，不用账号。
+```
+
+**Description**, the line on type:
+
+```text
+• 字体风格、字号、行距、边距都能调，也能用电脑里安装的字体。
+```
+
+**Product features**, the line on papers:
+
+```text
+六种纸、六种字体风格，各有浅色和深色；也能用电脑里安装的字体
 ```
