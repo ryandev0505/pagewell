@@ -555,6 +555,8 @@ export const BUNDLED_FAMILIES: readonly string[] = [
   'Folio Noto Sans SC',
   'Folio Noto Serif SC',
   'Folio Noto Serif SC Punctuation',
+  'Folio Noto Serif TC Blank',
+  'Folio Noto Serif SC Blank',
   'Folio Punctuation Serif TC',
   'Folio Punctuation Serif SC',
   'Folio Punctuation Sans TC',
@@ -587,8 +589,25 @@ export function bundledFamilyCssUrl(family: string, part: '' | '-more' = ''): st
 /** The large ones, a hundred files each: lent to each chapter (lent-fonts.ts) and not imported by it. */
 export const LENT_FAMILIES: readonly string[] = ['Folio Huninn', 'Folio Noto Sans TC', 'Folio Noto Serif TC', 'Folio Noto Sans SC', 'Folio Noto Serif SC']
 
-/** Those that a style names. */
-export const lentFamilies = (css: string): string[] => LENT_FAMILIES.filter((family) => css.includes(`'${family}'`))
+/**
+ * Those of them that have a font with one blank for every Chinese character, as wide and as high
+ * (scripts/make-regular-serif.py), and the variable that names it where a chapter is laid out in
+ * it before its characters are read (engine/stand-in.ts).
+ */
+export const BLANK_FAMILIES: readonly { family: string; blank: string; variable: string }[] = [
+  { family: 'Folio Noto Serif TC', blank: 'Folio Noto Serif TC Blank', variable: '--folio-blank-tc' },
+  { family: 'Folio Noto Serif SC', blank: 'Folio Noto Serif SC Blank', variable: '--folio-blank-sc' }
+]
+
+/** A style with room for the blank before the font it stands in for: none is named until the variable is set. */
+export const withBlanks = (css: string): string =>
+  BLANK_FAMILIES.reduce((text, { family, variable }) => text.replaceAll(`'${family}'`, `var(${variable},) '${family}'`), css)
+
+/** Those that a style names, and the blanks it has room for. */
+export const lentFamilies = (css: string): string[] => [
+  ...LENT_FAMILIES.filter((family) => css.includes(`'${family}'`)),
+  ...BLANK_FAMILIES.filter(({ variable }) => css.includes(variable)).map(({ blank }) => blank)
+]
 
 /**
  * The @imports of the bundled fonts the reader's style for a chapter names (never a book's

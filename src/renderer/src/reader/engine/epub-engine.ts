@@ -47,6 +47,7 @@ import { linkKind, markedLine, markNoteLinks, noteContent, noteElement, NoteNode
 import { cfiOfLetter, placeOfCfi, rangeOf } from './reader-place'
 import { ShownText } from './search-text'
 import { placeMarks } from './placing'
+import { drawing, neverSeen } from './stand-in'
 import { type ChapterText, pointAt } from './quotes'
 import { scaleTypeSizes } from './type-sizes'
 import {
@@ -67,6 +68,7 @@ import {
   singleLine,
   ThemeColors,
   withApostrophes,
+  withBlanks,
   withMoreLetters
 } from '../themes'
 import { CREDIT_ATTR, HEADING_ATTR, markUnindented, prepareChineseChapter } from '../chinese-paragraphs'
@@ -931,6 +933,7 @@ export class EpubEngine implements ReaderEngine {
    */
   private chapterCss(doc: Document, css: string): string {
     if (this.opts.fixedLayout) return css
+    if (this.cjk && !this.settings.scrolled) css = withBlanks(css)
     lendFonts(doc, css)
     const text = doc.body?.textContent ?? ''
     if (this.chinese) return withApostrophes(css, text)
@@ -3083,10 +3086,12 @@ export class EpubEngine implements ReaderEngine {
 
   /**
    * Waits until the pages in view have been still for a while and the reader is idle: the
-   * count lays out a chapter at a time, and never while a page turns.
+   * count lays out a chapter at a time, and never while a page turns, nor before the chapter
+   * in view has been drawn.
    */
   private async whenQuiet(): Promise<void> {
     for (;;) {
+      while (drawing() && !this.destroyed) await new Promise((r) => setTimeout(r, 100))
       const wait = this.movedAt + PAUSE_AFTER_TURN_MS - Date.now()
       if (wait > 0) await new Promise((r) => setTimeout(r, wait))
       await new Promise<void>((r) => requestIdleCallback(() => r(), { timeout: 1000 }))
@@ -3131,6 +3136,7 @@ export class EpubEngine implements ReaderEngine {
     spineHooks.hooks = hooksBefore
     const css = this.readerCss(false)
     hidden.hooks.content.register((contents: Contents) => {
+      neverSeen(contents.document)
       this.prepareChapter(contents.document, css)
       this.whenTypeSet(contents)
     })

@@ -137,6 +137,22 @@ describe('faces lent to chapters', () => {
     expect(one.anew).toEqual(['黃'])
   })
 
+  it('keep their order, by which the browser chooses between two that have a letter', async () => {
+    const [first, one] = [chapter(), chapter('地')]
+    await lend(first)
+    for (const letter of '天黃') {
+      faces.get(letter)!.begin()
+      faces.get(letter)!.arrive()
+    }
+    await later()
+    await lend(one)
+    const shown = lent.loadMissed(one.doc)
+    faces.get('地')!.arrive()
+    await shown
+    // (the one in use that comes after it is given again after it; not the one nothing is set in)
+    expect(one.anew).toEqual(['地', '黃'])
+  })
+
   it('do not come to a chapter that has gone', async () => {
     const one = chapter('地')
     await lend(one)

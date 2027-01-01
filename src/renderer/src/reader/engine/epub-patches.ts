@@ -25,6 +25,7 @@ import { insertedIn } from './dashes'
 import { type HeldLine, holdLine, isWhereLeft, noteLine, type ScrolledChapter } from './held-line'
 import { rawOffset, SHY, visibleOffset } from './hyphenation'
 import { askFor, drawInLoaded, fontsLent, loadMissed, returnFonts } from './lent-fonts'
+import { beginInBlank, drawPage, drawTheRest, endBlank, leaveBlank } from './stand-in'
 import { tokenOffsets } from './text-ranges'
 
 function splitTextNodeIntoRanges(node: Node): Range[] {
@@ -161,6 +162,9 @@ function patchSoftHyphenOffsets(): void {
   }
 }
 
+/** How long a page waits for fonts that never come, ms. */
+const LONGEST_FONT_WAIT = 5000
+
 /**
  * A chapter's web fonts start loading with its first frame, which comes after epub.js has
  * measured the chapter and placed the page: once they arrive the text reflows and the page
@@ -184,7 +188,7 @@ export function fontsSettled(
   fonts: FontsLike | undefined,
   nextFrame: (done: () => void) => void,
   loading: Promise<unknown> = Promise.resolve(),
-  limit = 5000
+  limit = LONGEST_FONT_WAIT
 ): Promise<void> {
   if (!fonts) return Promise.resolve()
   const settled = loading.catch(() => undefined).then(
@@ -419,7 +423,8 @@ async function loadTextFonts(doc: Document | undefined): Promise<void> {
     want(style!, text)
   }
   const sheets = Array.from(doc.styleSheets, (sheet) => ({ styleSheet: sheet }) as unknown as CSSRule)
-  for (const { selector, weight, letters } of weightedParts(sheets)) {
+  const parts = weightedParts(sheets)
+  for (const { selector, weight, letters } of parts) {
     try {
       for (const el of doc.body.parentElement!.querySelectorAll(selector)) want(win.getComputedStyle(el), (el.textContent ?? '').trimStart().slice(0, letters), weight)
     } catch {
@@ -430,6 +435,9 @@ async function loadTextFonts(doc: Document | undefined): Promise<void> {
   // which must not arrive after the page is placed (themes.ts)
   const added = '…' + lettersOfStyles(sheets)
   const all = Array.from(wanted, ([font, letters]): [string, string] => [font, [...new Set(letters.join(''))].join('') + added])
+  // (A long chapter in pages is laid out in a blank, for which hardly any of them are needed yet. Of
+  // a part of an element, whether its font has come can't be told where a page is drawn.)
+  if (isHeld(doc) && (await beginInBlank(doc, all, parts.length > 0))) return
   await askFor(doc, all)
 }
 
@@ -485,6 +493,8 @@ interface ViewProto {
   /** taken out of the page before it was shown, or after */
   takenAway?: boolean
   takeAway?: () => void
+  /** while what is on its page is still to be drawn: when it is uncovered */
+  uncovering?: Promise<void>
   /** the showing on its way, while it is */
   showing?: Promise<ViewProto>
   layout: PageLayout
@@ -493,6 +503,7 @@ interface ViewProto {
   settings: { flow?: string }
   /** the marks drawn over the chapter, if it has any */
   pane?: { render(): void }
+  show(): void
   load(contents: string): Promise<unknown>
   onLoad(event: unknown, promise: unknown): void
   setLayout(layout: PageLayout): void
@@ -524,7 +535,7 @@ const sizeOf = ({ columnWidth, gap, height, divisor }: PageLayout): string => [c
  */
 function patchPlaceAfterFonts(): void {
   const proto = (IframeView as unknown as { prototype: ViewProto }).prototype
-  const { display, load, onLoad, setLayout } = proto
+  const { display, load, onLoad, setLayout, show } = proto
   // A chapter in place can be laid out for another size of page, as when the page's margins
   // follow the window: what depends on where its text falls is done again for it.
   proto.setLayout = function (this: ViewProto, layout) {
@@ -534,6 +545,24 @@ function patchPlaceAfterFonts(): void {
     this.setFor = sizeOf(layout)
     this.contents?.onTypeSet?.()
     this.expand()
+    if (this.element.style.visibility !== 'hidden') void drawPage(this)
+  }
+  // A long chapter is laid out in a blank: what is on its page is given its own font before it is
+  // seen. (Nearly always at once, all of its fonts having loaded.)
+  proto.show = function (this: ViewProto) {
+    const uncover = (): void => {
+      show.call(this)
+      drawTheRest(this)
+    }
+    const late = drawPage(this)
+    if (!late) return uncover()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const never = new Promise<void>((resolve) => (timer = setTimeout(() => resolve(endBlank(this.document)), LONGEST_FONT_WAIT)))
+    this.uncovering = Promise.race([late, never]).then(() => {
+      clearTimeout(timer)
+      this.uncovering = undefined
+      if (!this.takenAway) uncover()
+    })
   }
   // (its marks are put on before that, and drawn after: where they are isn't known till then)
   for (const { prototype } of [Highlight, Underline]) {
@@ -596,6 +625,7 @@ function patchPlaceAfterFonts(): void {
     const doc = this.document
     destroyView.call(this)
     returnFonts(doc)
+    leaveBlank(doc)
     this.takeAway?.()
     this.showing = undefined
   }
@@ -605,8 +635,24 @@ function patchPlaceAfterFonts(): void {
     const doc = view.document
     destroy.call(this, view)
     returnFonts(doc)
+    leaveBlank(doc)
     view.takeAway?.()
   }
+  // (and whoever asked for a page hears of it once it is uncovered)
+  const manager = (DefaultViewManager as unknown as { prototype: UncoveringManager }).prototype
+  for (const way of ['display', 'next', 'prev'] as const) {
+    const go = manager[way]
+    manager[way] = function (this: UncoveringManager, ...args: unknown[]) {
+      return go.apply(this, args)?.then(async (gone) => {
+        await Promise.all(this.views.all().map((view) => view.uncovering))
+        return gone
+      })
+    }
+  }
+}
+
+interface UncoveringManager extends Record<'display' | 'next' | 'prev', (...args: unknown[]) => Promise<unknown> | undefined> {
+  views: { all(): ViewProto[] }
 }
 
 interface DisplayingManager {

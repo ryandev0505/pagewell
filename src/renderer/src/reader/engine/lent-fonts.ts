@@ -66,6 +66,8 @@ function facesOf(family: string): Promise<FontFace[]> {
 
 interface Loan {
   families: Set<string>
+  /** the faces it was given, in that order */
+  faces: FontFace[]
   /** when it has them */
   arrived: Promise<unknown>
   /** those of the faces that hadn't loaded as it was given them */
@@ -85,7 +87,7 @@ const loans = new Map<Document, Loan>()
  */
 export function lendFonts(doc: Document, css: string): void {
   let loan = loans.get(doc)
-  if (!loan) loans.set(doc, (loan = { families: new Set(), arrived: Promise.resolve(), unread: new Set() }))
+  if (!loan) loans.set(doc, (loan = { families: new Set(), faces: [], arrived: Promise.resolve(), unread: new Set() }))
   for (const family of lentFamilies(css)) {
     if (loan.families.has(family)) continue
     loan.families.add(family)
@@ -94,6 +96,7 @@ export function lendFonts(doc: Document, css: string): void {
       if (loans.get(doc) !== loan) return
       for (const face of faces) {
         doc.fonts.add(face)
+        loan.faces.push(face)
         if (face.status !== 'loaded') loan.unread.add(face)
       }
     })
@@ -120,8 +123,12 @@ export function askFor(doc: Document, texts: Iterable<[font: string, letters: st
 
 /** Gives a chapter these faces anew, those that have loaded since it was lent them: its text is looked up in them again. */
 function giveAnew(doc: Document, loan: Loan, faces: Iterable<FontFace>): void {
-  for (const face of faces) {
-    if (face.status !== 'loaded' || !loan.unread.delete(face)) continue
+  const anew = new Set(Array.from(faces).filter((face) => face.status === 'loaded' && loan.unread.delete(face)))
+  // (and those in use that were given after them: of two that have a letter, the browser takes the one given last)
+  const first = loan.faces.findIndex((face) => anew.has(face))
+  if (first < 0) return
+  for (const face of loan.faces.slice(first)) {
+    if (!anew.has(face) && (face.status !== 'loaded' || loan.unread.has(face))) continue
     doc.fonts.delete(face)
     doc.fonts.add(face)
   }
@@ -133,14 +140,10 @@ export function drawInLoaded(doc: Document): void {
   if (loan) giveAnew(doc, loan, loan.unread)
 }
 
-/**
- * Lays a chapter out, and has it drawn in the faces that this showed it to need and nothing had
- * asked for: a style sheet has many ways to put letters in, or give some a weight, that no element
- * of the chapter has.
- */
-export async function loadMissed(doc: Document): Promise<void> {
+/** Lays a chapter out: the faces that this showed it to need, and that are still to come. (`begun`: only those that nothing was loading yet.) */
+export function missed(doc: Document, begun = false): FontFace[] {
   const loan = loans.get(doc)
-  if (!loan) return
+  if (!loan) return []
   // (it is laid out in these now)
   for (const face of loan.unread) if (face.status === 'loaded') loan.unread.delete(face)
   const idle = Array.from(loan.unread).filter((face) => face.status === 'unloaded')
@@ -148,9 +151,18 @@ export async function loadMissed(doc: Document): Promise<void> {
   loan.laidOut = true
   for (const face of idle) if (face.status !== 'unloaded') asked.add(face)
   // (one that another chapter had begun to load may be needed here too: nothing tells)
-  const missed = Array.from(loan.unread).filter((face) => face.status === 'loading')
-  await Promise.all(missed.map((face) => face.loaded.catch(() => undefined)))
-  if (loans.get(doc) === loan) giveAnew(doc, loan, missed)
+  return (begun ? idle : Array.from(loan.unread)).filter((face) => face.status === 'loading')
+}
+
+/**
+ * Lays a chapter out, and has it drawn in the faces that this showed it to need and nothing had
+ * asked for: a style sheet has many ways to put letters in, or give some a weight, that no element
+ * of the chapter has.
+ */
+export async function loadMissed(doc: Document, faces = missed(doc)): Promise<void> {
+  const loan = loans.get(doc)
+  await Promise.all(faces.map((face) => face.loaded.catch(() => undefined)))
+  if (loan && loans.get(doc) === loan) giveAnew(doc, loan, faces)
 }
 
 let late: FontFace[] = []

@@ -3,6 +3,7 @@ import { join } from 'path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   bitmapNudge,
+  BLANK_FAMILIES,
   buildEpubCss,
   BUNDLED_FAMILIES,
   bundledFamilyCssUrl,
@@ -23,7 +24,8 @@ import {
   ScreenSize,
   screenPx,
   TEXT_SCALE,
-  textStyle
+  textStyle,
+  withBlanks
 } from '../src/renderer/src/reader/themes'
 import { chosenFamilies, cssFamily, installedFamily, installedKey, oddSizes, type PageFont, useInstalledFonts } from '../src/renderer/src/reader/installed-fonts'
 import { DEFAULT_READER_SETTINGS, type ReaderSettings, type TypeStyleId } from '../src/shared/types'
@@ -406,6 +408,12 @@ describe("a chapter's bundled fonts", () => {
     expect(css.split('\n').slice(0, 2)).toEqual(imports(css))
     // the Chinese ones, a hundred files each, are the window's, lent to the chapter
     expect(lentFamilies(css)).toEqual(['Folio Noto Serif TC'])
+    // a long chapter is laid out in a blank first (stand-in.ts): it goes before the font, where it is asked for
+    const roomy = withBlanks(css)
+    expect(roomy).toContain("var(--folio-blank-tc,) 'Folio Noto Serif TC'")
+    expect(roomy).not.toContain("Blank'")
+    expect(lentFamilies(roomy)).toEqual(['Folio Noto Serif TC', 'Folio Noto Serif TC Blank'])
+    expect(withBlanks("a { font-family: 'Folio Noto Serif SC Punctuation', SimSun; }")).toBe("a { font-family: 'Folio Noto Serif SC Punctuation', SimSun; }")
     const huninn = buildEpubCss({ ...settings, fontFamily: 'huninn' }, theme, false, false, true)
     expect(lentFamilies(huninn)).toEqual(['Folio Huninn'])
     expect(imports(huninn).join()).not.toContain('huninn')
@@ -453,7 +461,8 @@ describe("a chapter's bundled fonts", () => {
     // the families it writes: the Latin ones and 粉圓 by name, 思源 by their package's name, and
     // the faces cut from 思源宋体 for Pagewell
     const made = JSON.parse(readFileSync(join(__dirname, '..', 'build', 'fonts', 'noto-serif-sc.json'), 'utf8'))
-    const cut = [...notoSerifScFaces(made, made.package).map((face) => face.family), ...Object.values(LATIN)]
+    const cut = [...notoSerifScFaces(made, made.package).map((face) => face.family), ...Object.values(LATIN), ...BLANK_FAMILIES.map(({ blank }) => blank)]
+    expect(script).toContain("writeFamily(family, [blank], '-blank')")
     for (const family of BUNDLED_FAMILIES) {
       expect(script.includes(`'${family}'`) || script.includes(`'${family.replace(/^Folio /, '')}'`) || cut.includes(family), family).toBe(true)
     }

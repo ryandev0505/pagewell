@@ -7,6 +7,7 @@
   "packages": {
     "noto-serif-tc": {
       "version": "v37",
+      "blank": "noto-serif-tc-blank.woff2",
       "faces": [
         {
           "file": "noto-serif-tc-han-400.ttf",
@@ -148,6 +149,7 @@
     },
     "noto-serif-sc": {
       "version": "v36",
+      "blank": "noto-serif-sc-blank.woff2",
       "faces": [
         {
           "file": "noto-serif-sc-han-400.ttf",
