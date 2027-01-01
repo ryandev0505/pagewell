@@ -693,6 +693,8 @@ function Footer({ scrolled }: { scrolled: boolean }): React.JSX.Element | null {
 async function detectChinese(engine: ReaderEngine, chinese: ChineseDisplay | undefined): Promise<void> {
   if (!engine.sampleText) return
   const sample = await engine.sampleText()
+  // (the tables of characters take a while to read: once the first page is drawn)
+  if (isEpub(engine)) await engine.firstPage()
   if (getEngine() !== engine) return
   if (!isChineseText(sample)) {
     useReader.setState({ chineseBook: false, simplifiedBook: false, traditionalBook: false })
