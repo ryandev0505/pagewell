@@ -28,6 +28,7 @@ import { checkForUpdatesNow, useUpdateStatus } from '../lib/updates'
 import { useStoreApp } from '../lib/store-app'
 import { DataSettings } from './DataSettings'
 import { DictionarySettings } from './DictionarySettings'
+import { useLibrary } from './library-store'
 
 /** One row of the settings page (a WinUI "settings card"): icon, title, description, control. */
 export function SettingsCard({
@@ -163,7 +164,8 @@ export function SettingsPage(): React.JSX.Element {
         <button
           className="btn"
           onClick={async () => {
-            const ok = await confirmDialog({ title: t('clearGoalsConfirm'), okLabel: t('deleteAction'), danger: true })
+            const body = useLibrary.getState().removedRead.length ? t('clearGoalsRecords') : undefined
+            const ok = await confirmDialog({ title: t('clearGoalsConfirm'), body, okLabel: t('deleteAction'), danger: true })
             if (ok) await window.folio.clearReadingStats()
           }}
         >

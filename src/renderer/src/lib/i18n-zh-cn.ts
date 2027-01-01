@@ -695,5 +695,14 @@ export const zhCN: Record<Exclude<I18nKey, ChineseDictionaryKey>, string> = {
   markedBeforeMany: '{n} 本书记为以前读过，不计入今年',
   changeToToday: '改为今天读完',
   changeAllToToday: '都改为今天读完',
-  changeToBefore: '改为以前读过'
+  changeToBefore: '改为以前读过',
+  // finished books that are removed, and their records
+  removeKeepsRecord: '读完的记录会保留，仍计入 {year} 年。',
+  removeKeepsRecords: '其中读完的书会保留记录，仍计入读完的那一年。',
+  removedReadIn: '读完后移除的书，仍计入 {year} 年',
+  removedRead: '读完后移除的书，仍计入读完的那一年',
+  forgetRead: '删除《{title}》的读完记录',
+  forgetReadConfirm: '要删除《{title}》的读完记录吗？',
+  forgetReadBody: '它不再计入 {year} 年的阅读目标和阅读回顾。',
+  clearGoalsRecords: '读完后移除的书，读完记录也会一并删除，不再计入阅读目标和阅读回顾。'
 }

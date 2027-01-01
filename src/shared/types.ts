@@ -113,6 +113,12 @@ export interface BookRecord {
   edited?: Record<string, number>
 }
 
+/**
+ * What the count of a year and its review need of a book that was read: of one in the library, or
+ * of one that was finished and has been removed since.
+ */
+export type ReadBook = Pick<BookRecord, 'id' | 'title' | 'author' | 'format' | 'finished' | 'finishedAt' | 'hasCover' | 'coverVersion'>
+
 /** A page of a comic: a picture in its file, in reading order. */
 export interface ComicPage {
   /** the picture's size in pixels, as it is shown (turned as its EXIF says); unknown for a kind not read */
@@ -451,6 +457,8 @@ export interface ReadingStats {
 
 export interface LibraryState {
   books: BookRecord[]
+  /** the books that were finished and have been removed since: what was read stays read */
+  removedRead: ReadBook[]
   collections: Collection[]
   settings: AppSettings
   stats: ReadingStats
@@ -516,6 +524,8 @@ export interface FolioApi {
    */
   markFinished(ids: string[], as?: keyof FinishedMarks): Promise<FinishedMarks>
   removeBooks(ids: string[]): Promise<void>
+  /** takes the record of a book that was read and removed out of the count and the review */
+  forgetRead(id: string): Promise<void>
   reorderBooks(ids: string[]): Promise<void>
   saveCover(id: string, bytes: Uint8Array): Promise<void>
   /** remove a book's cover picture: Pagewell draws one instead */
@@ -579,6 +589,7 @@ export interface FolioApi {
   addReadingTime(seconds: number, bookId?: string): void
   /** renders a card and copies it, or saves it where the reader chooses; false if cancelled */
   renderCard(spec: CardSpec, action: 'copy' | 'save'): Promise<boolean>
+  /** the reading time, and the records of books read and removed */
   clearReadingStats(): Promise<void>
   /** keep the display awake (Settings > Reading) */
   setKeepAwake(on: boolean): void
@@ -651,6 +662,7 @@ export const IPC = {
   updateBook: 'library:update-book',
   markFinished: 'library:mark-finished',
   removeBooks: 'library:remove-books',
+  forgetRead: 'library:forget-read',
   reorderBooks: 'library:reorder-books',
   saveCover: 'library:save-cover',
   clearCover: 'library:clear-cover',

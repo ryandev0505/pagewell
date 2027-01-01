@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { confirmDialog, showToast } from '../components/Dialogs'
 import { useT } from '../lib/app-store'
+import { staysOnRecord } from '../lib/read-records'
 import { useReader } from './reader-store'
 
 /**
@@ -35,6 +36,7 @@ export function MissingBookFile(): React.JSX.Element {
     const ok = await confirmDialog({
       title: t('removeConfirmTitle', { title: book.title }),
       body: t('removeConfirmBody'),
+      note: staysOnRecord([book], t),
       okLabel: t('removeShort'),
       danger: true
     })

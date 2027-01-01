@@ -1,4 +1,4 @@
-import type { BookRecord, ReadingStats } from './types'
+import type { ReadBook, ReadingStats } from './types'
 
 /** A year, or a month of it (1–12). */
 export interface ReviewPeriod {
@@ -55,7 +55,7 @@ export function periodDays(period: ReviewPeriod): string[] {
   return days
 }
 
-const reviewBook = (b: BookRecord): ReviewBook => ({
+const reviewBook = (b: ReadBook): ReviewBook => ({
   id: b.id,
   title: b.title,
   author: b.author,
@@ -63,7 +63,8 @@ const reviewBook = (b: BookRecord): ReviewBook => ({
   coverVersion: b.coverVersion
 })
 
-export function readingReview(stats: ReadingStats, books: BookRecord[], period: ReviewPeriod): ReadingReview {
+/** `books`: those of the library, and those read and removed since. */
+export function readingReview(stats: ReadingStats, books: ReadBook[], period: ReviewPeriod): ReadingReview {
   const days: Record<string, number> = {}
   let seconds = 0
   for (const [day, s] of Object.entries(stats.days)) {

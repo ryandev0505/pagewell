@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { BookRecord } from '@shared/types'
+import type { ReadBook } from '@shared/types'
 import { BookCover } from '../components/BookCover'
 import { promptDialog } from '../components/Dialogs'
 import { updateSettings, useAppStore, useT } from '../lib/app-store'
@@ -27,16 +27,17 @@ function Ring({ value }: { value: number }): React.JSX.Element {
 }
 
 /** Home > Reading Goals: Today's Reading and Books Read This Year. */
-export function ReadingGoals({ books }: { books: BookRecord[] }): React.JSX.Element | null {
+export function ReadingGoals({ books }: { books: ReadBook[] }): React.JSX.Element | null {
   const t = useT()
   const goals = useAppStore((s) => s.settings.goals)
   const stats = useLibrary((s) => s.stats)
+  const removed = useLibrary((s) => s.removedRead)
   const [reviewOpen, setReviewOpen] = useState(false)
   if (!goals.enabled) return null
   const now = new Date()
   const minutes = minutesRead(stats, now)
   const { current, longest } = streaks(stats, goals.dailyMinutes, now)
-  const finished = booksFinishedInYear(books, now.getFullYear())
+  const finished = booksFinishedInYear([...books, ...removed], now.getFullYear())
   const met = minutes >= goals.dailyMinutes
 
   const adjust = async (key: 'dailyMinutes' | 'yearlyBooks'): Promise<void> => {

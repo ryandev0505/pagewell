@@ -8,6 +8,8 @@ import { IconX } from './Icons'
 interface ConfirmOptions {
   title: string
   body?: string
+  /** a second paragraph: what is not done, say */
+  note?: string
   okLabel?: string
   danger?: boolean
 }
@@ -134,7 +136,7 @@ function DialogView({ dialog }: { dialog: DialogRequest }): React.JSX.Element {
         role="alertdialog"
         aria-modal="true"
         aria-labelledby={`${id}-title`}
-        aria-describedby={dialog.body ? `${id}-body` : undefined}
+        aria-describedby={dialog.body ? `${id}-body${dialog.kind === 'confirm' && dialog.note ? ` ${id}-note` : ''}` : undefined}
         onSubmit={(e) => {
           e.preventDefault()
           finish(true)
@@ -143,6 +145,7 @@ function DialogView({ dialog }: { dialog: DialogRequest }): React.JSX.Element {
         <div className="dialog-body">
           <h3 id={`${id}-title`}>{withAppName(dialog.title)}</h3>
           {dialog.body && <p id={`${id}-body`}>{withAppName(dialog.body)}</p>}
+          {dialog.kind === 'confirm' && dialog.note && <p id={`${id}-note`}>{withAppName(dialog.note)}</p>}
           {dialog.kind === 'prompt' && (
             <input
               ref={inputRef}

@@ -1,4 +1,4 @@
-import type { BookRecord, ReadingStats } from '@shared/types'
+import type { ReadBook, ReadingStats } from '@shared/types'
 
 /** Local calendar day, YYYY-MM-DD (same format the main process stores). */
 export function dayKey(date: Date): string {
@@ -44,7 +44,7 @@ export function streaks(stats: ReadingStats, dailyMinutes: number, today: Date):
   return { current, longest: Math.max(longest, current) }
 }
 
-export function booksFinishedInYear(books: BookRecord[], year: number): BookRecord[] {
+export function booksFinishedInYear(books: ReadBook[], year: number): ReadBook[] {
   return books
     .filter((b) => b.finished && b.finishedAt && new Date(b.finishedAt).getFullYear() === year)
     .sort((a, b) => (a.finishedAt ?? 0) - (b.finishedAt ?? 0))

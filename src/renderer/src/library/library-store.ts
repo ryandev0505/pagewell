@@ -1,10 +1,12 @@
 import { create } from 'zustand'
-import type { BookRecord, Collection, ReadingStats } from '@shared/types'
+import type { BookRecord, Collection, ReadBook, ReadingStats } from '@shared/types'
 import type { BookKind, SectionId } from './filter'
 
 interface LibraryUiState {
   loaded: boolean
   books: BookRecord[]
+  /** finished, and removed since */
+  removedRead: ReadBook[]
   collections: Collection[]
   section: SectionId
   /** All, shown whole or one kind of book */
@@ -50,6 +52,7 @@ export function keepUnchanged(before: BookRecord[], after: BookRecord[]): BookRe
 export const useLibrary = create<LibraryUiState>((set) => ({
   loaded: false,
   books: [],
+  removedRead: [],
   collections: [],
   section: 'home',
   kind: null,

@@ -1029,6 +1029,11 @@ function registerIpc(): void {
     broadcastLibrary()
   })
 
+  ipcMain.handle(IPC.forgetRead, (_e, id: unknown) => {
+    store.forgetRead(str(id))
+    broadcastLibrary()
+  })
+
   ipcMain.handle(IPC.reorderBooks, (_e, ids: unknown) => {
     store.reorderBooks(strArray(ids))
     broadcastLibrary()

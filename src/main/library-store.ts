@@ -44,6 +44,7 @@ import { areNotes, comicsBeside, fits, type FolderComic, type Found, isOfPicture
 import { mergeBookData, notesSince } from './book-data-merge'
 import { bookKind } from './book-kind'
 import { readHere } from './read-here'
+import { bothRecords, forget, forgetAll, isOnRecord, markedAt, noteRemoved, parseReadRecords, type ReadRecords, removedRead } from './read-records'
 import { atOnce, inTurns } from './in-turns'
 import { sleepSync } from './while-held'
 import type { CopiedAhead, FileToCopy } from './copy-ahead'
@@ -99,6 +100,11 @@ interface LibraryFile {
    * another PC saved without knowing of it.
    */
   removed?: Record<string, number>
+  /**
+   * The books that were read and have been removed. In library.json they are among the settings:
+   * 1.10 and 1.11 write a library back without what they don't know of it, but the settings whole.
+   */
+  readRecords?: ReadRecords
 }
 
 /** How long what was taken away is remembered: a PC may be away as long before it syncs. */
@@ -666,6 +672,7 @@ export class LibraryStore {
   private libraryFromText(text: string): LibraryFile | null {
     const parsed = parseJson(text) as Partial<LibraryFile> | undefined
     if (!isLibraryShape(parsed)) return null
+    const { readRecords, ...settings } = (parsed!.settings ?? {}) as Partial<AppSettings> & { readRecords?: unknown }
     return {
       version: 1,
       // Records are kept even if their file is missing so nothing is lost
@@ -679,10 +686,17 @@ export class LibraryStore {
         // (a .txt that names no author was saved without one up to 1.10: its Edit info window failed)
         .map((b) => (typeof b.author === 'string' ? b : { ...b, author: '' })),
       collections: (Array.isArray(parsed!.collections) ? parsed!.collections : []).filter(isCollection),
-      settings: mergeSettings(parsed!.settings, this.defaultLanguage),
+      settings: mergeSettings(settings, this.defaultLanguage),
       stats: parseStats(parsed!.stats),
-      removed: parseRemoved(parsed!.removed)
+      removed: parseRemoved(parsed!.removed),
+      readRecords: parseReadRecords(readRecords, isBookId, Date.now() - REMOVED_FOR_MS)
     }
+  }
+
+  /** The library as library.json has it (LibraryFile.readRecords). */
+  private asFile(): object {
+    const { readRecords, ...file } = this.state
+    return readRecords && Object.keys(readRecords).length ? { ...file, settings: { ...file.settings, readRecords } } : file
   }
 
   /**
@@ -728,6 +742,10 @@ export class LibraryStore {
       if (shelf && timeOf(was, 'renamedAt') > timeOf(shelf, 'renamedAt')) shelf.renamedAt = shelf.changedAt = laterThan(changeOf(was))
     }
     this.state.removed = Object.fromEntries(Object.entries(laterOf(removed, this.state.removed)).map(([key, at]) => [key, laterThan(at)]))
+    const records = (this.state.readRecords ??= {})
+    for (const [id, { at }] of Object.entries(before.state.readRecords ?? {})) {
+      if (at > timeOf(records[id], 'at')) records[id] = { ...(records[id] ?? { out: true }), at: laterThan(at) }
+    }
     this.scheduleSave()
   }
 
@@ -953,6 +971,7 @@ export class LibraryStore {
     }
     const before = JSON.stringify(this.state)
     const told = new Set<string>()
+    this.noteFinished(theirs.books.filter((b) => knownBooks.has(b.id) && !myBooks.has(b.id)), theirs.readRecords)
     this.addFrom(added, { told, anyway: true })
     if (JSON.stringify(this.state) !== before) this.onExternalChange?.({ library: true })
     for (const bookId of told) this.onExternalChange?.({ library: false, bookId })
@@ -1004,7 +1023,7 @@ export class LibraryStore {
     if (this.readOnly || this.closed) return
     this.keepWhatCame()
     // what isn't written yet is kept over another PC's library.json until it is
-    if (!this.writeJson(this.libraryFile, this.state)) return
+    if (!this.writeJson(this.libraryFile, this.asFile())) return
     this.pendingProgress.clear()
     if (!this.adding) this.addedUnsaved = []
   }
@@ -1196,6 +1215,7 @@ export class LibraryStore {
       books: copy.books.filter((b) => missing.has(b.id)),
       collections: copy.collections.map((c) => ({ ...c, bookIds: c.bookIds.filter((id) => left.books.includes(id)) })).filter((c) => c.bookIds.length),
       stats: { days: {}, hours: {}, books: Object.fromEntries(Object.entries(copy.stats.books ?? {}).filter(([id]) => left.books.includes(id))) },
+      readRecords: undefined,
       rest: { notesOf: left.notesOf }
     }
     rests.set(path, JSON.stringify(json))
@@ -1225,9 +1245,10 @@ export class LibraryStore {
       })
     )
     if (!gone.size) return
+    this.noteFinished(this.state.books.filter((b) => gone.has(b.id)), copy.readRecords)
     this.state.books = this.state.books.filter((b) => !gone.has(b.id))
     for (const c of this.state.collections) c.bookIds = c.bookIds.filter((id) => !gone.has(id))
-    for (const id of gone) delete this.state.stats.books?.[id]
+    for (const id of gone) if (!this.onRecord(id) && !isOnRecord(copy.readRecords, id)) delete this.state.stats.books?.[id]
     this.state.removed = laterOf(this.state.removed, Object.fromEntries([...gone].map((id) => [id, timeOf(copy.removed, id)])))
   }
 
@@ -1243,9 +1264,13 @@ export class LibraryStore {
   ): { books: string[]; notesOf: string[] } {
     const left = { books: [] as string[], notesOf: [] as string[] }
     const idMap = new Map<string, string>()
+    /** books it has that were removed here */
+    const taken: BookRecord[] = []
+    this.state.readRecords = bothRecords(this.state.readRecords, copy.readRecords)
     for (const book of copy.books) {
       const mine = this.ownOf(book)
       if (!mine) {
+        if (this.wasTaken(book.id, copy.removed)) taken.push(book)
         if (this.wasTaken(book.id, copy.removed) || rest?.notesOf.includes(book.id)) continue
         if (!anyway && book.fileName && !existsSync(join(this.booksDir, book.fileName))) {
           left.books.push(book.id)
@@ -1268,6 +1293,7 @@ export class LibraryStore {
       }
       idMap.set(book.id, mine?.id ?? book.id)
     }
+    this.noteFinished(taken)
     for (const c of copy.collections) {
       const ids = c.bookIds.map((id) => idMap.get(id) ?? (anyway ? this.getBook(id)?.id : undefined)).filter((id): id is string => !!id)
       const mine = this.state.collections.find((x) => x.id === c.id)
@@ -1282,7 +1308,7 @@ export class LibraryStore {
         if (at) this.state.removed = laterOf(this.state.removed, { [c.id]: at })
       }
     }
-    mergeStats(this.state.stats, copy.stats, (id) => idMap.get(id))
+    mergeStats(this.state.stats, copy.stats, (id) => this.onRecord(id) ?? idMap.get(id))
     return left
   }
 
@@ -1343,7 +1369,10 @@ export class LibraryStore {
     }
     // reading time from either PC is never lost, nor what either took away
     mergeStats(next.stats, this.state.stats)
+    const there = new Set(next.books.map((b) => b.id))
+    const gone = this.state.books.filter((b) => !there.has(b.id) && timeOf(next.removed, b.id) > timeOf(this.state.removed, b.id))
     next.removed = laterOf(this.state.removed, next.removed)
+    next.readRecords = bothRecords(this.state.readRecords, next.readRecords)
     // nor how far a book was read here, waiting to be written; one whose own data is known is
     // read as far as that says (another PC's library.json can be older than it)
     for (const book of next.books) {
@@ -1351,6 +1380,7 @@ export class LibraryStore {
       if (typeof progress === 'number') book.progress = Math.min(1, Math.max(0, progress))
     }
     this.state = next
+    this.noteFinished(gone)
     this.written.set(this.libraryFile, json)
     if (this.readOnly && this.health.problem === 'unreadable') {
       // the file that couldn't be read at start-up has been read now: saving is safe again
@@ -1487,7 +1517,8 @@ export class LibraryStore {
         this.putBack(c.id)
       }
     }
-    mergeStats(this.state.stats, other.stats, (id) => idMap.get(id))
+    this.state.readRecords = bothRecords(this.state.readRecords, other.readRecords)
+    mergeStats(this.state.stats, other.stats, (id) => this.onRecord(id) ?? idMap.get(id))
     if (options.takeSettings) this.state.settings = other.settings
     return added
   }
@@ -1507,7 +1538,7 @@ export class LibraryStore {
   /** The library as library.json holds it. */
   libraryText(): string {
     if (this.readOnly) throw new Error(`Cannot read ${this.libraryFile}`)
-    return JSON.stringify(this.state)
+    return JSON.stringify(this.asFile())
   }
 
   /**
@@ -1643,6 +1674,7 @@ export class LibraryStore {
   getState(): LibraryState {
     return {
       books: this.state.books,
+      removedRead: removedRead(this.state.readRecords, this.state.books),
       collections: this.state.collections,
       settings: this.state.settings,
       stats: this.state.stats,
@@ -1672,8 +1704,10 @@ export class LibraryStore {
     return this.state.stats.days[dayKey(date)] ?? 0
   }
 
+  /** Clears the reading time, and with it the records of books read and removed: their titles would stay. */
   clearStats(): void {
     this.state.stats = emptyStats()
+    forgetAll(this.state.readRecords ?? {})
     this.scheduleSave()
   }
 
@@ -2097,8 +2131,10 @@ export class LibraryStore {
     this.state.books = this.state.books.filter((b) => !set.has(b.id))
     this.addedUnsaved = this.addedUnsaved.filter((b) => !set.has(b.id))
     for (const c of this.state.collections) c.bookIds = c.bookIds.filter((id) => !set.has(id))
-    // a removed book takes its reading time with it; the daily totals stay
-    for (const id of set) delete this.state.stats.books?.[id]
+    // a removed book takes its reading time with it, unless it was finished, now or before (the
+    // same one can have come back): the review of that year tells of it. (The daily totals stay.)
+    this.noteRemoved(removed)
+    for (const { id } of removed) if (!this.onRecord(id)) delete this.state.stats.books?.[id]
     this.took(removed.map((b) => b.id))
     this.scheduleSave()
     // (a page asked for just now opens its comic once more: the file is let go after that)
@@ -2125,6 +2161,36 @@ export class LibraryStore {
         }
       }
     }
+  }
+
+  /** The id a book had that was read and removed, if it is on record: its reading time is kept under it. */
+  private onRecord(id: string): string | undefined {
+    return isOnRecord(this.state.readRecords, id) ? id : undefined
+  }
+
+  /** Notes books that go (read-records.ts). One that takes the place of a record has its reading time, where that is more. */
+  private noteRemoved(books: BookRecord[]): void {
+    const { stats } = this.state
+    for (const { had, by } of noteRemoved((this.state.readRecords ??= {}), books)) {
+      const days = stats.books?.[had]
+      if (days) mergeStats(stats, { days: {}, books: { [by]: days } })
+      delete stats.books?.[had]
+    }
+  }
+
+  /**
+   * The same of books that one PC has and another removed: those whose finished mark is later than
+   * the note of them. `theirs`: the notes that come with them.
+   */
+  private noteFinished(books: BookRecord[], theirs: ReadRecords = {}): void {
+    const noted = bothRecords(this.state.readRecords, theirs)
+    this.noteRemoved(books.filter((book) => book.finished && book.finishedAt && markedAt(book) > timeOf(noted[book.id], 'at')))
+  }
+
+  /** The reader takes a book that was read and removed out of the count and the review. */
+  forgetRead(id: string): void {
+    for (const had of forget(this.state.readRecords ?? {}, id)) delete this.state.stats.books?.[had]
+    this.scheduleSave()
   }
 
   /** Persist a manual order: ids listed first in the given order. */
@@ -2436,7 +2502,7 @@ export class LibraryStore {
    * would put that over the real file) and its id is added to `notesLeftOut`.
    */
   backupSources(includeBooks: boolean, notesLeftOut: string[] = []): { name: string; data?: Buffer; file?: string }[] {
-    const sources: { name: string; data?: Buffer; file?: string }[] = [{ name: 'library.json', data: Buffer.from(JSON.stringify(this.state)) }]
+    const sources: { name: string; data?: Buffer; file?: string }[] = [{ name: 'library.json', data: Buffer.from(JSON.stringify(this.asFile())) }]
     for (const book of this.state.books) {
       const cached = this.bookDataIssues.has(book.id) ? undefined : this.bookData.get(book.id)
       if (cached) {

@@ -5,7 +5,7 @@ import { expect, Locator, Page, test } from '@playwright/test'
 import { mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { importFixtures, Launched, launchApp, openReader } from './launch'
+import { FIXTURES, importFixtures, Launched, launchApp, openReader } from './launch'
 
 const YEAR = String(new Date().getFullYear())
 
@@ -25,7 +25,7 @@ test.describe.serial('books read before, and books removed', () => {
   const shelf = (heading: string): Locator => years.filter({ has: ctx.library.locator('h2', { hasText: heading }) }).locator('.book-tile')
 
   test.beforeAll(async () => {
-    ctx = await launchApp()
+    ctx = await launchApp(undefined, { PAGEWELL_IMPORT_PATHS: JSON.stringify([join(FIXTURES, 'alice.epub')]) })
     toast = ctx.library.locator('.toast')
     years = ctx.library.locator('.timeline-year')
     await importFixtures(ctx.library, ['alice.epub', 'sample.pdf', 'hongloumeng.txt'])
@@ -172,5 +172,107 @@ test.describe.serial('books read before, and books removed', () => {
     await expect(player.locator('.toast')).toContainText('已加入「已讀完」')
     await player.close()
     rmSync(dir, { recursive: true, force: true })
+    // (these two leave no record: they go as not finished)
+    for (const title of ['Short', 'tone-audiobook']) {
+      const id = await idOf(library, title)
+      await library.evaluate(async (gone) => {
+        await window.folio.updateBook(gone, { finished: false })
+        await window.folio.removeBooks([gone])
+      }, id)
+    }
+  })
+
+  test('a finished book that is removed counts in its year still, and added again is a new book', async () => {
+    const { app, library } = ctx
+    const dialog = library.locator('.dialog')
+    const records = library.locator('.removed-read li')
+    const goal = library.locator('[data-testid="goal-year"] .goal-main')
+    const remove = async (title: string, year: string): Promise<void> => {
+      await library.click('nav >> text="已讀完"')
+      await choose(library, await idOf(library, title), '移除…')
+      await expect(dialog).toContainText(`讀完的紀錄會留著，仍計入 ${year} 年。`)
+      await dialog.getByRole('button', { name: '移除' }).click()
+      await expect(dialog).toHaveCount(0)
+    }
+    await remove('Alice', YEAR)
+    await expect(years.locator('h2')).toHaveText([YEAR, '2019'])
+    await expect(shelf(YEAR)).toHaveCount(0)
+    await expect(records).toHaveCount(1)
+    await expect(records).toContainText("Alice's Adventures in Wonderland")
+    await expect(library.locator('.removed-read p')).toHaveText(`讀完後移除的書，仍計入 ${YEAR} 年`)
+    // the goal, whose books are drawn, and the review, which has its reading time too
+    await library.click('nav >> text="首頁"')
+    await expect(goal).toHaveText('1 本，目標 3 本')
+    await expect(library.locator('.goal-book .generated-cover')).toHaveCount(1)
+    await library.click('[data-testid="open-review"]')
+    await expect(library.locator('.review-dialog .rc-colophon')).toContainText('讀畢一冊')
+    await expect(library.locator('.review-dialog .rc-colophon')).toContainText("最久《Alice's Adventures in Wonderland》")
+    await library.keyboard.press('Escape')
+
+    // added to be read again: unread, and under Continue reading once it is; its record stays
+    const [reader] = await Promise.all([app.waitForEvent('window'), library.getByRole('button', { name: '加入書籍' }).click()])
+    await reader.close()
+    await expect.poll(() => library.evaluate(async () => (await window.folio.getLibrary()).books.every((b) => b.metadataReady))).toBe(true)
+    const again = await idOf(library, 'Alice')
+    await library.evaluate((id) => window.folio.updateBook(id, { progress: 0.2 }), again)
+    await expect(library.locator('.continue-shelf .current-book-title')).toContainText('Alice')
+    await expect(goal).toHaveText('1 本，目標 3 本')
+    // finished again in the same year it counts once, and in another year in each
+    await library.evaluate((id) => window.folio.updateBook(id, { finished: true }), again)
+    await expect(library.locator('.continue-shelf')).toHaveCount(0)
+    await expect(goal).toHaveText('1 本，目標 3 本')
+    await library.click('nav >> text="已讀完"')
+    await expect(shelf(YEAR)).toHaveCount(1)
+    await expect(records).toHaveCount(0)
+    await library.evaluate((id) => window.folio.updateBook(id, { finishedAt: new Date(2019, 1, 1).getTime() }), again)
+    await expect(shelf('2019')).toHaveCount(3)
+    await expect(records).toHaveCount(1)
+
+    // the records are taken out one by one with the keys, which are never lost
+    for (const title of ['Alice', 'Sample PDF']) await remove(title, '2019')
+    await expect(records).toHaveCount(3)
+    for (const left of [2, 1, 0]) {
+      const line = left === 2 ? records.first() : records.last()
+      const title = (await line.locator('.removed-read-title').textContent())!
+      await line.getByRole('button', { name: `刪除《${title}》的讀完紀錄` }).focus()
+      await library.keyboard.press('Enter')
+      await dialog.getByRole('button', { name: '刪除' }).focus()
+      await library.keyboard.press('Enter')
+      await expect(records).toHaveCount(left)
+      // (the other one of its year, or the page itself in the sidebar)
+      await expect(left === 1 ? records.getByRole('button') : library.locator('.nav-item.selected')).toBeFocused()
+    }
+    await expect(years.locator('h2')).toHaveText(['2019'])
+  })
+
+  test('clearing the reading history takes the records along, and says so', async () => {
+    const { library } = ctx
+    const dialog = library.locator('.dialog')
+    const said = '讀完後移除的書，讀完紀錄也會一起刪除'
+    const clear = async (): Promise<void> => {
+      await library.keyboard.press('Control+,')
+      await library.locator('.settings-card', { hasText: '清除閱讀紀錄' }).getByRole('button').click()
+      await expect(dialog).toContainText('要清除所有閱讀時間紀錄嗎？')
+    }
+    await clear()
+    await expect(dialog).not.toContainText(said)
+    await library.keyboard.press('Escape')
+    // (one book of 2019 is left)
+    const id = await library.evaluate(async () => (await window.folio.getLibrary()).books[0].id)
+    await importFixtures(library, ['sample.pdf'])
+    await library.evaluate(async (gone) => {
+      const pdf = (await window.folio.getLibrary()).books.find((b) => b.id !== gone)!
+      await window.folio.markFinished([pdf.id], 'today')
+      await window.folio.removeBooks([gone])
+    }, id)
+    await library.click('nav >> text="已讀完"')
+    await expect(library.locator('.removed-read li')).toHaveCount(1)
+    await clear()
+    await expect(dialog).toContainText(said)
+    await dialog.getByRole('button', { name: '刪除' }).click()
+    await library.click('nav >> text="已讀完"')
+    await expect(years.locator('h2')).toHaveText([YEAR])
+    await expect(shelf(YEAR)).toHaveCount(1)
+    await expect(library.locator('.removed-read')).toHaveCount(0)
   })
 })

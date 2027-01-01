@@ -958,6 +958,253 @@ describe('a copy that comes while the app is open', () => {
     laptop.quit()
   })
 
+  for (const sooner of ['LAPTOP', 'DESKTOP']) {
+    it(`a finished book removed on one PC is on record on both, and so is one taken out (${sooner} syncs first)`, async () => {
+      const { laptop, desktop, base } = await twoPcs()
+      laptop.open()
+      const [alice, emma] = [laptop.id('Alice'), laptop.id('Emma')]
+      laptop.store.updateBook(alice, { finished: true, finishedAt: 5 })
+      laptop.store.updateBook(emma, { finished: true, finishedAt: 6 })
+      laptop.store.addReadingTime(600, new Date(), emma)
+      await laptop.store.removeBooks([alice])
+      quit(laptop)
+      const together = sync(laptop, desktop, base)
+      laptop.open()
+      desktop.open()
+      // the laptop removes a second one, as the desktop takes the record of the first out and adds a book
+      await laptop.store.removeBooks([emma])
+      desktop.store.forgetRead(alice)
+      await desktop.store.importFiles([file('Persuasion.epub')])
+      quit(laptop, desktop)
+      const [first, second] = sooner === 'LAPTOP' ? [laptop, desktop] : [desktop, laptop]
+      settle(laptop, desktop, sync(first, second, together))
+      for (const pc of [laptop, desktop]) {
+        const { removedRead, stats } = pc.store.getState()
+        expect(pc.titles(), pc.name).toEqual(['Persuasion'])
+        expect(removedRead, pc.name).toEqual([expect.objectContaining({ id: emma, title: 'Emma', finishedAt: 6 })])
+        expect(Object.values(stats.books![emma]), pc.name).toEqual([600])
+      }
+      quit(laptop, desktop)
+    })
+  }
+
+  for (const sooner of ['LAPTOP', 'DESKTOP']) {
+    it(`a book finished on one PC as the other removed it, neither knowing, is on record on both (${sooner} syncs first)`, async () => {
+      const { laptop, desktop, base } = await twoPcs()
+      laptop.open()
+      desktop.open()
+      const emma = laptop.id('Emma')
+      laptop.store.updateBook(emma, { finished: true, finishedAt: 5 })
+      laptop.store.addReadingTime(600, new Date(), emma)
+      await desktop.store.removeBooks([emma])
+      quit(laptop, desktop)
+      const [first, second] = sooner === 'LAPTOP' ? [laptop, desktop] : [desktop, laptop]
+      settle(laptop, desktop, sync(first, second, base))
+      for (const pc of [laptop, desktop]) {
+        const { removedRead, stats } = pc.store.getState()
+        expect(pc.titles(), pc.name).toEqual(['Alice'])
+        expect(removedRead, pc.name).toEqual([expect.objectContaining({ id: emma, title: 'Emma', finishedAt: 5 })])
+        expect(Object.values(stats.books![emma]), pc.name).toEqual([600])
+      }
+      quit(laptop, desktop)
+    })
+  }
+
+  const takenBack: [string, (store: LibraryStore, id: string) => void][] = [
+    ['marked as unfinished', (store, id) => store.updateBook(id, { finished: false })],
+    ['changed to read before', (store, id) => store.markFinished([id], 'before')]
+  ]
+  for (const [how, takeBack] of takenBack) {
+    for (const sooner of ['LAPTOP', 'DESKTOP']) {
+      it(`a finished book ${how} and then removed leaves no record, whoever has its day still (${sooner} syncs first)`, async () => {
+        const { laptop, desktop, base } = await twoPcs()
+        laptop.open()
+        const emma = laptop.id('Emma')
+        laptop.store.updateBook(emma, { finished: true, finishedAt: 5 })
+        quit(laptop)
+        const together = sync(laptop, desktop, base)
+        laptop.open()
+        desktop.open()
+        takeBack(desktop.store, emma)
+        await desktop.store.removeBooks([emma])
+        await laptop.store.importFiles([file('Persuasion.epub')])
+        quit(laptop, desktop)
+        const [first, second] = sooner === 'LAPTOP' ? [laptop, desktop] : [desktop, laptop]
+        settle(laptop, desktop, sync(first, second, together))
+        for (const pc of [laptop, desktop]) {
+          expect(pc.titles(), pc.name).toEqual(['Alice', 'Persuasion'])
+          expect(pc.store.getState().removedRead, pc.name).toEqual([])
+        }
+        quit(laptop, desktop)
+      })
+    }
+
+    it(`the same when both changes come in one library.json (${how}); finished later than that, it counts`, async () => {
+      const { laptop, desktop } = await twoPcs()
+      laptop.open()
+      const emma = laptop.id('Emma')
+      laptop.store.updateBook(emma, { finished: true, finishedAt: 5 })
+      laptop.store.flushLibrary()
+      writeFileSync(join(desktop.root, 'library.json'), readFileSync(join(laptop.root, 'library.json')))
+      desktop.open()
+      takeBack(desktop.store, emma)
+      await desktop.store.removeBooks([emma])
+      desktop.store.flushLibrary()
+      const both = readFileSync(join(desktop.root, 'library.json'), 'utf8')
+      const before = readFileSync(join(laptop.root, 'library.json'), 'utf8')
+      writeFileSync(join(laptop.root, 'library.json'), both)
+      expect(laptop.store.reloadLibrary()).toBe(true)
+      expect(laptop.store.getState().removedRead).toEqual([])
+      // (and with the laptop finishing it again after that, not knowing of the removal)
+      laptop.quit()
+      writeFileSync(join(laptop.root, 'library.json'), before)
+      laptop.open()
+      await new Promise((later) => setTimeout(later, 5))
+      laptop.store.updateBook(emma, { finished: true, finishedAt: 9 })
+      laptop.store.flushLibrary()
+      writeFileSync(join(laptop.root, 'library.json'), both)
+      expect(laptop.store.reloadLibrary()).toBe(true)
+      expect(laptop.store.getState().removedRead).toEqual([expect.objectContaining({ id: emma, finishedAt: 9 })])
+      quit(laptop, desktop)
+    })
+  }
+
+  it('a record that both PCs wrote down by themselves, and one of them has deleted, stays deleted', async () => {
+    const { laptop, desktop } = await twoPcs()
+    const library = (pc: PC): string => join(pc.root, 'library.json')
+    laptop.open()
+    desktop.open()
+    const emma = laptop.id('Emma')
+    laptop.store.updateBook(emma, { finished: true, finishedAt: 5 })
+    laptop.store.flushLibrary()
+    await desktop.store.removeBooks([emma])
+    desktop.store.flushLibrary()
+    const removed = readFileSync(library(desktop), 'utf8')
+    // the desktop learns of the finish, and its reader deletes the record
+    writeFileSync(join(desktop.root, 'library-LAPTOP.json'), readFileSync(library(laptop)))
+    desktop.store.takeConflictCopies()
+    expect(desktop.store.getState().removedRead.map((b) => b.id)).toEqual([emma])
+    desktop.store.forgetRead(emma)
+    desktop.store.flushLibrary()
+    await new Promise((later) => setTimeout(later, 5))
+    // only then the laptop learns of the removal, and after that of the rest
+    writeFileSync(library(laptop), removed)
+    laptop.store.reloadLibrary()
+    expect(laptop.store.getState().removedRead.map((b) => b.id)).toEqual([emma])
+    writeFileSync(library(laptop), readFileSync(library(desktop)))
+    laptop.store.reloadLibrary()
+    expect(laptop.store.getState().removedRead).toEqual([])
+    quit(laptop, desktop)
+  })
+
+  it("a copy that has a removed book still gives its time to the record, not to the same book added again", async () => {
+    const { laptop } = await twoPcs()
+    laptop.open()
+    const emma = laptop.id('Emma')
+    laptop.store.updateBook(emma, { finished: true, finishedAt: 5 })
+    laptop.store.addReadingTime(1800, new Date(), emma)
+    laptop.store.flushLibrary()
+    const copy = readFileSync(join(laptop.root, 'library.json'), 'utf8')
+    await laptop.store.removeBooks([emma])
+    const [again] = (await laptop.store.importFiles([file('Emma.epub')])).added
+    laptop.store.addReadingTime(60, new Date(), again.id)
+    laptop.store.flushLibrary()
+    writeFileSync(join(laptop.root, 'library-DESKTOP.json'), copy)
+    laptop.store.takeConflictCopies()
+    expect(laptop.taken()).toEqual(['library-DESKTOP.json.taken'])
+    const { books } = laptop.store.getState().stats
+    expect([emma, again.id].map((id) => Object.values(books![id]))).toEqual([[1800], [60]])
+    laptop.quit()
+  })
+
+  it('reading time is never counted twice, as two PCs remove the same book read again', async () => {
+    const { laptop, desktop, base } = await twoPcs()
+    const readAgain = async (pc: PC, seconds: number): Promise<void> => {
+      const [book] = (await pc.store.importFiles([file('Persuasion.epub')])).added
+      pc.store.addReadingTime(seconds, new Date(), book.id)
+      pc.store.updateBook(book.id, { finished: true })
+      await pc.store.removeBooks([book.id])
+    }
+    laptop.open()
+    await readAgain(laptop, 1800)
+    quit(laptop)
+    const together = sync(laptop, desktop, base)
+    laptop.open()
+    desktop.open()
+    await readAgain(laptop, 60)
+    await readAgain(desktop, 60)
+    quit(laptop, desktop)
+    settle(laptop, desktop, sync(laptop, desktop, together))
+    await readAgain(laptop, 60)
+    const { removedRead, stats } = laptop.store.getState()
+    expect(removedRead).toHaveLength(1)
+    const [seconds] = Object.values(stats.books![removedRead[0].id])
+    expect(seconds).toBeGreaterThanOrEqual(1800)
+    expect(seconds).toBeLessThanOrEqual(1980)
+    quit(laptop, desktop)
+  })
+
+  for (const sooner of ['LAPTOP', 'DESKTOP']) {
+    it(`a record taken out is not written down again from a PC that has the book still (${sooner} syncs first)`, async () => {
+      const { laptop, desktop, base } = await twoPcs()
+      laptop.open()
+      const emma = laptop.id('Emma')
+      laptop.store.updateBook(emma, { finished: true, finishedAt: 5 })
+      quit(laptop)
+      const together = sync(laptop, desktop, base)
+      laptop.open()
+      desktop.open()
+      await laptop.store.removeBooks([emma])
+      laptop.store.forgetRead(emma)
+      await desktop.store.importFiles([file('Persuasion.epub')])
+      quit(laptop, desktop)
+      const [first, second] = sooner === 'LAPTOP' ? [laptop, desktop] : [desktop, laptop]
+      settle(laptop, desktop, sync(first, second, together))
+      for (const pc of [laptop, desktop]) {
+        expect(pc.titles(), pc.name).toEqual(['Alice', 'Persuasion'])
+        expect(pc.store.getState().removedRead, pc.name).toEqual([])
+        expect(readFileSync(join(pc.root, 'library.json'), 'utf8'), pc.name).not.toContain('Emma')
+      }
+      quit(laptop, desktop)
+    })
+  }
+
+  it('the same in a folder both have open: as the other saves, and as a removal here waits to be saved', async () => {
+    const { laptop } = await twoPcs()
+    const root = laptop.root
+    const open = (name: string): LibraryStore => {
+      const store = new LibraryStore(root, 'en', { seenCopies: join(dir, `${name}.json`), readRetryMs: 0 })
+      store.watchExternalChanges(() => undefined)
+      return store
+    }
+    const [here, there] = [open('here'), open('there')]
+    const [alice, emma] = ['Alice', 'Emma'].map((title) => here.getState().books.find((b) => b.title === title)!.id)
+    // finished here and saved; removed there, which has not seen it, and saved
+    here.updateBook(emma, { finished: true, finishedAt: 5 })
+    here.flushLibrary()
+    const finished = readFileSync(join(root, 'library.json'), 'utf8')
+    await there.removeBooks([emma])
+    there.flushLibrary()
+    expect(there.getState().removedRead.map((b) => b.title)).toEqual(['Emma'])
+    expect(finished).toContain('"finishedAt":5')
+    // (and a library.json with the removal but no record, from 1.11.0: written down as it is taken in)
+    const { settings, ...rest } = JSON.parse(readFileSync(join(root, 'library.json'), 'utf8'))
+    writeFileSync(join(root, 'library.json'), JSON.stringify({ ...rest, settings: { ...settings, readRecords: undefined } }))
+    expect(here.reloadLibrary()).toBe(true)
+    expect(here.getState().removedRead.map((b) => b.title)).toEqual(['Emma'])
+    // a record the reader has taken out is not written down again
+    here.forgetRead(emma)
+    here.updateBook(alice, { finished: true, finishedAt: 6 })
+    await here.removeBooks([alice])
+    here.forgetRead(alice)
+    here.flushLibrary()
+    there.reloadLibrary()
+    for (const store of [here, there]) {
+      expect(store.getState().removedRead).toEqual([])
+      store.stopWatching()
+    }
+  })
+
   it('what could not be saved is tried again: the copy counts as taken only once it is', async () => {
     const { laptop } = await twoPcs()
     laptop.open()

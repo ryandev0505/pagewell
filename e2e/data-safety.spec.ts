@@ -180,6 +180,9 @@ test.describe.serial('Pagewell your data is safe and yours', () => {
         await window.folio.updateBook(state.books[0].id, { finished: true })
         await window.folio.createCollection('Made while locked', [])
       })
+      // (its Finished page has the years all the same)
+      await library.click('nav >> text="已讀完"')
+      await expect(library.locator('.timeline-year h2')).toHaveText([String(new Date().getFullYear())])
       await library.waitForTimeout(800)
     } finally {
       await app.close()

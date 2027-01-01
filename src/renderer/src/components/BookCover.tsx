@@ -1,10 +1,10 @@
 import { useMemo, useState, type CSSProperties } from 'react'
-import type { BookFormat, BookRecord } from '@shared/types'
+import type { BookFormat, ReadBook } from '@shared/types'
 import { useAppStore } from '../lib/app-store'
 import { coverDesign, coverShifts } from '../lib/covers'
 import { chineseName } from '../lib/short-title'
 
-export function coverUrl(book: BookRecord): string {
+export function coverUrl(book: ReadBook): string {
   return `folio://cover/${book.id}?v=${book.coverVersion}`
 }
 
@@ -76,7 +76,7 @@ export function useCoverShifts(books: { title: string; author?: string; hasCover
 }
 
 interface BookCoverProps {
-  book: BookRecord
+  book: ReadBook
   className?: string
   /** marks a book never opened: a small vermilion dot at the cover's corner */
   fresh?: boolean

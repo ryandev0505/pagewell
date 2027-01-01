@@ -47,6 +47,7 @@ export function ReviewDialog({ onClose }: { onClose(): void }): React.JSX.Elemen
   useDialogFocus(dialogRef)
   const stats = useLibrary((s) => s.stats)
   const books = useLibrary((s) => s.books)
+  const removed = useLibrary((s) => s.removedRead)
   const reader = useAppStore((s) => s.settings.reader)
   const systemDark = useAppStore((s) => s.systemDark)
   const language = useAppStore((s) => s.settings.language)
@@ -69,7 +70,7 @@ export function ReviewDialog({ onClose }: { onClose(): void }): React.JSX.Elemen
   }, [onClose])
 
   const shown: ReviewPeriod = byMonth ? { year: period.year, month: period.month ?? now.getMonth() + 1 } : { year: period.year }
-  const review = useMemo(() => readingReview(stats, books, shown), [stats, books, shown.year, shown.month]) // eslint-disable-line react-hooks/exhaustive-deps
+  const review = useMemo(() => readingReview(stats, [...books, ...removed], shown), [stats, books, removed, shown.year, shown.month]) // eslint-disable-line react-hooks/exhaustive-deps
   // (in the reader's type style for the script the card is written in)
   const typeStyle = cardTypeStyle(reader, isChinese(language))
   const spec: ReviewCardSpec = {

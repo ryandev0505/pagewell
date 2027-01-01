@@ -5,6 +5,7 @@ import type { MenuItem } from '../components/Menu'
 import type { Translate } from '../lib/app-store'
 import { formatBytes } from '../lib/data-health'
 import type { I18nKey } from '../lib/i18n'
+import { staysOnRecord } from '../lib/read-records'
 import { editBookInfo } from './BookInfoDialog'
 import { collectionIdOf } from './filter'
 import { importSummary, togetherImported } from './import-summary'
@@ -100,6 +101,7 @@ export async function removeBooksWithConfirm(books: BookRecord[], t: Translate):
   const ok = await confirmDialog({
     title: books.length === 1 ? t('removeConfirmTitle', { title: books[0].title }) : t('removeConfirmMany', { n: books.length }),
     body: books.length === 1 ? t('removeConfirmBody') : t('removeConfirmBodyMany'),
+    note: staysOnRecord(books, t),
     okLabel: t('removeShort'),
     danger: true
   })

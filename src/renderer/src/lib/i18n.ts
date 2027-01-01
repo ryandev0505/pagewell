@@ -691,7 +691,16 @@ const zh = {
   markedBeforeMany: '{n} 本書記為以前讀過，不計入今年',
   changeToToday: '改為今天讀完',
   changeAllToToday: '都改為今天讀完',
-  changeToBefore: '改為以前讀過'
+  changeToBefore: '改為以前讀過',
+  // finished books that are removed, and their records
+  removeKeepsRecord: '讀完的紀錄會留著，仍計入 {year} 年。',
+  removeKeepsRecords: '其中讀完的書會留下紀錄，仍計入讀完的那一年。',
+  removedReadIn: '讀完後移除的書，仍計入 {year} 年',
+  removedRead: '讀完後移除的書，仍計入讀完的那一年',
+  forgetRead: '刪除《{title}》的讀完紀錄',
+  forgetReadConfirm: '要刪除《{title}》的讀完紀錄嗎？',
+  forgetReadBody: '它不再計入 {year} 年的閱讀目標與閱讀回顧。',
+  clearGoalsRecords: '讀完後移除的書，讀完紀錄也會一起刪除，不再計入閱讀目標與閱讀回顧。'
 }
 
 export type I18nKey = keyof typeof zh
@@ -1381,7 +1390,16 @@ const en: Record<I18nKey, string> = {
   markedBeforeMany: '{n} books are marked as read before, not counted this year',
   changeToToday: 'Change to today',
   changeAllToToday: 'Change all to today',
-  changeToBefore: 'Change to read before'
+  changeToBefore: 'Change to read before',
+  // finished books that are removed, and their records
+  removeKeepsRecord: 'Your record of finishing it stays, and still counts in {year}.',
+  removeKeepsRecords: 'Your records of those you finished stay, and still count in their years.',
+  removedReadIn: 'Finished and then removed, still counted in {year}',
+  removedRead: 'Finished and then removed, still counted in the year they were finished',
+  forgetRead: 'Delete the record of finishing “{title}”',
+  forgetReadConfirm: 'Delete the record of finishing “{title}”?',
+  forgetReadBody: 'It will no longer count in your reading goal and recap of {year}.',
+  clearGoalsRecords: 'The records of books you finished and then removed go too, and no longer count in your reading goal and recap.'
 }
 
 const dictionaries: Record<Language, Partial<Record<I18nKey, string>>> = { 'zh-TW': zh, 'zh-CN': zhCN, en }

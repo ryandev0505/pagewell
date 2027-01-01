@@ -23,6 +23,7 @@ const api: FolioApi = {
   updateBook: (id, patch) => ipcRenderer.invoke(IPC.updateBook, id, patch),
   markFinished: (ids, as) => ipcRenderer.invoke(IPC.markFinished, ids, as),
   removeBooks: (ids) => ipcRenderer.invoke(IPC.removeBooks, ids),
+  forgetRead: (id) => ipcRenderer.invoke(IPC.forgetRead, id),
   reorderBooks: (ids) => ipcRenderer.invoke(IPC.reorderBooks, ids),
   saveCover: (id, bytes) => ipcRenderer.invoke(IPC.saveCover, id, bytes),
   clearCover: (id) => ipcRenderer.invoke(IPC.clearCover, id),

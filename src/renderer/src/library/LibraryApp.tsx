@@ -14,12 +14,13 @@ import { addBooksViaDialog, importPaths, newCollection, removeBooksWithConfirm, 
 import { BookGrid, BookList } from './BookViews'
 import { EmptyLibrary } from './EmptyLibrary'
 import { EmptyPage } from './EmptyPage'
-import { booksForSection, collectionIdOf, finishedTimeline, kindsIn } from './filter'
+import { booksForSection, collectionIdOf, finishedTimeline, kindsIn, latestFinishedFirst } from './filter'
 import { useOneForm } from './one-form'
 import type { SectionId } from './filter'
 import { HomeView } from './HomeView'
 import { queueMetadataExtraction } from './importer'
 import { LibraryNotices, useLibraryUnavailable } from './LibraryNotices'
+import { RemovedRead } from './RemovedRead'
 import { keepUnchanged, useLibrary } from './library-store'
 import { SearchView } from './SearchView'
 import { SettingsPage } from './SettingsPage'
@@ -40,6 +41,7 @@ function useLibrarySync(): void {
       useAppStore.getState().setSettings(state.settings)
       useLibrary.setState({
         books: state.books,
+        removedRead: state.removedRead,
         collections: state.collections,
         stats: state.stats,
         userName: state.userName,
@@ -49,6 +51,7 @@ function useLibrarySync(): void {
     const offLib = window.folio.onLibraryChanged((state) => {
       useLibrary.setState((s) => ({
         books: keepUnchanged(s.books, state.books),
+        removedRead: state.removedRead,
         collections: state.collections,
         stats: state.stats,
         userName: state.userName,
@@ -130,7 +133,7 @@ export default function LibraryApp(): React.JSX.Element {
   const t = useT()
   const dark = useLibraryDark()
   const settings = useAppStore((s) => s.settings)
-  const { books, collections, section, query, loaded, importing, kind } = useLibrary()
+  const { books, removedRead, collections, section, query, loaded, importing, kind } = useLibrary()
   const [fileDrag, setFileDrag] = useState(false)
   const page = useRef<HTMLDivElement>(null)
 
@@ -323,6 +326,26 @@ export default function LibraryApp(): React.JSX.Element {
     content = <StoreView />
   } else if (emptyLibrary && unavailable) {
     content = <div className="empty-state fill">{unavailable === 'sync' && <p>{t('syncEmptyHint')}</p>}</div>
+  } else if (section === 'finished' && (visible.length || removedRead.length)) {
+    content =
+      settings.libraryView === 'list' ? (
+        <>
+          {visible.length > 0 && <BookList books={visible} lang={settings.language} />}
+          <RemovedRead books={[...removedRead].sort(latestFinishedFirst)} />
+        </>
+      ) : (
+        <div className="timeline">
+          {finishedTimeline(visible, removedRead).map((group) => (
+            <section key={group.year} className="section timeline-year">
+              <div className="section-header">
+                <h2>{group.year ?? t('readBefore')}</h2>
+              </div>
+              {group.books.length > 0 && <BookGrid books={group.books} sort={sort} reorderable={false} finishedShelf />}
+              <RemovedRead books={group.removed} year={group.year} />
+            </section>
+          ))}
+        </div>
+      )
   } else if (emptyLibrary) {
     content = <EmptyLibrary />
   } else if (isHome) {
@@ -337,19 +360,6 @@ export default function LibraryApp(): React.JSX.Element {
     )
   } else if (settings.libraryView === 'list') {
     content = <BookList books={visible} lang={settings.language} />
-  } else if (section === 'finished' && !query) {
-    content = (
-      <div className="timeline">
-        {finishedTimeline(visible).map((group) => (
-          <section key={group.year} className="section timeline-year">
-            <div className="section-header">
-              <h2>{group.year ?? t('readBefore')}</h2>
-            </div>
-            <BookGrid books={group.books} sort={sort} reorderable={false} finishedShelf />
-          </section>
-        ))}
-      </div>
-    )
   } else {
     content = <BookGrid books={visible} sort={sort} reorderable={reorderable} />
   }

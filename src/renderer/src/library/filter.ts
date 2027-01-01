@@ -1,4 +1,4 @@
-import type { BookRecord, Collection, LibrarySort } from '@shared/types'
+import type { BookRecord, Collection, LibrarySort, ReadBook } from '@shared/types'
 import { partsInDigits } from '@shared/natural-order'
 import { albumsTogether } from '../lib/albums'
 import { FOUND, Findable, findable, lookFor } from '../lib/search-match'
@@ -134,21 +134,28 @@ export function homeShelves(books: BookRecord[]): HomeShelves {
   return { continueReading, wantToRead, recentlyAdded, finished }
 }
 
+export interface FinishedYear {
+  year: number | null
+  books: BookRecord[]
+  /** finished that year, and removed since */
+  removed: ReadBook[]
+}
+
+export const latestFinishedFirst = (a: ReadBook, b: ReadBook): number => (b.finishedAt ?? 0) - (a.finishedAt ?? 0)
+
 /**
- * Finished books grouped by the year they were finished (newest first), and at the foot those
- * read before they were added, which have no year.
+ * Finished books grouped by the year they were finished (newest first), with those removed since,
+ * and at the foot those read before they were added, which have no year.
  */
-export function finishedTimeline(books: BookRecord[]): { year: number | null; books: BookRecord[] }[] {
-  const groups = new Map<number | null, BookRecord[]>()
-  for (const b of books) {
-    const year = b.finishedAt ? new Date(b.finishedAt).getFullYear() : null
-    const list = groups.get(year) ?? []
-    list.push(b)
-    groups.set(year, list)
-  }
-  return [...groups.entries()]
-    .sort((a, b) => (b[0] ?? 0) - (a[0] ?? 0))
-    .map(([year, list]) => ({ year, books: list.sort((a, b) => (b.finishedAt ?? 0) - (a.finishedAt ?? 0)) }))
+export function finishedTimeline(books: BookRecord[], removed: ReadBook[] = []): FinishedYear[] {
+  const yearOf = ({ finishedAt }: ReadBook): number | null => (finishedAt ? new Date(finishedAt).getFullYear() : null)
+  return [...new Set([...books, ...removed].map(yearOf))]
+    .sort((a, b) => (b ?? 0) - (a ?? 0))
+    .map((year) => ({
+      year,
+      books: books.filter((b) => yearOf(b) === year).sort(latestFinishedFirst),
+      removed: removed.filter((b) => yearOf(b) === year).sort(latestFinishedFirst)
+    }))
 }
 
 export type LastReadDay = { key: 'today' } | { key: 'yesterday' } | { key: 'daysAgo'; n: number } | { key: 'date'; date: number }
