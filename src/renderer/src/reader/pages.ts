@@ -316,3 +316,17 @@ export class ReadingPace {
     return seconds === undefined ? undefined : Math.max(1, Math.round((pages * seconds) / 60))
   }
 }
+
+/** Left with less of its text read than this, a book tells too little of how far the rest goes. */
+const TELLS_ENOUGH = 0.02
+
+/**
+ * How far a book is read where `now` of its text is through, from how far it `was` where it was left,
+ * with `then` of it through. A book that goes on past its story is read at the story's end: so its
+ * progress runs ahead of its text, never behind. (At the place itself it is what it was: that is
+ * told of the page's first letter, and the place can be further down the page.)
+ */
+export function progressReckoned(was: number, then: number, now: number): number | undefined {
+  if (now === then) return was
+  return then < TELLS_ENOUGH ? undefined : Math.min(1, now * Math.max(1, was / then))
+}

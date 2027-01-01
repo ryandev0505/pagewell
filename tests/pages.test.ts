@@ -7,6 +7,7 @@ import {
   PAGE_COUNT_LAYOUTS,
   PageEstimator,
   paginationKey,
+  progressReckoned,
   ReadingPace,
   rememberedPageCounts,
   rememberPageCounts,
@@ -244,6 +245,26 @@ describe('page counts kept with the book', () => {
     expect(est.complete).toBe(false)
     est.measure(1, 1)
     expect(est.complete).toBe(true)
+  })
+})
+
+describe('progress reckoned before the end of the story is known', () => {
+  it('is in proportion to what it was where the book was left', () => {
+    // (the story ends at 80% of the text: half of that is 62.5% of the story)
+    expect(progressReckoned(0.5, 0.4, 0.5)).toBeCloseTo(0.625)
+    expect(progressReckoned(0.5, 0.4, 0.2)).toBeCloseTo(0.25)
+    expect(progressReckoned(0.5, 0.4, 0.9)).toBe(1)
+  })
+
+  it('is what it was at the place itself, which can be further down its page', () => {
+    expect(progressReckoned(0.4321, 0.433, 0.433)).toBe(0.4321)
+    // ...and from there never less than the share of the text
+    expect(progressReckoned(0.4321, 0.433, 0.8)).toBe(0.8)
+  })
+
+  it('is not told from a place near the start: a page more or less is a third of it', () => {
+    expect(progressReckoned(0.0018, 0.0027, 0.8)).toBeUndefined()
+    expect(progressReckoned(0.0018, 0.0027, 0.0027)).toBe(0.0018)
   })
 })
 
