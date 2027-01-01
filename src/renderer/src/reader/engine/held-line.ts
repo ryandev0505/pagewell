@@ -59,7 +59,8 @@ function topOfView(container: HTMLElement, chapters: ScrolledChapter[]): Top | u
         if (!letter || !drawn?.height || frame.top + drawn.bottom <= page.top + 1) continue
         const top: Top = () => {
           const now = iframe.isConnected && letter.startContainer.isConnected ? letter.getBoundingClientRect() : undefined
-          return now?.height ? iframe.getBoundingClientRect().top + now.top : undefined
+          // (by its middle, that of its line: a font that comes in late can have taller letters)
+          return now?.height ? iframe.getBoundingClientRect().top + now.top + now.height / 2 : undefined
         }
         if (frame.top + drawn.top >= page.top - 1) return top
         other ??= top

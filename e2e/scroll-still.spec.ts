@@ -361,4 +361,25 @@ test.describe.serial('The scrolling view', () => {
     expect(Math.abs((await begins()) - before - 100)).toBeLessThan(2)
     await reader.close()
   })
+  // (the box of a letter is as high as its font's letters can be, whatever line it is in)
+  test('a font that comes in late leaves the lines where they are', async () => {
+    const reader = await open('A Vertical Chapter')
+    await jump(reader, 1)
+    await reader.evaluate(() => (window as any).__folioReader.getEngine().scrollBy(400))
+    await reader.waitForTimeout(1000)
+    const moved = await reader.evaluate(async () => {
+      const { manager } = (window as any).__folioReader.getEngine().rendition
+      const doc: Document = manager.views.all().find((v: any) => v.section.index === 1).contents.document
+      const begins = (): number => doc.querySelector('p')!.getBoundingClientRect().top - manager.container.scrollTop
+      const before = begins()
+      const style = doc.createElement('style')
+      style.textContent = `@font-face { font-family: Tall; src: local('Arial'); ascent-override: 180%; descent-override: 20% }
+        p { font-family: Tall !important } p:last-of-type { padding-bottom: 10px }`
+      doc.head.append(style)
+      await new Promise((done) => setTimeout(done, 1000))
+      return Math.abs(begins() - before)
+    })
+    expect(moved).toBeLessThan(1)
+    await reader.close()
+  })
 })
