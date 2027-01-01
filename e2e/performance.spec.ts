@@ -253,7 +253,7 @@ test.describe.serial('Pagewell background work', () => {
       const w = window as any
       const engine = w.__folioReader.getEngine()
       const doc = (): Document => engine.rendition.getContents()[0].document
-      const chinese = (of: Document): FontFace[] => [...of.fonts].filter((face) => /Noto Serif TC/.test(face.family))
+      const chinese = (of: Document): FontFace[] => [...of.fonts].filter((face) => /Noto Serif TC"?$/.test(face.family))
       const first = doc()
       const faces = chinese(first)
       const sections = engine.book.spine.spineItems

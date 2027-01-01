@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'fs'
 import { join } from 'path'
 import { brotliDecompressSync } from 'zlib'
 import { describe, expect, it } from 'vitest'
-import { partedAt, regularFaces, regularOf } from '../scripts/regular-faces.mjs'
+import { blankFace, partedAt, regularFaces, regularOf } from '../scripts/regular-faces.mjs'
 
 const ROOT = join(__dirname, '..')
 const json = (...path: string[]): any => JSON.parse(readFileSync(join(ROOT, ...path), 'utf8')) // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -35,12 +35,15 @@ describe('the regular weight of a variable font, as fonts of its own', () => {
     expect(() => partedAt(RULE.replace('200 900', '700'), true)).toThrow('no weight 400')
   })
 
-  it('has a rule for each font', () => {
-    const made = { faces: [{ file: 'x-han-400.ttf', unicodeRange: 'U+4E00-4E0A, U+5B57' }, { file: 'x-90-400-normal.woff2', unicodeRange: 'U+3002' }] }
+  it('has a rule for each font, and one for the blanks that stand in for its characters', () => {
+    const made = { blank: 'x-blank.woff2', faces: [{ file: 'x-han-400.ttf', unicodeRange: 'U+4E00-4E0A, U+5B57' }, { file: 'x-90-400-normal.woff2', unicodeRange: 'U+3002' }] }
     const rules = regularFaces('Folio X', 'x-400', made)
     expect(of(rules, 'src')).toEqual(["url(x-400/x-han-400.ttf) format('truetype')", "url(x-400/x-90-400-normal.woff2) format('woff2')"])
     expect(of(rules, 'font-weight')).toEqual(['400', '400'])
     expect(of(rules, 'unicode-range')).toEqual(['U+4E00-4E0A, U+5B57', 'U+3002'])
+    // the blanks are for the characters alone, at every weight
+    const blank = [blankFace('Folio X', 'x-400', made)]
+    expect([of(blank, 'font-family'), of(blank, 'font-weight'), of(blank, 'unicode-range')]).toEqual([["'Folio X Blank'"], ['200 900'], ['U+4E00-4E0A, U+5B57']])
     expect(() => regularFaces('Folio X', 'x-400', { faces: [{ file: '../x.ttf', unicodeRange: 'U+3002' }] })).toThrow('unexpected entry')
     expect(() => regularFaces('Folio X', 'x-400', { faces: [{ file: 'x.ttf', unicodeRange: 'U+3002; }' }] })).toThrow('unexpected entry')
   })
@@ -53,7 +56,7 @@ describe('the regular weight of a variable font, as fonts of its own', () => {
       const made = regularOf(manifest, dir, version)
       expect(() => regularOf(manifest, dir, 'v0')).toThrow('run scripts/make-regular-serif.py')
       const [han, ...others] = made.faces as { file: string; unicodeRange: string }[]
-      expect(readdirSync(join(ROOT, 'build', 'fonts', `${dir}-400`)).sort()).toEqual([`${han.file}.br`, ...others.map((face) => face.file)].sort())
+      expect(readdirSync(join(ROOT, 'build', 'fonts', `${dir}-400`)).sort()).toEqual([made.blank, `${han.file}.br`, ...others.map((face) => face.file)].sort())
       // a font that is read as it is
       expect(brotliDecompressSync(readFileSync(join(ROOT, 'build', 'fonts', `${dir}-400`, `${han.file}.br`))).readUInt32BE(0)).toBe(0x00010000)
       // no character is in two of them, and each is one of the package's
