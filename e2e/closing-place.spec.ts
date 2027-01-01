@@ -359,6 +359,65 @@ test.describe('The place saved as a window closes', () => {
     expect(onDisk(id).annotations.map((a: { id: string }) => a.id)).toEqual(['last'])
   })
 
+  // How far a book is read hangs on where its story ends, which is looked for as it opens. Where it was
+  // gone to meanwhile was told only after that, and never if the window was closed before.
+  test('a book closed before it is known where its story ends is kept at the place gone to, and is finished at its end', async () => {
+    const id = await bookId('Wonderland')
+    const first = await open('Wonderland')
+    await first.evaluate(() => (window as any).__folioReader.getEngine().goToProgress(0.42))
+    const left = await turn(first, 'ArrowRight')
+    const pages: Place[] = []
+    for (let i = 0; i < 3; i++) pages.push(await turn(first, 'ArrowRight'))
+    await closeWindow(first, id)
+    // from now on the end of the story is never found
+    await ctx.app.context().addInitScript(() => {
+      if (!localStorage.getItem('endNotFound')) return
+      const wait = setInterval(() => {
+        const engine = (window as any).__folioReader?.getEngine()
+        if (!engine) return
+        clearInterval(wait)
+        engine.locateStoryEnd = () => new Promise(() => undefined)
+      }, 1)
+    })
+    await ctx.library.evaluate(() => localStorage.setItem('endNotFound', '1'))
+    const finished = (): Promise<boolean> => ctx.library.evaluate(async (book) => !!(await window.folio.getLibrary()).books.find((b) => b.id === book)!.finished, id)
+    const again = async (): Promise<Page> => {
+      await ctx.library.evaluate(([book, place]) => window.folio.saveBookData(book, place), [id, left] as const)
+      await ctx.library.evaluate((book) => window.folio.updateBook(book, { finished: false }), id)
+      const reader = await openReader(ctx.app, ctx.library, 'Wonderland')
+      await reader.waitForFunction(() => (window as any).__folioReader?.useReader.getState().status === 'ready')
+      return reader
+    }
+    try {
+      const turned = await again()
+      for (const { location } of pages) {
+        await turned.keyboard.press('ArrowRight')
+        await turned.waitForFunction((cfi) => (window as any).__folioReader.getEngine().location?.start.cfi === cfi, location)
+      }
+      const named = await turned.evaluate(() => document.querySelector('.footer-count')?.textContent)
+      await closeWindow(turned, id)
+      const { location, progress } = await kept(id)
+      expect(location).toBe(pages[2].location)
+      expect(progress).toBeCloseTo(pages[2].progress, 6)
+      // (no number was named for it that could be another a moment later)
+      expect(named).toBe('')
+
+      const ended = await again()
+      await ended.keyboard.press('End')
+      await ended.waitForFunction(() => (window as any).__folioReader.getEngine().rendition.location?.atEnd)
+      await ended.waitForTimeout(300)
+      expect(await ended.evaluate(() => (window as any).__folioReader.useReader.getState().jump?.back?.location), 'the way back').toBe(left.location)
+      await closeWindow(ended, id)
+      expect(await finished()).toBe(true)
+      expect((await kept(id)).progress).toBe(1)
+    } finally {
+      await ctx.library.evaluate((book) => {
+        localStorage.removeItem('endNotFound')
+        return window.folio.updateBook(book, { finished: false })
+      }, id)
+    }
+  })
+
   test.describe('a note being typed', () => {
     const highlight = (id: string, more: Record<string, unknown> = {}): any => ({ id, color: 'yellow', cfi: 'epubcfi(/6/4!/4/2,/1:0,/1:4)', text: id, createdAt: 1, updatedAt: 1, ...more })
     const notes = (id: string): Record<string, string | undefined> => Object.fromEntries((onDisk(id).annotations ?? []).map((a: any) => [a.id, a.note]))

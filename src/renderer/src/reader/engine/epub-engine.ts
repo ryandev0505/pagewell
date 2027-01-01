@@ -111,8 +111,8 @@ const NOTCHES_APART_MS = 300
 const APPLY_LIMIT_MS = 10_000
 /** How often what is counted so far is saved, so a window closed halfway resumes from it. */
 const PAGE_COUNTS_SAVE_MS = 10_000
-/** How long it may take to find where a book's story ends, as it opens, before its place is told all the same. */
-const STORY_END_LIMIT_MS = 3000
+/** How long it may take to find where a book's story ends, as it opens, before its page numbers are told all the same. */
+const STORY_END_LIMIT_MS = 10_000
 const XML_NS = 'http://www.w3.org/XML/1998/namespace'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -167,6 +167,8 @@ export interface EpubEngineOptions {
   settings: EngineSettings
   theme: ThemeColors
   initialLocation?: string
+  /** how far the book was read there */
+  initialProgress?: number
   cachedLocations?: string
   /** the book's pages counted in the layouts it was read in before (BookData.pageCounts) */
   cachedPageCounts?: PageCounts[]
@@ -306,8 +308,8 @@ export class EpubEngine implements ReaderEngine {
    * after its last character, and how far into the book that is, once the book is measured.
    */
   private storyEnd: { index: number; cfi: string; share?: number } | null = null
-  /** whether where the book is is told: not at first, as it opens (tellPlaces) */
-  private telling = false
+  /** it is still looked for, as the book opens */
+  private seekingEnd = true
   /** the book's pages counted in the layouts it was read in (BookData.pageCounts), newest first */
   private pageCounts: PageCounts[]
   /** the counts taken from those for the layout in use, to check them against the chapters shown */
@@ -422,7 +424,7 @@ export class EpubEngine implements ReaderEngine {
     await this.createRendition(this.placeFor(this.opts.initialLocation) ?? (await this.startOfText()))
     for (const section of this.readFirst ?? []) if (!this.onPage(section.index)) section.unload()
     this.readFirst = null
-    void this.tellPlaces()
+    void this.seekStoryEnd()
     // (these read whole chapters, for which the first page would wait)
     void this.firstPage().then(() => {
       if (this.destroyed) return
@@ -554,7 +556,6 @@ export class EpubEngine implements ReaderEngine {
         const range = (last.ownerDocument ?? doc).createRange()
         range.setStart(last, last.data.trimEnd().length)
         this.storyEnd = { index: section.index, cfi: section.cfiFromRange(range) }
-        this.emitRelocation()
         return
       }
     } catch {
@@ -565,14 +566,32 @@ export class EpubEngine implements ReaderEngine {
   }
 
   /**
-   * Tells where the book is from now on: once it is known where its story ends, on which the number
-   * of its pages and how far it is read hang. (Told before, a book opened at 49%, a moment later at
-   * 76%, and the library kept the one or the other.) The page itself is shown meanwhile.
+   * Finds where the story ends as the book opens. On that hang the number of its pages and how far it
+   * is read: a book left at 76% was told of at 49%, a moment later at 76%, and the library kept the one
+   * or the other. Until it is known, or takes too long, the page numbers are not told, and how far it
+   * is read is reckoned; where the book is is told and kept as ever.
    */
-  private async tellPlaces(): Promise<void> {
-    await Promise.race([this.locateStoryEnd(), new Promise((late) => setTimeout(late, STORY_END_LIMIT_MS))])
-    this.telling = true
-    this.emitRelocation()
+  private async seekStoryEnd(): Promise<void> {
+    const tell = (): void => {
+      this.seekingEnd = false
+      this.emitRelocation()
+    }
+    const late = setTimeout(tell, STORY_END_LIMIT_MS)
+    await this.locateStoryEnd()
+    clearTimeout(late)
+    tell()
+  }
+
+  /**
+   * How far the book is read, while it isn't known where its story ends: as far as it was where it was
+   * left, and on or back from there by its text. Undefined where it was left at its very beginning,
+   * which tells nothing, and once the end is known.
+   */
+  private reckoned(place: string): number | undefined {
+    const { initialLocation: left, initialProgress: was } = this.opts
+    if (!this.seekingEnd || this.opts.fixedLayout || !was || !left || !this.locationsReady || !this.cfiHelper.isCfiString(left)) return undefined
+    const [then, now] = [left, place].map((cfi) => this.book.locations.percentageFromCfi(cfi) ?? 0)
+    return then ? Math.min(1, was * (now / then)) : undefined
   }
 
   /** Whether the pages in view reach the end of the story (locateStoryEnd). */
@@ -1324,7 +1343,7 @@ export class EpubEngine implements ReaderEngine {
     const named = this.cfiHelper.isCfiString(target) ? (cfiOfLetter(target) ?? target) : this.flatToc.find(({ item }) => item.target === target)?.cfi
     // (a chapter that isn't laid out yet has no letter to name: its body, which begins with the first)
     const place = this.placeShown(target) ?? named ?? `epubcfi(${section.cfiBase}!/4)`
-    return { place, progress: this.progressAt(place, section.index) }
+    return { place, progress: this.reckoned(place) ?? this.progressAt(place, section.index) }
   }
 
   /** The reader's place once pages have come into view: the one they had, or where these begin. */
@@ -1735,7 +1754,9 @@ export class EpubEngine implements ReaderEngine {
     const { page: pageOf, total: pagesOf } = loc.start.displayed
     const storyEnded = this.storyEnded(loc)
     const end = this.storyEnd
-    const progress = loc.atEnd || storyEnded ? 1 : this.progressAt(loc.start.cfi, loc.start.index, pagesOf ? (pageOf - 1) / pagesOf : 0)
+    const seeking = this.seekingEnd && !this.opts.fixedLayout
+    const progress =
+      loc.atEnd || storyEnded ? 1 : (this.reckoned(this.placeOr(loc)) ?? this.progressAt(loc.start.cfi, loc.start.index, pagesOf ? (pageOf - 1) / pagesOf : 0))
     // Turning pages, the spread is in the chapter whose heading is on it, if one starts
     // there (Project Gutenberg's longer books run chapters on in one file); scrolling, the
     // chapter at the top. A page before the first chapter that shows its heading is in it.
@@ -1747,7 +1768,7 @@ export class EpubEngine implements ReaderEngine {
       location: loc.start.cfi,
       place: this.placeOr(loc),
       progress,
-      progressGuessed: !this.locationsReady && !this.opts.fixedLayout && !loc.atEnd && !storyEnded,
+      progressGuessed: (seeking || (!this.locationsReady && !this.opts.fixedLayout)) && !loc.atEnd && !storyEnded,
       chapterId: chapter?.item.id,
       chapterLabel: chapter?.item.label,
       atStart: !!loc.atStart,
@@ -1826,7 +1847,8 @@ export class EpubEngine implements ReaderEngine {
           const storyPages = storyEnded ? shown : this.pageAt(end.index, end.cfi)
           if (storyPages !== undefined && shown <= storyPages) total = storyPages
         }
-        relocation.totalPages = Math.max(total, shown)
+        if (seeking) relocation.pageGuessed = true
+        else relocation.totalPages = Math.max(total, shown)
         // counted: every section measured, or the count for this layout done (a section that
         // won't render is passed over, and isn't waited for)
         relocation.pagesCounted = this.estimator.complete || (this.paginator?.key === key && this.paginator.done) || this.countDone === key
@@ -1856,7 +1878,7 @@ export class EpubEngine implements ReaderEngine {
       this.readerMovesUntil = Date.now() + READER_MOVE_MS
       return
     }
-    if (this.telling) this.opts.events.onRelocate(relocation)
+    this.opts.events.onRelocate(relocation)
     // (between two notches of the wheel the page rests, and is told of, but is still the reader's)
     if (!this.readerMoves) this.readerMovesUntil = this.scrolledAt + NOTCHES_APART_MS
   }
@@ -1983,7 +2005,7 @@ export class EpubEngine implements ReaderEngine {
       const place = this.wentThrough
       if (place && !this.goingThrough && !this.destroyed) {
         this.wentThrough = null
-        if (this.telling) this.opts.events.onRelocate(place)
+        this.opts.events.onRelocate(place)
         this.readerMovesUntil = 0
       }
     }

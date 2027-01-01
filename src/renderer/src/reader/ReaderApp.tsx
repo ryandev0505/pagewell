@@ -958,6 +958,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
           settings: readerSettings,
           theme: th,
           initialLocation: kept ?? textStart,
+          initialProgress: data.progress,
           // locations taken on an older version of the chapter markup are generated again
           cachedLocations: data.locationsVersion === LOCATIONS_VERSION ? data.locations : undefined,
           cachedPageCounts: data.pageCounts,

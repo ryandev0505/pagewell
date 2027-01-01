@@ -17,8 +17,9 @@ async function waitReady(page: Page): Promise<void> {
   }, null, { timeout: 60_000 })
 }
 
-/** The state of the background page count when the reader became ready, and the pages it showed. */
+/** The state of the background page count when the reader became ready, and the pages it showed (a moment later: once it is known where the story ends). */
 async function countState(page: Page): Promise<{ complete: boolean; done: boolean; total: number }> {
+  await page.waitForFunction(() => (window as any).__folioReader.useReader.getState().relocation.totalPages !== undefined)
   return page.evaluate(() => {
     const w = window as any
     const engine = w.__folioReader.getEngine()
@@ -463,7 +464,7 @@ test.describe.serial('Pagewell reading progress', () => {
           }
         })
       })
-      const told = (page: Page): Promise<unknown[]> => page.evaluate(() => (window as any).__told)
+      const told = (page: Page): Promise<[number, number | undefined, boolean][]> => page.evaluate(() => (window as any).__told)
       for (const [i, file] of ['alice.azw3', 'alice.epub'].entries()) {
         await importFixtures(ctx.library, [file])
         const id = await ctx.library.evaluate(async (ending) => (await window.folio.getLibrary()).books.find((b) => b.originalPath?.endsWith(ending))!.id, file)
@@ -476,12 +477,15 @@ test.describe.serial('Pagewell reading progress', () => {
         await first.evaluate(() => (window as any).__folioReader.getEngine().goToProgress(0.42))
         await turnPages(first, 2)
         await first.waitForFunction(() => (window as any).__folioReader.useReader.getState().relocation.pagesCounted, null, { timeout: 60_000 })
-        const left = (await told(first)).at(-1)
+        const left = (await told(first)).at(-1)!
         await closeReader(first)
         if (!i) await slowWindows(ctx.app, 4)
         const again = await open()
         await again.waitForTimeout(2500)
-        for (const place of await told(again)) expect(place, file).toEqual(left)
+        const places = await told(again)
+        // (the number of its pages not before it is known, and no other)
+        for (const [progress, pages] of places) expect([progress, pages ?? left[1]], file).toEqual(left.slice(0, 2))
+        expect(places.at(-1), file).toEqual(left)
         await closeReader(again)
       }
     } finally {
