@@ -386,6 +386,33 @@ test.describe.serial('The scrolling view', () => {
     expect(Math.abs((await begins()) - before - 100)).toBeLessThan(2)
     await reader.close()
   })
+  // (a key's scroll is told of a moment after it: a chapter that changed in between had the line read
+  // past taken for the one still at the top, and held it from then on)
+  test('after a key, the line held is the one now at the top', async () => {
+    const reader = await open('A Vertical Chapter')
+    await jump(reader, 1)
+    await reader.evaluate(() => (window as any).__folioReader.getEngine().scrollBy(100))
+    await reader.waitForTimeout(1000)
+    const change = (by: number, paragraph: number): Promise<void> =>
+      reader.evaluate(
+        ([by, paragraph]) => {
+          const { manager } = (window as any).__folioReader.getEngine().rendition
+          const view = manager.views.all().find((v: any) => v.section.index === 1)
+          manager.container.scrollTop += by
+          view.contents.document.querySelectorAll('p')[paragraph].style.paddingBottom = '300px'
+          view.expand()
+        },
+        [by, paragraph]
+      )
+    await change(500, 9)
+    await reader.waitForTimeout(500)
+    await moved(reader)
+    await change(0, 1)
+    await reader.waitForTimeout(500)
+    expect(await moved(reader)).toMatchObject({ up: [], down: [] })
+    await reader.close()
+  })
+
   // (the box of a letter is as high as its font's letters can be, whatever line it is in)
   test('a font that comes in late leaves the lines where they are', async () => {
     const reader = await open('A Vertical Chapter')

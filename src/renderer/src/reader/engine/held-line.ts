@@ -20,6 +20,8 @@ export interface HeldLine {
   at: number
   /** how far down the view was scrolled then, by the reader or to hold the line */
   scrollTop: number
+  /** the reader has scrolled on since it was noted */
+  passed?: boolean
 }
 
 /** How far apart the points of the view are that a line is looked for at: less than a line is high. */
@@ -101,8 +103,9 @@ export function holdLine(line: HeldLine, container: HTMLElement, scrollBy: (by: 
   const now = container.scrollTop
   const at = top - container.getBoundingClientRect().top + now
   // (what the reader has scrolled meanwhile stands)
-  const from = isWhereLeft(container, line.scrollTop) ? line.scrollTop : now
-  const by = from + at - line.at - now
+  const left = isWhereLeft(container, line.scrollTop)
+  if (!left) line.passed = true
+  const by = (left ? line.scrollTop : now) + at - line.at - now
   // (less than a pixel isn't scrolled by, and waits until it has come to one)
   if (Math.abs(by) >= 1) {
     scrollBy(by)
