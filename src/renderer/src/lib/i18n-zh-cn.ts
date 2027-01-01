@@ -346,6 +346,7 @@ export const zhCN: Record<Exclude<I18nKey, ChineseDictionaryKey>, string> = {
   returnTo: '回到第 {n} 页',
   bookNote: '注释',
   goToNote: '前往注释',
+  backToNote: '回到注释',
   goToPage: '前往第 {n} 页',
   addedToFinished: '已加入“已读完”',
   editFinishedDate: '编辑读完日期…',

@@ -1,7 +1,8 @@
 import { expect, Page, test } from '@playwright/test'
-import { existsSync, mkdtempSync, readdirSync } from 'fs'
+import { existsSync, mkdtempSync, readdirSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
+import JSZip from 'jszip'
 import { buildFixture, type Release, serveRelease, writeReleaseFile } from './dictionary-fixture'
 import { importFixtures, launchApp, Launched, openReader, selectWords } from './launch'
 
@@ -58,6 +59,21 @@ async function select(page: Page, phrase: string, part = phrase): Promise<void> 
     { phrase, part }
   )
   expect(told).toBe(part)
+}
+
+/** A Chinese book with two notes, one in Chinese and one in English, at the foot of its chapter. */
+async function notedBook(): Promise<string> {
+  const mark = (n: number): string => `<a id="m${n}" epub:type="noteref" href="#n${n}"><sup>${n}</sup></a>`
+  const text = `<p>覆載群生仰至仁。${mark(1)}今夫天下之人牧，未有不嗜殺人者也。${mark(2)}如有不嗜殺人者，則天下之民皆引領而望之矣。</p>`
+  const notes = `<aside epub:type="footnote" id="n1"><p>使萬物生長，故曰發明萬物皆成善。</p></aside><aside epub:type="footnote" id="n2"><p>Here it is a look, the countenance of a king who listens.</p></aside>`
+  const zip = new JSZip()
+  zip.file('mimetype', 'application/epub+zip', { compression: 'STORE' })
+  zip.file('META-INF/container.xml', '<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="b.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
+  zip.file('b.opf', '<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">noted</dc:identifier><dc:title>有註釋的書</dc:title><dc:language>zh-TW</dc:language></metadata><manifest><item id="c" href="c.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c"/></spine></package>')
+  zip.file('c.xhtml', `<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>一</title></head><body><h2>第一章</h2>${text}${'<p>如有不嗜殺人者，則天下之民皆引領而望之矣。</p>'.repeat(30)}${notes}</body></html>`)
+  const path = join(mkdtempSync(join(tmpdir(), 'pagewell-noted-')), 'noted.epub')
+  writeFileSync(path, await zip.generateAsync({ type: 'nodebuffer', mimeType: 'application/epub+zip' }))
+  return path
 }
 
 const command = (page: Page) => page.locator('.sel-actions button', { hasText: /^(查字典|查词典|Look up)$/ })
@@ -396,6 +412,99 @@ test.describe.serial('Looking a word up (1.10)', () => {
     expect(await page.locator('.dict-entry > div').evaluateAll((els) => els.map((el) => el.className))).toEqual(['dict-definitions', 'dict-glosses'])
     await page.close()
     await ctx.library.evaluate(() => window.folio.updateSettings({ language: 'zh-TW' }))
+  })
+
+  test('looks up the words of a note in the note’s place, and goes back to it', async () => {
+    await ctx.library.evaluate(async (path) => window.folio.importFiles([path]), await notedBook())
+    await expect.poll(() => ctx.library.evaluate(async () => (await window.folio.getLibrary()).books.every((b) => b.metadataReady))).toBe(true)
+    let page = await open(ctx, '有註釋的書')
+    const note = page.locator('.book-note')
+    const entry = page.locator('.dict')
+    const menu = page.locator('.note-words button')
+    /** Opens a note and double-clicks a word of it. */
+    const choose = async (n: number, word: string): Promise<void> => {
+      await page.frameLocator('.reader-viewport iframe').locator(`#m${n}`).click()
+      await expect(page.locator('.book-note')).toBeVisible()
+      await chooseIn(word)
+    }
+    const chooseIn = async (word: string, button: 'left' | 'right' = 'left'): Promise<void> => {
+      await page.locator('.book-note').evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+      const at = await page.evaluate((word) => {
+        const texts = document.createTreeWalker(document.querySelector('.book-note-text')!, NodeFilter.SHOW_TEXT)
+        const text = texts.nextNode() as Text
+        const range = document.createRange()
+        range.setStart(text, text.data.indexOf(word))
+        range.setEnd(text, text.data.indexOf(word) + word.length)
+        const { x, y, width, height } = range.getBoundingClientRect()
+        return { x: x + width / 4, y: y + height / 2 }
+      }, word)
+      if (button === 'left') await page.mouse.dblclick(at.x, at.y)
+      else await page.mouse.click(at.x, at.y, { button })
+      await expect.poll(() => page.evaluate(() => document.getSelection()!.toString().trim())).toBe(word)
+    }
+
+    // by the menu over the word: the entry is beside the mark's line, where the note was
+    await choose(1, '發明')
+    await expect(menu).toHaveText(['查字典', '複製'])
+    await menu.first().click()
+    await expect(page.locator('.dict-body h2')).toHaveText('發明')
+    await expect(note).toBeHidden()
+    expect(await coversWord(page)).toBe(false)
+    // (the sense its line uses is told by the words round it, in the note)
+    await expect(page.locator('.dict-sense.here')).toContainText('發明萬物皆成善')
+    // Esc puts one away at a time: the entry, then the note
+    await page.keyboard.press('Escape')
+    await expect(entry).toHaveCount(0)
+    await expect(note).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(note).toHaveCount(0)
+
+    // by the D key, in English, and back by the button; a press on the page puts both away
+    await choose(2, 'countenance')
+    await page.keyboard.press('d')
+    await expect(page.locator('.dict-body h2')).toHaveText('countenance')
+    await page.locator('.dict-back').click()
+    await expect(note).toBeVisible()
+    await page.keyboard.press('d')
+    await expect(entry).toBeVisible()
+    await page.locator('.reader-viewport iframe').click({ position: { x: 40, y: 500 } })
+    await expect(entry).toHaveCount(0)
+    await expect(note).toHaveCount(0)
+
+    // by a right click; Esc puts that menu away first, then the one over the word
+    await choose(1, '發明')
+    await expect(menu).toHaveCount(2)
+    await chooseIn('發明', 'right')
+    await expect(page.locator('.menu .menu-item')).toHaveText(['查字典', '複製'])
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.menu')).toHaveCount(0)
+    await expect(note).toBeVisible()
+    await chooseIn('發明', 'right')
+    await page.locator('.menu .menu-item').first().click()
+    await expect(page.locator('.dict-body h2')).toHaveText('發明')
+    await page.keyboard.press('Escape')
+    await expect(note).toBeVisible()
+
+    // (not the real clipboard)
+    await page.evaluate(() => (navigator.clipboard.writeText = async (text) => void ((window as any).__copied = text)))
+    await chooseIn('萬物')
+    await menu.last().click()
+    expect(await page.evaluate(() => (window as any).__copied)).toBe('萬物')
+    await expect(note).toBeVisible()
+    await page.close()
+
+    // scrolled, and in vertical lines
+    for (const how of ['scrolled', 'vertical'] as const) {
+      await ctx.library.evaluate((mode) => window.folio.updateSettings({ reader: { scrollMode: mode } } as never), how === 'scrolled' ? 'vertical' : 'paged')
+      page = await open(ctx, '有註釋的書', how === 'vertical' ? { vertical: true } : {})
+      await choose(1, '發明')
+      await page.keyboard.press('d')
+      await expect(page.locator('.dict-body h2'), how).toHaveText('發明')
+      expect(await coversWord(page), how).toBe(false)
+      await page.keyboard.press('Escape')
+      await expect(page.locator('.book-note'), how).toBeVisible()
+      await page.close()
+    }
   })
 
   test('in Simplified Chinese offers the English dictionary alone, and the Chinese one again when the language is changed back', async () => {

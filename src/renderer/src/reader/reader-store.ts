@@ -264,15 +264,20 @@ export const canLookUp = (sel: SelectionInfo): boolean => dictionaryOfSelection(
 
 let lookups = 0
 
-/** Looks the selection up. It stays marked on the page while its entry is open beside it. */
-export function openLookup(sel: SelectionInfo): void {
+/**
+ * Looks the selection up. It stays marked on the page while its entry is open beside it. A word
+ * of the book's note that is open (`inNote`) has its entry in the note's place, and the note waits
+ * behind it.
+ */
+export function openLookup(sel: SelectionInfo, inNote = false): void {
   const dictionary = dictionaryOfSelection(sel)
   if (!dictionary) return
   const { before = '', after = '', rect = sel.clientRect, line = rect, flow = 'horizontal' } = sel.around ?? {}
   const lookup: Lookup = { id: ++lookups, dictionary, text: sel.text, before, after, anchor: { rect, line, flow } }
-  useReader.setState({ lookup, selection: null, activeAnnotation: null, bookNote: null, panel: null })
+  useReader.setState((s) => ({ lookup, selection: null, activeAnnotation: null, bookNote: inNote ? s.bookNote : null, panel: null }))
 }
 
+/** Puts a word's entry away; the note it was looked up in shows again. */
 export function closeLookup(): void {
   engine?.clearSelection()
   useReader.setState({ lookup: null })

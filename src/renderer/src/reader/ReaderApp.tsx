@@ -24,6 +24,7 @@ import { pixelRatio, usePixelRatio } from './pixel-ratio'
 import {
   canLookUp,
   clearJump,
+  closeLookup,
   jumpBack,
   jumpForward,
   getEngine,
@@ -53,6 +54,7 @@ import { placeAtClosing, placeCame, placeMoved, placeOpened, placeShown, placeTo
 import { ReadOnNotice } from './ReadOnNotice'
 import { StoryEnd } from './StoryEnd'
 import { BookNotePopover } from './BookNotePopover'
+import { wordsInNote } from './note-words'
 import { DictionarySlip } from './DictionarySlip'
 import { NoteEditor, SelectionMenu } from './SelectionMenu'
 import { chosenFamilies, lookForFonts, useInstalledFonts } from './installed-fonts'
@@ -452,10 +454,11 @@ function handleKey(e: KeyboardEvent): void {
     case 'd':
     case 'D': {
       // looks up what is selected, with the focus in its entry
-      const { selection } = useReader.getState()
+      const inNote = wordsInNote()
+      const selection = inNote ?? useReader.getState().selection
       if (!selection || !canLookUp(selection)) break
       e.preventDefault()
-      openLookup(selection)
+      openLookup(selection, !!inNote)
       break
     }
     case 'ArrowRight':
@@ -501,7 +504,9 @@ function handleKey(e: KeyboardEvent): void {
       window.folio.toggleFullScreen()
       break
     case 'Escape':
-      if (!closeTransient() && useReader.getState().fullScreen) window.folio.toggleFullScreen()
+      // (the entry of a word of a note's goes first, and then the note)
+      if (useReader.getState().lookup && useReader.getState().bookNote) closeLookup()
+      else if (!closeTransient() && useReader.getState().fullScreen) window.folio.toggleFullScreen()
       break
   }
 }

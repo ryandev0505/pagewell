@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { type ChineseEntry, type ChineseReading, type DictionaryState, type EnglishEntry, type LookupResult, offersDictionary } from '@shared/dictionary'
+import { IconChevronLeft } from '../components/Icons'
 import { Popover } from '../components/Popover'
 import { useAppStore, useT, type Translate } from '../lib/app-store'
 import { formatBytes } from '../lib/data-health'
@@ -290,10 +291,17 @@ function Offer({ state, text }: { state: DictionaryState; text: string }): React
   )
 }
 
+/** A press elsewhere puts away the note the word was looked up in as well. */
+function putAway(): void {
+  closeLookup()
+  useReader.setState({ bookNote: null })
+}
+
 function Slip({ lookup }: { lookup: Lookup }): React.JSX.Element | null {
   const t = useT()
   const language = useAppStore((s) => s.settings.language)
   const state = useDictionaries()?.find((d) => d.id === lookup.dictionary)
+  const inNote = useReader((s) => !!s.bookNote)
   const [picked, setPicked] = useState<string | null>(null)
   const [answer, setAnswer] = useState<Answer | null>(null)
   const [choices, setChoices] = useState<{ words: string[]; none: boolean } | null>(null)
@@ -356,7 +364,8 @@ function Slip({ lookup }: { lookup: Lookup }): React.JSX.Element | null {
   return (
     <Popover
       anchorRect={lookup.anchor.rect}
-      onClose={closeLookup}
+      onClose={putAway}
+      onEscape={closeLookup}
       className="dict"
       place={place}
       label={t('lookUp')}
@@ -371,6 +380,12 @@ function Slip({ lookup }: { lookup: Lookup }): React.JSX.Element | null {
           if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) held.current = false
         }}
       >
+        {inNote && (
+          <button className="dict-back" onClick={closeLookup}>
+            <IconChevronLeft />
+            {t('backToNote')}
+          </button>
+        )}
         {offering && <Offer state={state} text={lookup.text} />}
         {choices && !offering && (
           <Choices
