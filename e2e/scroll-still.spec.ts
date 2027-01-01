@@ -476,6 +476,27 @@ test.describe.serial('The scrolling view', () => {
     await reader.close()
   })
 
+  test('a key held down leaves nothing to be done once it is let go of', async () => {
+    const reader = await open('Sixty Chapters')
+    await jump(reader, 5)
+    for (let i = 0; i < 110; i++) {
+      await reader.keyboard.down('Space')
+      await reader.waitForTimeout(33)
+    }
+    await reader.keyboard.up('Space')
+    const waiting = await reader.evaluate(() => (window as any).__folioReader.getEngine().rendition.manager.q.length())
+    expect(waiting, 'things to be done for the chapters').toBeLessThan(10)
+    await reader.waitForTimeout(150)
+    await moved(reader)
+    await reader.waitForTimeout(1500)
+    expect(await moved(reader), 'the page rests').toEqual({ by: 0, up: [], down: [] })
+    // (told of after all that waited, a place gone to was not the one saved)
+    const told = reader.waitForFunction(() => (window as any).__folioReader.useReader.getState().data.location.startsWith('epubcfi(/6/8!'), null, { timeout: 2000 })
+    await jump(reader, 3)
+    await told
+    await reader.close()
+  })
+
   test('the scroll bar held at its top goes on to the start of the book', async () => {
     const reader = await open('Sixty Chapters')
     await jump(reader, 20)

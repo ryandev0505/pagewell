@@ -657,8 +657,11 @@ interface ScrolledView extends ScrolledChapter {
   show(): void
   destroy(): void
   expand(): void
+  hide(): void
   /** gives a chapter shown the height of what is in it now */
   fit?(): void
+  /** it waits to be let go of */
+  leaving?: boolean
   bounds(measure: boolean): { height: number }
   locationOf(target: unknown): { top: number }
   on(event: 'resized', listener: () => void): void
@@ -666,9 +669,12 @@ interface ScrolledView extends ScrolledChapter {
 
 interface ScrollingManager {
   views: { last(): ScrolledView | undefined; indexOf(view: ScrolledView): number; all(): ScrolledView[] }
-  settings: { axis?: string; direction?: string }
+  settings: { axis?: string; direction?: string; offset?: number }
   container: HTMLElement
   request?: unknown
+  /** what is done for the chapters, one thing a frame */
+  q: { enqueue(task: () => unknown): unknown }
+  trimTimeout?: ReturnType<typeof setTimeout>
   /** where the book was last taken to, until the reader scrolls on */
   goneTo?: GoneTo
   /** ...and from then on the line at the top of the view */
@@ -683,6 +689,10 @@ interface ScrollingManager {
   handleNextPrePaginated(): Promise<unknown>
   append(section: unknown): ScrolledView
   check(...around: unknown[]): Promise<unknown>
+  update(around?: number): Promise<unknown>
+  trim(): Promise<unknown>
+  bounds(): unknown
+  isVisible(view: ScrolledView, before: number, after: number, container?: unknown): boolean
   erase(view: ScrolledView, above?: unknown): void
   fill(): Promise<unknown>
   scrollBy(x: number, y: number, silent: boolean): void
@@ -1148,6 +1158,37 @@ function patchLocationsGenerate(): void {
   }
 }
 
+/**
+ * The scrolling view lets go of each chapter once. ContinuousViewManager asked for it again each
+ * time it looked at the chapters, those let go of long since as well, and does one thing a frame:
+ * under a held key hundreds waited. Chapters came in late, the page moved on for seconds after the
+ * key was let go of, and a place gone to then was told of after all of them.
+ */
+function patchChaptersLetGo(): void {
+  const proto = (ContinuousViewManager as unknown as { prototype: ScrollingManager }).prototype
+  proto.update = async function (this: ScrollingManager, around = this.settings.offset ?? 0) {
+    const container = this.bounds()
+    const coming: Promise<void>[] = []
+    for (const view of this.views.all()) {
+      if (this.isVisible(view, around, around, container)) {
+        if (view.displayed) view.show()
+        else coming.push(view.display(this.request).then(() => view.show(), () => view.hide()))
+        continue
+      }
+      clearTimeout(this.trimTimeout)
+      this.trimTimeout = setTimeout(() => this.q.enqueue(() => this.trim()), 250)
+      if (!view.displayed || view.leaving) continue
+      view.leaving = true
+      this.q.enqueue(() => {
+        view.leaving = false
+        // (the reader can have scrolled back to it by then)
+        if (!this.isVisible(view, around, around)) view.destroy()
+      })
+    }
+    return coming.length ? Promise.all(coming).catch(() => undefined) : undefined
+  }
+}
+
 interface ScrolledPages {
   isPaginated: boolean
   settings: { axis?: string }
@@ -1155,6 +1196,8 @@ interface ScrolledPages {
   container: HTMLElement
   q: { enqueue(task: () => unknown): unknown }
   check(): unknown
+  /** a look at which chapters are to come in waits */
+  looking?: boolean
   scrollBy(x: number, y: number, silent: boolean): void
   next(): unknown
   prev(): unknown
@@ -1163,7 +1206,8 @@ interface ScrolledPages {
 /**
  * A page key in a scrolled book goes on by what the page shows. ContinuousViewManager goes on by
  * the height the book was laid out for, which is more while something stands below the page
- * (LostNotice.tsx): the lines it had made room for were passed over unread.
+ * (LostNotice.tsx): the lines it had made room for were passed over unread. And the chapters to
+ * come in are looked for once, however often the key was pressed meanwhile.
  */
 function patchScrolledPage(): void {
   const proto = (ContinuousViewManager as unknown as { prototype: ScrolledPages }).prototype
@@ -1172,7 +1216,12 @@ function patchScrolledPage(): void {
     proto[way] = function (this: ScrolledPages) {
       if (this.isPaginated || this.settings.axis !== 'vertical' || !this.views.length) return original.call(this)
       this.scrollBy(0, sign * this.container.getBoundingClientRect().height, true)
-      return void this.q.enqueue(() => this.check())
+      if (this.looking) return
+      this.looking = true
+      this.q.enqueue(() => {
+        this.looking = false
+        return this.check()
+      })
     }
   }
 }
@@ -1196,6 +1245,7 @@ export function applyEpubPatches(): void {
   // (after those that change how the page is moved, before the scrolling view's own showing)
   patchLastPlace()
   patchChaptersAbove()
+  patchChaptersLetGo()
   patchScrolledRightToLeft()
   patchVerticalChapterScrolled()
   patchScrolledPage()
