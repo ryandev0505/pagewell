@@ -659,7 +659,7 @@ interface ScrolledView {
 
 interface ScrollingManager {
   views: { last(): ScrolledView | undefined; indexOf(view: ScrolledView): number; all(): ScrolledView[] }
-  settings: { axis?: string }
+  settings: { axis?: string; direction?: string }
   container: HTMLElement
   /** where the book was last taken to, until the reader scrolls on */
   goneTo?: GoneTo
@@ -667,6 +667,7 @@ interface ScrollingManager {
   counter(size: unknown): void
   onScroll(): void
   display(section: { index: number }, target?: unknown): Promise<unknown>
+  check(...around: unknown[]): Promise<unknown>
   erase(view: ScrolledView, above?: unknown): void
   fill(): Promise<unknown>
   scrollBy(x: number, y: number, silent: boolean): void
@@ -688,6 +689,28 @@ function atRest({ container }: ScrollingManager, { scrollTop }: GoneTo): boolean
   if (scrollTop === undefined) return true
   const now = container.scrollTop
   return Math.abs(now - scrollTop) < 1 || (now < scrollTop && now >= container.scrollHeight - container.clientHeight - 1)
+}
+
+/**
+ * A book whose pages turn right to left is scrolled down all the same. ContinuousViewManager took
+ * how far down the page is for how far to the left, and so for above the book's top: each time it
+ * looked it put the chapter before in, up to the first, and never the one after, and nobody could
+ * scroll past the end of the chapter they had opened.
+ */
+function patchScrolledRightToLeft(): void {
+  const proto = (ContinuousViewManager as unknown as { prototype: ScrollingManager }).prototype
+  const { check } = proto
+  proto.check = function (this: ScrollingManager, ...around) {
+    const { settings } = this
+    if (settings.axis !== 'vertical' || settings.direction !== 'rtl') return check.apply(this, around)
+    // (which way the book turns is looked at before this returns)
+    settings.direction = 'ltr'
+    try {
+      return check.apply(this, around)
+    } finally {
+      settings.direction = 'rtl'
+    }
+  }
 }
 
 /**
@@ -1075,6 +1098,7 @@ export function applyEpubPatches(): void {
   // (after those that change how the page is moved, before the scrolling view's own showing)
   patchLastPlace()
   patchChaptersAbove()
+  patchScrolledRightToLeft()
   patchScrolledPage()
   ;(Mapping as unknown as { prototype: { splitTextNodeIntoRanges: typeof splitTextNodeIntoRanges } }).prototype.splitTextNodeIntoRanges =
     splitTextNodeIntoRanges
