@@ -460,7 +460,7 @@ export function layOutText(doc: Document | undefined): void {
 const isHeld = (doc: Document): boolean => doc.body?.style.getPropertyValue('content-visibility') === 'hidden'
 
 /** The next frame, or 100 ms on, whichever comes first: a hidden or minimised window draws no frames. */
-function nextFrameOrSoon(done: () => void): void {
+export function nextFrameOrSoon(done: () => void): void {
   let called = false
   const once = (): void => {
     if (called) return
