@@ -19,6 +19,7 @@ import IframeView from 'epubjs/src/managers/views/iframe'
 import Locations from 'epubjs/src/locations'
 import Mapping from 'epubjs/src/mapping'
 import { Highlight, Underline } from 'marks-pane'
+import { setInHorizontalLines } from '../chinese'
 import { firstDrawn, targetIn } from './chapter-starts'
 import { insertedIn } from './dashes'
 import { rawOffset, SHY, visibleOffset } from './hyphenation'
@@ -714,6 +715,23 @@ function patchScrolledRightToLeft(): void {
 }
 
 /**
+ * A scrolled book runs down, all of it. One chapter that its publisher's style sets in vertical
+ * lines (a poem, a letter, in a book of horizontal ones) had epub.js turn the whole view sideways
+ * when it came into memory: chapters after it came in at the side, the height of those above was
+ * taken off the page's place at every scroll, and its own lines ran off the right edge. It is set
+ * in horizontal lines there, as a whole book in vertical ones is when it is scrolled.
+ */
+function patchVerticalChapterScrolled(): void {
+  const proto = (IframeView as unknown as { prototype: ViewProto }).prototype
+  const { onLoad } = proto
+  proto.onLoad = function (this: ViewProto, event, promise) {
+    onLoad.call(this, event, promise)
+    // (before epub.js, which waits for the promise, asks which way its lines run)
+    if (this.settings.flow === 'scrolled' && this.layout.name !== 'pre-paginated' && this.document) setInHorizontalLines(this.document)
+  }
+}
+
+/**
  * In a scrolled book the page keeps its place when a chapter above it changes height.
  * ContinuousViewManager scrolls on by the change only for a chapter it has put in above, and
  * leaves the rest to the browser's scroll anchoring. But that moves the page for both kinds,
@@ -730,9 +748,6 @@ function patchScrolledRightToLeft(): void {
  * height. A chapter shorter than the view can't be at its top until the next one has come in
  * below; the one put in above it reached into the view for that moment, and as its pictures
  * came it pushed the chapter gone to out of view, thousands of pixels at times.
- *
- * (A book in vertical lines turns pages. A chapter that only its publisher's style sets in them
- * scrolls sideways, where the browser never anchored: that is as epub.js has it.)
  */
 function patchChaptersAbove(): void {
   const proto = (ContinuousViewManager as unknown as { prototype: ScrollingManager }).prototype
@@ -1099,6 +1114,7 @@ export function applyEpubPatches(): void {
   patchLastPlace()
   patchChaptersAbove()
   patchScrolledRightToLeft()
+  patchVerticalChapterScrolled()
   patchScrolledPage()
   ;(Mapping as unknown as { prototype: { splitTextNodeIntoRanges: typeof splitTextNodeIntoRanges } }).prototype.splitTextNodeIntoRanges =
     splitTextNodeIntoRanges

@@ -134,9 +134,21 @@ test.describe.serial('The scrolling view', () => {
     await ctx.library.evaluate(() => window.folio.updateSettings({ reader: { scrollMode: 'vertical' } } as never))
     const hebrew = 'בראשית ברא אלהים את השמים ואת הארץ והארץ היתה תהו ובהו וחשך על פני תהום. '
     await ctx.library.evaluate((paths) => window.folio.importFiles(paths), [
-      await epub('Right to Left', 'he', Array.from({ length: 6 }, (_, c) => ({ body: `<div dir="rtl"><h2>${c}</h2>${paragraphs(c % 2 ? 4 : 16, (i) => `${c}.${i} ${hebrew.repeat(4)}`)}</div>` })), ' page-progression-direction="rtl"')
+      await epub('Right to Left', 'he', Array.from({ length: 6 }, (_, c) => ({ body: `<div dir="rtl"><h2>${c}</h2>${paragraphs(c % 2 ? 4 : 16, (i) => `${c}.${i} ${hebrew.repeat(4)}`)}</div>` })), ' page-progression-direction="rtl"'),
+      await epub(
+        'A Vertical Chapter',
+        'zh-TW',
+        Array.from({ length: 7 }, (_, c) => ({
+          head: c === 2 || c === 4 ? `<style>${c === 2 ? 'html' : 'body'} { writing-mode: vertical-rl }</style>` : '',
+          body: `<h2>第${c}回</h2>${paragraphs(10, (i) => `${c}.${i} ${'話說天下大勢，分久必合，合久必分。周末七國分爭，并入於秦。'.repeat(5)}`)}`
+        }))
+      )
     ])
-    await expect.poll(() => ctx.library.evaluate(async () => (await window.folio.getLibrary()).books.filter((b) => b.metadataReady).length), { timeout: 60_000 }).toBe(1)
+    const books = 2
+    await expect.poll(() => ctx.library.evaluate(async () => (await window.folio.getLibrary()).books.filter((b) => b.metadataReady).length), { timeout: 60_000 }).toBe(books)
+    await ctx.library.evaluate(async () => {
+      for (const book of (await window.folio.getLibrary()).books) await window.folio.saveBookData(book.id, { chinese: { asked: true } } as never)
+    })
   })
 
   test.afterAll(async () => {
@@ -153,6 +165,35 @@ test.describe.serial('The scrolling view', () => {
     expect(top, 'the chapter read on to').toBeGreaterThan(2)
     await wheel(reader, -70)
     expect(await atTop(reader), 'the chapter read back to').toBeLessThan(top)
+    await reader.close()
+  })
+  // One in vertical lines turned the whole view sideways: its own lines ran off the right edge (or
+  // it was one letter high), and the page was thrown back a chapter at each scroll beside it
+  test('a chapter its publisher set in vertical lines is scrolled like the others', async () => {
+    const reader = await open('A Vertical Chapter')
+    await jump(reader, 1)
+    const seen = new Map<number, { height: number; off: number }>()
+    for (let i = 0; i < 12 && (await atTop(reader)) < 5; i++) {
+      await wheel(reader, 12)
+      const chapters = await reader.evaluate(() => {
+        const { manager } = (window as any).__folioReader.getEngine().rendition
+        const { clientWidth, scrollWidth } = manager.container
+        return manager.views
+          .all()
+          .filter((v: any) => v.contents)
+          .map((v: any) => {
+            const lines = Array.from(v.contents.document.querySelectorAll('p') as NodeListOf<Element>).map((p) => p.getBoundingClientRect())
+            return [v.section.index, { height: Math.round(v.element.getBoundingClientRect().height), off: scrollWidth - clientWidth + lines.filter((p) => p.left < 0 || p.right > clientWidth).length }]
+          })
+      })
+      for (const [n, chapter] of chapters) seen.set(n, chapter)
+    }
+    expect(await atTop(reader), 'the chapter read on to').toBeGreaterThanOrEqual(5)
+    for (const n of [2, 4]) {
+      expect(seen.get(n)?.off, `chapter ${n}: off the side`).toBe(0)
+      expect(Math.abs(seen.get(n)!.height - seen.get(3)!.height), `chapter ${n}: as high as the one between`).toBeLessThan(100)
+    }
+    await wheel(reader, -40)
     await reader.close()
   })
 })

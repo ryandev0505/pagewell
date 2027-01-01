@@ -529,6 +529,23 @@ export function horizontalMarkup(xhtml: string): string {
   return withStyle(xhtml, HORIZONTAL_CSS)
 }
 
+/**
+ * The same for a chapter as it has loaded, when it turns out to be in vertical lines: its style
+ * sheets say so of the page, of its body, or of the one block that all of it is in.
+ */
+export function setInHorizontalLines(doc: Document): void {
+  const view = doc.defaultView
+  for (let el: Element | null = doc.documentElement; view && el; ) {
+    if (view.getComputedStyle(el).writingMode.startsWith('vertical')) {
+      const style = doc.createElement('style')
+      style.textContent = HORIZONTAL_CSS
+      doc.head.append(style)
+      return
+    }
+    el = el === doc.documentElement ? doc.body : el.childElementCount === 1 ? el.firstElementChild : null
+  }
+}
+
 function withStyle(xhtml: string, css: string): string {
   const style = `<style>${css}</style>`
   return xhtml.includes('</head>') ? xhtml.replace('</head>', `${style}</head>`) : xhtml.replace(/<body\b/, `${style}<body`)
