@@ -51,23 +51,22 @@ async function open(title: string): Promise<Page> {
 }
 
 /**
- * From now on notes, each time the page is drawn, how far the line has moved that was at the top
- * of the view when it was drawn before.
+ * From now on notes, each time the page is drawn, how far the line has moved that was the first to
+ * begin on it when it was drawn before.
  */
 const watch = (page: Page): Promise<void> =>
   page.evaluate(() => {
     const moves: number[] = ((window as any).__moves = [])
     let line: { frame: Element; range: Range; top: number } | undefined
-    const at = ({ frame, range }: { frame: Element; range: Range }): number | undefined =>
-      frame.isConnected && range.startContainer.isConnected ? frame.getBoundingClientRect().top + range.getBoundingClientRect().top : undefined
-    const drawn = new MessageChannel()
-    drawn.port1.onmessage = () => {
+    const drawn = (): void => {
       const { manager } = (window as any).__folioReader.getEngine().rendition
-      const now = line && at(line)
-      if (now !== undefined && Math.abs(now - line!.top) > 0.5) moves.push(now - line!.top)
+      if (line?.frame.isConnected) {
+        const by = line.frame.getBoundingClientRect().top + line.range.getBoundingClientRect().top - line.top
+        if (Math.abs(by) > 0.5) moves.push(by)
+      }
       line = undefined
       const page = manager.container.getBoundingClientRect()
-      for (let y = page.top + 4; y < page.bottom && !line; y += 12) {
+      for (let y = page.top + 1; y < page.bottom && !line; y += 12) {
         const view = manager.views.all().find((v: any) => v.contents && v.element.getBoundingClientRect().top <= y && v.element.getBoundingClientRect().bottom > y)
         if (!view) continue
         const frame = view.iframe.getBoundingClientRect()
@@ -75,12 +74,17 @@ const watch = (page: Page): Promise<void> =>
         const text = range?.startContainer
         if (!range || !text || text.nodeType !== Node.TEXT_NODE || range.startOffset >= (text as Text).length) continue
         range.setEnd(text, range.startOffset + 1)
-        if (range.getBoundingClientRect().height) line = { frame: view.iframe, range, top: frame.top + range.getBoundingClientRect().top }
+        const box = range.getBoundingClientRect()
+        if (box.height && frame.top + box.top >= page.top - 1) line = { frame: view.iframe, range, top: frame.top + box.top }
       }
     }
-    // (a message sent as a frame begins is heard once it is drawn)
+    // (an observer made anew in each frame is called last of all, just before the page is painted)
     const look = (): void => {
-      drawn.port2.postMessage(0)
+      const last = new ResizeObserver(() => {
+        last.disconnect()
+        drawn()
+      })
+      last.observe(document.documentElement)
       requestAnimationFrame(look)
     }
     look()
@@ -142,9 +146,14 @@ test.describe.serial('The scrolling view', () => {
           head: c === 2 || c === 4 ? `<style>${c === 2 ? 'html' : 'body'} { writing-mode: vertical-rl }</style>` : '',
           body: `<h2>第${c}回</h2>${paragraphs(10, (i) => `${c}.${i} ${'話說天下大勢，分久必合，合久必分。周末七國分爭，并入於秦。'.repeat(5)}`)}`
         }))
+      ),
+      await epub(
+        'Late Pictures',
+        'en',
+        Array.from({ length: 6 }, (_, c) => ({ body: `<h2>Chapter ${c}</h2>${paragraphs(14, (i) => (i % 2 ? '<img src="p.svg" alt=""/>' : `${c}.${i} ${'It was the age of wisdom, it was the age of foolishness, it was the epoch of belief. '.repeat(4)}`))}` }))
       )
     ])
-    const books = 2
+    const books = 3
     await expect.poll(() => ctx.library.evaluate(async () => (await window.folio.getLibrary()).books.filter((b) => b.metadataReady).length), { timeout: 60_000 }).toBe(books)
     await ctx.library.evaluate(async () => {
       for (const book of (await window.folio.getLibrary()).books) await window.folio.saveBookData(book.id, { chinese: { asked: true } } as never)
@@ -194,6 +203,44 @@ test.describe.serial('The scrolling view', () => {
       expect(Math.abs(seen.get(n)!.height - seen.get(3)!.height), `chapter ${n}: as high as the one between`).toBeLessThan(100)
     }
     await wheel(reader, -40)
+    await reader.close()
+  })
+  // A picture that comes in after its chapter is laid out, in the chapter being read or scrolled back
+  // into, pushed the words on the page down by its height
+  test('pictures that come in late move nothing the reader sees', async () => {
+    await ctx.app.context().addInitScript(() => {
+      // (each chapter's pictures, taken out as its frame loads and put in again one by one)
+      const late = (e: Event): void => {
+        const pictures = (e.target as HTMLIFrameElement).contentDocument?.querySelectorAll('img') ?? []
+        pictures.forEach((picture, i) => {
+          const { src } = picture
+          picture.removeAttribute('src')
+          setTimeout(() => (picture.src = src), 200 + ((i * 3) % 7) * 120)
+        })
+      }
+      document.addEventListener('load', late, true)
+    })
+    let reader = await open('Late Pictures')
+    await jump(reader, 5)
+    // (fast, back through the chapters before as their pictures come in)
+    for (const notches of [-45, 15, -40]) await wheel(reader, notches)
+
+    // closed and opened again, it stays at the line it was left at while those above it come in
+    await jump(reader, 3)
+    await wheel(reader, 20)
+    const place: string = await reader.evaluate(() => (window as any).__folioReader.useReader.getState().relocation.place)
+    await reader.close()
+    reader = await open('Late Pictures')
+    await reader.waitForTimeout(3000)
+    expect(await moved(reader)).toEqual({ by: expect.any(Number), up: 0, down: 0 })
+    const top = await reader.evaluate((place) => {
+      const { manager } = (window as any).__folioReader.getEngine().rendition
+      const view = manager.views.all().find((v: any) => v.contents && place.startsWith(`epubcfi(${v.section.cfiBase}!`))
+      const at: Range = view.contents.range(place)
+      if (at.collapsed) at.setEnd(at.startContainer, at.startOffset + 1)
+      return view.iframe.getBoundingClientRect().top + at.getBoundingClientRect().top - manager.container.getBoundingClientRect().top
+    }, place)
+    expect(Math.abs(top), 'the line it was left at is at the top').toBeLessThan(40)
     await reader.close()
   })
 })
