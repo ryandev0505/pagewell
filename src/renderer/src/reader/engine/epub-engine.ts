@@ -1284,9 +1284,12 @@ export class EpubEngine implements ReaderEngine {
   private screenTop(cfi: string): number | undefined {
     const contents = this.shownContents(this.sectionOf(cfi))
     const range = contents && rangeOf(contents, cfi)
-    const first = range && firstDrawn(range.startContainer, range.startOffset)
+    const node = range?.startContainer
+    // (a picture that hasn't come in yet has its place, and no size)
+    const picture = node && PICTURES.has((node as Element).localName) ? (node as Element) : undefined
+    const box = picture ? picture.getClientRects()[0] : range && firstDrawn(range.startContainer, range.startOffset)?.box
     const frame = (contents?.window?.frameElement as HTMLElement | null | undefined)?.getBoundingClientRect()
-    return first && frame ? frame.top + first.box.top : undefined
+    return box && frame ? frame.top + box.top : undefined
   }
 
   /**
@@ -1323,12 +1326,14 @@ export class EpubEngine implements ReaderEngine {
     const doc = contents.document
     if (this.opts.fixedLayout) return isCfi ? target : contents.cfiFromNode(doc.body)
     const node = isCfi ? rangeOf(contents, target)?.startContainer : targetIn(doc, target)
-    const first = node && firstDrawn(node)
-    if (!first) return null
     // A picture stays the place, as a letter does, while the page is laid out anew: epub.js can
     // place the page for a width it has before the window's margins follow the window, and the
-    // picture is pages away once they have (lineUpPage shows it again). What an element or a link
-    // points at may be drawn on another page (an empty anchor at the foot of the one before).
+    // picture is pages away once they have (lineUpPage shows it again). (One that comes in late has
+    // no size until then.) What an element or a link points at may be drawn on another page (an
+    // empty anchor at the foot of the one before).
+    if (isCfi && node && PICTURES.has((node as Element).localName)) return target
+    const first = node && firstDrawn(node)
+    if (!first) return null
     if (isCfi && first.node === node) return target
     // (a scrolled page is placed before its chapter has its height, and again after)
     if (!(this.settings.scrolled || this.drawnInView(first, index))) return null
@@ -1342,13 +1347,23 @@ export class EpubEngine implements ReaderEngine {
   private topOf(loc: EpubLocation): string {
     const { cfi, index } = loc.start
     const contents = this.shownContents(index)
-    const inView = !!contents && this.inView(cfi)
-    if (!contents || (inView && !this.settings.scrolled)) return cfi
-    // Scrolled, epub.js gives the start of a paragraph whose first lines have gone up out of view:
-    // a new size or new type showed that start again, lines above where the reader was.
-    const start = !inView && this.settings.scrolled ? rangeOf(contents, cfi) : null
-    const letter = inView ? cfi : start && this.firstLetterInView(contents, start.startContainer, start.startOffset, index)
-    if (letter) return this.pictureAbove(contents, letter, index) ?? letter
+    if (!contents) return cfi
+    if (this.settings.scrolled) {
+      // epub.js gives the start of a paragraph whose first lines have gone up out of view: a new
+      // size or new type showed that start again, lines above where the reader was. (Past the last
+      // line of a chapter, the first in view is the next one's.)
+      const start = rangeOf(contents, cfi)
+      const first = start && firstDrawn(start.startContainer, start.startOffset)
+      const next = this.shownContents(index + 1)
+      const letter =
+        first?.letter !== undefined && this.drawnInView(first, index)
+          ? cfi
+          : ((start && this.firstLetterInView(contents, start.startContainer, start.startOffset, index)) ??
+            (next && this.firstLetterInView(next, next.document.body, 0, index + 1)))
+      const top = this.pictureAbove(contents, letter, index) ?? letter
+      if (top) return top
+    }
+    if (this.inView(cfi)) return cfi
     const picture = Array.from(contents.document.querySelectorAll([...PICTURES].join())).find((node) =>
       this.drawnInView({ node }, index)
     )
@@ -1359,10 +1374,10 @@ export class EpubEngine implements ReaderEngine {
    * The picture at the top of the scrolling view, above the first letter in it, when its own top is
    * nearer: opened at the letter, the book had scrolled on past a picture being looked at.
    */
-  private pictureAbove(contents: Contents, letter: string, section: number): string | undefined {
+  private pictureAbove(contents: Contents, letter: string | undefined, section: number): string | undefined {
     const top = (this.opts.container.querySelector('.epub-container') ?? this.opts.container).getBoundingClientRect().top
     const frame = (contents.window?.frameElement as HTMLElement | null)?.getBoundingClientRect()
-    const below = (this.screenTop(letter) ?? top) - top
+    const below = letter ? (this.screenTop(letter) ?? top) - top : Infinity
     if (!frame || below <= 0) return undefined
     const node = Array.from(contents.document.querySelectorAll([...PICTURES].join())).find((picture) => {
       const box = picture.getBoundingClientRect()

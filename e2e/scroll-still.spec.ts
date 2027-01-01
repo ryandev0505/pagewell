@@ -133,9 +133,49 @@ const jump = async (page: Page, chapter: number): Promise<void> => {
   await page.waitForTimeout(1000)
 }
 
+/** Where a chapter's picture begins and ends, down the view. */
+const picture = (page: Page, chapter: number, n: number): Promise<{ top: number; bottom: number }> =>
+  page.evaluate(
+    ([chapter, n]) => {
+      const { manager } = (window as any).__folioReader.getEngine().rendition
+      const view = manager.views.all().find((v: any) => v.section.index === chapter)
+      const { top, bottom } = view.contents.document.querySelectorAll('img')[n].getBoundingClientRect()
+      const off = view.iframe.getBoundingClientRect().top - manager.container.getBoundingClientRect().top
+      return { top: off + top, bottom: off + bottom }
+    },
+    [chapter, n]
+  )
+
+/** Scrolls by so much, closes the book and opens it again. */
+async function reopenedAt(page: Page, by: number): Promise<Page> {
+  await page.evaluate((by) => (window as any).__folioReader.getEngine().scrollBy(by), by)
+  await page.waitForTimeout(1500)
+  await page.close()
+  const again = await open('Late Pictures')
+  await again.waitForTimeout(3000)
+  return again
+}
+
 test.describe.serial('The scrolling view', () => {
   test.beforeAll(async () => {
     ctx = await launchApp()
+    await ctx.app.context().addInitScript(() => {
+      // (each chapter's pictures, taken out as its frame loads and put in again one by one; a chapter
+      // that is a picture alone is as high as that is)
+      const late = (e: Event): void => {
+        const pictures = (e.target as HTMLIFrameElement).contentDocument?.querySelectorAll('p:not(:only-child) > img') ?? []
+        ;(pictures as NodeListOf<HTMLImageElement>).forEach((picture, i) => {
+          const { src } = picture
+          picture.removeAttribute('src')
+          const comesIn = (): void => void (picture.src = src)
+          // (or when the test says so)
+          const waiting: (() => void)[] | undefined = (window as any).__waiting
+          if (waiting) waiting.push(comesIn)
+          else setTimeout(comesIn, 200 + ((i * 3) % 7) * 120)
+        })
+      }
+      document.addEventListener('load', late, true)
+    })
     await ctx.library.evaluate(() => window.folio.updateSettings({ reader: { scrollMode: 'vertical' } } as never))
     const hebrew = 'בראשית ברא אלהים את השמים ואת הארץ והארץ היתה תהו ובהו וחשך על פני תהום. '
     await ctx.library.evaluate((paths) => window.folio.importFiles(paths), [
@@ -151,7 +191,7 @@ test.describe.serial('The scrolling view', () => {
       await epub(
         'Late Pictures',
         'en',
-        Array.from({ length: 6 }, (_, c) => ({ body: `<h2>Chapter ${c}</h2>${paragraphs(14, (i) => (i % 2 ? '<img src="p.svg" alt=""/>' : `${c}.${i} ${'It was the age of wisdom, it was the age of foolishness, it was the epoch of belief. '.repeat(4)}`))}` }))
+        Array.from({ length: 8 }, (_, c) => ({ body: c === 6 ? '<p><img src="p.svg" alt=""/></p>' : `<h2>Chapter ${c}</h2>${paragraphs(14, (i) => (i % 2 ? '<img src="p.svg" alt=""/>' : `${c}.${i} ${'It was the age of wisdom, it was the age of foolishness, it was the epoch of belief. '.repeat(4)}`))}` }))
       )
     ])
     const books = 3
@@ -228,43 +268,22 @@ test.describe.serial('The scrolling view', () => {
   test('a book left at a picture opens at it', async () => {
     let reader = await open('Late Pictures')
     await jump(reader, 2)
-    /** Where the chapter's second picture begins and ends, down the view. */
-    const picture = (): Promise<{ top: number; bottom: number }> =>
-      reader.evaluate(() => {
-        const { manager } = (window as any).__folioReader.getEngine().rendition
-        const view = manager.views.all().find((v: any) => v.section.index === 2)
-        const { top, bottom } = view.contents.document.querySelectorAll('img')[1].getBoundingClientRect()
-        const off = view.iframe.getBoundingClientRect().top - manager.container.getBoundingClientRect().top
-        return { top: off + top, bottom: off + bottom }
-      })
-    const leftAt = async (by: number): Promise<{ top: number; bottom: number }> => {
-      await reader.evaluate((by) => (window as any).__folioReader.getEngine().scrollBy(by), by)
-      await reader.waitForTimeout(1500)
-      await reader.close()
-      reader = await open('Late Pictures')
-      await reader.waitForTimeout(1000)
-      return picture()
-    }
-    expect(Math.abs((await leftAt((await picture()).top + 60)).top), 'most of it in view: its top').toBeLessThan(10)
-    expect((await leftAt((await picture()).bottom - 60)).bottom, 'the end of it in view: the text under it').toBeLessThan(10)
+    await reader.waitForTimeout(1000)
+    reader = await reopenedAt(reader, (await picture(reader, 2, 1)).top + 60)
+    expect(Math.abs((await picture(reader, 2, 1)).top), 'most of it in view: its top').toBeLessThan(10)
+    reader = await reopenedAt(reader, (await picture(reader, 2, 1)).bottom - 60)
+    expect((await picture(reader, 2, 1)).bottom, 'the end of it in view: the text under it').toBeLessThan(10)
+    // (a chapter that is a picture alone, and the next one's text)
+    await jump(reader, 6)
+    await reader.waitForTimeout(1000)
+    reader = await reopenedAt(reader, (await picture(reader, 6, 0)).bottom - 60)
+    expect(await atTop(reader), 'the end of the last in its chapter: the next chapter').toBe(7)
     await reader.close()
   })
 
   // A picture that comes in after its chapter is laid out, in the chapter being read or scrolled back
   // into, pushed the words on the page down by its height
   test('pictures that come in late move nothing the reader sees', async () => {
-    await ctx.app.context().addInitScript(() => {
-      // (each chapter's pictures, taken out as its frame loads and put in again one by one)
-      const late = (e: Event): void => {
-        const pictures = (e.target as HTMLIFrameElement).contentDocument?.querySelectorAll('img') ?? []
-        pictures.forEach((picture, i) => {
-          const { src } = picture
-          picture.removeAttribute('src')
-          setTimeout(() => (picture.src = src), 200 + ((i * 3) % 7) * 120)
-        })
-      }
-      document.addEventListener('load', late, true)
-    })
     let reader = await open('Late Pictures')
     await jump(reader, 5)
     // (fast, back through the chapters before as their pictures come in)
