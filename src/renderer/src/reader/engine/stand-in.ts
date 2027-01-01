@@ -86,17 +86,33 @@ const withBlanks = (fonts: string): string =>
   BLANK_FAMILIES.reduce((list, { family, blank }) => list.replace(`"${family}"`, `"${blank}", "${family}"`), fonts)
 
 /**
- * Whether the first letter and line of an element are set as the rest of it is, and those of all that
- * it is in, which can be its own. (A first letter some lines high has the room of what is drawn of
- * it, and of a blank that is nothing.)
+ * Whether a chapter has a box that can be scrolled by itself. The browser moves one without a frame of
+ * the page's: what comes into view in it is painted before it can be looked at, and where the page is
+ * busy drawing the rest of the chapter, not painted in time. (The body's own scrolling is its frame's,
+ * which has none, unless the root has some too.)
  */
-function opensPlainly(view: Window, el: Element | null, known: Map<Element, boolean>): boolean {
+function hasScroller({ body, documentElement }: Document, view: Window): boolean {
+  const scrolls = (el: Element): boolean => /auto|scroll/.test(view.getComputedStyle(el).overflow)
+  return Array.from(body.querySelectorAll('*')).some(scrolls) || (scrolls(body) && view.getComputedStyle(documentElement).overflow !== 'visible')
+}
+
+/**
+ * Whether the first letter and line of an element are set as the rest of it is, and it isn't moved by
+ * an animation, for which the browser takes no frame of the page's; and so for all that it is in, whose
+ * first letter can be its own. (A first letter some lines high has the room of what is drawn of it, and
+ * of a blank that is nothing.)
+ */
+function isPlain(view: Window, el: Element | null, known: Map<Element, boolean>): boolean {
   if (!el) return true
   let plain = known.get(el)
   if (plain === undefined) {
-    const { fontWeight } = view.getComputedStyle(el)
+    const { fontWeight, animationName } = view.getComputedStyle(el)
     const parts = [view.getComputedStyle(el, '::first-letter'), view.getComputedStyle(el, '::first-line')]
-    plain = parts.every((part) => part.fontWeight === fontWeight) && !/\d/.test(parts[0].getPropertyValue('initial-letter')) && opensPlainly(view, el.parentElement, known)
+    plain =
+      parts.every((part) => part.fontWeight === fontWeight) &&
+      !/\d/.test(parts[0].getPropertyValue('initial-letter')) &&
+      animationName === 'none' &&
+      isPlain(view, el.parentElement, known)
     known.set(el, plain)
   }
   return plain
@@ -111,7 +127,7 @@ export function standIn(doc: Document, styles: Map<Element, CSSStyleDeclaration>
   const view = doc.defaultView
   const length = doc.body?.textContent?.length ?? 0
   if (!view || standing.has(doc) || length < WORTHWHILE[0] || length > WORTHWHILE[1]) return undefined
-  const opening = new Map<Element, boolean>()
+  const plain = new Map<Element, boolean>()
   const inBlank = new Map<Element, string>()
   for (const [el, style] of styles) {
     // (of the other weights nothing stands in the blank: each of their characters is in one of a hundred files)
@@ -122,10 +138,10 @@ export function standIn(doc: Document, styles: Map<Element, CSSStyleDeclaration>
     const fonts = withBlanks(fontFamily)
     if (fonts === fontFamily) continue
     if (['::before', '::after'].some((part) => !NOTHING_CHINESE.test(view.getComputedStyle(el, part).content))) continue
-    if (!opensPlainly(view, el, opening)) continue
+    if (!isPlain(view, el, plain)) continue
     inBlank.set(el, fonts)
   }
-  if (!inBlank.size) return undefined
+  if (!inBlank.size || hasScroller(doc, view)) return undefined
   // (all else in those elements would inherit the blank: words in bold, a picture's description)
   const own = new Map<Element, string>()
   for (const el of inBlank.keys()) {

@@ -406,23 +406,32 @@ test('only plain text of a chapter stands in the blank', async () => {
       ['q { quotes: "書" "云"; }', `<p><q class="odd">${text(5)}</q></p>`],
       ['.e::first-letter { font-weight: bold; }', `<div class="e"><p class="odd">${text(6)}</p></div>`],
       ['.f { font-weight: 500; }', `<p class="f odd">${text(7)}</p>`],
+      ['@keyframes moves { from { margin-left: 9em; } } .j { animation: moves 1s; }', `<p class="j odd">${text(13)}</p>`],
       ['', `<p>${text(8)}<b class="odd">${text(9)}</b><img class="odd" src="none.png" alt="圖中文字"/></p>`],
       ['.g { height: 1em; }', `<p class="g out">${text(10)}</p>`]
     ]
+    // (a box that scrolls by itself was painted blank as its bar was dragged, which takes no frame of the page's)
+    const boxes = [['height: 5em; overflow-y: scroll', text(11)], ['overflow-x: auto', `<div><p>${text(12)}</p></div>`], ['width: 9em', '<textarea rows="2"></textarea>']]
     await run.library.evaluate((file) => window.folio.importFiles([file]), await bookOf('大字', [
       chapter('.opens::first-letter { initial-letter: 3; }'),
-      chapter(odd.map(([style]) => style).join(' '), `<h1 style="height: 60em">大字</h1>${odd.map(([, body]) => body).join('')}`)
+      chapter(odd.map(([style]) => style).join(' '), `<h1 style="height: 60em">大字</h1>${odd.map(([, body]) => body).join('')}`),
+      ...boxes.map(([style, body]) => chapter(`.box { ${style}; }`, `<div class="box">${body}</div>`))
     ]))
     await expect.poll(() => run.library.evaluate(async () => (await window.folio.getLibrary()).books.every((b) => b.metadataReady))).toBe(true)
     await holdTheRest(run)
     const page = await openIt(run)
     expect(await setApart(page)).toBe(0)
-    await page.evaluate(() => (window as any).__folioReader.getEngine().goTo('1.xhtml'))
     const blank = (of: string): Promise<boolean[]> =>
       page.evaluate((of) => [...(window as any).__folioReader.getEngine().rendition.getContents()[0].document.querySelectorAll(of)].map((el) => getComputedStyle(el).fontFamily.includes('Blank')), of)
-    // (the other chapter, whose first page is one heading)
+    for (const n of boxes.keys()) {
+      await page.evaluate((n) => (window as any).__folioReader.getEngine().goTo(`${n}.xhtml`), n + 2)
+      await expect.poll(async () => (await blank('.box')).length, { message: boxes[n][0] }).toBe(1)
+      expect(await setApart(page), boxes[n][0]).toBe(0)
+    }
+    // (the chapter between, whose first page is one heading)
+    await page.evaluate(() => (window as any).__folioReader.getEngine().goTo('1.xhtml'))
     await expect.poll(async () => (await blank('.opens')).filter(Boolean).length).toBeGreaterThan(10)
-    expect(await blank('.odd')).toEqual(Array(9).fill(false))
+    expect(await blank('.odd')).toEqual(Array(10).fill(false))
     // (text that runs out of its element can be on any page)
     expect(await blank('.out')).toEqual([false])
     await page.close()
