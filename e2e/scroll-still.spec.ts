@@ -224,6 +224,32 @@ test.describe.serial('The scrolling view', () => {
     await reader.close()
   })
 
+  // The place was the first letter in view: the book opened past the picture that was being looked at
+  test('a book left at a picture opens at it', async () => {
+    let reader = await open('Late Pictures')
+    await jump(reader, 2)
+    /** Where the chapter's second picture begins and ends, down the view. */
+    const picture = (): Promise<{ top: number; bottom: number }> =>
+      reader.evaluate(() => {
+        const { manager } = (window as any).__folioReader.getEngine().rendition
+        const view = manager.views.all().find((v: any) => v.section.index === 2)
+        const { top, bottom } = view.contents.document.querySelectorAll('img')[1].getBoundingClientRect()
+        const off = view.iframe.getBoundingClientRect().top - manager.container.getBoundingClientRect().top
+        return { top: off + top, bottom: off + bottom }
+      })
+    const leftAt = async (by: number): Promise<{ top: number; bottom: number }> => {
+      await reader.evaluate((by) => (window as any).__folioReader.getEngine().scrollBy(by), by)
+      await reader.waitForTimeout(1500)
+      await reader.close()
+      reader = await open('Late Pictures')
+      await reader.waitForTimeout(1000)
+      return picture()
+    }
+    expect(Math.abs((await leftAt((await picture()).top + 60)).top), 'most of it in view: its top').toBeLessThan(10)
+    expect((await leftAt((await picture()).bottom - 60)).bottom, 'the end of it in view: the text under it').toBeLessThan(10)
+    await reader.close()
+  })
+
   // A picture that comes in after its chapter is laid out, in the chapter being read or scrolled back
   // into, pushed the words on the page down by its height
   test('pictures that come in late move nothing the reader sees', async () => {
