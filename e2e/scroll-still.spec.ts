@@ -67,8 +67,9 @@ const watch = (page: Page): Promise<void> =>
       line = undefined
       const page = manager.container.getBoundingClientRect()
       for (let y = page.top + 1; y < page.bottom && !line; y += 12) {
-        const view = manager.views.all().find((v: any) => v.contents && v.element.getBoundingClientRect().top <= y && v.element.getBoundingClientRect().bottom > y)
-        if (!view) continue
+        const view = manager.views.all().find((v: any) => v.element.getBoundingClientRect().top <= y && v.element.getBoundingClientRect().bottom > y)
+        // (laid out, but not seen yet)
+        if (!view?.contents || view.element.style.visibility === 'hidden') continue
         const frame = view.iframe.getBoundingClientRect()
         const range: Range | null = view.contents.document.caretRangeFromPoint(page.left + page.width / 2 - frame.left, y - frame.top)
         const text = range?.startContainer
@@ -205,6 +206,24 @@ test.describe.serial('The scrolling view', () => {
     await wheel(reader, -40)
     await reader.close()
   })
+  // The next chapter has to be in below it for it to be at the top: it was seen lower down first,
+  // and moved up once that had come in
+  test('a place near the end of its chapter is seen where it stays', async () => {
+    const reader = await open('A Vertical Chapter')
+    await jump(reader, 1)
+    const place: string = await reader.evaluate(() => {
+      const view = (window as any).__folioReader.getEngine().rendition.manager.views.all().find((v: any) => v.section.index === 1)
+      return view.contents.cfiFromNode(view.contents.document.querySelector('p:last-of-type'))
+    })
+    await jump(reader, 6)
+    await moved(reader)
+    await reader.evaluate((place) => (window as any).__folioReader.getEngine().goTo(place), place)
+    await reader.waitForTimeout(1500)
+    expect(await atTop(reader)).toBe(1)
+    expect(await moved(reader)).toMatchObject({ up: 0, down: 0 })
+    await reader.close()
+  })
+
   // A picture that comes in after its chapter is laid out, in the chapter being read or scrolled back
   // into, pushed the words on the page down by its height
   test('pictures that come in late move nothing the reader sees', async () => {
@@ -232,7 +251,7 @@ test.describe.serial('The scrolling view', () => {
     await reader.close()
     reader = await open('Late Pictures')
     await reader.waitForTimeout(3000)
-    expect(await moved(reader)).toEqual({ by: expect.any(Number), up: 0, down: 0 })
+    expect(await moved(reader)).toMatchObject({ up: 0, down: 0 })
     const top = await reader.evaluate((place) => {
       const { manager } = (window as any).__folioReader.getEngine().rendition
       const view = manager.views.all().find((v: any) => v.contents && place.startsWith(`epubcfi(${v.section.cfiBase}!`))

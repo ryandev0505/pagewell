@@ -652,7 +652,7 @@ function patchTakenAwayChapter(): void {
 
 interface ScrolledView extends ScrolledChapter {
   displayed: boolean
-  section: { index: number }
+  section: { index: number; next(): unknown }
   display(request: unknown): Promise<unknown>
   show(): void
   destroy(): void
@@ -662,9 +662,10 @@ interface ScrolledView extends ScrolledChapter {
 }
 
 interface ScrollingManager {
-  views: { indexOf(view: ScrolledView): number; all(): ScrolledView[] }
+  views: { last(): ScrolledView | undefined; indexOf(view: ScrolledView): number; all(): ScrolledView[] }
   settings: { axis?: string; direction?: string }
   container: HTMLElement
+  request?: unknown
   /** where the book was last taken to, until the reader scrolls on */
   goneTo?: GoneTo
   /** ...and from then on the line at the top of the view */
@@ -673,6 +674,9 @@ interface ScrollingManager {
   counter(size: unknown): void
   onScroll(): void
   display(section: { index: number }, target?: unknown): Promise<unknown>
+  /** called once the chapter asked for is laid out, before it is seen */
+  handleNextPrePaginated(): Promise<unknown>
+  append(section: unknown): ScrolledView
   check(...around: unknown[]): Promise<unknown>
   erase(view: ScrolledView, above?: unknown): void
   fill(): Promise<unknown>
@@ -768,6 +772,17 @@ function patchChaptersAbove(): void {
     keepPlace(this)
     return this.fill()
   }
+  // A place near the end of its chapter can't be at the top of the view until the next chapter is in
+  // below: that one is waited for too. The place was seen lower down first, and then moved up.
+  proto.handleNextPrePaginated = async function (this: ScrollingManager) {
+    const place = this.goneTo
+    while (place && place === this.goneTo && offBy(this, place) >= 1) {
+      const next = this.views.last()?.section.next()
+      if (!next) return
+      await this.append(next).display(this.request)
+      keepPlace(this)
+    }
+  }
   // What the reader has scrolled away from is left for good. (Only looked at when a chapter came
   // in, the view could be as far down again by then, among other chapters, and went back to it.)
   proto.onScroll = function (this: ScrollingManager) {
@@ -804,13 +819,18 @@ function patchChaptersAbove(): void {
   const hold = (manager: ScrollingManager): void => {
     if (!manager.line || !holdLine(manager.line, manager.container, (by) => scrollBy(manager, by))) note(manager)
   }
+  /** How far down the view what was gone to is; 0 when its chapter is gone. */
+  const offBy = ({ views, container }: ScrollingManager, place: GoneTo): number => {
+    const chapter = views.all().find((view) => view.section.index === place.chapter)
+    if (!chapter) return 0
+    const into = place.target !== undefined && chapter.contents ? Math.max(chapter.locationOf(place.target).top, 0) : 0
+    return chapter.element.getBoundingClientRect().top - container.getBoundingClientRect().top + into
+  }
   /** Puts what was gone to back where it was. False once the reader has scrolled, or it is gone. */
   const backTo = (manager: ScrollingManager): boolean => {
-    const { goneTo: place, container } = manager
-    const chapter = place && atRest(manager, place) && manager.views.all().find((view) => view.section.index === place.chapter)
-    if (!chapter) return false
-    const into = place.target !== undefined && chapter.contents ? Math.max(chapter.locationOf(place.target).top, 0) : 0
-    scrollBy(manager, chapter.element.getBoundingClientRect().top - container.getBoundingClientRect().top + into)
+    const { goneTo: place, container, views } = manager
+    if (!place || !atRest(manager, place) || !views.all().some((view) => view.section.index === place.chapter)) return false
+    scrollBy(manager, offBy(manager, place))
     if (place.scrollTop !== undefined) place.scrollTop = container.scrollTop
     return true
   }
