@@ -102,6 +102,8 @@ const OTHERWISE_ON_THE_PAGE = 'table, pre, p :is(address, article, aside, blockq
 const PAUSE_AFTER_TURN_MS = 1000
 /** How long after the reader has turned a page it may still be told of (readerMoving). */
 const READER_MOVE_MS = 1500
+/** How long the pages told of may still be those the reader left for others (untold). */
+const GOING_MS = 3000
 /** How long after one notch of the wheel another is still the same scroll. */
 const NOTCHES_APART_MS = 300
 /** How long a change of settings may take before the next is applied all the same. */
@@ -131,6 +133,13 @@ interface FlatToc {
   spineIndex: number
   /** where in its section a chapter starts, for chapters found inside a section */
   cfi?: string
+}
+
+/** What the reader goes to (epub.js' target), since when, and whether it has been shown. */
+interface GoingTo {
+  target: string
+  since: number
+  shown?: boolean
 }
 
 /** A section as a rendition lays it out, in a frame of its own. */
@@ -802,6 +811,7 @@ export class EpubEngine implements ReaderEngine {
     rendition.hooks.content.register((contents: Contents) => this.prepareContents(contents))
     rendition.on('relocated', (loc: EpubLocation) => {
       this.location = loc
+      if (this.goingTo && this.hasGone(this.goingTo)) this.goingTo = undefined
       this.place = this.placeOn(loc)
       this.movedAt = Date.now()
       this.emitRelocation()
@@ -1216,11 +1226,46 @@ export class EpubEngine implements ReaderEngine {
     this.moved = false
     this.placing = true
     try {
-      await this.rendition?.display(target)
+      await this.showGoneTo(target)
     } catch (err) {
       this.place = from
       throw err
     }
+  }
+
+  /** where the reader has gone, until that is told of: its chapter comes in first, and those around it */
+  private goingTo: GoingTo | undefined
+
+  /** Shows what the reader goes to. */
+  private async showGoneTo(target: string): Promise<void> {
+    const going: GoingTo = (this.goingTo = { target, since: Date.now() })
+    try {
+      await this.rendition?.display(target)
+      going.shown = true
+    } catch (err) {
+      if (this.goingTo === going) this.goingTo = undefined
+      throw err
+    }
+  }
+
+  /** Whether the pages told of are those gone to, or later ones, and not those the reader left. */
+  private hasGone({ target, since, shown }: GoingTo): boolean {
+    // (one that can't be shown is not waited for: the reader goes on elsewhere)
+    if (shown || Date.now() - since > GOING_MS) return true
+    const place = this.placeShown(target)
+    return !!place && this.inView(place)
+  }
+
+  /** Where the reader has gone and the pages have not, or not been told of: a window closed by then saves it. */
+  untold(): Pick<Relocation, 'place' | 'progress'> | undefined {
+    const target = this.goingTo?.target
+    if (!target) return this.wentThrough ?? undefined
+    const section = (this.book.spine as any).get(target) as Section | null
+    if (!section) return undefined
+    const named = this.cfiHelper.isCfiString(target) ? (cfiOfLetter(target) ?? target) : this.flatToc.find(({ item }) => item.target === target)?.cfi
+    // (a chapter that isn't laid out yet has no letter to name: its body, which begins with the first)
+    const place = this.placeShown(target) ?? named ?? `epubcfi(${section.cfiBase}!/4)`
+    return { place, progress: this.progressAt(place, section.index) }
   }
 
   /** The reader's place once pages have come into view: the one they had, or where these begin. */
@@ -1610,26 +1655,28 @@ export class EpubEngine implements ReaderEngine {
     }
   }
 
+  /** How far the book is read at a place, 0 to 1; before its text is measured, by the chapter and how far `into` it that is. */
+  private progressAt(cfi: string, chapter: number, into = 0): number {
+    let progress = (chapter + into) / ((this.book.spine as any).spineItems?.length ?? 1)
+    if (this.locationsReady) {
+      progress = this.book.locations.percentageFromCfi(cfi) ?? 0
+      // A book that goes on past its story (Project Gutenberg's licence) is read at the story's
+      // end: 100% there, and its progress runs to it.
+      const end = this.storyEnd
+      if (end) end.share ??= this.book.locations.percentageFromCfi(end.cfi) ?? undefined
+      if (end?.share) progress = progress / end.share
+    }
+    return Math.max(0, Math.min(1, progress))
+  }
+
   private emitRelocation(): void {
     const loc = this.location
     if (!loc || this.destroyed) return
     const spineLength = (this.book.spine as any).spineItems?.length ?? 1
-    let progress: number
-    if (this.locationsReady) {
-      progress = this.book.locations.percentageFromCfi(loc.start.cfi) ?? 0
-    } else {
-      const d = loc.start.displayed
-      progress = (loc.start.index + (d.total ? (d.page - 1) / d.total : 0)) / spineLength
-    }
-    // A book that goes on past its story (Project Gutenberg's licence) is read at the story's
-    // end: 100% there, and its progress runs to it.
+    const { page: pageOf, total: pagesOf } = loc.start.displayed
     const storyEnded = this.storyEnded(loc)
     const end = this.storyEnd
-    if (end && this.locationsReady) {
-      end.share ??= this.book.locations.percentageFromCfi(end.cfi) ?? undefined
-      if (end.share) progress = progress / end.share
-    }
-    if (loc.atEnd || storyEnded) progress = 1
+    const progress = loc.atEnd || storyEnded ? 1 : this.progressAt(loc.start.cfi, loc.start.index, pagesOf ? (pageOf - 1) / pagesOf : 0)
     // Turning pages, the spread is in the chapter whose heading is on it, if one starts
     // there (Project Gutenberg's longer books run chapters on in one file); scrolling, the
     // chapter at the top. A page before the first chapter that shows its heading is in it.
@@ -1640,7 +1687,7 @@ export class EpubEngine implements ReaderEngine {
     const relocation: Relocation = {
       location: loc.start.cfi,
       place: this.placeOr(loc),
-      progress: Math.max(0, Math.min(1, progress)),
+      progress,
       progressGuessed: !this.locationsReady && !this.opts.fixedLayout && !loc.atEnd && !storyEnded,
       chapterId: chapter?.item.id,
       chapterLabel: chapter?.item.label,
@@ -1952,7 +1999,7 @@ export class EpubEngine implements ReaderEngine {
     this.moved = true
     this.moves++
     let relocated = this.nextRelocation()
-    await rendition.display(items[section].href)
+    await this.showGoneTo(items[section].href)
     let loc = await relocated
     if (this.settings.scrolled) return // chapter start is as precise as scrolling allows
     // step through the section until the requested page is on screen
@@ -1980,7 +2027,7 @@ export class EpubEngine implements ReaderEngine {
     this.moved = true
     const moves = ++this.moves
     let relocated = this.nextRelocation()
-    await rendition.display(items[items.length - 1].href)
+    await this.showGoneTo(items[items.length - 1].href)
     let loc = await relocated
     if (this.settings.scrolled) {
       // to the foot of it, wherever that is once the chapter, and those that come in above it, have
@@ -2122,13 +2169,13 @@ export class EpubEngine implements ReaderEngine {
     if (this.locationsReady) {
       const cfi = this.book.locations.cfiFromPercentage(Math.max(0, Math.min(1, progress)))
       if (cfi) {
-        await this.rendition?.display(cfi)
+        await this.showGoneTo(cfi)
         return
       }
     }
     const items = (this.book.spine as any).spineItems as Section[]
     const index = Math.min(items.length - 1, Math.floor(progress * items.length))
-    await this.rendition?.display(items[index].href)
+    await this.showGoneTo(items[index].href)
   }
 
   // --------------------------------------------------------------- settings

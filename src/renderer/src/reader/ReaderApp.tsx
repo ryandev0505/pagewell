@@ -1148,6 +1148,9 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
   // nothing in it, it still waits until what was sent before has arrived: a highlight just made.)
   useEffect(() => {
     const flush = (): void => {
+      // (gone to another place a moment ago: its pages are still coming in)
+      const gone = getEngine()?.untold?.()
+      if (gone) saveLocation(gone.place, gone.progress)
       if (useReader.getState().data.location) window.folio.saveBookDataSync(bookId, placeAtClosing())
     }
     window.addEventListener('beforeunload', flush)

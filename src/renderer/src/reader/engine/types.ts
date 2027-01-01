@@ -219,6 +219,8 @@ export interface ReaderEngine {
   goTo(location: string): Promise<void>
   goToToc(item: TocItem): Promise<void>
   goToProgress(progress: number): Promise<void>
+  /** Where the reader has gone that hasn't been told of yet (onRelocate), to be saved as the window closes. */
+  untold?(): Pick<Relocation, 'place' | 'progress'> | undefined
   /** "Search" accepts a page number: jump to that (display) page */
   goToPage(page: number): Promise<void>
   /** text currently visible on screen (for Speech) */

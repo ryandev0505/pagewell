@@ -218,6 +218,43 @@ test.describe('The place saved as a window closes', () => {
     })
   }
 
+  test('gone to another place, and the window closed before its page is there, the book opens at it', async () => {
+    const id = await bookId('Wonderland')
+    const setReader = (reader: Record<string, unknown>): Promise<unknown> => ctx.library.evaluate((patch) => window.folio.updateSettings({ reader: patch } as any), reader)
+    const page = (reader: Page): Promise<string> => reader.evaluate(() => (window as any).__folioReader.useReader.getState().relocation.location)
+    const go = (reader: Page, way: string, close = false): Promise<void> =>
+      reader.evaluate(
+        ([way, close]) => {
+          const engine = (window as any).__folioReader.getEngine()
+          const entry = engine.getToc().at(-2)
+          void (way === 'the contents' ? engine.goToToc(entry) : engine.goToProgress(way === 'the start' ? 0 : 0.7))
+          if (close) window.folio.closeWindow()
+        },
+        [way, close] as const
+      )
+    for (const scrollMode of ['paged', 'vertical']) {
+      await setReader({ scrollMode })
+      for (const way of ['the contents', 'the progress bar']) {
+        const reader = await open('Wonderland')
+        await go(reader, way)
+        await reader.waitForTimeout(1500)
+        const there = { at: await page(reader), ...(await shown(reader)) }
+        await go(reader, 'the start')
+        await expect.poll(async () => (await shown(reader)).progress).toBeLessThan(0.1)
+        await reader.waitForTimeout(1000)
+        const closed = reader.waitForEvent('close')
+        await go(reader, way, true)
+        await closed
+        await ctx.library.waitForTimeout(1000)
+        expect((await kept(id)).progress, `${scrollMode}, by ${way}`).toBeCloseTo(there.progress, 1)
+        const again = await open('Wonderland')
+        expect(await page(again), `${scrollMode}, by ${way}`).toBe(there.at)
+        await closeWindow(again, id)
+      }
+    }
+    await setReader({ scrollMode: 'paged' })
+  })
+
   test('files of the other PC that came the moment before a window closes are not written over', async () => {
     const id = await bookId('Wonderland')
     const reader = await open('Wonderland')
