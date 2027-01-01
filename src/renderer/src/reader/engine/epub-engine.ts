@@ -1342,16 +1342,35 @@ export class EpubEngine implements ReaderEngine {
   private topOf(loc: EpubLocation): string {
     const { cfi, index } = loc.start
     const contents = this.shownContents(index)
-    if (!contents || this.inView(cfi)) return cfi
+    const inView = !!contents && this.inView(cfi)
+    if (!contents || (inView && !this.settings.scrolled)) return cfi
     // Scrolled, epub.js gives the start of a paragraph whose first lines have gone up out of view:
     // a new size or new type showed that start again, lines above where the reader was.
-    const start = this.settings.scrolled ? rangeOf(contents, cfi) : null
-    const letter = start && this.firstLetterInView(contents, start.startContainer, start.startOffset, index)
-    if (letter) return letter
+    const start = !inView && this.settings.scrolled ? rangeOf(contents, cfi) : null
+    const letter = inView ? cfi : start && this.firstLetterInView(contents, start.startContainer, start.startOffset, index)
+    if (letter) return this.pictureAbove(contents, letter, index) ?? letter
     const picture = Array.from(contents.document.querySelectorAll([...PICTURES].join())).find((node) =>
       this.drawnInView({ node }, index)
     )
     return picture ? this.cfiOfDrawn(contents, { node: picture }) : cfi
+  }
+
+  /**
+   * The picture at the top of the scrolling view, above the first letter in it, when its own top is
+   * nearer: opened at the letter, the book had scrolled on past a picture being looked at.
+   */
+  private pictureAbove(contents: Contents, letter: string, section: number): string | undefined {
+    const top = (this.opts.container.querySelector('.epub-container') ?? this.opts.container).getBoundingClientRect().top
+    const frame = (contents.window?.frameElement as HTMLElement | null)?.getBoundingClientRect()
+    const below = (this.screenTop(letter) ?? top) - top
+    if (!frame || below <= 0) return undefined
+    const node = Array.from(contents.document.querySelectorAll([...PICTURES].join())).find((picture) => {
+      const box = picture.getBoundingClientRect()
+      const at = frame.top - top
+      // (one in the letter's own line, a character drawn as a picture, isn't above it)
+      return Math.abs(at + box.top) < below && at + box.bottom <= below && this.drawnInView({ node: picture }, section)
+    })
+    return node && this.cfiOfDrawn(contents, { node })
   }
 
   /**
