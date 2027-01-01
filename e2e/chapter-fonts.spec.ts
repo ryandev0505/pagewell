@@ -411,7 +411,8 @@ test('only plain text of a chapter stands in the blank', async () => {
       ['.g { height: 1em; }', `<p class="g out">${text(10)}</p>`]
     ]
     // (a box that scrolls by itself was painted blank as its bar was dragged, which takes no frame of the page's)
-    const boxes = [['height: 5em; overflow-y: scroll', text(11)], ['overflow-x: auto', `<div><p>${text(12)}</p></div>`], ['width: 9em', '<textarea rows="2"></textarea>']]
+    // (and to go through very many paragraphs in every frame, and lay them all out again in parts, took longer than it saved)
+    const boxes = [['color: inherit', '<p>天地玄黃</p>'.repeat(1100)], ['height: 5em; overflow-y: scroll', text(11)], ['overflow-x: auto', `<div><p>${text(12)}</p></div>`], ['width: 9em', '<textarea rows="2"></textarea>']]
     await run.library.evaluate((file) => window.folio.importFiles([file]), await bookOf('大字', [
       chapter('.opens::first-letter { initial-letter: 3; }'),
       chapter(odd.map(([style]) => style).join(' '), `<h1 style="height: 60em">大字</h1>${odd.map(([, body]) => body).join('')}`),

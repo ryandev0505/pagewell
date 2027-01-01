@@ -20,6 +20,8 @@ import { facesOf } from './lent-fonts'
 
 /** With less text than this, most of a chapter is on its first pages; with more, to lay it out a second time in parts takes too long. */
 const WORTHWHILE = [1500, 200_000]
+/** With more paragraphs than this, to look through them in every frame and lay them all out again in parts does. */
+const MOST_ELEMENTS = 1000
 /** How long what is done at a time while the reader is idle should take, ms: about a frame. */
 const SLICE_MS = 16
 /** ...and how many letters it is: at least as many, and as much of the chapter, as all of it is laid out again each time. */
@@ -126,7 +128,7 @@ function isPlain(view: Window, el: Element | null, known: Map<Element, boolean>)
 export function standIn(doc: Document, styles: Map<Element, CSSStyleDeclaration>): (() => void) | undefined {
   const view = doc.defaultView
   const length = doc.body?.textContent?.length ?? 0
-  if (!view || standing.has(doc) || length < WORTHWHILE[0] || length > WORTHWHILE[1]) return undefined
+  if (!view || standing.has(doc) || length < WORTHWHILE[0] || length > WORTHWHILE[1] || styles.size > MOST_ELEMENTS) return undefined
   const plain = new Map<Element, boolean>()
   const inBlank = new Map<Element, string>()
   for (const [el, style] of styles) {
