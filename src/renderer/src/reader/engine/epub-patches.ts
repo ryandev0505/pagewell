@@ -672,6 +672,8 @@ interface ScrollingManager {
   goneTo?: GoneTo
   /** ...and from then on the line at the top of the view */
   line?: HeldLine
+  /** what the view was last scrolled by to keep them there, when, and where it was at the last scroll event */
+  kept?: { by: number; at: number; scrollTop: number }
   scrollTop: number
   scrollLeft: number
   createView(section: unknown, forceRight?: boolean): ScrolledView
@@ -696,6 +698,17 @@ interface GoneTo {
   /** (none while it is on its way: there is nothing to scroll yet) */
   scrollTop?: number
 }
+
+/**
+ * Whether the view has been taken back, at once, by what it was last scrolled by to keep its words in
+ * place. A turn of the wheel begun in that very moment goes on from where the view was before:
+ * Chromium runs the wheel's scroll apart from the page. It sets out slowly, a few pixels in the
+ * first frames; a reader doesn't scroll by just as much the other way from one frame to the next.
+ */
+const TAKEN_BACK_MS = 100
+const SETS_OUT_PX = 12
+const takenBack = ({ kept, container }: ScrollingManager): boolean =>
+  !!kept && Math.abs(kept.by) >= 150 && performance.now() - kept.at < TAKEN_BACK_MS && Math.abs(container.scrollTop - kept.scrollTop + kept.by) <= SETS_OUT_PX
 
 /** Whether the scrolling view is where it was left at a place gone to. */
 const atRest = ({ container }: ScrollingManager, { scrollTop }: GoneTo): boolean => scrollTop === undefined || isWhereLeft(container, scrollTop)
@@ -791,6 +804,8 @@ function patchChaptersAbove(): void {
   // What the reader has scrolled away from is left for good. (Only looked at when a chapter came
   // in, the view could be as far down again by then, among other chapters, and went back to it.)
   proto.onScroll = function (this: ScrollingManager) {
+    if (takenBack(this)) scrollBy(this, this.kept!.by)
+    else if (this.kept) this.kept.scrollTop = this.container.scrollTop
     if (this.goneTo && !atRest(this, this.goneTo)) this.goneTo = undefined
     if (!this.goneTo && this.settings.axis === 'vertical') {
       // (what changed above since the page was last drawn came before this scroll)
@@ -819,7 +834,9 @@ function patchChaptersAbove(): void {
     const { scrollTop, scrollHeight, clientHeight } = manager.container
     const to = Math.min(Math.max(by, -scrollTop), scrollHeight - clientHeight - scrollTop)
     // (a silent scroll that goes nowhere would have epub.js pass over the reader's next one)
-    if (Math.abs(to) >= 1) manager.scrollBy(0, to, true)
+    if (Math.abs(to) < 1) return
+    manager.scrollBy(0, to, true)
+    manager.kept = { by: to, at: performance.now(), scrollTop: manager.container.scrollTop }
   }
   const note = (manager: ScrollingManager): void => {
     manager.line = noteLine(manager.container, manager.views.all())

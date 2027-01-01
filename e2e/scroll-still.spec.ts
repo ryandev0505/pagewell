@@ -382,6 +382,29 @@ test.describe.serial('The scrolling view', () => {
     expect(moved).toBeLessThan(1)
     await reader.close()
   })
+  // (Chromium scrolls by the wheel apart from the page: a turn begun as the page was scrolled by to hold
+  // the line took that back, once in some minutes of pictures coming in)
+  test('what a turn of the wheel takes back is made good', async () => {
+    const reader = await open('A Vertical Chapter')
+    await jump(reader, 1)
+    await reader.evaluate(() => (window as any).__folioReader.getEngine().scrollBy(900))
+    await reader.waitForTimeout(1000)
+    await moved(reader)
+    await reader.evaluate(async () => {
+      const { manager } = (window as any).__folioReader.getEngine().rendition
+      const from = manager.container.scrollTop
+      manager.views.all().find((v: any) => v.section.index === 1).contents.document.querySelector('p').style.paddingTop = '300px'
+      const frame = (): Promise<unknown> => new Promise(requestAnimationFrame)
+      while (Math.abs(manager.container.scrollTop - from) < 200) await frame()
+      // (between two frames, as the wheel's own scroll comes in)
+      await new Promise((done) => setTimeout(done))
+      manager.container.scrollTop = from - 2
+    })
+    await reader.waitForTimeout(500)
+    expect(await moved(reader)).toMatchObject({ up: [], down: [] })
+    await reader.close()
+  })
+
   // The place was taken while the chapter at the top was blank: the next one's first line, as far down
   // as the foot of the view, and it stayed that once the lines above it were there
   test('a stop in a chapter that is blank yet is a place in that chapter', async () => {
