@@ -655,6 +655,7 @@ interface ScrolledView extends ScrolledChapter {
   section: { index: number; next(): unknown }
   display(request: unknown): Promise<unknown>
   show(): void
+  expand(): void
   bounds(measure: boolean): { height: number }
   locationOf(target: unknown): { top: number }
   on(event: 'resized', listener: () => void): void
@@ -859,10 +860,14 @@ function patchChaptersAbove(): void {
         element.style.minHeight = ''
         view.bounds(true)
         resized()
-        // What changes in it later (a picture that comes in) is made good in the same frame:
-        // epub.js gives the chapter its new height in the next one.
+        // What changes in it later (a picture that comes in) is made good before the page is
+        // painted. (epub.js would give the chapter its new height in the next frame.)
         const page = view.contents?.document.documentElement
-        if (page) new ResizeObserver(resized).observe(page)
+        const changed = new ResizeObserver(() => {
+          if (view.displayed) view.expand()
+          resized()
+        })
+        if (page) changed.observe(page)
       })
       return showing
     }
@@ -870,7 +875,7 @@ function patchChaptersAbove(): void {
     view.show = () => {
       const blank = element.style.visibility === 'hidden'
       show.call(view)
-      if (blank && this.line && !this.line.short && this.settings.axis === 'vertical') note(this)
+      if (blank && this.line && this.settings.axis === 'vertical') note(this)
     }
     return view
   }
