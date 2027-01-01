@@ -267,11 +267,13 @@ describe('a crafted zip', () => {
     for (let i = 2; i + 4 <= endless.length; i += 4) endless.set([0xff, 0xec, 0, 2], i)
     endless.set([0xff, 0xd8])
     const path = write('endless.cbz', deflated(Array.from({ length: 1500 }, (_, i) => `${i}.jpg`), endless))
-    const started = performance.now()
+    // (the work, not the time: on a busy PC the pictures wait long for their turn to be inflated)
+    const before = process.cpuUsage()
     await expect(comicContents(path)).rejects.toThrow('too much reading')
     expect(await isComic(path)).toBe(false)
+    const { user, system } = process.cpuUsage(before)
     // (the sizes of all 1,500 would take two gigabytes of inflating, twice)
-    expect(performance.now() - started).toBeLessThan(5000)
+    expect((user + system) / 1000).toBeLessThan(5000)
   })
 
   it('is told from a long comic, whose pictures have previews in front of their sizes', async () => {

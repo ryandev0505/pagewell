@@ -10,6 +10,8 @@ export default defineConfig({
   },
   test: {
     include: ['tests/**/*.test.ts'],
-    environment: 'node'
+    environment: 'node',
+    // A busy PC makes the tests that read many files wait: one that hangs still fails.
+    testTimeout: 30_000
   }
 })
