@@ -20,8 +20,6 @@ export interface HeldLine {
   at: number
   /** how far down the view was scrolled then, by the reader or to hold the line */
   scrollTop: number
-  /** what it couldn't be held by yet, with too little below it to scroll to */
-  short: number
 }
 
 /** How far apart the points of the view are that a line is looked for at: less than a line is high. */
@@ -80,7 +78,7 @@ export function noteLine(container: HTMLElement, chapters: ScrolledChapter[]): H
   const now = top?.()
   if (!top || now === undefined) return undefined
   const { scrollTop } = container
-  return { top, at: now - container.getBoundingClientRect().top + scrollTop, scrollTop, short: 0 }
+  return { top, at: now - container.getBoundingClientRect().top + scrollTop, scrollTop }
 }
 
 /**
@@ -101,12 +99,14 @@ export function holdLine(line: HeldLine, container: HTMLElement, scrollBy: (by: 
   if (top === undefined) return false
   const now = container.scrollTop
   const at = top - container.getBoundingClientRect().top + now
-  const left = isWhereLeft(container, line.scrollTop)
-  // (what the reader has scrolled meanwhile stands, and what was short before that is past)
-  const to = (left ? line.scrollTop + line.short : now) + at - line.at
-  scrollBy(to - now)
-  line.at = at
+  // (what the reader has scrolled meanwhile stands)
+  const from = isWhereLeft(container, line.scrollTop) ? line.scrollTop : now
+  const by = from + at - line.at - now
+  // (less than a pixel isn't scrolled by, and waits until it has come to one)
+  if (Math.abs(by) >= 1) {
+    scrollBy(by)
+    line.at = at
+  }
   line.scrollTop = container.scrollTop
-  line.short = to - line.scrollTop
   return true
 }

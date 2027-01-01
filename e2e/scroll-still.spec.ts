@@ -307,4 +307,35 @@ test.describe.serial('The scrolling view', () => {
     expect(Math.abs(top), 'the line it was left at is at the top').toBeLessThan(40)
     await reader.close()
   })
+
+  // Shown again, a chapter that had let go of its text was blank until its type was in, and its end
+  // was held: its first lines then went with that end as the pictures between came in
+  test('scrolled back into, a chapter stays at the line seen first', async () => {
+    const reader = await open('Late Pictures')
+    await reader.evaluate(() => void ((window as any).__waiting = []))
+    /** Puts in the next picture of those of the chapters loaded last. */
+    const comesIn = (): Promise<void> =>
+      reader.evaluate(() => {
+        ;(window as any).__waiting.shift()()
+        return new Promise<void>((done) => setTimeout(done, 300))
+      })
+    const scrollBy = (by: number): Promise<void> => reader.evaluate((by) => void ((window as any).__folioReader.getEngine().rendition.manager.container.scrollTop += by), by)
+    const first = (): Promise<string> =>
+      reader.evaluate(() => {
+        const view = (window as any).__folioReader.getEngine().rendition.manager.views.all()[0]
+        return `${view.section.index} ${!view.iframe ? 'let go' : view.element.style.visibility === 'hidden' ? 'blank' : 'shown'}`
+      })
+    await jump(reader, 3)
+    await jump(reader, 0)
+    await reader.evaluate(() => void ((window as any).__waiting = (window as any).__waiting.slice(-7)))
+    await comesIn()
+    await expect.poll(async () => (await scrollBy(200), first()), { intervals: [100] }).toBe('0 let go')
+    await reader.evaluate(() => void ((window as any).__waiting = []))
+    await scrollBy(-100_000)
+    await expect.poll(first).toBe('0 shown')
+    await moved(reader)
+    for (let i = 0; i < 4; i++) await comesIn()
+    expect(await moved(reader)).toMatchObject({ up: 0, down: 0 })
+    await reader.close()
+  })
 })
