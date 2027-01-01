@@ -11,6 +11,7 @@ import {
   PAGE_COUNTS_VERSION,
   PageEstimator,
   paginationKey,
+  progressReckoned,
   rememberedPageCounts,
   rememberPageCounts,
   savedChapterStarts,
@@ -584,14 +585,14 @@ export class EpubEngine implements ReaderEngine {
 
   /**
    * How far the book is read, while it isn't known where its story ends: as far as it was where it was
-   * left, and on or back from there by its text. Undefined where it was left at its very beginning,
-   * which tells nothing, and once the end is known.
+   * left, and on or back from there by its text. Undefined where that tells too little, and once the
+   * end is known.
    */
   private reckoned(place: string): number | undefined {
     const { initialLocation: left, initialProgress: was } = this.opts
     if (!this.seekingEnd || this.opts.fixedLayout || !was || !left || !this.locationsReady || !this.cfiHelper.isCfiString(left)) return undefined
     const [then, now] = [left, place].map((cfi) => this.book.locations.percentageFromCfi(cfi) ?? 0)
-    return then ? Math.min(1, was * (now / then)) : undefined
+    return progressReckoned(was, then, now)
   }
 
   /** Whether the pages in view reach the end of the story (locateStoryEnd). */
