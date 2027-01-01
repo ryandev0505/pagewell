@@ -807,6 +807,7 @@ export class EpubEngine implements ReaderEngine {
       zoom: this.pageZoom
     } as any) as AnyRendition
     this.rendition = rendition
+    if (!this.location) this.beginAtOnce(rendition)
 
     // epub.js lays the book out again by itself when the window changes size, and shows the
     // top of the page it had, unless it is given a place to show
@@ -852,6 +853,19 @@ export class EpubEngine implements ReaderEngine {
       }
       this.extendScroll(true)
     }
+  }
+
+  /**
+   * epub.js takes each step of showing a book at a frame of its own, and there are four before it
+   * begins with the first page: 50 ms of waiting. As a book opens, those after the first follow on
+   * at once. (Not where its pages are made anew for other settings: their margins take a frame or
+   * two to follow, and a page laid out before that was laid out again, and a turn made meanwhile lost.)
+   */
+  private beginAtOnce(rendition: AnyRendition): void {
+    const { q } = rendition as unknown as { q: { tick(step: () => void): unknown } }
+    const { tick } = q
+    q.tick = (step) => void Promise.resolve().then(step)
+    rendition.once('relocated', () => (q.tick = tick))
   }
 
   private extendTimer: ReturnType<typeof setTimeout> | null = null
