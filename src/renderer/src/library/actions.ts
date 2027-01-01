@@ -1,3 +1,4 @@
+import { movedBefore } from '@shared/collection-order'
 import type { BookRecord, FinishedMarks, ImportResult, PictureQuestion, PicturesAs } from '@shared/types'
 import { choiceDialog, confirmDialog, promptDialog, showToast } from '../components/Dialogs'
 import { noDialogOpen } from '../components/dialog-focus'
@@ -120,6 +121,15 @@ export async function newCollection(t: Translate, bookIds: string[] = []): Promi
   if (!name) return null
   const collection = await window.folio.createCollection(name, bookIds)
   return collection.id
+}
+
+/** Moves a collection to stand before another, or last. It is shown there at once: the next key goes on from there. */
+export function moveCollection(id: string, before: string | null): void {
+  const { collections } = useLibrary.getState()
+  const moved = movedBefore(collections, id, before)
+  if (moved === collections) return
+  useLibrary.setState({ collections: moved })
+  void window.folio.moveCollection(id, before)
 }
 
 function toDateInput(ts: number): string {

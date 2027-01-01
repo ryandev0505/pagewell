@@ -616,6 +616,16 @@ input[type='range'].slider:hover::-webkit-slider-thumb {
   background: radial-gradient(circle, var(--accent) 0 6.5px, var(--card-solid) 7px);
 }
 
+/* for a screen reader alone */
+.spoken-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* ---------------------------------------------------- badges / progress */
 
 .badge {

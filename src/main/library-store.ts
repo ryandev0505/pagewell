@@ -80,6 +80,7 @@ import {
   Typography
 } from '../shared/types'
 import { type MarkAnchors, withAnchors, withPlaces } from '../shared/anchors'
+import { movedBefore } from '../shared/collection-order'
 import { storedFontKey } from '../shared/font-name'
 import { isLanguage } from '../shared/language'
 import { PAPERS, TYPE_STYLE_TYPOGRAPHY, TYPE_STYLES } from '../shared/reader-themes'
@@ -175,6 +176,29 @@ function takeShelfChanges(mine: Collection, theirs: Collection): void {
   if (changeOf(theirs) > changeOf(mine)) mine.changedAt = changeOf(theirs)
   const renamedAt = timeOf(theirs, 'renamedAt')
   if (renamedAt > timeOf(mine, 'renamedAt') && typeof theirs.name === 'string' && theirs.name.trim()) Object.assign(mine, { name: theirs.name, renamedAt })
+}
+
+/**
+ * This library's shelves, with those moved on another PC later than here where they stand there:
+ * each after the one it follows there, or, the first there, before one that wasn't moved. (One
+ * that was moved here since stands for no place there.)
+ */
+function takeMoves(mine: Collection[], theirs: Collection[]): Collection[] {
+  const here = new Map(mine.map((c) => [c.id, timeOf(c, 'movedAt')]))
+  const stands = (c: Collection): boolean => here.has(c.id) && timeOf(c, 'movedAt') >= here.get(c.id)!
+  const moved = new Set(theirs.filter((c) => stands(c) && timeOf(c, 'movedAt') !== here.get(c.id)))
+  let shelves = mine
+  for (const shelf of moved) {
+    const at = theirs.indexOf(shelf)
+    const before = theirs.slice(0, at).reverse().find(stands)
+    const after = theirs.slice(at + 1).find((c) => stands(c) && !moved.has(c))
+    const own = shelves.find((c) => c.id === shelf.id)!
+    const others = shelves.filter((c) => c !== own)
+    const placeOf = (c: Collection): number => others.findIndex((x) => x.id === c.id)
+    others.splice(before ? placeOf(before) + 1 : after ? placeOf(after) : 0, 0, { ...own, movedAt: shelf.movedAt })
+    shelves = others
+  }
+  return shelves
 }
 
 /** When a file was last written, if it is there. */
@@ -742,6 +766,7 @@ export class LibraryStore {
     for (const was of collections) {
       const shelf = this.state.collections.find((c) => c.id === was.id)
       if (shelf && timeOf(was, 'renamedAt') > timeOf(shelf, 'renamedAt')) shelf.renamedAt = shelf.changedAt = laterThan(changeOf(was))
+      if (shelf && timeOf(was, 'movedAt') > timeOf(shelf, 'movedAt')) shelf.movedAt = laterThan(timeOf(was, 'movedAt'))
     }
     this.state.removed = Object.fromEntries(Object.entries(laterOf(removed, this.state.removed)).map(([key, at]) => [key, laterThan(at)]))
     const records = (this.state.readRecords ??= {})
@@ -1305,11 +1330,12 @@ export class LibraryStore {
       } else if (!rest && (!this.wasTaken(c.id, copy.removed) || changeOf(c) > timeOf(this.state.removed, c.id))) {
         // (one deleted here, but changed after that on the other PC, is still in use there; one
         // that was put back there is known here to have been from now on)
-        this.state.collections.push({ ...c, bookIds: ids })
+        this.state.collections.push({ ...c, bookIds: ids, movedAt: undefined })
         const at = timeOf(copy.removed, c.id)
         if (at) this.state.removed = laterOf(this.state.removed, { [c.id]: at })
       }
     }
+    this.state.collections = takeMoves(this.state.collections, copy.collections)
     mergeStats(this.state.stats, copy.stats, (id) => this.onRecord(id) ?? idMap.get(id))
     return left
   }
@@ -1375,6 +1401,9 @@ export class LibraryStore {
     const gone = this.state.books.filter((b) => !there.has(b.id) && timeOf(next.removed, b.id) > timeOf(this.state.removed, b.id))
     next.removed = laterOf(this.state.removed, next.removed)
     next.readRecords = bothRecords(this.state.readRecords, next.readRecords)
+    // nor where a shelf was moved to here, when an older version, which knows nothing of that, has
+    // saved them as they stood before
+    next.collections = takeMoves(next.collections, this.state.collections)
     // nor how far a book was read here, waiting to be written; one whose own data is known is
     // read as far as that says (another PC's library.json can be older than it)
     for (const book of next.books) {
@@ -1515,10 +1544,11 @@ export class LibraryStore {
         takeShelfChanges(mine, c)
         mine.bookIds = [...new Set([...mine.bookIds, ...ids])]
       } else {
-        this.state.collections.push({ ...c, bookIds: ids })
+        this.state.collections.push({ ...c, bookIds: ids, movedAt: undefined })
         this.putBack(c.id)
       }
     }
+    this.state.collections = takeMoves(this.state.collections, other.collections)
     this.state.readRecords = bothRecords(this.state.readRecords, other.readRecords)
     mergeStats(this.state.stats, other.stats, (id) => this.onRecord(id) ?? idMap.get(id))
     if (options.takeSettings) this.state.settings = other.settings
@@ -2403,6 +2433,16 @@ export class LibraryStore {
     const shelf = this.state.collections.find((c) => c.id === id)
     this.state.collections = this.state.collections.filter((c) => c.id !== id)
     this.took([id], shelf && changeOf(shelf))
+    this.scheduleSave()
+  }
+
+  /** Moves a collection to stand before another, or last. */
+  moveCollection(id: string, before: string | null): void {
+    const moved = movedBefore(this.state.collections, id, before)
+    const c = moved.find((x) => x.id === id)
+    if (!c || moved === this.state.collections) return
+    c.movedAt = laterThan(timeOf(c, 'movedAt'))
+    this.state.collections = moved
     this.scheduleSave()
   }
 

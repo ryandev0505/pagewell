@@ -114,6 +114,26 @@
   background: var(--accent-soft);
   box-shadow: inset 0 0 0 2px var(--accent);
 }
+/* a collection being moved, and the line where it would land */
+.nav-item.dragged {
+  opacity: 0.5;
+}
+.nav-item.drop-above::after,
+.nav-item.drop-below::after {
+  content: '';
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+}
+.nav-item.drop-above::after {
+  top: -3px;
+}
+.nav-item.drop-below::after {
+  bottom: -3px;
+}
 .nav-icon {
   width: 20px;
   height: 20px;
@@ -1708,6 +1728,8 @@
 /* Windows contrast themes (base.css): the mark beside what is chosen in Highlight, a chosen
    book outlined in it, and a cover Pagewell draws kept as drawn, as a picture is */
 @media (forced-colors: active) {
+  .nav-item.drop-above::after,
+  .nav-item.drop-below::after,
   .nav-item.selected::before,
   .bl-row.selected::before {
     forced-color-adjust: none;

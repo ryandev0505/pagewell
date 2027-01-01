@@ -959,6 +959,28 @@ describe('a copy that comes while the app is open', () => {
   })
 
   for (const sooner of ['LAPTOP', 'DESKTOP']) {
+    it(`shelves moved on both PCs stand where each was moved to, a new one among them (${sooner} syncs first)`, async () => {
+      const { laptop, desktop, base } = await twoPcs()
+      laptop.open()
+      const [a, , c, d] = ['A', 'B', 'C', 'D'].map((name) => laptop.store.createCollection(name).id)
+      quit(laptop)
+      const together = sync(laptop, desktop, base)
+      laptop.open()
+      desktop.open()
+      // D to the top on one; A to the foot, and one made since before it, on the other
+      laptop.store.moveCollection(d, a)
+      desktop.store.moveCollection(a, null)
+      const made = desktop.store.createCollection('New').id
+      desktop.store.moveCollection(made, c)
+      quit(laptop, desktop)
+      const [first, second] = sooner === 'LAPTOP' ? [laptop, desktop] : [desktop, laptop]
+      settle(laptop, desktop, sync(first, second, together))
+      for (const pc of [laptop, desktop]) expect(pc.store.getState().collections.map((x) => x.name), pc.name).toEqual(['D', 'B', 'New', 'C', 'A'])
+      quit(laptop, desktop)
+    })
+  }
+
+  for (const sooner of ['LAPTOP', 'DESKTOP']) {
     it(`a finished book removed on one PC is on record on both, and so is one taken out (${sooner} syncs first)`, async () => {
       const { laptop, desktop, base } = await twoPcs()
       laptop.open()

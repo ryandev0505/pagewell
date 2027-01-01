@@ -704,7 +704,11 @@ const zh = {
   // books locked by DRM
   lockedBadge: '版權保護',
   importLockedOne: '《{title}》有版權保護（DRM），頁頁無法開啟',
-  importLockedMany: '{n} 本有版權保護（DRM），頁頁無法開啟'
+  importLockedMany: '{n} 本有版權保護（DRM），頁頁無法開啟',
+  // the order of the collections
+  moveUp: '上移',
+  moveDown: '下移',
+  collectionMoved: '「{name}」移到第 {n} 個，共 {total} 個'
 }
 
 export type I18nKey = keyof typeof zh
@@ -1407,7 +1411,11 @@ const en: Record<I18nKey, string> = {
   // books locked by DRM
   lockedBadge: 'Protected',
   importLockedOne: '“{title}” is protected by DRM, so Pagewell can’t open it',
-  importLockedMany: '{n} are protected by DRM, so Pagewell can’t open them'
+  importLockedMany: '{n} are protected by DRM, so Pagewell can’t open them',
+  // the order of the collections
+  moveUp: 'Move up',
+  moveDown: 'Move down',
+  collectionMoved: '“{name}” moved to place {n} of {total}'
 }
 
 const dictionaries: Record<Language, Partial<Record<I18nKey, string>>> = { 'zh-TW': zh, 'zh-CN': zhCN, en }

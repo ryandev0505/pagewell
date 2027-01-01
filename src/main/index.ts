@@ -1074,6 +1074,10 @@ function registerIpc(): void {
     store.deleteCollection(str(id))
     broadcastLibrary()
   })
+  ipcMain.handle(IPC.moveCollection, (_e, id: unknown, before: unknown) => {
+    store.moveCollection(str(id), before === null ? null : str(before))
+    broadcastLibrary()
+  })
   ipcMain.handle(IPC.addToCollection, (_e, id: unknown, bookIds: unknown) => {
     store.addToCollection(str(id), strArray(bookIds))
     broadcastLibrary()

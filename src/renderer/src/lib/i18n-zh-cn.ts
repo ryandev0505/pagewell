@@ -708,5 +708,9 @@ export const zhCN: Record<Exclude<I18nKey, ChineseDictionaryKey>, string> = {
   // books locked by DRM
   lockedBadge: '版权保护',
   importLockedOne: '《{title}》有版权保护（DRM），页页打不开',
-  importLockedMany: '{n} 本有版权保护（DRM），页页打不开'
+  importLockedMany: '{n} 本有版权保护（DRM），页页打不开',
+  // the order of the collections
+  moveUp: '上移',
+  moveDown: '下移',
+  collectionMoved: '“{name}”移到第 {n} 个，共 {total} 个'
 }

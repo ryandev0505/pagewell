@@ -172,6 +172,8 @@ export interface Collection {
   /** when it was last given another name, and when it was last changed at all */
   renamedAt?: number
   changedAt?: number
+  /** when the reader last moved it among the others: they stand in the order of the library's list of them */
+  movedAt?: number
 }
 
 /** The paper a book is printed on: page colours for a light and a dark page. */
@@ -543,6 +545,8 @@ export interface FolioApi {
   createCollection(name: string, bookIds?: string[]): Promise<Collection>
   renameCollection(id: string, name: string): Promise<void>
   deleteCollection(id: string): Promise<void>
+  /** moves a collection to stand before another, or last */
+  moveCollection(id: string, before: string | null): Promise<void>
   addToCollection(collectionId: string, bookIds: string[]): Promise<void>
   removeFromCollection(collectionId: string, bookIds: string[]): Promise<void>
   updateSettings(patch: Partial<AppSettings>): Promise<AppSettings>
@@ -675,6 +679,7 @@ export const IPC = {
   createCollection: 'collections:create',
   renameCollection: 'collections:rename',
   deleteCollection: 'collections:delete',
+  moveCollection: 'collections:move',
   addToCollection: 'collections:add',
   removeFromCollection: 'collections:remove',
   updateSettings: 'settings:update',

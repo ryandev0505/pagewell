@@ -34,6 +34,7 @@ const api: FolioApi = {
   createCollection: (name, bookIds) => ipcRenderer.invoke(IPC.createCollection, name, bookIds ?? []),
   renameCollection: (id, name) => ipcRenderer.invoke(IPC.renameCollection, id, name),
   deleteCollection: (id) => ipcRenderer.invoke(IPC.deleteCollection, id),
+  moveCollection: (id, before) => ipcRenderer.invoke(IPC.moveCollection, id, before),
   addToCollection: (id, bookIds) => ipcRenderer.invoke(IPC.addToCollection, id, bookIds),
   removeFromCollection: (id, bookIds) => ipcRenderer.invoke(IPC.removeFromCollection, id, bookIds),
   updateSettings: (patch) => ipcRenderer.invoke(IPC.updateSettings, patch),

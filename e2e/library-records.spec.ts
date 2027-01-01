@@ -323,3 +323,57 @@ test('a book locked by DRM is added, and the message and its badge say that it c
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('collections are put in order by dragging, from their menu and with the keys, and stay so', async () => {
+  let { app, library, userData } = await launchApp()
+  const shelves = (): Locator => library.locator('.nav-scroll .nav-item[draggable="true"]')
+  const shelf = (name: string): Locator => shelves().filter({ hasText: name })
+  const inOrder = async (...names: string[]): Promise<void> => {
+    await expect(shelves()).toHaveText(names)
+    await expect.poll(() => library.evaluate(async () => (await window.folio.getLibrary()).collections.map((c) => c.name))).toEqual(names)
+  }
+  try {
+    await importFixtures(library, ['alice.epub'])
+    await library.evaluate(async () => {
+      for (const name of ['小說', '歷史', '詩', '散文']) await window.folio.createCollection(name)
+    })
+    await inOrder('小說', '歷史', '詩', '散文')
+
+    // dropped on the upper half of one it stands above it, on the lower half below
+    const { width, height } = (await shelf('小說').boundingBox())!
+    await shelf('散文').dragTo(shelf('小說'), { targetPosition: { x: width / 2, y: 4 } })
+    await inOrder('散文', '小說', '歷史', '詩')
+    await shelf('小說').dragTo(shelf('詩'), { targetPosition: { x: width / 2, y: height - 4 } })
+    await inOrder('散文', '歷史', '詩', '小說')
+    await expect(library.locator('.drop-above, .drop-below, .dragged')).toHaveCount(0)
+    // (a book dropped on one goes into it still)
+    await library.click('nav >> text="全部"')
+    await library.locator('.book-tile').dragTo(shelf('詩'))
+    await shelf('詩').click()
+    await expect(library.locator('.book-tile')).toHaveCount(1)
+    await inOrder('散文', '歷史', '詩', '小說')
+
+    // its menu, which has no way further at either end
+    await shelf('散文').click({ button: 'right' })
+    await expect(library.locator('.menu-item', { hasText: '上移' })).toHaveAttribute('aria-disabled', 'true')
+    await library.locator('.menu-item', { hasText: '下移' }).click()
+    await inOrder('歷史', '散文', '詩', '小說')
+
+    // the keys, one after the other: it keeps the focus, and is told of
+    await shelf('小說').focus()
+    await library.keyboard.press('Alt+ArrowUp')
+    await library.keyboard.press('Alt+ArrowUp')
+    await inOrder('歷史', '小說', '散文', '詩')
+    await expect(shelf('小說')).toBeFocused()
+    await expect(library.locator('.nav-scroll [role="status"]')).toHaveText('「小說」移到第 2 個，共 4 個')
+    await library.keyboard.press('Alt+ArrowDown')
+    await inOrder('歷史', '散文', '小說', '詩')
+    await expect(shelf('小說')).toBeFocused()
+
+    await app.close()
+    ;({ app, library } = await launchApp(userData))
+    await inOrder('歷史', '散文', '小說', '詩')
+  } finally {
+    await app.close()
+  }
+})
