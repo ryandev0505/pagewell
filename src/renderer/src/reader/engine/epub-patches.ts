@@ -657,6 +657,8 @@ interface ScrolledView extends ScrolledChapter {
   show(): void
   destroy(): void
   expand(): void
+  /** gives a chapter shown the height of what is in it now */
+  fit?(): void
   bounds(measure: boolean): { height: number }
   locationOf(target: unknown): { top: number }
   on(event: 'resized', listener: () => void): void
@@ -780,7 +782,7 @@ function patchChaptersAbove(): void {
     while (place && place === this.goneTo && offBy(this, place) >= 1) {
       const next = this.views.last()?.section.next()
       if (!next) return
-      await this.append(next).display(this.request)
+      await this.append(next).display(this.request).catch(() => undefined)
       keepPlace(this)
     }
   }
@@ -791,6 +793,7 @@ function patchChaptersAbove(): void {
     if (!this.goneTo && this.settings.axis === 'vertical') {
       // (what changed above since the page was last drawn came before this scroll)
       const scrolled = !this.line || !isWhereLeft(this.container, this.line.scrollTop)
+      fit(this)
       hold(this)
       if (scrolled) note(this)
     }
@@ -807,6 +810,8 @@ function patchChaptersAbove(): void {
     this.line.at -= height
     this.line.scrollTop -= height
   }
+  /** (until a chapter that has grown has its height, the next one lies over the end of it) */
+  const fit = ({ views }: ScrollingManager): void => views.all().forEach((view) => view.fit?.())
   /** Scrolls by so much, as far as the view goes. */
   const scrollBy = (manager: ScrollingManager, by: number): void => {
     const { scrollTop, scrollHeight, clientHeight } = manager.container
@@ -865,17 +870,26 @@ function patchChaptersAbove(): void {
         // What changes in it later (a picture that comes in) is made good before the page is
         // painted. (epub.js would give the chapter its new height in the next frame.)
         const page = view.contents?.document.documentElement
+        if (!page) return
+        let tall = page.getBoundingClientRect().height
+        view.fit = () => {
+          const now = page.getBoundingClientRect().height
+          if (!view.displayed || now === tall) return
+          tall = now
+          view.expand()
+        }
         watching = new ResizeObserver(() => {
-          if (view.displayed) view.expand()
+          fit(this)
           resized()
         })
-        if (page) watching.observe(page)
+        watching.observe(page)
       })
       return showing
     }
     // (watched on, a chapter let go of had the window draw sixty frames a second, and was kept in memory)
     view.destroy = () => {
       watching?.disconnect()
+      view.fit = undefined
       destroy.call(view)
     }
     // (blank until now, where the reader had scrolled into it: what they see first is held from here on)

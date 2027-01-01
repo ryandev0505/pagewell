@@ -91,11 +91,11 @@ const watch = (page: Page): Promise<void> =>
     look()
   })
 
-/** How far the line at the top has moved since this was last asked, and how often up and down. */
-const moved = (page: Page): Promise<{ by: number; up: number; down: number }> =>
+/** How far the line at the top has moved since this was last asked, and the moves that took it up and down. */
+const moved = (page: Page): Promise<{ by: number; up: number[]; down: number[] }> =>
   page.evaluate(() => {
     const moves: number[] = (window as any).__moves.splice(0)
-    return { by: Math.round(moves.reduce((sum, d) => sum + d, 0)), up: moves.filter((d) => d < -2).length, down: moves.filter((d) => d > 2).length }
+    return { by: Math.round(moves.reduce((sum, d) => sum + d, 0)), up: moves.filter((d) => d < -2), down: moves.filter((d) => d > 2) }
   })
 
 /**
@@ -112,7 +112,7 @@ async function wheel(page: Page, notches: number): Promise<number> {
   }
   await page.waitForTimeout(1500)
   const { by, up, down } = await moved(page)
-  expect(notches > 0 ? down : up, `${notches} notches: moves against the wheel`).toBe(0)
+  expect(notches > 0 ? down : up, `${notches} notches: moves against the wheel`).toEqual([])
   expect(Math.abs(by), `${notches} notches: no further than the wheel`).toBeLessThanOrEqual(Math.abs(notches) * 120 + 2)
   return -by
 }
@@ -260,7 +260,7 @@ test.describe.serial('The scrolling view', () => {
     await reader.evaluate((place) => (window as any).__folioReader.getEngine().goTo(place), place)
     await reader.waitForTimeout(1500)
     expect(await atTop(reader)).toBe(1)
-    expect(await moved(reader)).toMatchObject({ up: 0, down: 0 })
+    expect(await moved(reader)).toMatchObject({ up: [], down: [] })
     await reader.close()
   })
 
@@ -296,7 +296,7 @@ test.describe.serial('The scrolling view', () => {
     await reader.close()
     reader = await open('Late Pictures')
     await reader.waitForTimeout(3000)
-    expect(await moved(reader)).toMatchObject({ up: 0, down: 0 })
+    expect(await moved(reader)).toMatchObject({ up: [], down: [] })
     const top = await reader.evaluate((place) => {
       const { manager } = (window as any).__folioReader.getEngine().rendition
       const view = manager.views.all().find((v: any) => v.contents && place.startsWith(`epubcfi(${v.section.cfiBase}!`))
@@ -335,7 +335,30 @@ test.describe.serial('The scrolling view', () => {
     await expect.poll(first).toBe('0 shown')
     await moved(reader)
     for (let i = 0; i < 4; i++) await comesIn()
-    expect(await moved(reader)).toMatchObject({ up: 0, down: 0 })
+    expect(await moved(reader)).toMatchObject({ up: [], down: [] })
+    await reader.close()
+  })
+  // (as on a slow PC, where both come between two frames: until the chapter had its new height the next
+  // one lay over its end, and was taken for what the reader saw there)
+  test('a picture that comes in as the page is scrolled moves nothing either', async () => {
+    const reader = await open('A Vertical Chapter')
+    await jump(reader, 1)
+    /** How far down the view the second chapter begins. */
+    const begins = (): Promise<number> =>
+      reader.evaluate(() => {
+        const { manager } = (window as any).__folioReader.getEngine().rendition
+        return manager.views.all().find((v: any) => v.section.index === 1).element.getBoundingClientRect().top - manager.container.getBoundingClientRect().top
+      })
+    await reader.evaluate((by) => (window as any).__folioReader.getEngine().scrollBy(by), (await begins()) - 200)
+    await reader.waitForTimeout(1000)
+    const before = await begins()
+    await reader.evaluate(() => {
+      const { manager } = (window as any).__folioReader.getEngine().rendition
+      manager.views.all().find((v: any) => v.section.index === 0).contents.document.querySelectorAll('p')[3].style.paddingTop = '300px'
+      manager.container.scrollTop -= 100
+    })
+    await reader.waitForTimeout(1000)
+    expect(Math.abs((await begins()) - before - 100)).toBeLessThan(2)
     await reader.close()
   })
 })
