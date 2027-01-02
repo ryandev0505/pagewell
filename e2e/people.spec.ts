@@ -1,4 +1,4 @@
-import { expect, Page, test } from '@playwright/test'
+import { expect, Locator, Page, test } from '@playwright/test'
 import { mkdtempSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
@@ -228,6 +228,22 @@ async function under(page: Page, at: [number, number]): Promise<string | null> {
 
 const title = (page: Page) => page.locator('.person h2')
 
+/** Makes the window another size, and says which it had. */
+async function resize(page: Page, [width, height]: number[]): Promise<number[]> {
+  const was = await ctx.app.evaluate(
+    ({ BrowserWindow }, { url, size }) => {
+      const win = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL() === url)!
+      const was = win.getContentSize()
+      win.setContentSize(size[0], size[1])
+      return was
+    },
+    { url: page.url(), size: [width, height] }
+  )
+  await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width)
+  await restsAt(page)
+  return was
+}
+
 test('without the setting nothing is read, listened to or marked', async () => {
   const page = await open({ on: false })
   await chapter(page, 'c1')
@@ -374,6 +390,71 @@ test('a card has one to three passages and the last scene, and the way to the re
   await expect(page.locator('.person-head p > *')).toHaveText(['第一章初次出現', `提過 ${times} 次`, '看全部'])
   await expect(page.locator('.person-body')).not.toContainText(new RegExp(`${times}.*${times}`))
   await expect(all).toHaveAccessibleName('看全部提過的地方')
+  await done(page)
+})
+
+test('a card that goes on past its edge fades there, and the way to all places is in view', async () => {
+  const page = await open()
+  const was = await resize(page, [560, 440])
+  await chapter(page, 'c4')
+  await page.mouse.click(...(await spot(page, '林婉蘭')))
+  await expect(title(page)).toHaveText('林婉蘭')
+  const body = page.locator('.person-body')
+  const inView = (el: Locator): Promise<boolean> =>
+    el.evaluate((el) => {
+      const [a, b] = [el.getBoundingClientRect(), el.closest('.person-body')!.getBoundingClientRect()]
+      return a.top >= b.top && a.bottom <= b.bottom && a.left >= b.left && a.right <= b.right
+    })
+  /** How much the text fades above and below, and how much of it there is past the edges. */
+  const edges = (at: number): Promise<number[]> =>
+    body.evaluate(async (el, at) => {
+      el.scrollTop = at
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+      return ['::before', '::after'].map((edge) => Number(getComputedStyle(el, edge).opacity))
+    }, at)
+  const hidden = await body.evaluate((el) => el.scrollHeight - el.clientHeight)
+  expect(hidden).toBeGreaterThan(100)
+  const all = page.locator('.person-places-all')
+  expect(await inView(all)).toBe(true)
+  for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+    await page.emulateMedia({ reducedMotion })
+    expect(await edges(0)).toEqual([0, 1])
+    expect(await edges(hidden / 2)).toEqual([1, 1])
+    // (the room under the last line is no more of it)
+    expect(await edges(hidden - 16)).toEqual([1, 0])
+    expect(await edges(hidden)).toEqual([1, 0])
+  }
+  await page.emulateMedia({ reducedMotion: null })
+  // what the keys come to is clear of both edges, or stands above them where it is higher than that
+  await edges(0)
+  await all.focus()
+  const last = page.locator('.person-with button').last()
+  for (let i = 0; i < 20 && !(await last.evaluate((el) => el === document.activeElement)); i++) {
+    await page.keyboard.press('Tab')
+    const clear = await page.evaluate(async () => {
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+      const el = document.activeElement!
+      const body = el.closest('.person-body')!
+      const [a, b] = [el.getBoundingClientRect(), body.getBoundingClientRect()]
+      const fades = (edge: string): boolean => Number(getComputedStyle(body, edge).opacity) > 0
+      const over = Number(getComputedStyle(el).zIndex) > Number(getComputedStyle(body, '::after').zIndex)
+      return over && (a.height > b.height - 64 || (a.top - b.top >= (fades('::before') ? 32 : 2) && b.bottom - a.bottom >= (fades('::after') ? 32 : 2)))
+    })
+    expect(clear).toBe(true)
+  }
+  await expect(last).toBeFocused()
+  // in the colours of a contrast theme nothing is made paler
+  await page.emulateMedia({ forcedColors: 'active' })
+  expect(await body.evaluate((el) => ['::before', '::after'].map((edge) => getComputedStyle(el, edge).display))).toEqual(['none', 'none'])
+  await page.emulateMedia({ forcedColors: null })
+  // one that is all in view has neither
+  await page.keyboard.press('Escape')
+  await resize(page, was)
+  await chapter(page, 'c4')
+  await page.mouse.click(...(await spot(page, '馬天佑', 0, { nth: 1 })))
+  await expect(title(page)).toHaveText('馬天佑')
+  expect(await body.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0)
+  expect(await edges(0)).toEqual([0, 0])
   await done(page)
 })
 

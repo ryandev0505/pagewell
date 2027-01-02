@@ -2728,12 +2728,52 @@
   min-height: 0;
   overflow-y: auto;
   padding: 16px 24px 16px;
+  /* (what the keys come to is clear of the edges it fades at) */
+  scroll-padding-block: 32px;
   overflow-wrap: anywhere;
 }
 .person-body:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--text) 55%, transparent);
   outline-offset: -2px;
   border-radius: 8px;
+}
+/* (it fades out where it goes on past an edge: below until its end is in view, and above from
+   where it is scrolled; all but what has the focus, its frame too) */
+.person-body::before,
+.person-body::after {
+  content: '';
+  display: block;
+  position: sticky;
+  /* (at the edge itself, past the room round the text) */
+  inset-block: -16px;
+  z-index: 1;
+  height: 32px;
+  margin: -16px -10px;
+  background: linear-gradient(var(--flyout-bg), transparent);
+  opacity: 0;
+  pointer-events: none;
+  animation: person-above linear both;
+  animation-timeline: scroll(nearest block);
+  animation-range: 0 32px;
+}
+.person-body::after {
+  rotate: 180deg;
+  animation-name: person-below;
+  animation-range: calc(100% - 48px) calc(100% - 16px);
+}
+.person-body:focus-visible::before,
+.person-body:focus-visible::after {
+  inset-block: -14px;
+}
+@keyframes person-above {
+  to {
+    opacity: 1;
+  }
+}
+@keyframes person-below {
+  from {
+    opacity: 1;
+  }
 }
 .person-body::-webkit-scrollbar-thumb {
   background: color-mix(in srgb, var(--text) 26%, transparent);
@@ -2916,6 +2956,10 @@
   max-height: 420px;
   padding-top: 10px;
 }
+/* (what goes under the name of a chapter needs no fading) */
+.person-places::before {
+  display: none;
+}
 .person-order {
   margin: 0 0 2px;
   font-size: 12.5px;
@@ -2996,6 +3040,8 @@
   height: 16px;
 }
 .person-slip button:focus-visible {
+  position: relative;
+  z-index: 2;
   outline: 2px solid color-mix(in srgb, var(--text) 55%, transparent);
   outline-offset: 0;
 }
@@ -3030,6 +3076,10 @@
   .person-line.main::before {
     forced-color-adjust: none;
     background: Highlight;
+  }
+  .person-body::before,
+  .person-body::after {
+    display: none;
   }
   .people-bar i {
     forced-color-adjust: none;
