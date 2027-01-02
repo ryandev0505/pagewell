@@ -60,8 +60,8 @@ export interface PeopleHost {
   quiet(): Promise<void>
   /** the chapters that are shown */
   shown(): Contents[]
-  /** whether a highlight of the reader's is at a point of a chapter */
-  highlighted(contents: Contents, x: number, y: number): boolean
+  /** whether a letter of a chapter is in a highlight of the reader's */
+  highlighted(contents: Contents, node: Node, offset: number): boolean
   /** changes when the pages in view do */
   movedAt(): number
   onPerson(asked: AskedPerson): void
@@ -320,7 +320,7 @@ export class BookPeople {
     const plain = this.textOf(doc)
     const at = placeOfLetter(plain, letter.node, letter.index)
     const mention = at === undefined ? undefined : mentionAt(names, at)
-    if (!mention || !reads(plain.text, mention) || this.book.highlighted(contents, x, y)) return undefined
+    if (!mention || !reads(plain.text, mention) || this.book.highlighted(contents, letter.node, letter.index)) return undefined
     const range = rangeOfWords(plain, mention.at, mention.length)
     return range && { mention, contents, range, box: boxOf(contents, range) }
   }
