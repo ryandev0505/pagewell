@@ -11,7 +11,7 @@
 // All of it reads the text in one set of characters (plain): Simplified, and one kind of quotes.
 
 import { isDotted, plain } from './plain'
-import { ABROAD, ABROAD_ONLY, ADDRESS, ALONG, COUNTS, DO, DOES, DOUBLE, HARDLY, HOW, HOW_ONE, KIN, NEVER, NOT_FIRST, NOT_LAST, ONE_OF_MANY, ORDINARY, PLACE, SAID, SELDOM, SOMEBODY, SURNAMES, SURNAMES_TOO, TAKES, TITLE, TITLES, WORK } from './words'
+import { ABROAD, ABROAD_ONLY, ADDRESS, ALONG, COUNTS, DO, DOES, DOUBLE, HARDLY, HOW, HOW_ONE, JAPAN, KIN, NEVER, NOT_FIRST, NOT_LAST, ONE_OF_MANY, ORDINARY, PLACE, SAID, SELDOM, SOMEBODY, SURNAMES, SURNAMES_TOO, TAKES, TITLE, TITLES, WORK } from './words'
 
 const [EDGE, HAN, LATIN, AFTER, FAMILY, NO, RARE, TAKE, COUNT, HOW1, DO1, SAY, FOREIGN, GRAMMAR] = Array.from({ length: 14 }, (_, i) => 1 << i)
 const FLAGS = new Uint16Array(65536)
@@ -257,8 +257,11 @@ const most = (counts: Map<number, number>): [number, number] => {
   return best
 }
 
-/** The family name a name begins with. */
-export const familyOf = (word: string): string => (DOUBLE.some((double) => word.startsWith(double)) ? word.slice(0, 2) : FLAGS[word.charCodeAt(0)] & FAMILY ? word[0] : '')
+const JAPAN_SET = new Set(JAPAN)
+/** The Japanese family name a longer name begins with: 田中 of 田中美咲 and 田中先生. */
+export const japaneseOf = (word: string): string => [4, 3, 2].map((length) => word.slice(0, length)).find((family) => word.length > Math.max(3, family.length) && JAPAN_SET.has(family)) ?? ''
+/** The family name a name begins with; `japanese`: it may be one of those. */
+export const familyOf = (word: string, japanese = true): string => (japanese && japaneseOf(word)) || (DOUBLE.some((double) => word.startsWith(double)) ? word.slice(0, 2) : FLAGS[word.charCodeAt(0)] & FAMILY ? word[0] : '')
 /** The title it ends with: 夫人 of 王夫人. */
 export function titleOf(word: string): string {
   for (const length of [3, 2]) if (word.length > length && TITLE_SET.has(word.slice(-length))) return word.slice(-length)
@@ -280,8 +283,10 @@ interface Shape {
   grammar: number
 }
 
-function shapeOf(word: string): Shape {
-  const family = familyOf(word)
+function shapeOf(word: string, japanese: boolean): Shape {
+  // 田中 by itself is somebody
+  if (japanese && JAPAN_SET.has(word)) return { kind: 'family', family: word, strong: true, title: '', rare: 0, grammar: 0 }
+  const family = familyOf(word, japanese)
   const title = titleOf(word)
   const familiar = /^[阿小老][^\n]$/.test(word)
   const given = word.slice(familiar ? 1 : family.length, title ? -title.length : undefined) || word
@@ -305,6 +310,7 @@ function isHeard({ word, n, starts, does, spoke, taken, listed, called, counted,
 /** Whether a word is surely none, by itself: a word of the language, or one begun or ended as no name is. */
 function isNoName({ word, n, taken, does, spoke }: Word, { family, strong, title }: Shape, heard: boolean): boolean {
   const end = word.at(-1)!
+  if (family === word && JAPAN_SET.has(word)) return false
   if (isCommon(word) || ORDINARY.has(word) || DOUBLE.includes(word) || DOES_SET.has(word) || HOW.has(word)) return true
   // 林家, 趙莊
   if (family && word.length === family.length + 1 && /[家府门宅庄村寨镇军兵营党朝国]/.test(end)) return true
@@ -381,10 +387,10 @@ function isPart({ word, n, next, last, starts, split, taken, called, listed, is,
 }
 
 /** How sure a word is a name, by the places it stands in; 0 when something else explains it. */
-function sureness(w: Word, words: ReadonlyMap<string, Word>): number {
+function sureness(w: Word, words: ReadonlyMap<string, Word>, japanese: boolean): number {
   const { word, n } = w
   if (!n) return 0
-  const shape = shapeOf(word)
+  const shape = shapeOf(word, japanese)
   const { kind, family, strong, title, rare, grammar } = shape
   const heard = isHeard(w)
   if (isNoName(w, shape, heard) || isPart(w, shape, words)) return 0
@@ -446,16 +452,30 @@ export function weigh(s: string, least: number): Map<string, Word & { sure: numb
   const words = new Map(candidates(s, least).map((w) => [w.word, w]))
   look(s, words)
   const weighed = new Map<string, Word & { sure: number }>()
-  for (const w of words.values()) weighed.set(w.word, { ...w, sure: sureness(w, words) })
+  const japanese = isJapanese(words)
+  for (const w of words.values()) weighed.set(w.word, { ...w, sure: sureness(w, words, japanese) })
   return weighed
 }
 
-/** 哈利・波特 wherever he is written so, and what his parts are. Few books have two words with that dot between them that aren't somebody's. */
+/** Whether two of the people of a book at least have a Japanese family name, by which they speak. */
+function isJapanese(words: ReadonlyMap<string, Word>): boolean {
+  const families = new Set<string>()
+  for (const { word, spoke } of words.values()) if (spoke) families.add(JAPAN_SET.has(word) ? word : japaneseOf(word))
+  families.delete('')
+  return families.size > 1
+}
+
+/**
+ * 哈利・波特 wherever he is written so, and what his parts are. Few books have two words with that dot
+ * between them that aren't somebody's. Foreign letters are letters of everything else too, so what
+ * stands beside a name may be taken for more of it, and is left out where the book has it without:
+ * 愛瑪麗・威爾斯 and 瑪麗・威爾斯連 are 瑪麗・威爾斯.
+ */
 function dotted(s: string, stops: boolean): { whole: Set<string>; parts: Set<string> } {
-  const whole = new Set<string>()
-  const parts = new Set<string>()
   const MOST = 9
   const isLetter = (i: number): boolean => i >= 0 && i < s.length && !!(FLAGS[s.charCodeAt(i)] & (HAN | LATIN)) && !(FLAGS[s.charCodeAt(i)] & (NO | TAKE))
+  const isOne = (name: string): boolean => name.length > 1 || !!(FLAGS[name.charCodeAt(0)] & (FOREIGN | FAMILY))
+  const found: { first: string; rest: string; last: string }[] = []
   for (let dot = s.indexOf(DOT); dot >= 0; dot = s.indexOf(DOT, dot + 1)) {
     // as far as foreign letters go; if that is next to nothing (阿不思・), to the start of the clause
     let from = dot
@@ -466,23 +486,45 @@ function dotted(s: string, stops: boolean): { whole: Set<string>; parts: Set<str
       const part = to + 1
       to = part
       while (to - part < MOST && isForeign(s, to)) to++
-      if (to - part < 2) while (to - part < 3 && isLetter(to)) to++
+      // (蘇珊・李說)
+      if (to - part < 2) while (to - part < 3 && isLetter(to) && !(to > part && FLAGS[s.charCodeAt(to)] & (DO1 | SAY | HOW1))) to++
       // (…・波特道：)
       if (to - part > 2 && s[to - 1] === '道' && FLAGS[s.charCodeAt(to)] & EDGE) to--
     }
     const names = s.slice(from, to).split(DOT)
     dot = to - 1
     // (《論語・子罕》 is a book)
-    if (names.some((name) => name.length < 2) || s.slice(Math.max(0, from - 12), from).lastIndexOf('《') > s.slice(Math.max(0, from - 12), from).lastIndexOf('》') || !isFromAbroad(names, stops)) continue
-    whole.add(names.join(DOT))
-    for (const name of names) parts.add(name)
+    const before = s.slice(Math.max(0, from - 12), from)
+    if (!names.every(isOne) || before.lastIndexOf('《') > before.lastIndexOf('》') || !isFromAbroad(names, stops)) continue
+    const first = names[0].replace(/^[得可连当](?=..)/, '')
+    const last = names.at(-1)!.replace(/(?<=..)[得可连当留]$/, '')
+    found.push({ first, rest: names.slice(1, -1).map((name) => name + DOT).join(''), last })
+  }
+  // the shortest way each is written, by what stands on the other side of the dot
+  const shortest = (one: 'first' | 'last', other: 'first' | 'last'): void => {
+    const ways = new Map<string, Set<string>>()
+    for (const name of found) ways.set(name.rest + name[other], (ways.get(name.rest + name[other]) ?? new Set()).add(name[one]))
+    for (const name of found) {
+      for (let length = 1; length < name[one].length; length++) {
+        const shorter = one === 'first' ? name.first.slice(-length) : name.last.slice(0, length)
+        if (ways.get(name.rest + name[other])!.has(shorter)) name[one] = shorter
+      }
+    }
+  }
+  shortest('first', 'last')
+  shortest('last', 'first')
+  const whole = new Set<string>()
+  const parts = new Set<string>()
+  for (const { first, rest, last } of found) {
+    whole.add(first + DOT + rest + last)
+    for (const name of [first, last, ...rest.split(DOT)]) if (name.length > 1) parts.add(name)
   }
   return { whole, parts }
 }
 const DOT = '・'
 /** Whether one of the parts is written as foreign names are. Where the dot is a full stop, that has to be surer: 蘇珊．李, but not 山門．袖裏 */
 const isFromAbroad = (names: string[], stops: boolean): boolean => {
-  const foreign = names.filter((name) => [...name].every((_, i) => isForeign(name, i)))
+  const foreign = names.filter((name) => name.length > 1 && [...name].every((_, i) => isForeign(name, i)))
   return stops ? foreign.length === names.length || foreign.some((name) => [...name].some((c) => ABROAD_ONLY.has(c))) : foreign.length > 0
 }
 const isForeign = (s: string, i: number): boolean => i >= 0 && i < s.length && !!(FLAGS[s.charCodeAt(i)] & FOREIGN)
@@ -513,7 +555,7 @@ export function findNames(chapters: readonly string[]): Map<string, number> {
     names.delete(name)
     names.add(name + String.fromCharCode(more))
   }
-  const givens = new Set([...names].filter(familyOf).map((name) => name.slice(familyOf(name).length)))
+  const givens = new Set([...names].filter((name) => familyOf(name)).map((name) => name.slice(familyOf(name).length)))
   for (const { word, sure } of words.values()) {
     if (names.has(word) || sure < LIKELY) continue
     const given = word.slice(familyOf(word).length)
@@ -532,12 +574,13 @@ export function findNames(chapters: readonly string[]): Map<string, number> {
   // those that are part of longer ones are looked at again where they stand alone: 阮小 never does
   const inside = new Set<string>()
   for (const name of names) for (let from = 0; from < name.length - 1; from++) for (let to = from + 2; to <= name.length; to++) if (to - from < name.length && names.has(name.slice(from, to))) inside.add(name.slice(from, to))
+  const japanese = isJapanese(words)
   if (inside.size) {
     const ends = coverage(s, names)
     const again = new Map([...inside].map((word) => [word, newWord(word)]))
     look(s, again, (from, to) => ends[from] > to || (ends[from] === to && from > 0 && ends[from - 1] === to))
     for (const w of again.values()) {
-      if (whole.has(w.word) ? w.n : w.n > 1 && (parts.has(w.word) || sureness(w, words) >= ((words.get(w.word)?.n ?? 0) > w.n * 10 ? enough(s.length, w.n) : LIKELY))) continue
+      if (whole.has(w.word) ? w.n : w.n > 1 && (parts.has(w.word) || sureness(w, words, japanese) >= ((words.get(w.word)?.n ?? 0) > w.n * 10 ? enough(s.length, w.n) : LIKELY))) continue
       names.delete(w.word)
     }
   }
