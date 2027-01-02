@@ -20,6 +20,7 @@ import { LOCKED_BOOK } from '@shared/drm'
 import type { AskedPerson, EngineEvents, ReaderEngine, Relocation } from './engine/types'
 import { PDF_PASSWORD_REFUSED } from './engine/types'
 import { NotesSidebar } from './NotesSidebar'
+import { tellNotNames } from './people/shown'
 import { pixelRatio, usePixelRatio } from './pixel-ratio'
 import {
   canLookUp,
@@ -1073,12 +1074,16 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
     })
   }, [engSettings, theme, status])
 
-  // Who is who in a novel, once its first page is there.
+  // Who is who in a novel, once its first page is there; and which words are no names in this book.
   const names = !!storedSettings.whoIsThis
   useEffect(() => {
     const engine = getEngine()
     if (status === 'ready' && isEpub(engine)) engine.knowPeople(names)
   }, [status, names])
+  const notNames = useReader((s) => s.data.notNames)
+  useEffect(() => {
+    if (status === 'ready' && names) void tellNotNames()
+  }, [status, names, notNames, script])
 
   // A book shown in the other characters has its title and its author shown in them too.
   const { traditional, taiwanTerms, simplified, mainlandTerms } = engSettings
