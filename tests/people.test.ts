@@ -33,6 +33,49 @@ describe('the sentence that tells who somebody is', () => {
     expect(told(OFFICIALS, '胡師爺')).toContain('這胡師爺原是紹興人')
   })
 
+  /** What a card says of somebody at the end of a text of its own, and the last time they were met. */
+  const both = (name: string, others: string[], ...texts: string[]): (string | undefined)[] => {
+    const sections = story(...texts)
+    const { intro, first, last } = new People(sections, { names: names(name, ...others) }).card(name, end(sections))
+    return [(intro ?? first)?.text, last?.text]
+  }
+
+  it('may be the next one, which tells of all who were named', () => {
+    expect(both('杜若', ['沈舟'], '他指著那高的說：「這位是沈舟，這位是杜若先生。都是我們詩社裏的名士。」眾人作揖。')[0]).toContain('都是我們詩社裏的名士')
+    expect(both('杜若', ['沈舟'], '外邊走進兩個人來，一個叫杜若，一個叫沈舟。這兩人本是老魏的至交。杜若坐下，要了一壺茶。')[0]).toContain('這兩人本是老魏的至交')
+    // the answer to who it is
+    expect(both('杜若', ['沈舟'], '杜若來了信。沈舟道：「那個杜若？」老魏道：「他是做過福州知府的，今年八十二歲。」')[0]).toContain('他是做過福州知府的')
+  })
+
+  it('is not how somebody else looks, who speaks to them or is looked at by them', () => {
+    const page = '那人穿一件藍布棉襖，有五十來歲光景，鬚髮漆黑，見了杜若，拱一拱手，說：「杜先生，來了多時了？」'
+    expect(both('杜若', [], '杜若是城裏的郎中。', page)[0]).toBe('杜若是城裏的郎中。')
+    expect(both('杜若', [], '杜若往外看時，見一個十六七歲的丫頭，生得十分乾淨。', '杜若賣了田，帶著兩個弟弟進城去開藥鋪。')[0]).toContain('賣了田')
+  })
+
+  it('is no call, nor a list of names', () => {
+    const list = '當日來的有沈舟、魏青、杜若、陸平、韓松、許安、秦浩、魯清、蘇雪、方遠、唐月、林凡。'
+    expect(both('杜若', ['沈舟'], '沈舟道：「杜若，許久不見，一向在哪裏？」', '杜若把賣田的銀子都給了弟弟，自己回山裏去了。')[0]).toContain('賣田的銀子')
+    expect(both('杜若', ['沈舟', '魏青', '陸平', '韓松', '許安', '秦浩', '魯清', '蘇雪', '方遠', '唐月', '林凡'], list, '杜若救了一個落水的孩子，把他送回家去。')[0]).toContain('救了一個落水的孩子')
+    // ...unless the list says who each of them is
+    expect(both('杜若', ['沈舟', '魏青', '陸平', '韓松'], '來的是大公子沈舟之妻魏青、二公子陸平之妻杜若、三公子韓松之妻蘇雪，都坐下了。', '杜若道：「好。」')[0]).toContain('二公子陸平之妻杜若')
+  })
+
+  it('is what they say of themselves, or whom they are spoken to as', () => {
+    expect(both('杜若', ['沈舟'], '杜若道：「今日天氣好。」', '杜若道：「我是湖州人，在城裏開個書店。」沈舟點頭。')[0]).toContain('我是湖州人')
+    expect(both('杜若', ['沈舟'], '杜若道：「今日天氣好。」', '沈舟對杜若道：「賢侄先坐，我去去就來。」')[0]).toContain('賢侄先坐')
+  })
+
+  it('of the last time is the one of that scene that says most, where they were there themselves', () => {
+    const last = both('杜若', ['沈舟', '魏青', '陸平', '韓松'], '杜若是城裏的郎中。', '杜若笑道：「好。」杜若背著藥箱，連夜進山去救那個孩子。杜若笑道：「走罷。」', '席上有沈舟、魏青、杜若、陸平、韓松。沈舟道：「杜若怎麼還不來？」', '雨'.repeat(500))[1]
+    expect(last).toContain('連夜進山去救那個孩子')
+  })
+
+  it('of the last time is not the one the card has already', () => {
+    const [, last] = both('杜若', ['沈舟'], '沈舟請了杜若來。杜若是城裏的郎中，今年五十歲。沈舟笑了。', '雨'.repeat(500))
+    expect(last).toBe('沈舟請了杜若來。')
+  })
+
   it('is taken from a file with its lines cut short as from any other', () => {
     const lines = ['那一年的冬天特別冷，鎮上的人都躲在家裡不肯出門，只有河邊的小酒店還開著，掌櫃的有個女', '兒，名叫春桃，今年十七歲，店裡總是坐滿了人。', '春桃笑道：「坐。」']
     const sections = story(lines.join('\n'))

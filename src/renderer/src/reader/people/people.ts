@@ -82,21 +82,56 @@ export class People {
     const card: Card = { name, also: forms.filter((form) => form !== name && known.times.has(form) && !onlyEr(form, name)), times: named.length, with: isName ? this.company(own, named, known, until) : [] }
     if (!first) return card
 
-    const told = this.passage(first, until)
+    const told = this.passage(first, until, own)
     card.first = this.quote(first, told)
     let best = told
     let at = first
     for (let i = 1; i < named.length && i < MOST_LOOKED_AT; i++) {
-      const passage = this.passage(named[i], until)
+      const passage = this.passage(named[i], until, own)
       // (what is said of somebody later tells less: the reader met them before)
       passage.score -= 0.3 * Math.log2(i)
       if (passage.score > best.score + (best === told ? 0.75 : 0)) [best, at] = [passage, named[i]]
     }
-    if (at !== first && best.score >= 1) card.intro = this.quote(at, best)
-    // the last time before the page the reader is on
-    const last = named.filter((m) => m.chapter < until.chapter || until.at - m.at > ON_THE_PAGE).at(-1)
-    if (last && last !== first && last !== at) card.last = this.quote(last, this.passage(last, until))
+    if (at !== first) card.intro = this.quote(at, best)
+    const last = this.last(named, until, own, at, best)
+    if (last) card.last = this.quote(...last)
     return card
+  }
+
+  /**
+   * The last time somebody was met before the page the reader is on, and not only talked of or in a
+   * list of names: of what was told of them there, the sentence that tells most. `but` is the one
+   * that the card has already.
+   */
+  private last(named: Mention[], until: Place, own: ReadonlySet<string>, at: Mention, but: Passage): [Mention, Passage] | undefined {
+    const MANY = 60
+    let latest = named.length - 1
+    while (latest >= 0 && !(named[latest].chapter < until.chapter || until.at - named[latest].at > ON_THE_PAGE)) latest--
+    // (a book with a chapter in it twice has the same words again)
+    const words = ({ chapter }: Mention, { from, to }: Passage): string => this.sections[chapter].text.slice(from, to)
+    const isNew = (m: Mention, passage: Passage): boolean => !(m.chapter === at.chapter && m.at >= but.from && m.at < but.to) && words(m, passage) !== words(at, but)
+    // (…and not once more as the sentence after this one, or before it)
+    const apart = (m: Mention, passage: Passage): Passage => {
+      if (m.chapter === at.chapter && m.at < but.from) passage.to = Math.min(passage.to, but.from)
+      if (m.chapter === at.chapter && m.at >= but.to) passage.from = Math.max(passage.from, but.to)
+      return passage
+    }
+    let best: [Mention, Passage] | undefined
+    let most = -Infinity
+    let met: Mention | undefined
+    for (let i = latest; i >= 0 && latest - i < MANY; i--) {
+      const m = named[i]
+      if (met && (m.chapter !== met.chapter || met.at - m.at > SCENE)) break
+      const passage = apart(m, this.passage(m, until, own))
+      if (!met && !passage.there) continue
+      met ??= m
+      const score = passage.score - (1.5 * (met.at - m.at)) / SCENE
+      if (score > most && isNew(m, passage)) [most, best] = [score, [m, passage]]
+    }
+    if (met) return best
+    const m = named[latest]
+    const passage = m && apart(m, this.passage(m, until, own))
+    return m && isNew(m, passage) ? [m, passage] : undefined
   }
 
   met(until: Place): Met[] {
@@ -368,7 +403,7 @@ export class People {
   }
 
   /** The sentence somebody is named in, and how much it tells of them. */
-  private passage({ chapter, at, name, length }: Mention, until: Place): Passage {
+  private passage({ chapter, at, name, length }: Mention, until: Place, own: ReadonlySet<string>): Passage {
     const { text, headings } = this.sections[chapter]
     // from the heading before it to the one after it, and to the place
     const after = firstFrom(headings, at)
@@ -390,25 +425,38 @@ export class People {
     const words = (a: number, b: number): string => plain(text.slice(a, b).replace(/\n/g, ''), this.dotted)
     const nextTo = to < end && text[to] !== '\n' && !/^第.{1,5}[回章]/.test(text.slice(to, Math.min(to + 8, end))) ? on(to) : to
     const [lead, tail, next] = [words(from, at), words(at + length, to), words(to, nextTo)]
-    let alone = true
-    for (let i = from; alone && i < to - 1; i++) if ((i < at || i >= at + length) && this.find(text, i)) alone = false
-    // (the next sentence may be of somebody else)
+    const others = new Set<string>()
+    // (…賈薔，賈菖，賈菱，賈芸，賈芹: with a name on one side of it and a mark between, or both)
+    let listed = /[、]$/.test(lead) || /^、/.test(tail)
+    for (let i = from; i < to - 1; i++) {
+      const other = i < at || i >= at + length ? this.find(text, i) : undefined
+      if (!other) continue
+      if (!own.has(other)) others.add(other)
+      if ((i + other.length + 1 === at && /[，,]/.test(text[at - 1])) || (i === at + length + 1 && /[，,]/.test(text[i - 1]))) listed = true
+      i += other.length - 1
+    }
     const other = nextTo > to ? this.find(text, to) : undefined
-    const telling = tellingOf(lead, tail, other && other !== name ? '' : next, length !== name.length, alone)
+    const telling = tellingOf({ lead, tail, next, another: !!other && !own.has(other), whole: length !== name.length, others: others.size, listed, said: isSaid(text, at) })
     let { score } = telling
-    // the story itself, with somebody in it who does something, rather than a word or two of talk
-    const talk = lead.startsWith('「') || count(lead, '「') > count(lead, '」') || count(tail, '」') > count(tail, '「')
-    score += talk ? (length !== name.length || /[我叫]/.test(lead.slice(-3)) ? 0 : -1.2) : 0.6
-    if (!lead) score += 0.3
+    const verse = isInVerse(plain(text.slice(Math.max(0, at - FEW), Math.min(end, at + length + FEW)), this.dotted), Math.min(at, FEW), Math.min(at, FEW) + length)
+    if (verse) score -= 2
     if (to - from < 14) score -= 0.8
 
-    if (telling.next || (to - from < SHORT && nextTo - from < LONGEST && count(next, '「') === count(next, '」'))) to = nextTo
+    const room = score < LITTLE && !(other && !own.has(other)) ? 2 * SHORT : SHORT
+    if (telling.next || (to - from < room && nextTo - from < (room > SHORT ? LONG_TAIL : LONGEST) && count(next, '「') === count(next, '」'))) to = nextTo
     // (「警察怎麼說？」華生問道。)
     if (to - from < SHORT && from > least && CLOSES.test(text[from - 1])) {
       const open = Math.max(...['「', '“', '『'].map((quote) => text.lastIndexOf(quote, from - 1)))
       if (open >= least && from - open < LONG_LEAD) from = open
     }
-    return { from, to, score }
+    // one of a long list: what stands by them, and not the others
+    if (telling.listed) {
+      const [back, on] = [at - LISTED, at + length + LISTED]
+      if (from < back) from = Math.max(back, text.slice(back, at).search(/[，、；：。]/) + back + 1)
+      const stop = text.slice(at + length, on).search(/[、；。]/)
+      if (to > on) to = stop < 0 ? on : at + length + stop
+    }
+    return { from, to, score, there: telling.there && !verse }
   }
 
   private quote({ chapter, at, length }: Mention, { from, to }: Passage): Quote {
@@ -444,13 +492,23 @@ interface Passage {
   to: number
   /** how much it tells of who somebody is */
   score: number
+  /** the story tells of them as being there */
+  there: boolean
 }
 /** how many of the places somebody is named at are looked through for what tells of them */
 const MOST_LOOKED_AT = 400
 /** letters back from the place asked about, which the reader has before them still */
 const ON_THE_PAGE = 400
+/** ...and those that one scene goes on for */
+const SCENE = 1500
 const LONGEST = 160
+/** ...and to each side of a name in which a verse is seen to be one */
+const FEW = 36
+/** ...and of a list */
+const LISTED = 28
 const SHORT = 24
+/** what a sentence scores that doesn't say who somebody is: the next one may help */
+const LITTLE = 2.5
 const LONG_LEAD = 64
 const LONG_TAIL = 84
 
