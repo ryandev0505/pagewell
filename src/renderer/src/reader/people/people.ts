@@ -1,7 +1,8 @@
 // Who is who in a Chinese novel, in its own words and from its own text, up to a place and no
 // further. Pure: no page, no Worker.
 
-import { familyOf, findNames, plain } from './names'
+import { familyOf, findNames, isSomebodyAt, isWord, nameFinder, plain, titleOf } from './names'
+import { isNamedAfter, tellingOf } from './telling'
 import type { Card, Mention, Met, Place, Quote, SectionText } from './types'
 
 /** Two names the text says are one person's (劉備，字玄德), known from the end of those words on. */
@@ -28,33 +29,31 @@ interface Known {
   forms(name: string): string[]
 }
 
-const key = (text: string, i: number): number => text.charCodeAt(i) * 65536 + text.charCodeAt(i + 1)
-
 export class People {
   readonly names: ReadonlyMap<string, number>
   private out = new Set<string>()
-  /** the names by their first two letters, the longest first */
-  private starts = new Map<number, string[]>()
+  private find: (text: string, i: number) => string | undefined = () => undefined
+  /** the names that are words too: 鴛鴦, 清風 */
+  private ambiguous = new Set<string>()
+  /** where one of those stands for somebody, and not for the thing */
+  private meant = new WeakSet<Mention>()
   private told: (Told | undefined)[] = []
 
   constructor(
     private readonly sections: SectionText[],
     options: { names?: ReadonlyMap<string, number>; exclude?: readonly string[] } = {}
   ) {
-    this.names = options.names ?? findNames(sections.map((section) => (section.kind === 'story' ? section.text : '')))
+    this.names = options.names ?? findNames(sections.map(storyOf))
     this.exclude(options.exclude ?? [])
+    // a book just opened is read through now, so that the first card waits for nothing
+    if (!options.names) sections.forEach((_, chapter) => this.toldIn(chapter))
   }
 
   /** The names the reader has said are none. */
   exclude(names: readonly string[]): void {
     this.out = new Set(names)
-    this.starts = new Map()
-    for (const name of [...this.names.keys()].sort((a, b) => b.length - a.length)) {
-      if (this.out.has(name) || name.length < 2) continue
-      const same = this.starts.get(key(name, 0))
-      if (same) same.push(name)
-      else this.starts.set(key(name, 0), [name])
-    }
+    this.find = nameFinder([...this.names.keys()].filter((name) => !this.out.has(name)))
+    this.ambiguous = new Set([...this.names.keys()].filter((name) => name.length < 4 && isWord(plain(name))))
     this.told = []
   }
 
@@ -69,14 +68,24 @@ export class People {
     const own = new Set(forms)
     const named = isName ? known.story.filter((m) => own.has(m.name)) : this.places(name, until)
     const first = named[0]
-    const quoted = first && this.quote(first, until)
-    return {
-      name,
-      also: forms.filter((form) => form !== name && known.times.has(form) && form !== `${name}兒` && form !== `${name}儿` && name !== `${form}兒` && name !== `${form}儿`),
-      times: named.length,
-      first: quoted,
-      with: isName ? this.company(own, named, known, until) : []
+    const card: Card = { name, also: forms.filter((form) => form !== name && known.times.has(form) && !onlyEr(form, name)), times: named.length, with: isName ? this.company(own, named, known, until) : [] }
+    if (!first) return card
+
+    const told = this.passage(first, until)
+    card.first = this.quote(first, told)
+    let best = told
+    let at = first
+    for (let i = 1; i < named.length && i < MOST_LOOKED_AT; i++) {
+      const passage = this.passage(named[i], until)
+      // (what is said of somebody later tells less: the reader met them before)
+      passage.score -= 0.3 * Math.log2(i)
+      if (passage.score > best.score + (best === told ? 0.75 : 0)) [best, at] = [passage, named[i]]
     }
+    if (at !== first && best.score >= 1) card.intro = this.quote(at, best)
+    // the last time before the page the reader is on
+    const last = named.filter((m) => m.chapter < until.chapter || until.at - m.at > ON_THE_PAGE).at(-1)
+    if (last && last !== first && last !== at) card.last = this.quote(last, this.passage(last, until))
+    return card
   }
 
   met(until: Place): Met[] {
@@ -105,21 +114,29 @@ export class People {
 
   /** What is told between two letters of a file, the first of which begins a line. Each line is read by itself: what comes after it changes nothing. */
   private read(chapter: number, from: number, to: number): Told {
-    const { text, kind, headings } = this.sections[chapter]
+    const { text, kind } = this.sections[chapter]
+    const headings = headingsOf(this.sections[chapter], to)
     const told: Told = { mentions: [], story: [], links: [] }
     for (let start = from; start < to; ) {
       const newline = text.indexOf('\n', start)
-      const end = newline < 0 || newline >= to ? to : newline
+      const whole = newline >= 0 && newline < to
+      const end = whole ? newline : to
       const line = text.slice(start, end)
       const found = this.namesIn(line)
       if (found.length) {
-        const headed = headingLength(line, end === newline)
+        const story = kind === 'story' ? storyIn(line, start, headings, whole) : []
         for (const { name, at, length } of found) {
           const mention = { chapter, at: start + at, name, length }
           told.mentions.push(mention)
-          if (kind === 'story' && at >= headed && !headings.some(([a, b]) => mention.at >= a && mention.at < b)) told.story.push(mention)
+          if (!story.some(([a, b]) => at >= a && at < b)) continue
+          told.story.push(mention)
+          if (this.ambiguous.has(name) && !this.meant.has(mention)) {
+            const read = plain(line.slice(Math.max(0, at - 12), at + length + 16))
+            const from = Math.min(12, at)
+            if (isSomebodyAt(read, from, from + length) || isNamedAfter(read.slice(0, from))) this.meant.add(mention)
+          }
         }
-        if (kind === 'story' && !headed) for (const link of linksIn(line)) if (this.isName(link.one) && this.isName(link.other)) told.links.push({ ...link, at: start + link.at })
+        for (const [a, b] of story) for (const link of linksIn(line.slice(a, b), found.filter(({ at }) => at >= a && at < b).map((m) => ({ ...m, at: m.at - a })))) told.links.push({ ...link, at: start + a + link.at })
       }
       start = end + 1
     }
@@ -129,7 +146,7 @@ export class People {
   private namesIn(line: string): { name: string; at: number; length: number }[] {
     const found: { name: string; at: number; length: number }[] = []
     for (let i = 0; i < line.length - 1; i++) {
-      const name = this.starts.get(key(line, i))?.find((n) => line.startsWith(n, i))
+      const name = this.find(line, i)
       if (!name) continue
       found.push({ name, at: i, length: name.length })
       i += name.length - 1
@@ -162,7 +179,19 @@ export class People {
       const { story, links } = this.toldIn(until.chapter)
       parts.push({ mentions: [], story: story.slice(0, firstFrom(story, line)), links: links.filter((link) => link.at < line) }, this.read(until.chapter, line, at))
     }
-    return { story: parts.flatMap(({ story }) => story), links: parts.flatMap(({ links }) => links) }
+    // (珍珠 and 清風 are nobody until somebody of that name does something)
+    const met = new Set<string>()
+    const story: Mention[] = []
+    for (const part of parts) {
+      for (const mention of part.story) {
+        if (this.ambiguous.has(mention.name) && !met.has(mention.name)) {
+          if (!this.meant.has(mention)) continue
+          met.add(mention.name)
+        }
+        story.push(mention)
+      }
+    }
+    return { story, links: parts.flatMap(({ links }) => links) }
   }
 
   /** Who is one person, by what the story has told before a place; `asked` may be named there for the first time. */
@@ -183,19 +212,15 @@ export class People {
       const [a, b] = [root(one), root(other)]
       if (a !== b) to.set(b, a)
     }
-    // (史湘云 is 湘云; 寶玉 is the one of the two with that name of whom there has been more)
+    // 史湘云 is 湘云, 福爾摩斯先生 is 福爾摩斯; 寶玉 is the one of the two with that name of whom there has been more
     const isSeen = new Set(seen)
     const fulls = new Map<string, string[]>()
     for (const name of seen) {
-      const given = givenName(name)
-      if (given && isSeen.has(given)) fulls.set(given, [...(fulls.get(given) ?? []), name])
       if (/[兒儿]$/.test(name) && isSeen.has(name.slice(0, -1))) join(name.slice(0, -1), name)
+      for (const short of shorterOf(name)) if (isSeen.has(short)) fulls.set(short, [...(fulls.get(short) ?? []), name])
     }
-    for (const [given, whole] of fulls) {
-      const [most, next] = whole.sort((a, b) => used(b) - used(a))
-      if (!next || used(most) > used(next)) join(most, given)
-    }
-    for (const { one, other } of links) join(one, other)
+    for (const [short, whole] of fulls) join(whole.length > 1 ? mostlyMeant(short, whole, story) : whole[0], short)
+    for (const { one, other } of links) if (this.isName(one) && this.isName(other)) join(one, other)
 
     const groups = new Map<string, string[]>()
     for (const name of seen) groups.set(root(name), [...(groups.get(root(name)) ?? []), name])
@@ -208,8 +233,9 @@ export class People {
     const found: Mention[] = []
     if (!words) return found
     for (let chapter = 0; chapter <= until.chapter && chapter < this.sections.length; chapter++) {
-      const { text, kind, headings } = this.sections[chapter]
+      const { text, kind } = this.sections[chapter]
       if (kind !== 'story') continue
+      const headings = headingsOf(this.sections[chapter])
       const end = chapter < until.chapter ? text.length : until.at
       for (let at = text.indexOf(words); at >= 0 && at + words.length <= end; at = text.indexOf(words, at + words.length)) {
         if (!headings.some(([a, b]) => at >= a && at < b)) found.push({ chapter, at, name: words, length: words.length })
@@ -228,9 +254,11 @@ export class People {
     let from = 0
     for (const m of named) {
       const { text } = this.sections[m.chapter]
-      const start = Math.max(text.lastIndexOf('\n', m.at), m.at - NEAR)
-      const newline = text.indexOf('\n', m.at)
-      const end = Math.min(newline < 0 ? text.length : newline, m.at + NEAR, m.chapter === until.chapter ? until.at : Infinity)
+      const around = text.slice(Math.max(0, m.at - NEAR), m.chapter === until.chapter ? Math.min(until.at, m.at + NEAR) : m.at + NEAR)
+      const here = Math.min(NEAR, m.at)
+      const start = m.at - here + around.lastIndexOf('\n', here) + 1
+      const newline = around.indexOf('\n', here)
+      const end = m.at - here + (newline < 0 ? around.length : newline)
       while (story[from] && (story[from].chapter < m.chapter || (story[from].chapter === m.chapter && story[from].at < start))) from++
       const near = new Set<string>()
       for (let i = from; story[i]?.chapter === m.chapter && story[i].at < end; i++) if (!own.has(story[i].name)) near.add(mainOf(story[i].name))
@@ -247,30 +275,97 @@ export class People {
 
   // ---------------------------------------------------------- quoting
 
-  /** The sentence somebody is named in, with the one after or before it when it is short. */
-  private quote({ chapter, at, length }: Mention, until: Place): Quote {
-    const text = this.sections[chapter].text.slice(0, chapter === until.chapter ? until.at : undefined)
-    const ends = (i: number): boolean => '。！？．'.includes(text[i]) || (text[i] === '\n' && !(i >= 18 && /[\u3400-\u9fff，、；]/.test(text[i - 1]) && text.lastIndexOf('\n', i - 1) < i - 18))
-    const LONG = 72
-    const back = (i: number, least: number): number => {
-      while (i > 0 && !ends(i - 1) && i > least) i--
+  /** The sentence somebody is named in, and how much it tells of them. */
+  private passage({ chapter, at, name, length }: Mention, until: Place): Passage {
+    const { text } = this.sections[chapter]
+    const end = chapter === until.chapter ? Math.min(until.at, text.length) : text.length
+    const line = text.lastIndexOf('\n', at - 1) + 1
+    const heading = headingLength(text.slice(line, Math.min(line + 60, end)), false)
+    const marked = this.sections[chapter].headings.filter(([a, b]) => a >= line && b <= at).map(([, b]) => b)
+    const least = Math.max(line + heading <= at ? line + heading : 0, ...marked)
+    let from = at
+    while (from > least && at - from < LONGEST && !endsSentence(text, from - 1, end)) from--
+    const on = (i: number): number => {
+      const start = i
+      while (i < end && i - start < LONGEST && !endsSentence(text, i, end)) i++
+      if (i < end && text[i] !== '\n') i++
+      while (i < end && CLOSES.test(text[i])) i++
       return i
     }
-    const on = (i: number, most: number): number => {
-      while (i < text.length && !ends(i) && i < most) i++
-      if (i < text.length && text[i] !== '\n' && ends(i)) i++
-      return /[」”』]/.test(text[i] ?? '') ? i + 1 : i
+    let to = on(at + length)
+    while (from < at && (CLOSES.test(text[from]) || /[，、；：。！？．…\s]/.test(text[from]))) from++
+    const words = (a: number, b: number): string => plain(text.slice(a, b).replace(/\n/g, ''))
+    const nextTo = to < end && text[to] !== '\n' && !/^第.{1,5}[回章]/.test(text.slice(to, Math.min(to + 8, end))) ? on(to) : to
+    const [lead, tail, next] = [words(from, at), words(at + length, to), words(to, nextTo)]
+    let alone = true
+    for (let i = from; alone && i < to - 1; i++) if ((i < at || i >= at + length) && this.find(text, i)) alone = false
+    const telling = tellingOf(lead, tail, next, length !== name.length, alone)
+    let { score } = telling
+    // the story itself, with somebody in it who does something, rather than a word or two of talk
+    const talk = lead.startsWith('「') || count(lead, '「') > count(lead, '」') || count(tail, '」') > count(tail, '「')
+    score += talk ? (length !== name.length || /[我叫]/.test(lead.slice(-3)) ? 0 : -1.2) : 0.6
+    if (!lead) score += 0.3
+    if (to - from < 14) score -= 0.8
+
+    if (telling.next || (to - from < SHORT && nextTo - from < LONGEST && count(next, '「') === count(next, '」'))) to = nextTo
+    // (「警察怎麼說？」華生問道。)
+    if (to - from < SHORT && from > least && CLOSES.test(text[from - 1])) {
+      const open = Math.max(...['「', '“', '『'].map((quote) => text.lastIndexOf(quote, from - 1)))
+      if (open >= least && from - open < LONG_LEAD) from = open
     }
-    let from = back(at, at - LONG)
-    let to = on(at + length, at + LONG)
-    if (to - from < 22 && text[to] && text[to] !== '\n') to = on(to, to + 50)
-    if (to - from < 22 && from > 1 && text[from - 1] !== '\n') from = back(from - 1, from - 50)
-    while (/[」”』，、；：\s]/.test(text[from]) && from < at) from++
+    return { from, to, score }
+  }
+
+  private quote({ chapter, at, length }: Mention, { from, to }: Passage): Quote {
+    const { text } = this.sections[chapter]
+    // a long sentence from one of its commas to another
+    if (at - from > LONG_LEAD) {
+      let cut = at - LONG_LEAD
+      while (cut < at - 12 && !/[，；：、]/.test(text[cut - 1])) cut++
+      if (cut < at - 12) from = cut
+    }
+    if (to - at > LONG_TAIL) {
+      let cut = at + LONG_TAIL
+      while (cut > at + 30 && !/[，；：。！？]/.test(text[cut - 1])) cut--
+      if (cut > at + 30) to = cut
+    }
+    // (what somebody says, without the end of a quotation that began before)
+    const said = plain(text.slice(from, to))
+    if (CLOSES.test(text[to - 1]) && count(said, '」') > count(said, '「')) to--
     const cut = (part: string): string => part.replace(/\n/g, '')
     const lead = cut(text.slice(from, at))
     return { place: { chapter, at }, text: lead + cut(text.slice(at, to)), name: [lead.length, length] }
   }
 }
+
+interface Passage {
+  from: number
+  to: number
+  /** how much it tells of who somebody is */
+  score: number
+}
+/** how many of the places somebody is named at are looked through for what tells of them */
+const MOST_LOOKED_AT = 400
+/** letters back from the place asked about, which the reader has before them still */
+const ON_THE_PAGE = 400
+const LONGEST = 160
+const SHORT = 24
+const LONG_LEAD = 64
+const LONG_TAIL = 84
+
+const CLOSES = /[」”』’"]/
+const count = (text: string, letter: string): number => text.split(letter).length - 1
+
+/** Whether a sentence ends with a letter. A line that stops in the middle of one goes on in the next, in a file with its lines cut short. */
+function endsSentence(text: string, i: number, end: number): boolean {
+  if ('。！？．!?'.includes(text[i])) return true
+  if (text[i] !== '\n') return false
+  const line = text.lastIndexOf('\n', i - 1) + 1
+  return !(i - line >= 28 && i + 1 < end && /[\u3400-\u9fff，、；]/.test(text[i - 1]) && !CHAPTER.test(plain(text.slice(line, line + 12))))
+}
+
+/** 鳳姐 and 鳳姐兒 */
+const onlyEr = (a: string, b: string): boolean => a.length !== b.length && a.replace(/[兒儿]$/, '') === b.replace(/[兒儿]$/, '')
 
 /** The index of the first mention at a letter or after it. */
 function firstFrom(mentions: Mention[], at: number): number {
@@ -283,21 +378,112 @@ function firstFrom(mentions: Mention[], at: number): number {
   return low
 }
 
-/** 湘云 of 史湘云. */
-function givenName(name: string): string {
-  const given = name.slice(familyOf(plain(name)).length)
-  return given.length > 1 && given !== name ? given : ''
+/**
+ * Of those with one given name, the one it stands for when it stands alone: who has been told of
+ * most, by either. (甄寶玉 is always called so, to tell him from 寶玉: his full name is used more.)
+ */
+function mostlyMeant(short: string, whole: string[], story: Mention[]): string {
+  const told = new Map(whole.map((name) => [name, 0]))
+  let most = ''
+  let alone = 0
+  for (const { name } of story) {
+    if (name === short) {
+      if (most) told.set(most, told.get(most)! + 1)
+      else alone++
+    } else if (told.has(name)) {
+      told.set(name, told.get(name)! + 1 + alone)
+      alone = 0
+      if (!most || told.get(name)! > told.get(most)!) most = name
+    }
+  }
+  return most || whole[0]
 }
+
+/** The shorter names a name says by itself are the same person's: 湘云 of 史湘云, 哈利 and 波特 of 哈利・波特, 福爾摩斯 of 福爾摩斯先生. */
+function shorterOf(name: string): string[] {
+  const read = plain(name)
+  if (read.includes('・')) return read.split('・').flatMap((part, i, parts) => (i && i < parts.length - 1 ? [] : [name.slice(i ? -part.length : 0, i ? undefined : part.length)]))
+  const title = titleOf(read)
+  const own = name.slice(0, name.length - title.length)
+  // (林沖娘子 and 達西小姐 are others)
+  if (title) return title.length > 1 && own.length > 1 && !/太太|夫人|奶奶|娘子|小姐|妈妈|姑娘/.test(title) ? [own] : []
+  const given = name.slice(familyOf(read).length)
+  return given.length > 1 && given !== name ? [given] : []
+}
+
+const CHAPTER = /^(?:第[〇○零一二三四五六七八九十百千两0-9０-９]{1,7}[回章节卷部篇集话幕折]|[卷部][一二三四五六七八九十]{1,3}(?![一-鿿]{24})|楔子|序幕|尾声|引子|番外)/
+/** What a chapter of an old novel begins with after its heading, when both are in one line. */
+const BEGINS = /话说|且说|却说|再说|话表|话分两头|诗曰|词曰|诗云/
 
 /** How much of the start of a line is a heading; `whole`: the line doesn't go on. */
 function headingLength(line: string, whole: boolean): number {
-  if (whole && line.length <= 24 && !/[。，！？．；：、”」』…—]/.test(line)) return line.length
-  return 0
+  const MOST = 48
+  const read = plain(line.slice(0, MOST + 4))
+  if (CHAPTER.test(read)) {
+    const story = read.search(BEGINS)
+    if (story > 0) return story
+    if (line.length <= MOST && !/[。！？；」…]/.test(read.slice(0, -1))) return line.length
+    const end = read.search(/[，。！？；：「]/)
+    return end < 0 ? Math.min(line.length, MOST) : end
+  }
+  return whole && line.length <= 24 && !/[。，！？；：、」…]/.test(read) ? line.length : 0
 }
 
-/** The names a line says are one person's. */
-function* linksIn(line: string): Generator<Link & { at: number }> {
-  if (!line.includes('字')) return
-  for (const m of line.matchAll(/姓([\u3400-\u9fff]{1,2})，?(?:單|单)?(?:名|諱|讳)([\u3400-\u9fff]{1,2})，?(?:表)?字([\u3400-\u9fff]{2})(?=[，。；、也者])/g)) yield { one: m[1] + m[2], other: m[3], at: m.index }
-  for (const m of line.matchAll(/([\u3400-\u9fff]{2,3})，?(?:表)?字([\u3400-\u9fff]{2})(?=[，。；也者])/g)) yield { one: m[1], other: m[2], at: m.index }
+/**
+ * The headings of a file: those it marks as such. Some files mark every line of their text so
+ * (Project Gutenberg's 吶喊): one with the marks of a sentence, among many others, is none.
+ */
+function headingsOf({ text, headings }: SectionText, end = text.length): [number, number][] {
+  const FEW = 3
+  const NEAR = 500
+  return headings
+    .filter(([from]) => from < end)
+    .map(([from, to]): [number, number] => [from, Math.min(to, end)])
+    .filter(([from, to], i) => !(i >= FEW && from - headings[i - FEW][0] < NEAR && /[，。；、：“”「」]/.test(text.slice(from, to))))
+}
+
+/** The parts of a line that are of the story, a heading before it or after it left out. */
+function storyIn(line: string, start: number, headings: [number, number][], whole: boolean): [number, number][] {
+  let from = headingLength(line, whole)
+  let to = line.length
+  // (…且聽下回分解。第三回姬昌解圍進妲己)
+  const late = /[。！？」』”]第[一二三四五六七八九十百]{1,5}[回章][^，。！？；：「」『』“”]{2,40}$/.exec(line.slice(-52))
+  if (late) to -= late[0].length - 1
+  for (const [a, b] of headings) {
+    if (b <= start || a >= start + line.length) continue
+    if (a <= start + from) from = Math.max(from, b - start)
+    else to = Math.min(to, a - start)
+  }
+  return from < to ? [[from, to]] : []
+}
+
+/** A file's story, as names are looked for in it: what is none of it is blank. */
+function storyOf(section: SectionText): string {
+  if (section.kind !== 'story') return ''
+  const headings = headingsOf(section)
+  let start = 0
+  const lines: string[] = []
+  for (const line of section.text.split('\n')) {
+    for (const [from, to] of storyIn(line, start, headings, true)) lines.push(line.slice(from, to))
+    start += line.length + 1
+  }
+  return lines.join('\n')
+}
+
+const ALSO_CALLED =
+  /^(?:，|者，)?(?:表字|[字号]|(?:又|亦|也|别|自|本|原|真|小|乳|法|诨|混|绰|外|道|后改|改)[名号叫唤称](?:字|为)?|后改|人称|(?:，?(?:此间|江湖上?|人|人家|众人|大家|村里人|都|皆|人们)){1,2}(?:称为|称他|称她|叫他|叫她|叫做|唤做|唤作|呼为|称)|绰号|外号)(?:是|叫|叫做|唤|唤做|唤作|作|为|曰)?「?$/
+/** The names a line says are one person's, and where it has said so: 劉備，字玄德， */
+function linksIn(line: string, names: { name: string; at: number; length: number }[]): (Link & { at: number })[] {
+  const links: (Link & { at: number })[] = []
+  const read = plain(line)
+  for (let i = 1; i < names.length; i++) {
+    const [one, other] = [names[i - 1], names[i]]
+    const end = one.at + one.length
+    const between = read.slice(end, other.at)
+    // (其弟字…: somebody else's)
+    if (other.at - end > 16 || one.name === other.name || !ALSO_CALLED.test(between)) continue
+    const after = other.at + other.length
+    if (/^[，。；、也者」]/.test(read.slice(after, after + 1))) links.push({ one: one.name, other: other.name, at: after + 1 })
+  }
+  return links
 }
