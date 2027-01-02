@@ -11,7 +11,7 @@
 // All of it reads the text in one set of characters (plain): Simplified, and one kind of quotes.
 
 import { isDotted, plain } from './plain'
-import { ABROAD, ABROAD_ONLY, ADDRESS, ALONG, COUNTS, DO, DOES, DOUBLE, HARDLY, HOW, HOW_ONE, JAPAN, KIN, NEVER, NOT_FIRST, NOT_LAST, ONE_OF_MANY, ORDINARY, PLACE, SAID, SELDOM, SOMEBODY, SURNAMES, SURNAMES_TOO, TAKES, TITLE, TITLES, WORK } from './words'
+import { ABROAD, ABROAD_ONLY, ADDRESS, ALONG, COUNTS, DO, DOES, DOUBLE, HARDLY, HOW, HOW_ONE, JAPAN, KIN, NEVER, NOT_FIRST, NOT_LAST, ONE_OF_MANY, ORDINARY, PLACE, PLACES, SAID, SELDOM, SOMEBODY, SURNAMES, SURNAMES_TOO, TAKES, TITLE, TITLES, WORK } from './words'
 
 const [EDGE, HAN, LATIN, AFTER, FAMILY, NO, RARE, TAKE, COUNT, HOW1, DO1, SAY, FOREIGN, GRAMMAR] = Array.from({ length: 14 }, (_, i) => 1 << i)
 const FLAGS = new Uint16Array(65536)
@@ -311,7 +311,7 @@ function isHeard({ word, n, starts, does, spoke, taken, listed, called, counted,
 function isNoName({ word, n, taken, does, spoke }: Word, { family, strong, title }: Shape, heard: boolean): boolean {
   const end = word.at(-1)!
   if (family === word && JAPAN_SET.has(word)) return false
-  if (isCommon(word) || ORDINARY.has(word) || DOUBLE.includes(word) || DOES_SET.has(word) || HOW.has(word)) return true
+  if (isCommon(word) || ORDINARY.has(word) || PLACES.has(word) || INSTITUTION.test(word) || word[0] === '姓' || DOUBLE.includes(word) || DOES_SET.has(word) || HOW.has(word)) return true
   // 林家, 趙莊
   if (family && word.length === family.length + 1 && /[家府门宅庄村寨镇军兵营党朝国]/.test(end)) return true
   if (!(heard && taken / n > 0.05) && !family && NOT_FIRST.has(word[0])) return true
@@ -325,6 +325,7 @@ function isNoName({ word, n, taken, does, spoke }: Word, { family, strong, title
   return /^[一二三四五六七八九十两几][个位名家]/.test(word)
 }
 
+const INSTITUTION = /(?:家[村庄寨屯沟店镇]|局|衙门|公司|集团|银行|钱庄|学校|大学|中学|小学|学院|医院|诊所|旅馆|旅店|客栈|饭店|酒店|餐厅|酒吧|咖啡馆|报馆|报社|书局|书店|商行|洋行|商店|工厂|事务所|派出所|警署|法院|教堂|修道院|教会|车站|码头|机场|公园|广场|大街|大道|胡同|公寓|大厦|别墅)$/
 /** What makes a place of the word before it. */
 const GROUND = '国城县州府村庄镇山洞河江湖海岛寺庙庵观塔桥关岭峰谷'
 /** What things end with, and people now and then. */
