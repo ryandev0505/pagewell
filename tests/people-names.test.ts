@@ -132,7 +132,8 @@ describe('the people of a novel', () => {
     const page = '十三妹笑道：「好。」魯清對十三妹說：「走。」十三妹點了點頭。秦浩望著十三妹，沒有說話。'
     for (const name of ['十三妹', '三娘', '九姑娘', '七公']) expect(namesIn(LONG + page.replaceAll('十三妹', name).repeat(12))).toContain(name)
     // (and needs no more than that)
-    expect(namesIn(LONG + ('十三妹笑道：「好。」秦浩又說起十三妹，魯清不信十三妹會來。'.repeat(3) + '魯清對十三妹說：「走。」').repeat(4))).toContain('十三妹')
+    const seldom = '十三妹笑道：「好。」秦浩又說起十三妹，魯清不信十三妹會來。'.repeat(6) + '魯清不信十三妹會來。魯清叫十三妹快來。'
+    expect(namesIn(LONG + seldom.repeat(2))).toContain('十三妹')
     expect(namesIn(LONG + '魯清笑道：「十三妹來了沒有？」秦浩說：「十三妹病了。」'.repeat(20))).not.toContain('十三妹')
   })
 

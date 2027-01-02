@@ -119,6 +119,9 @@ describe('what a card tells of somebody', () => {
     expect(told).toHaveLength(3)
     expect(told[0]).toContain('杜若是城裏的郎中')
     expect(told.slice(1).sort()).toEqual([expect.stringContaining('把賣田的銀子都給了弟弟'), expect.stringContaining('連夜進山去救')].sort())
+    // (and not where somebody else thinks of them, when there is enough to choose from)
+    const often = cardOf(PAGES[0] + SNOW, '沈舟想起杜若，一夜沒有睡，第二天把田都賣了。' + SNOW, ...Array.from({ length: 12 }, () => '杜若笑了。' + SNOW))
+    expect(often.told.join()).not.toContain('沈舟想起杜若')
   })
 
   it('is not the same words again', () => {
