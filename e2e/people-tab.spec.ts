@@ -300,12 +300,9 @@ test('a card opened from the list has its foot in the lowest window, and its tex
   for (let n = 0; n < 5; n++) {
     await rows(page).nth(n).click()
     await expect(card(page)).toBeVisible()
-    const [foot, over] = await card(page).evaluate((el) => {
-      const body = el.querySelector('.person-body')!
-      return [innerHeight - el.querySelector('.person-foot')!.getBoundingClientRect().bottom, body.scrollHeight - body.clientHeight]
-    })
-    expect(foot).toBeGreaterThanOrEqual(0)
-    if (over > 0) scrolled++
+    // (it is narrow here, and longer for it: known once it is drawn so)
+    await expect.poll(() => card(page).evaluate((el) => innerHeight - el.querySelector('.person-foot')!.getBoundingClientRect().bottom)).toBeGreaterThanOrEqual(0)
+    if (await card(page).evaluate((el) => el.querySelector('.person-body')!.scrollHeight > el.querySelector('.person-body')!.clientHeight)) scrolled++
     await page.keyboard.press('Escape')
     await page.evaluate(() => (window as any).__folioReader.useReader.setState({ person: null }))
   }
