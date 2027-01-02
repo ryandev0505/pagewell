@@ -253,6 +253,8 @@ export interface ReaderSettings {
   keepAwake: boolean
   /** a narrow space between Chinese and Latin letters or digits (CSS text-autospace) */
   cjkSpacing: boolean
+  /** a name pressed in a Chinese novel tells who it is; off until the reader has said, as long as the defaults don't have it */
+  whoIsThis?: boolean
 }
 
 export interface ReadingGoals {
