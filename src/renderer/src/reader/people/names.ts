@@ -299,8 +299,8 @@ interface Shape {
   grammar: number
 }
 
-/** A place in a row, and what somebody is to others: 十三妹, 三娘, 九姑娘, 七公 */
-const RANKED = /^[二三四五六七八九十]{1,3}(?:[妹娘姐姨嫂婶姑叔伯公爷郎哥弟]|姑娘|小姐|姨太|姨太太|姨娘|奶奶|太太|少爷|公子|老爷|太爷)$/
+/** A place in a row of brothers and sisters, and no title: 十三妹, 十二姨太 */
+const RANKED = /^[二三四五六七八九十]{1,3}(?:[妹娘姐姨嫂婶姑叔伯公爷郎哥弟]|姨太)$/
 
 function shapeOf(word: string, japanese: boolean): Shape {
   // 田中 by itself is somebody
@@ -328,10 +328,8 @@ function isHeard({ word, n, starts, does, spoke, taken, listed, called, counted,
 }
 
 /** Whether a word is surely none, by itself: a word of the language, or one begun or ended as no name is. */
-function isNoName({ word, n, taken, does, spoke, told }: Word, { family, strong, title }: Shape, heard: boolean): boolean {
+function isNoName({ word, n, taken }: Word, { family, strong, title }: Shape, heard: boolean): boolean {
   const end = word.at(-1)!
-  // 十三妹, 九姑娘: who is that to somebody, or comes so in a row, is called it in talk; the story itself calls one person so
-  if (n >= 30 && (does + spoke) / n > 0.25 && told / n > 0.5 && RANKED.test(word)) return false
   if (family === word && JAPAN_SET.has(word)) return false
   if (isCommon(word) || ORDINARY.has(word) || PLACES.has(word) || INSTITUTION.test(word) || word[0] === '姓' || DOUBLE.includes(word) || DOES_SET.has(word) || HOW.has(word)) return true
   // 林家, 趙莊
@@ -383,8 +381,8 @@ function isPart({ word, n, next, last, starts, ends, split, taken, called, liste
     // 向寶玉
     if (first & (DO1 | HOW1 | SAY | TAKE | RARE) && rest && rest.n > n && !/^[阿小老].$/.test(word) && (!family || met < 2)) return true
   }
-  // 求老爺 (but 端王, 九姑娘, 拉蒙先生)
-  if (title && !family && !RANKED.test(word) && !isForeignName(word.slice(0, -title.length)) && (title.length > 1 || n < 10) && first & (word.length - title.length > 1 ? OPEN : OPEN | RARE | COUNT)) return true
+  // 求老爺 (but 端王, 拉蒙先生)
+  if (title && !family && !isForeignName(word.slice(0, -title.length)) && (title.length > 1 || n < 10) && first & (word.length - title.length > 1 ? OPEN : OPEN | RARE | COUNT)) return true
   // 張二 of 張二奎 and 張二禿子: what follows is hardly ever what follows somebody
   const glued = [...next].reduce((sum, [letter, times]) => sum + (FLAGS[letter] & (HAN | LATIN) && !(FLAGS[letter] & (OPEN | AFTER | RARE | COUNT)) ? times : 0), 0)
   if (!title && kind !== 'abroad' && n > 3 && n < 60 && glued / n > 0.7) return true
