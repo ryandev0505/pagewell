@@ -52,6 +52,19 @@ describe('the people of a novel', () => {
     expect(names).toEqual(expect.arrayContaining(['若蘅', '陰若蘅']))
   })
 
+  it('are not what people call each other, nor a title with the word before it', () => {
+    const names = namesIn(talk('秦浩', '魯清', '蘇雪').repeat(3) + '原來小姐不在家。惟恐先生不信，魯清又說了一遍。原來小姐病了。惟恐先生生氣，秦浩沒有說。' + '老伯說道：「請坐。」小侄說：「不敢。」老伯笑道：「老哥從哪裏來？」老哥道：「小弟從城裏來。」家父說：「好。」'.repeat(3))
+    expect(names.sort()).toEqual(['秦浩', '魯清', '蘇雪'].sort())
+  })
+
+  it('are not cut short, and no piece of another word', () => {
+    const fair = '張二奎唱了一段。張二禿子說：「好。」張二奎點了點頭。張二禿子走了。大家說張二奎唱得好，張二禿子卻不服。'
+    expect(namesIn(talk('秦浩', '魯清', '蘇雪').repeat(3) + fair.repeat(2))).not.toContain('張二')
+    // a country, what stands on a board, what is on somebody's face, and where people sit
+    const names = namesIn(talk('秦浩', '魯清', '蘇雪').repeat(3) + '到了聶耳國，聶耳國的人耳朵很長。聶耳國王說：「請。」聶耳國沒有雨。' + '上寫道：「小心。」上寫著：「止步。」牆上貼著一張紙，上寫：「出售。」'.repeat(3) + '分賓主坐下。分賓主坐定，說道：「請。」分賓主坐了。'.repeat(2))
+    expect(names.sort()).toEqual(['秦浩', '魯清', '蘇雪'].sort())
+  })
+
   it('do not take their family name from the one who tells the book', () => {
     const page = '余戲題其簽曰：「好。」余與素雲同飲。素雲笑曰：「善。」余亦笑。余嘗至其家。余戲曰：「何如？」素雲曰：「可。」余曰：「諾。」余見素雲來，余以酒與之。余不飲。余始知素雲善飲，余嘗問素雲。余戲之。余始悔，余顧素雲而笑。'
     expect(namesIn(page.repeat(2))).toEqual(['素雲'])
