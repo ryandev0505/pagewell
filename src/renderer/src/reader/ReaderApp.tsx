@@ -408,7 +408,7 @@ function handleKey(e: KeyboardEvent): void {
       else void updateReaderSettings({ fontSize: 100 })
     } else if (lower === 'f' && !e.shiftKey) {
       e.preventDefault()
-      useReader.setState({ panel: 'search', chromeVisible: true })
+      useReader.setState({ panel: 'search', chromeVisible: true, person: null })
     } else if (lower === 'f' && e.shiftKey) {
       e.preventDefault()
       window.folio.toggleFullScreen()
