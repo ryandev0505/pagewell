@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { BookData, Bookmark, BookRecord, ChineseDisplay, ReaderSettings } from '@shared/types'
+import type { BookData, Bookmark, BookRecord, ChineseDisplay } from '@shared/types'
 import { bookSettings } from '@shared/reader-themes'
 import { withAppName } from '../components/AppName'
 import { noteKeyboardInput } from '../components/dialog-focus'
@@ -787,9 +787,6 @@ async function hashOf(record: BookRecord, file: ArrayBuffer): Promise<string | u
   return Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
-/** Whether the reader wants to be told who is who in a novel (Settings > Reading). */
-const whoIsThis = (settings: ReaderSettings): boolean => !!(settings as { whoIsThis?: boolean }).whoIsThis
-
 /** How long opening a book waits, in ms, for the reader's installed font to be found (it takes about 100). */
 const LONGEST_FONT_WAIT = 2000
 
@@ -1077,7 +1074,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
   }, [engSettings, theme, status])
 
   // Who is who in a novel, once its first page is there.
-  const names = whoIsThis(storedSettings)
+  const names = !!storedSettings.whoIsThis
   useEffect(() => {
     const engine = getEngine()
     if (status === 'ready' && isEpub(engine)) engine.knowPeople(names)
@@ -1126,8 +1123,9 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
     // (the keyboard still reaches it with Tab)
     const onPointerDown = (e: MouseEvent): void => {
       readerGoesOn()
-      // ...and so does a choice picked with the mouse in Reading settings (a paper, a style)
-      if ((e.target as HTMLElement).closest?.('.reader-toolbar button, .reader-stage button, .reading-pane [role="radio"], .reading-pane [role="option"]')) {
+      // ...and so does a choice picked with the mouse in Reading settings (a paper, a style), and
+      // somebody in the list of the book's people
+      if ((e.target as HTMLElement).closest?.('.reader-toolbar button, .reader-stage button, .reading-pane [role="radio"], .reading-pane [role="option"], .people-list button')) {
         e.preventDefault()
       }
     }
