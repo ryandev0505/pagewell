@@ -230,6 +230,8 @@ const dictionary = new Intl.Segmenter('zh', { granularity: 'word' })
 export const isWord = (name: string): boolean => [...dictionary.segment(name)].length === 1
 
 const KIN_ONE = '爸妈爹娘哥弟姐妹叔伯婶嫂姨姑舅公婆爷奶'
+/** Two or more: 文、趙二位, 金、玉姊妹, 王兩個 */
+const TOGETHER = /(?:[二两三四五几][位个人]|[姊姐]妹|兄弟[俩二两三]|兄妹|姐弟|父母|父子|父女|母子|母女|夫妻|夫妇|婆媳|叔侄|师徒|主仆|[二两]夫人|[俩仨])$/
 const NAMELESS = new Set([...SOMEBODY, ...ONE_OF_MANY])
 const COMMON = new Set([...KIN, ...WORK, ...SOMEBODY, ...ADDRESS, ...TITLES, '人家'])
 
@@ -239,6 +241,7 @@ export function isCommon(word: string): boolean {
   if (/^[众诸群各这那此某两几一二三四五六七八九十]/.test(word) && /[人个位名者]$/.test(word)) return true
   // 阿叔, 彭府上, 虞兩家, 卞幾家
   if ((word.length === 2 && word[0] === '阿' && KIN_ONE.includes(word[1])) || (word.length > 2 && /府上$|[两几]家$|[二三两]公$|^本|^[魏吴蜀汉晋秦](?:兵|军(?!师))/.test(word))) return true
+  if (word.length > 2 && TOGETHER.test(word)) return true
   if (word.length > 2 && /^[老小大二三四五六七八九十众诸群各男女新旧假贼]/.test(word) && COMMON.has(word.slice(1))) return true
   if (/[们等辈贼]$|[二三两吴魏蜀汉]人$|^多[官人]/.test(word) || /^[众群]|^诸[^葛]/.test(word)) return true
   // 白衣少年, 黑袍老者
