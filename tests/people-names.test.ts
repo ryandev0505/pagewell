@@ -39,6 +39,7 @@ describe('the people of a novel', () => {
     expect(namesIn(ENGLISH)).toEqual(expect.arrayContaining(['約翰', '約翰・哈特利', '瑪格麗特', '希爾頓太太', '夏洛特', '夏洛特・布萊克伍德']))
     expect(namesIn(FRENCH)).toEqual(expect.arrayContaining(['皮埃尔', '皮埃尔·杜瓦尔', '露易丝', '让·莫罗', '杜邦先生', '于勒神父']))
     expect(namesIn(JAPANESE)).toEqual(expect.arrayContaining(['渡邊', '田中', '早川', '綾子', '松本課長']))
+    expect(namesIn(LONG + '清水見底。清水推著船走。'.repeat(8))).not.toContain('清水')
     // (山口 is a mountain pass and 田中 a field where nobody else is Japanese)
     expect(namesIn(talk('秦浩', '魯清', '蘇雪').repeat(3) + '山口的風很大。到了山口，秦浩停下來。山口沒有人。田中有水。田中的稻子黃了。')).not.toEqual(expect.arrayContaining([expect.stringMatching(/山口|田中/)]))
   })
@@ -130,6 +131,8 @@ describe('the people of a novel', () => {
   it('may be a place among brothers and sisters, which the story itself calls one of them by', () => {
     const page = '十三妹笑道：「好。」魯清對十三妹說：「走。」十三妹點了點頭。秦浩望著十三妹，沒有說話。'
     for (const name of ['十三妹', '三娘', '九姑娘', '七公']) expect(namesIn(LONG + page.replaceAll('十三妹', name).repeat(12))).toContain(name)
+    // (and needs no more than that)
+    expect(namesIn(LONG + ('十三妹笑道：「好。」秦浩又說起十三妹，魯清不信十三妹會來。'.repeat(3) + '魯清對十三妹說：「走。」').repeat(4))).toContain('十三妹')
     expect(namesIn(LONG + '魯清笑道：「十三妹來了沒有？」秦浩說：「十三妹病了。」'.repeat(20))).not.toContain('十三妹')
   })
 
