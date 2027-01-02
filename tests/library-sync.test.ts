@@ -158,6 +158,20 @@ describe('library folder sync', () => {
   })
 })
 
+it('the reader is told once that a name can be pressed, though another PC saves the settings it had before', () => {
+  const pc1 = new LibraryStore(pcA)
+  pc1.updateSettings({ language: 'en' })
+  pc1.flushLibrary()
+  const before = readFileSync(join(pcA, 'library.json'), 'utf8')
+  expect(pc1.updateSettings({ peopleHinted: true }).peopleHinted).toBe(true)
+  expect(pc1.updateSettings({ peopleHinted: 'no' as never }).peopleHinted).toBe(true)
+  pc1.flushLibrary()
+  expect(new LibraryStore(pcA).getState().settings.peopleHinted).toBe(true)
+  writeFileSync(join(pcA, 'library.json'), before)
+  expect(pc1.reloadLibrary()).toBe(true)
+  expect(pc1.getState().settings.peopleHinted).toBe(true)
+})
+
 describe('what another PC saves in the moment an edit made here waits to be written', () => {
   const note = (id: string): Annotation => ({ id, color: 'yellow', cfi: `epubcfi(/6/8!/4/${id.length}${id.charCodeAt(0)}/1:0)`, text: `words of ${id}`, createdAt: 1, updatedAt: 1 })
   /** The library both have open, with two books, two shelves and a highlight. */
