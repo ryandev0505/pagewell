@@ -44,13 +44,18 @@ const ODD = `<p id="soft">門外，林\u00ad婉\u00ad蘭來了。</p>
 <table><tr><td>初一</td><td>晴</td></tr></table>
 <p id="after">到了最後，許文清來了。</p>`
 
+/** What a book's styles hide: its print edition's words, a riddle's answer. (The last is seen: another style shows it.) */
+const UNSEEN = `<p class="print">許文清就是兇手。</p><div style="display: none"><p>林婉蘭是公主。</p></div><p id="late" class="late">沈月娥早就死了。</p><p class="print web">周明德來了。</p>`
+// (and a paragraph is on one page, whatever its size)
+const STYLES = '.print { display: none } .web { display: block } @media (min-width: 1px) { p.late { visibility: hidden } } @media print { #after { display: none } } p { break-inside: avoid }'
+
 const FILES: [name: string, title: string | null, body: string][] = [
   // (not in the contents)
   ['blurb', null, '<p>林婉蘭最後嫁給了許文清，兇手是陳大山。</p>'],
   ['preface', '推薦序', '<h2>推薦序</h2><p>這本書裡，林婉蘭其實是失散多年的公主。林婉蘭道：「原來如此。」</p>'],
   ['c1', '第一章 風雪夜歸人', `<h2>第一章 風雪夜歸人</h2><p>這位姑娘名叫林婉蘭，年方十九，是鎮上米行周掌櫃的女兒。</p>${paragraphs(talk(60))}`],
   ['c2', '第二章 舊信', `<h2>第二章 舊信</h2>${paragraphs(talk(60, PEOPLE, 3))}`],
-  ['c3', '第三章 怪字', `<h2>第三章 怪字</h2>${ODD}${paragraphs(talk(24, PEOPLE, 1))}`],
+  ['c3', '第三章 怪字', `<h2>第三章 怪字</h2>${UNSEEN}${ODD}${paragraphs(talk(24, PEOPLE, 1))}`],
   ['c4', '第四章 不速之客', `<h2>第四章 不速之客</h2><p>第二天，來了一個生人，叫做馬天佑。馬天佑道：「打擾了。」林婉蘭道：「請坐。」</p>${paragraphs(talk(18, [...PEOPLE, '馬天佑']))}`],
   // (the last words of the story are in the file of the notes, where the book was cut)
   ['notes', '註釋', '<p>天亮以後，馬天佑牽著馬走了。</p><h2 id="notes">註釋</h2><div id="n1"><p>許文清：陳大山的仇人，後來死於火災。</p></div>']
@@ -64,12 +69,13 @@ async function novel(title: string, language: string): Promise<string> {
   const items = FILES.map(([name]) => `<item id="${name}" href="${name}.xhtml" media-type="application/xhtml+xml"/>`).join('')
   zip.file(
     'c.opf',
-    `<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="i"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="i">${title}</dc:identifier><dc:title>${title}</dc:title><dc:language>${language}</dc:language></metadata><manifest>${items}<item id="p" href="p.png" media-type="image/png"/><item id="nav" href="nav.xhtml" properties="nav" media-type="application/xhtml+xml"/></manifest><spine>${FILES.map(([name]) => `<itemref idref="${name}"/>`).join('')}</spine></package>`
+    `<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="i"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="i">${title}</dc:identifier><dc:title>${title}</dc:title><dc:language>${language}</dc:language></metadata><manifest>${items}<item id="p" href="p.png" media-type="image/png"/><item id="css" href="styles/book.css" media-type="text/css"/><item id="nav" href="nav.xhtml" properties="nav" media-type="application/xhtml+xml"/></manifest><spine>${FILES.map(([name]) => `<itemref idref="${name}"/>`).join('')}</spine></package>`
   )
   const listed = FILES.filter(([, title]) => title)
   zip.file('nav.xhtml', `<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><body><nav epub:type="toc"><ol>${listed.map(([name, title]) => `<li><a href="${name}.xhtml${name === 'notes' ? '#notes' : ''}">${title}</a></li>`).join('')}</ol></nav></body></html>`)
-  for (const [name, title, body] of FILES) zip.file(`${name}.xhtml`, `<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>${title ?? ''}</title></head><body>${body}</body></html>`)
+  for (const [name, title, body] of FILES) zip.file(`${name}.xhtml`, `<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>${title ?? ''}</title><link rel="stylesheet" type="text/css" href="styles/book.css"/></head><body>${body}</body></html>`)
   zip.file('p.png', blackPng(40))
+  zip.file('styles/book.css', STYLES)
   const path = join(mkdtempSync(join(tmpdir(), 'pagewell-people-')), `${title}.epub`)
   writeFileSync(path, await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }))
   return path
@@ -253,6 +259,9 @@ test('what stands round the story is told from it', async () => {
   })
   expect(files.map(({ kind }: any) => kind)).toEqual(['other', 'other', 'story', 'story', 'story', 'story', 'story'])
   expect(files[2].apart).toEqual(['第一章風雪夜歸人'])
+  // what the page doesn't show is in none of it
+  const third = await page.evaluate(async () => (await (window as any).__folioReader.getEngine().names.take(new AbortController().signal))[4].text.slice(0, 40))
+  expect(third).toMatch(/^第三章怪字\n周明德來了。\n門外，/)
   // a note of another file's mark, and the title over it; not the story before them
   expect(files[6]).toEqual({ kind: 'story', starts: '天亮以後，馬天佑', apart: ['註釋\n許文清：陳大山的仇人，後來死於火災。'] })
   await done(page)
@@ -787,7 +796,7 @@ for (const [how, options] of [['two pages', {}], ['vertical lines', { chinese: {
       const engine = (window as any).__folioReader.getEngine()
       const end = engine.endOfPage()
       const contents = engine.rendition.getContents().find((c: any) => c.sectionIndex === end.chapter)
-      return { index: end.chapter, text: engine.names.textOf(contents.document).text.slice(0, end.at).replace(/\n/g, ''), seen: engine.visibleText().replace(/\s/g, '') }
+      return { index: end.chapter, text: engine.names.textOf(contents).text.slice(0, end.at).replace(/\n/g, ''), seen: engine.visibleText().replace(/\s/g, '') }
     })
     expect(index).toBe(3)
     expect(text.length).toBeGreaterThan(80)

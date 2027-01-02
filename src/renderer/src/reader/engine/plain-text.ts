@@ -95,8 +95,8 @@ function isAside(el: Element, name: string): boolean {
 /** Whether the words of a small heading are a line of the story. */
 const isProse = (words: string): boolean => PROSE.test(words) || ((ENDS.test(words) || SAID.test(words)) && !NUMBERED.test(words)) || words.replace(/[ -~]/g, '').length >= LINE
 
-/** The text under a node of a chapter. (Its markup is walked through by hand: a book can nest it as deep as it likes.) */
-export function plainText(root: Node): PlainText {
+/** The text under a node of a chapter, without that of some elements (unseen.ts). (Its markup is walked through by hand: a book can nest it as deep as it likes.) */
+export function plainText(root: Node, unseen?: ReadonlySet<Element>): PlainText {
   const parts: string[] = []
   const headings: PlainText['headings'] = []
   const titles: PlainText['titles'] = []
@@ -140,7 +140,7 @@ export function plainText(root: Node): PlainText {
     if (node.nodeType !== 1) return false
     const el = node as Element
     const name = el.localName.toLowerCase()
-    if (LEFT_OUT.has(name) || el.hasAttribute('hidden')) return false
+    if (LEFT_OUT.has(name) || el.hasAttribute('hidden') || unseen?.has(el)) return false
     if (PICTURES.has(name)) {
       const letter = lettersOf(el)
       if (letter === UNKNOWN) gap = true

@@ -19,6 +19,7 @@ import { kindOfFile, markApart, noteLinks } from './story'
 import { type Entry, type Listed, type ReadFile, signsOf, sortedOut, startsAt } from './story-parts'
 import { aroundRange, characterAt } from './text-ranges'
 import type { AskedPerson } from './types'
+import { type Hiding, unseenIn } from './unseen'
 
 /** With fewer people than this, a book is no novel: an essay, a cookbook. */
 const FEWEST = 5
@@ -52,6 +53,8 @@ export interface PeopleHost {
   sample(): Promise<string>
   /** a chapter in a document of its own, its text as the page shows it */
   read(section: Section): Promise<Document>
+  /** what the styles of a chapter hide of it, given that document */
+  hiding(section: Section, doc: Document): Promise<Hiding | undefined>
   /** where an entry of the contents, or a link of a chapter, leads in a chapter: to an element, or a letter */
   placeIn(doc: Document, target: string): [Node, number] | null
   /** the file a link of a chapter leads to, and the place in it */
@@ -110,6 +113,8 @@ export class BookPeople {
   index: PeopleIndex | null = null
   /** the entries of the contents in each file, once its text was taken */
   private parts: Entry[][] = []
+  /** what the styles of each file hide */
+  private hiding: (Hiding | undefined)[] = []
   /** the names in the chapters shown */
   private names = new Map<number, Mention[]>()
   private plain = new WeakMap<Document, PlainText>()
@@ -222,7 +227,10 @@ export class BookPeople {
         if (to) notes.set(to.index, (notes.get(to.index) ?? new Set()).add(to.target))
       }
       markApart(doc, notes.get(file.index) ?? [], until)
-      const plain = plainText(doc.body ?? doc.documentElement)
+      const hiding = await this.book.hiding(file, doc).catch(() => undefined)
+      if (signal.aborted) return undefined
+      this.hiding[files.length] = hiding
+      const plain = plainText(doc.body ?? doc.documentElement, unseenIn(doc, hiding))
       const entries = (inFile.get(file.index) ?? []).map((entry, i): Entry => this.entryIn(doc, plain, entry, i)).sort((a, b) => a.starts - b.starts)
       files.push({ text: plain.text, apart: plain.headings, ...signsOf(plain), entries, said: kindOfFile(doc), linear: !!file.linear })
     }
@@ -252,7 +260,7 @@ export class BookPeople {
     const file = this.book.sections()[chapter]
     if (!file) return undefined
     const doc = await this.book.read(file)
-    const range = rangeOfWords(plainText(doc.body ?? doc.documentElement), at, 1)
+    const range = rangeOfWords(plainText(doc.body ?? doc.documentElement, unseenIn(doc, this.hiding[chapter])), at, 1)
     return range && { cfi: file.cfiFromRange(range), label: this.labelOf({ chapter, at }) }
   }
 
@@ -303,9 +311,10 @@ export class BookPeople {
     }
   }
 
-  private textOf(doc: Document): PlainText {
+  private textOf(contents: Contents): PlainText {
+    const doc = contents.document
     let plain = this.plain.get(doc)
-    if (!plain) this.plain.set(doc, (plain = plainText(doc.body)))
+    if (!plain) this.plain.set(doc, (plain = plainText(doc.body, unseenIn(doc, this.hiding[indexOf(contents)]))))
     return plain
   }
 
@@ -317,7 +326,7 @@ export class BookPeople {
     const letter = characterAt(doc, x, y)
     // (the space a paragraph begins with is not the name after it)
     if (!letter || !isLetter(letter.node, letter.index) || letter.node.parentElement?.closest(PRESSED_ITSELF)) return undefined
-    const plain = this.textOf(doc)
+    const plain = this.textOf(contents)
     const at = placeOfLetter(plain, letter.node, letter.index)
     const mention = at === undefined ? undefined : mentionAt(names, at)
     if (!mention || !reads(plain.text, mention) || this.book.highlighted(contents, letter.node, letter.index)) return undefined
@@ -372,7 +381,7 @@ export class BookPeople {
       const selection = contents.document.getSelection()
       if (!this.index || !selection?.rangeCount || selection.isCollapsed) continue
       const range = selection.getRangeAt(0).cloneRange()
-      const plain = this.textOf(contents.document)
+      const plain = this.textOf(contents)
       const [from, to] = [placeOfPoint(plain, range.startContainer, range.startOffset), placeOfPoint(plain, range.endContainer, range.endOffset)]
       const name = plain.text.slice(from, to).replace(/\n/g, '')
       // (from a menu: the keys go to the card when it was chosen with one)
@@ -383,7 +392,7 @@ export class BookPeople {
 
   /** The place of a point of a chapter that is shown: of the first letter after it. */
   placeOf(contents: Contents, node: Node, offset: number): Place {
-    return { chapter: indexOf(contents), at: placeOfPoint(this.textOf(contents.document), node, offset) }
+    return { chapter: indexOf(contents), at: placeOfPoint(this.textOf(contents), node, offset) }
   }
 
   // ------------------------------------------------------------------ the marks
@@ -399,7 +408,7 @@ export class BookPeople {
   /** Shows the words at a place that has been gone to, until the page is pressed or turned. */
   showWords({ chapter, at }: Place, length: number): void {
     const contents = this.book.shown().find((contents) => indexOf(contents) === chapter)
-    const range = contents && this.run && rangeOfWords(this.textOf(contents.document), at, length)
+    const range = contents && this.run && rangeOfWords(this.textOf(contents), at, length)
     if (range) this.mark(GONE_TO, { contents, range, box: boxOf(contents, range) })
   }
 
