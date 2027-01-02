@@ -172,6 +172,43 @@ it('the reader is told once that a name can be pressed, though another PC saves 
   expect(pc1.getState().settings.peopleHinted).toBe(true)
 })
 
+it('what the reader was told or asked once is so for a library that is restored, and one that is merged, either way round', () => {
+  const told = (store: LibraryStore): unknown[] => [store.getState().settings.peopleHinted, store.getState().settings.ratingAsked]
+  const pc = new LibraryStore(pcA)
+  pc.updateSettings({ peopleHinted: true, ratingAsked: true })
+  pc.flushLibrary()
+  // (a backup from before)
+  const restored = new LibraryStore(pcB)
+  restored.restoredOver(pc)
+  expect(told(restored)).toEqual([true, true])
+  for (const takeSettings of [true, false]) {
+    for (const [into, from] of [[src, pcA], [pcA, src]]) {
+      rmSync(src, { recursive: true, force: true })
+      mkdirSync(src)
+      new LibraryStore(src).updateSettings({ language: 'en' })
+      const merged = new LibraryStore(into)
+      merged.updateSettings({ librarySort: 'title' })
+      const other = new LibraryStore(from)
+      other.createCollection('One')
+      other.flushLibrary()
+      merged.mergeFrom(from, { takeSettings })
+      expect(told(merged)).toEqual([true, true])
+    }
+  }
+  // (or another PC was, as a change made here waits to be written)
+  const [here, there] = [new LibraryStore(pcB), new LibraryStore(pcB)]
+  for (const store of [here, there]) store.watchExternalChanges(() => undefined)
+  here.updateSettings({ peopleHinted: false, ratingAsked: false })
+  here.flushLibrary()
+  there.reloadLibrary()
+  here.createCollection('Here')
+  there.updateSettings({ peopleHinted: true, ratingAsked: true })
+  there.flushLibrary()
+  here.flushLibrary()
+  for (const store of [here, there]) store.stopWatching()
+  expect(told(new LibraryStore(pcB))).toEqual([true, true])
+})
+
 describe('what another PC saves in the moment an edit made here waits to be written', () => {
   const note = (id: string): Annotation => ({ id, color: 'yellow', cfi: `epubcfi(/6/8!/4/${id.length}${id.charCodeAt(0)}/1:0)`, text: `words of ${id}`, createdAt: 1, updatedAt: 1 })
   /** The library both have open, with two books, two shelves and a highlight. */
