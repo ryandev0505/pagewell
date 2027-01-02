@@ -130,7 +130,9 @@ describe('the people of a novel', () => {
 
   it('may be a place among brothers and sisters, which the story itself calls one of them by', () => {
     const page = '十三妹笑道：「好。」魯清對十三妹說：「走。」十三妹點了點頭。秦浩望著十三妹，沒有說話。'
-    for (const name of ['十三妹', '三娘', '九姑娘', '七公']) expect(namesIn(LONG + page.replaceAll('十三妹', name).repeat(12))).toContain(name)
+    expect(namesIn(LONG + page.repeat(12))).toContain('十三妹')
+    // (二爺 is the second son of any house, and each chapter's another)
+    for (const word of ['二爺', '六老爺', '三公子', '九姑娘']) expect(namesIn(LONG + page.replaceAll('十三妹', word).repeat(12))).not.toContain(word)
     // (and needs no more than that)
     const seldom = '十三妹笑道：「好。」秦浩又說起十三妹，魯清不信十三妹會來。'.repeat(6) + '魯清不信十三妹會來。魯清叫十三妹快來。'
     expect(namesIn(LONG + seldom.repeat(2))).toContain('十三妹')
