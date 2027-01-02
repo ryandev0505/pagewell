@@ -410,7 +410,9 @@ export class People {
     const end = Math.min(chapter === until.chapter ? until.at : text.length, headings[after]?.[0] ?? text.length)
     const line = lineStart(text, at, LONGEST)
     const heading = line < 0 ? 0 : headingLength(text.slice(line, Math.min(line + 60, end)).split('\n', 1)[0], false)
-    const least = Math.max(heading && line + heading <= at ? line + heading : 0, headings[after - 1]?.[1] ?? 0)
+    const back = Math.max(0, at - LONGEST)
+    const within = headingsWithin(text.slice(back, at)).at(-1)
+    const least = Math.max(heading && line + heading <= at ? line + heading : 0, headings[after - 1]?.[1] ?? 0, within ? back + within[1] : 0)
     let from = at
     while (from > least && at - from < LONGEST && !this.ends(text, from - 1, end)) from--
     const on = (i: number): number => {
@@ -676,15 +678,23 @@ function storyIn(line: string, start: number, headings: [number, number][], whol
   // (…且聽下回分解。第三回姬昌解圍進妲己)
   const late = /[。！？」』”]第[一二三四五六七八九十百]{1,5}[回章][^，。！？；：「」『』“”]{2,40}$/.exec(line.slice(-52))
   if (late) to -= late[0].length - 1
+  const own: [number, number][] = []
+  for (let i = Math.max(0, firstFrom(headings, start) - 1); headings[i]?.[0] < start + to; i++) own.push([headings[i][0] - start, headings[i][1] - start])
   const parts: [number, number][] = []
-  for (let i = Math.max(0, firstFrom(headings, start) - 1); headings[i]?.[0] < start + to; i++) {
-    const [a, b] = [headings[i][0] - start, headings[i][1] - start]
+  for (const [a, b] of inOrder([...own, ...headingsWithin(line)])) {
+    if (a >= to) break
     if (a > from) parts.push([from, a])
     from = Math.max(from, b)
   }
   if (from < to) parts.push([from, to])
   return parts
 }
+
+/** …且聽下回分解。第三回姬昌解圍進妲己話說…: the headings of a book that has them and its chapters in one line */
+function headingsWithin(line: string): [number, number][] {
+  return [...line.matchAll(WITHIN)].map(({ index, 0: heading }) => [index, index + heading.length])
+}
+const WITHIN = /(?<=[。．！？」』”])第[〇○零一二三四五六七八九十百]{1,5}[回章][^。．！？「『“]{2,50}?(?=話說|话说|且說|且说|卻說|却说|再說|再说|話表|话表|詩曰|诗曰|詞曰|词曰)/g
 
 /** A file's story, as names are looked for in it. */
 function storyOf(section: SectionText): string {
