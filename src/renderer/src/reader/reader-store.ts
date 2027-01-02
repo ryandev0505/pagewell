@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { laterNotNames, withNotNames } from '@shared/not-names'
 import { isQuote, type MarkAnchor, type MarkAnchors, withAnchor, withAnchors, withPlaces } from '@shared/anchors'
 import type { DictionaryId } from '@shared/dictionary'
 import type { ChineseScript } from '@shared/language'
@@ -58,6 +59,8 @@ interface ReaderState {
   person: AskedPerson | null
   /** how many people the book has; 0 until they are known, and where they aren't told of */
   people: number
+  /** goes up when they are told of otherwise: a word was said to be no name, or to be one after all */
+  peopleChanges: number
   searchQuery: string
   searchResults: SearchResult[]
   searching: boolean
@@ -134,6 +137,7 @@ export const useReader = create<ReaderState>(() => ({
   lookup: null,
   person: null,
   people: 0,
+  peopleChanges: 0,
   searchQuery: '',
   searchResults: [],
   searching: false,
@@ -385,7 +389,7 @@ function takeAnchors(found: MarkAnchor[]): void {
  * (What is known already isn't saved again: with two files of the book open on two PCs, each
  * would answer the other's for ever.) Those kept by an earlier version are put where they are now.
  */
-export function takeMarks(came: Pick<BookData, 'annotations' | 'bookmarks'>): void {
+export function takeMarks(came: Pick<BookData, 'annotations' | 'bookmarks' | 'notNames'>): void {
   const { lookedFor } = placingNow()
   const key = fileKey()
   const moved = movedFrom({ annotations: came.annotations, bookmarks: came.bookmarks }, opened)
@@ -393,9 +397,20 @@ export function takeMarks(came: Pick<BookData, 'annotations' | 'bookmarks'>): vo
   const marks = moved ? { annotations: withAnchors(came.annotations, moved.annotations), bookmarks: withAnchors(came.bookmarks, moved.bookmarks) } : came
   const known = <T extends Annotation | Bookmark>(x: T): T => (x.anchoredIn === key && x.lostIn !== key ? x : withAnchor(x, lookedFor.get(placeOf(x)) ?? undefined))
   const [annotations, bookmarks] = [marks.annotations.map(known), marks.bookmarks.map(known)]
-  useReader.setState((s) => ({ data: { ...s.data, annotations, bookmarks } }))
+  useReader.setState((s) => {
+    // (said here a moment ago, it may not be in what came; and the same object, where nothing is new)
+    const notNames = laterNotNames(s.data.notNames, came.notNames)
+    return { data: { ...s.data, annotations, bookmarks, notNames: JSON.stringify(notNames) === JSON.stringify(s.data.notNames) ? s.data.notNames : notNames } }
+  })
   engine?.setAnnotations(drawable(annotations))
   if (useReader.getState().status === 'ready') void anchorMarks()
+}
+
+/** What the reader says of a word that was taken for somebody's name in this book: that it is none, or is one after all. */
+export function sayNotName(name: string, isOne = false): void {
+  const said: BookData['notNames'] = { [name]: { at: Date.now(), ...(isOne && { out: true }) } }
+  useReader.setState((s) => ({ data: { ...s.data, notNames: withNotNames(s.data.notNames, said) } }))
+  persist({ notNames: said })
 }
 
 function newId(): string {
