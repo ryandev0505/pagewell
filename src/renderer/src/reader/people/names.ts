@@ -444,7 +444,8 @@ export function findNames(chapters: readonly string[]): Map<string, number> {
     const again = new Map([...inside].map((word) => [word, newWord(word)]))
     look(s, again.values(), (from, to) => ends[from] > to || (ends[from] === to && from > 0 && ends[from - 1] === to))
     for (const w of again.values()) {
-      if (w.n < 2 || (!parts.has(w.word) && sureness(w, words) < (words.get(w.word)!.n > w.n * 10 ? enough(s.length, w.n) : LIKELY))) names.delete(w.word)
+      if (whole.has(w.word) ? w.n : w.n > 1 && (parts.has(w.word) || sureness(w, words) >= ((words.get(w.word)?.n ?? 0) > w.n * 10 ? enough(s.length, w.n) : LIKELY))) continue
+      names.delete(w.word)
     }
   }
 

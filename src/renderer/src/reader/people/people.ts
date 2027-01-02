@@ -297,7 +297,7 @@ export class People {
     const { text } = this.sections[chapter]
     const end = chapter === until.chapter ? Math.min(until.at, text.length) : text.length
     const line = text.lastIndexOf('\n', at - 1) + 1
-    const heading = headingLength(text.slice(line, Math.min(line + 60, end)), false)
+    const heading = headingLength(text.slice(line, Math.min(line + 60, end)).split('\n', 1)[0], false)
     const marked = this.sections[chapter].headings.filter(([a, b]) => a >= line && b <= at).map(([, b]) => b)
     const least = Math.max(heading && line + heading <= at ? line + heading : 0, ...marked)
     let from = at
@@ -441,7 +441,7 @@ function headingLength(line: string, whole: boolean): number {
   if (CHAPTER.test(read)) {
     const story = read.search(BEGINS)
     if (story > 0) return story
-    if (line.length <= MOST && !/[。！？；」…]/.test(read.slice(0, -1))) return line.length
+    if (line.length <= MOST && !/[。；」]|[！？…]./.test(read)) return line.length
     const end = read.search(/[，。！？；：「]/)
     return end < 0 ? Math.min(line.length, MOST) : end
   }
