@@ -105,6 +105,12 @@ describe('the people of a novel', () => {
     expect(namesIn(LONG + seen.replaceAll('綺蘅', '陸綺蘅'))).toContain('陸綺蘅')
   })
 
+  it('may be a place among brothers and sisters, which the story itself calls one of them by', () => {
+    const page = '十三妹笑道：「好。」魯清對十三妹說：「走。」十三妹點了點頭。秦浩望著十三妹，沒有說話。'
+    for (const name of ['十三妹', '三娘', '九姑娘', '七公']) expect(namesIn(LONG + page.replaceAll('十三妹', name).repeat(12))).toContain(name)
+    expect(namesIn(LONG + '魯清笑道：「十三妹來了沒有？」秦浩說：「十三妹病了。」'.repeat(20))).not.toContain('十三妹')
+  })
+
   it('are two people where two are named together', () => {
     const page = '黃、王二位笑道：「好。」秦浩對趙二位說：「請。」玉姊妹說道：「早。」秦浩見了玉姊妹。王二位坐下。趙二位笑道：「早。」'
     for (const name of namesIn(LONG + page.repeat(4))) expect(name).not.toMatch(/二位|姊妹/)
