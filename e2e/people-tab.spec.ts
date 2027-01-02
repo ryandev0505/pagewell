@@ -1,15 +1,17 @@
 import { expect, Locator, Page, test } from '@playwright/test'
 import type { BookData } from '../src/shared/types'
-import { importFixtures, launchApp, Launched, openReader } from './launch'
+import { importFixtures, launchApp, Launched, openReader, selectWords } from './launch'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-// The people met so far in a novel, in the notes pane, and the words the reader says are no names.
+// The people met so far in a novel, in the notes pane; the words the reader says are no names; and
+// the hint, once, that a name can be pressed.
 
 let ctx: Launched
 test.beforeAll(async () => {
   ctx = await launchApp()
   await importFixtures(ctx.library, ['xiyouji.epub', 'alice.epub'])
+  await ctx.library.evaluate(() => window.folio.updateSettings({ peopleHinted: true }))
   await whoIsThis(true)
 })
 test.afterAll(() => ctx?.app.close())
@@ -267,4 +269,76 @@ test('a book without people has its notes pane as it was, and so has every book 
   await card.getByRole('switch').click()
   await expect(tab(page)).toHaveAttribute('aria-selected', 'true', { timeout: 60_000 })
   await page.close()
+})
+
+test('the hint comes once: as the second chapter is read, when nothing else asks for the reader', async () => {
+  await ctx.library.evaluate(() => window.folio.updateSettings({ peopleHinted: false }))
+  const page = await open()
+  const hint = page.getByTestId('people-hint')
+  const hinted = (): Promise<boolean | undefined> => ctx.library.evaluate(async () => (await window.folio.getLibrary()).settings.peopleHinted)
+  const chapter = async (n: number): Promise<void> => {
+    await page.evaluate(async (n) => {
+      const { getEngine, useReader } = (window as any).__folioReader
+      const all: any[] = []
+      const walk = (items: any[]): void => items.forEach((item) => (all.push(item), walk(item.children)))
+      walk(useReader.getState().toc)
+      await getEngine().goToToc(all.filter((item) => /^第.{1,3}回/.test(item.label))[n - 1])
+      getEngine().next()
+    }, n)
+    await page.waitForTimeout(400)
+  }
+  // in the first chapter there is nobody to look back on
+  await chapter(1)
+  await page.waitForTimeout(2500)
+  await expect(hint).toHaveCount(0)
+  // a voice reads the book, words are selected, something is open over the page: not now
+  await chapter(2)
+  await page.evaluate(() => (window as any).__folioReader.readAloud.useFakeVoices({}))
+  await page.locator('.read-aloud-btn').click()
+  await expect(page.locator('.read-aloud-bar')).toBeVisible()
+  await page.waitForTimeout(2200)
+  await expect(hint).toHaveCount(0)
+  await page.locator('.read-aloud-btn').click()
+  await expect(page.locator('.read-aloud-bar')).toHaveCount(0)
+  await selectWords(page, () => {
+    for (const frame of document.querySelectorAll<HTMLIFrameElement>('.reader-viewport iframe')) {
+      const doc = frame.contentDocument!
+      const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT)
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (node.nodeValue!.trim().length < 20) continue
+        const range = doc.createRange()
+        range.setStart(node, 10)
+        range.setEnd(node, 12)
+        const at = frame.getBoundingClientRect().left + range.getBoundingClientRect().left
+        if (at > 0 && at < innerWidth) return range
+      }
+    }
+    return null
+  })
+  await page.waitForTimeout(2200)
+  await expect(hint).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Control+f')
+  await page.waitForTimeout(2200)
+  await expect(hint).toHaveCount(0)
+  expect(await hinted()).toBe(false)
+  await page.keyboard.press('Escape')
+  await expect(hint).toContainText('點人名，可以看這個人是誰，不會劇透。', { timeout: 10_000 })
+  await expect.poll(hinted).toBe(true)
+  // in the footer, under the page, where the chapter's name goes
+  expect(await hint.evaluate((el) => !!el.closest('.reader-footer'))).toBe(true)
+  // it stays as the page is turned, and goes with the chapter
+  await page.evaluate(() => (window as any).__folioReader.getEngine().next())
+  await page.waitForTimeout(500)
+  await expect(hint).toBeVisible()
+  await chapter(3)
+  await expect(hint).toHaveCount(0)
+  await page.waitForTimeout(2500)
+  await expect(hint).toHaveCount(0)
+  await page.close()
+  // never again, in this book or another
+  const again = await open('西遊記', null)
+  await again.waitForTimeout(2500)
+  await expect(again.getByTestId('people-hint')).toHaveCount(0)
+  await again.close()
 })

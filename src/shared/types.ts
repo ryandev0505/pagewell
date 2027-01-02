@@ -292,6 +292,8 @@ export interface AppSettings {
   dismissedUpdate?: string
   /** the Microsoft Store version has asked once for a rating (shown, answered or not) */
   ratingAsked?: boolean
+  /** the reader has been told once that a name can be pressed (PeopleHint) */
+  peopleHinted?: boolean
 }
 
 export interface UpdateStatus {

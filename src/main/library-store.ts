@@ -521,15 +521,16 @@ export function mergeSettings(stored: Partial<AppSettings> | undefined, language
   }
 }
 
+/** The settings about updates, and what the reader is asked, or told of, once. */
+type Once = Pick<AppSettings, 'checkForUpdates' | 'dismissedUpdate' | 'ratingAsked' | 'peopleHinted'>
+
 /** The update settings in `patch`, or the ones in `current` where `patch` has none that are valid. */
-function updateSettingsFrom(
-  patch: Partial<AppSettings>,
-  current: Pick<AppSettings, 'checkForUpdates' | 'dismissedUpdate' | 'ratingAsked'>
-): Pick<AppSettings, 'checkForUpdates' | 'dismissedUpdate' | 'ratingAsked'> {
+function updateSettingsFrom(patch: Partial<AppSettings>, current: Once): Once {
   return {
     checkForUpdates: typeof patch.checkForUpdates === 'boolean' ? patch.checkForUpdates : current.checkForUpdates,
     dismissedUpdate: typeof patch.dismissedUpdate === 'string' ? patch.dismissedUpdate : current.dismissedUpdate,
-    ratingAsked: typeof patch.ratingAsked === 'boolean' ? patch.ratingAsked : current.ratingAsked
+    ratingAsked: typeof patch.ratingAsked === 'boolean' ? patch.ratingAsked : current.ratingAsked,
+    peopleHinted: typeof patch.peopleHinted === 'boolean' ? patch.peopleHinted : current.peopleHinted
   }
 }
 
@@ -1409,6 +1410,8 @@ export class LibraryStore {
     // nor where a shelf was moved to here, when an older version, which knows nothing of that, has
     // saved them as they stood before
     next.collections = takeMoves(next.collections, this.state.collections)
+    // (nor is the reader told again of what they have been told of here)
+    if (this.state.settings.peopleHinted) next.settings.peopleHinted = true
     // nor how far a book was read here, waiting to be written; one whose own data is known is
     // read as far as that says (another PC's library.json can be older than it)
     for (const book of next.books) {
