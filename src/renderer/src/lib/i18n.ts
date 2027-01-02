@@ -91,6 +91,15 @@ const zh = {
   noBookmarksHint: '按一下工具列上的書籤按鈕，為目前頁面加上書籤。',
   noNotes: '沒有畫線或筆記',
   noNotesHint: '選取文字即可畫線或寫筆記。',
+  /** the notes' tab beside that of the people: three have less room */
+  notesTabShort: '畫線與筆記',
+  people: '人物',
+  /** over the list of the people met so far */
+  peopleOrder: '到這一頁為止，提得多的在前',
+  /** a row of it, as a screen reader says it */
+  peopleRow: '{name}，提過 {n} 次',
+  nobodyYet: '還沒有人出場',
+  nobodyYetHint: '讀下去，提過兩次以上的人會列在這裡。',
   noToc: '這本書沒有目錄',
   searchBookPlaceholder: '在這本書中搜尋',
   goToPagePlaceholder: '輸入頁碼',
@@ -820,6 +829,12 @@ const en: Record<I18nKey, string> = {
   noBookmarksHint: 'Click the bookmark button in the toolbar to bookmark the current page.',
   noNotes: 'No highlights or notes',
   noNotesHint: 'Select text to add a highlight or a note.',
+  notesTabShort: 'Notes',
+  people: 'People',
+  peopleOrder: 'Up to this page, most mentioned first',
+  peopleRow: '{name}, mentioned {n} times',
+  nobodyYet: 'Nobody yet',
+  nobodyYetHint: 'As you read on, anyone mentioned at least twice will be listed here.',
   noToc: 'This book has no table of contents',
   searchBookPlaceholder: 'Search this book',
   goToPagePlaceholder: 'Page number',
