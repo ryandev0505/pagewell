@@ -309,6 +309,12 @@ describe('what is not the story', () => {
     expect(new People(next, { names: names('林黛玉') }).card('林黛玉', end(next)).first!.text).toBe('林黛玉進了榮國府，眾人都來迎接。')
   })
 
+  it('a heading may begin with the title of the book', () => {
+    const sections = story('青雲記第二回林黛玉同行說官趣趙孝廉下第受奴欺————————話說賈母一早起來，叫了林黛玉來。\n此開卷第一回也，說的是林黛玉。')
+    const people = new People(sections, { names: names('林黛玉', '賈母') })
+    expect(people.card('林黛玉', end(sections)).times).toBe(2)
+  })
+
   it('a heading between two chapters in one line is none of either', () => {
     const sections = story('蘇雪走了。不知後事如何，且聽下回分解。第十八回約詩會名士攜友訪書店會林凡話說蘇雪那晚吃了酒，回來睡下。')
     const people = new People(sections, { names: names('林凡', '蘇雪') })
