@@ -260,7 +260,8 @@ export class People {
   /** Where any words stand in the story before a place. */
   private places(words: string, until: Place): Mention[] {
     const found: Mention[] = []
-    if (!words) return found
+    // (nothing, line ends, half of a letter)
+    if (!words.replaceAll('\n', '') || splits(words, 0) || splits(words, words.length)) return found
     for (let chapter = 0; chapter <= until.chapter && chapter < this.sections.length; chapter++) {
       const { text, kind, headings } = this.sections[chapter]
       if (kind !== 'story') continue
@@ -353,23 +354,29 @@ export class People {
 
   private quote({ chapter, at, length }: Mention, { from, to }: Passage): Quote {
     const { text } = this.sections[chapter]
-    // a long sentence from one of its commas to another
+    // a long sentence from one of its commas to another, or wherever that is where it has none
     if (at - from > LONG_LEAD) {
-      let cut = at - LONG_LEAD
-      while (cut < at - 12 && !/[，；：、]/.test(text[cut - 1])) cut++
-      if (cut < at - 12) from = cut
+      const most = at - LONG_LEAD
+      from = most
+      while (from < at - 12 && !/[，；：、]/.test(text[from - 1])) from++
+      if (from === at - 12) from = most
     }
-    if (to - at > LONG_TAIL) {
-      let cut = at + LONG_TAIL
-      while (cut > at + 30 && !/[，；：。！？]/.test(text[cut - 1])) cut--
-      if (cut > at + 30) to = cut
+    const named = at + length
+    if (to - at > Math.max(LONG_TAIL, length)) {
+      const most = at + Math.max(LONG_TAIL, length)
+      const least = Math.max(at + 30, named)
+      to = most
+      while (to > least && !/[，；：。！？]/.test(text[to - 1])) to--
+      if (to === least) to = most
     }
+    if (splits(text, from) && from < at) from++
+    if (splits(text, to) && to > named) to--
     // (what somebody says, without the end of a quotation that began before)
     const said = plain(text.slice(from, to))
-    if (CLOSES.test(text[to - 1]) && count(said, '」') > count(said, '「')) to--
+    if (to > named && CLOSES.test(text[to - 1]) && count(said, '」') > count(said, '「')) to--
     const cut = (part: string): string => part.replace(/\n/g, '')
     const lead = cut(text.slice(from, at))
-    return { place: { chapter, at }, text: lead + cut(text.slice(at, to)), name: [lead.length, length] }
+    return { place: { chapter, at }, text: lead + cut(text.slice(at, to)), name: [lead.length, cut(text.slice(at, named)).length] }
   }
 }
 
@@ -405,6 +412,9 @@ function lineStart(text: string, at: number, most: number): number {
   const line = text.slice(from, at).lastIndexOf('\n')
   return line >= 0 ? from + line + 1 : from ? -1 : 0
 }
+
+/** Whether a place is in the middle of a letter that is written with two. */
+const splits = (text: string, at: number): boolean => /[\udc00-\udfff]/.test(text[at] ?? '') || /[\ud800-\udbff]/.test(text[at - 1] ?? '')
 
 /** 鳳姐 and 鳳姐兒 */
 const onlyEr = (a: string, b: string): boolean => a.length !== b.length && a.replace(/[兒儿]$/, '') === b.replace(/[兒儿]$/, '')
