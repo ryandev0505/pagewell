@@ -25,8 +25,18 @@ export interface Story {
   around(m: Mention, letters: number): { text: string; at: number }
 }
 
-/** A name → the names of the same person, itself among them, the most used first. `asked`: one that the story may not have told of yet. */
-export function samePeople(story: Story, isName: (name: string) => boolean, asked?: string): { times: Map<string, number>; forms(name: string): string[] } {
+/** What is known of whose names are whose. */
+export interface Same {
+  /** how often each name has been used */
+  times: Map<string, number>
+  /** a name → the names of the same person, itself among them, the most used first */
+  forms(name: string): string[]
+  /** whether two names may be one person's, without it being certain: 匡先生 and 匡超人, the only one of that family who is known */
+  mayBeOne(name: string, other: string): boolean
+}
+
+/** Who is one person, by all that the story has told. `asked`: one that the story may not have told of yet. */
+export function samePeople(story: Story, isName: (name: string) => boolean, asked?: string): Same {
   const times = new Map<string, number>()
   for (const { name } of story.mentions) times.set(name, (times.get(name) ?? 0) + 1)
   const seen = [...times.keys()]
@@ -44,7 +54,9 @@ export function samePeople(story: Story, isName: (name: string) => boolean, aske
 
   for (const [name, short] of shorterNames(seen, story.mentions)) join(name, short)
   for (const { one, other } of story.links) if (isName(one) && isName(other)) join(one, other)
-  for (const [name, call] of calls(seen, story, root)) join(name, call)
+  const called = calls(seen, story, root)
+  for (const { name, call, sure } of called) if (sure) join(name, call)
+  const maybe = new Set(called.map(({ name, call }) => `${root(name)} ${root(call)}`))
 
   const groups = new Map<string, string[]>()
   for (const name of seen) {
@@ -54,7 +66,7 @@ export function samePeople(story: Story, isName: (name: string) => boolean, aske
   }
   const used = (name: string): number => times.get(name) ?? 0
   for (const group of groups.values()) group.sort((a, b) => used(b) - used(a))
-  return { times, forms: (name) => groups.get(root(name)) ?? [name] }
+  return { times, forms: (name) => groups.get(root(name)) ?? [name], mayBeOne: (a, b) => maybe.has(`${root(a)} ${root(b)}`) || maybe.has(`${root(b)} ${root(a)}`) }
 }
 
 // ---------------------------------------------------------- part of a longer name
@@ -203,11 +215,11 @@ const RANK = /^([大二三四五六七八九十])(?:太?爷|老爷|公|老爹|�
  * - they are there nearly each of the first times it is said, and are not the one who says it;
  * - nobody else of the family is ever there, and the two never speak to each other.
  */
-function calls(seen: readonly string[], { mentions, links, around }: Story, root: (name: string) => string): [name: string, call: string][] {
+function calls(seen: readonly string[], { mentions, links, around }: Story, root: (name: string) => string): { name: string; call: string; sure: boolean }[] {
   const NEAR = 150
   const FIRST = 10
   type Kind = 'call' | 'letter' | 'rank' | 'girl'
-  interface Call { name: string; surer: boolean; who: string; family: ReadonlySet<string>; n: number; near: number; out: boolean }
+  interface Call { name: string; surer: boolean; who: string; family: ReadonlySet<string>; n: number; near: number; out: boolean; two: boolean }
   const kinds = new Map<string, Kind>()
   const all = new Map<string, Set<string>>()
   const could = new Map<string, Set<string>>()
@@ -235,17 +247,17 @@ function calls(seen: readonly string[], { mentions, links, around }: Story, root
     const key = kind === 'letter' ? read[0] : kind === 'rank' ? family + RANK.exec(read.slice(family.length))![1] : family + '氏'
     const others = [...(could.get(key) ?? [])].filter((other) => other !== name)
     if (others.length !== 1 || (kind === 'girl' && !girls.has(others[0]))) continue
-    waiting.set(name, { name, surer: kind === 'rank' || kind === 'girl', who: root(others[0]), family: all.get(family) ?? new Set(), n: 0, near: 0, out: false })
+    waiting.set(name, { name, surer: kind === 'rank' || kind === 'girl', who: root(others[0]), family: all.get(family) ?? new Set(), n: 0, near: 0, out: false, two: false })
   }
   if (!waiting.size) return []
   mentions.forEach((m, i) => {
     const call = waiting.get(m.name)
-    if (!call || call.out) return
+    if (!call || call.two) return
     call.n++
     const place = around(m, 4 * NEAR)
     const speech = speechAt(place.text, place.at)
     // (what the story itself calls somebody is no call: there it is somebody)
-    if (!speech && !call.surer) return void (call.out = true)
+    if (!speech && !call.surer) call.out = true
     let isNear = false
     for (const step of [-1, 1]) {
       for (let k = i + step; mentions[k]?.chapter === m.chapter && Math.abs(mentions[k].at - m.at) < NEAR; k += step) {
@@ -257,20 +269,21 @@ function calls(seen: readonly string[], { mentions, links, around }: Story, root
           // (沈舟對杜若道：「杜先生…; in 杜若坐下，沈舟道：「杜先生… it isn't clear)
           const spokenTo = /[对向问叫与同给和跟见]$/.test(place.text.slice(0, at))
           // (and 鄧九公 tells how they said: 「鄧九太爺…)
-          if (who === call.who && !call.surer && !spokenTo && (place.text[at - 1] === '」' || speaks(place.text, at + other.length))) call.out = true
+          if (who === call.who && !call.surer && !spokenTo && (place.text[at - 1] === '」' || speaks(place.text, at + other.length))) call.two = true
           if (!spokenTo) continue
         }
         if (who === call.who) isNear = true
         // (何玉鳳、何姑娘; 何玉鳳對何姑娘說)
         const between = place.text.slice(Math.min(at + other.length, place.at + m.length), Math.max(at, place.at))
-        if (who !== call.who || /^[、和与同跟对向]$/.test(between) || (speaks(place.text, at + other.length) && speaks(place.text, place.at + m.length) && !speech)) call.out = true
+        if (who !== call.who) call.out = true
+        else if (/^[、和与同跟对向]$/.test(between) || (speaks(place.text, at + other.length) && speaks(place.text, place.at + m.length) && !speech)) call.two = true
       }
     }
     if (isNear && call.n <= FIRST) call.near++
   })
   // (a place among brothers, or a girl where the family has one, says it nearly by itself)
-  const isSame = ({ surer, near, n, out }: Call): boolean => !out && near > 1 && (surer || near >= 0.6 * Math.min(n, FIRST))
-  return [...waiting.values()].filter((call) => isSame(call) && root(call.who) !== root(call.name)).map(({ name, who }) => [who, name])
+  const sure = ({ surer, near, n, out }: Call): boolean => !out && near > 1 && (surer || near >= 0.6 * Math.min(n, FIRST))
+  return [...waiting.values()].filter(({ name, who, two }) => !two && root(who) !== root(name)).map((call) => ({ name: call.who, call: call.name, sure: sure(call) }))
 }
 
 /** Whether somebody's words follow: 寶玉笑道：「 */
