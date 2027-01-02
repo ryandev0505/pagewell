@@ -300,7 +300,9 @@ function isPart({ word, n, next, last, starts, split, taken, called, listed, is,
   // (the letter next to it is rather of a word with that one: 王夫|人, 辛亥革|命)
   if (n > 2 && afterN / n > 0.5 && FLAGS[after] & HAN && isWord(word.at(-1)! + String.fromCharCode(after))) return true
   if (n > 2 && beforeN / n > 0.5 && FLAGS[before] & HAN && isWord(String.fromCharCode(before) + word[0])) return true
-  if (after === COLON && afterN / n > 0.5 && end & SAY) return true
+  if (after === COLON && afterN / n > 0.5 && (end & SAY || word.endsWith('云'))) return true
+  // 雲縱馬 of 趙雲縱馬
+  if (word.length === 3 && (DOES_SET.has(word.slice(1)) || HOW.has(word.slice(1)))) return true
   if (split / n > 0.25 || (n >= 10 && starts / n < 0.08)) return true
 
   const met = taken + listed + called
@@ -308,7 +310,7 @@ function isPart({ word, n, next, last, starts, split, taken, called, listed, is,
   const [base, rest] = [words.get(word.slice(0, -1)), words.get(word.slice(1))]
   if (!title) {
     // 寶玉笑, 玄德從
-    if (end & (DO1 | HOW1 | SAY | TAKE) && ((base && base.n > n * 1.3) || object < 0.05)) return true
+    if (end & (DO1 | HOW1 | SAY | TAKE) && ((base && base.n > n * 1.3) || object < (word.length === 2 && n < 9 && !strong ? 0.1 : 0.05))) return true
     if (end & (AFTER | RARE) && base && base.n > n * 3) return true
     if (base && base.n > n * 8 && met < 2 && !DOUBLE.includes(base.word)) return true
     // 向寶玉
@@ -422,6 +424,9 @@ export function findNames(chapters: readonly string[]): Map<string, number> {
   const text = chapters.join('\n')
   const s = plain(text, isDotted(text))
   const words = weigh(s, Math.max(2, Math.min(6, Math.round(s.length / 300_000) + 1)))
+  // (余戲題其簽曰: in a book told by 余, that is no family name)
+  const told = (s.match(/[。，；：「」\n]余[曰与以亦不之为谓乃则见闻笑问至既因遂甚欲知有尝始复]/g) ?? []).length
+  if (told > 5) for (const word of words.keys()) if (word[0] === '余') words.delete(word)
   const names = new Set<string>()
   for (const { word, n, sure } of words.values()) if (sure >= enough(s.length, n)) names.add(word)
   // both halves of 哈利・波特, where they do anything by themselves
