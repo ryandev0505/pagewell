@@ -12,8 +12,7 @@ describe('the sentence that tells who somebody is', () => {
   /** The sentence a card shows at the end of a page of the tests. */
   const told = (text: string, name: string): string | undefined => {
     const sections = book(text)
-    const { intro, first } = new People(sections).card(name, end(sections))
-    return (intro ?? first)?.text
+    return new People(sections).card(name, end(sections)).told[0]?.text
   }
 
   it('is the one that says what they are to somebody, before the name, after it, or in the next one', () => {
@@ -36,8 +35,8 @@ describe('the sentence that tells who somebody is', () => {
   /** What a card says of somebody at the end of a text of its own, and the last time they were met. */
   const both = (name: string, others: string[], ...texts: string[]): (string | undefined)[] => {
     const sections = story(...texts)
-    const { intro, first, last } = new People(sections, { names: names(name, ...others) }).card(name, end(sections))
-    return [(intro ?? first)?.text, last?.text]
+    const { told, last } = new People(sections, { names: names(name, ...others) }).card(name, end(sections))
+    return [told[0]?.text, last?.text]
   }
 
   it('may be the next one, which tells of all who were named', () => {
@@ -68,21 +67,92 @@ describe('the sentence that tells who somebody is', () => {
   })
 
   it('of the last time is the one of that scene that says most, where they were there themselves', () => {
-    const last = both('杜若', ['沈舟', '魏青', '陸平', '韓松'], '杜若是城裏的郎中。', '杜若笑道：「好。」杜若背著藥箱，連夜進山去救那個孩子。杜若笑道：「走罷。」', '席上有沈舟、魏青、杜若、陸平、韓松。沈舟道：「杜若怎麼還不來？」', '雨'.repeat(500))[1]
-    expect(last).toContain('連夜進山去救那個孩子')
+    const last = both('杜若', ['沈舟', '魏青', '陸平', '韓松'], '杜若是城裏的郎中。', '杜若笑道：「好。」杜若背著藥箱，連夜進山去救那個孩子。杜若笑道：「走罷。」', '杜若救了一個落水的孩子，把他送回家去。', '雨'.repeat(200) + '杜若對沈舟說起他的父親，說了一夜。', '杜若笑道：「好。」杜若把賣田的銀子都給了弟弟，自己回山裏去了。杜若笑道：「走罷。」', '席上有沈舟、魏青、杜若、陸平、韓松。沈舟道：「杜若怎麼還不來？」', '雨'.repeat(500))[1]
+    expect(last).toContain('賣田的銀子')
   })
 
   it('of the last time is not the one the card has already', () => {
-    const [, last] = both('杜若', ['沈舟'], '沈舟請了杜若來。杜若是城裏的郎中，今年五十歲。沈舟笑了。', '雨'.repeat(500))
-    expect(last).toBe('沈舟請了杜若來。')
+    const [told, last] = both('杜若', ['沈舟'], '杜若笑了。杜若笑了。', '沈舟請了杜若來。杜若是城裏的郎中，今年五十歲。杜若笑了。', '雨'.repeat(500))
+    expect(told).toContain('杜若是城裏的郎中')
+    expect(last).toBeUndefined()
   })
 
   it('is taken from a file with its lines cut short as from any other', () => {
     const lines = ['那一年的冬天特別冷，鎮上的人都躲在家裡不肯出門，只有河邊的小酒店還開著，掌櫃的有個女', '兒，名叫春桃，今年十七歲，店裡總是坐滿了人。', '春桃笑道：「坐。」']
     const sections = story(lines.join('\n'))
-    const { first } = new People(sections, { names: names('春桃') }).card('春桃', end(sections))
-    expect(first!.text).toBe(lines[0] + lines[1])
-    expect(first!.text.slice(first!.name[0], first!.name[0] + first!.name[1])).toBe('春桃')
+    const [{ text, name }] = new People(sections, { names: names('春桃') }).card('春桃', end(sections)).told
+    expect(text).toBe(lines[0] + lines[1])
+    expect(text.slice(name[0], name[0] + name[1])).toBe('春桃')
+  })
+})
+
+describe('what a card tells of somebody', () => {
+  const SNOW = '\n' + '雪下了一夜。'.repeat(300)
+  const PAGES = ['杜若是城裏的郎中，今年五十歲。沈舟笑了。', '杜若背著藥箱，連夜進山去救那個落水的孩子。', '沈舟道：「杜若，許久不見。」', '杜若把賣田的銀子都給了弟弟，自己回鄉下去了。', '席上有沈舟、杜若、魏青。', '杜若笑了。']
+  const cardOf = (...texts: string[]): { told: string[]; last?: string } => {
+    const sections = story(...texts)
+    const { told, last } = new People(sections, { names: names('杜若', '沈舟', '魏青') }).card('杜若', end(sections))
+    return { told: told.map(({ text }) => text), last: last?.text }
+  }
+
+  it('is up to three passages, who they are and then what they did, from one scene and another', () => {
+    const { told } = cardOf(...PAGES.map((page) => page + SNOW))
+    expect(told).toHaveLength(3)
+    expect(told[0]).toContain('杜若是城裏的郎中')
+    expect(told.slice(1).sort()).toEqual([expect.stringContaining('把賣田的銀子都給了弟弟'), expect.stringContaining('連夜進山去救')].sort())
+  })
+
+  it('is not the same words again, nor what follows one of them', () => {
+    const [who, deed] = PAGES
+    const { told } = cardOf(who + SNOW, deed + SNOW, deed + SNOW, deed + SNOW)
+    expect(told).toHaveLength(2)
+    expect(cardOf(who + deed + SNOW, '杜若笑了。' + SNOW, '杜若笑了。' + SNOW).told.join().split('連夜進山').length).toBeLessThan(3)
+  })
+
+  it('has their last scene besides, when none of them is of it', () => {
+    const late = '杜若送來一封信。' + SNOW
+    expect(cardOf(...PAGES.map((page) => page + SNOW), late).last).toBe('杜若送來一封信。')
+    expect(cardOf(...PAGES.slice(0, 4).map((page) => page + SNOW)).last).toBeUndefined()
+  })
+
+  it('is all there is of somebody named three times or less, with the scene round it', () => {
+    const scene = '河水漲了三尺。擺渡的人都回家去了。沈舟站在岸上，等了半天。杜若來了。沈舟問他吃過飯沒有。他搖了搖頭，在石頭上坐下。天慢慢黑了。遠處有人唱歌。'
+    const { told, last } = cardOf(SNOW + scene + '雪下了一夜。', SNOW + '杜若走了。杜若沒有回頭。' + SNOW)
+    expect(told).toHaveLength(2)
+    expect(last).toBeUndefined()
+    const [one, two] = told[0].includes('沈舟') ? told : [told[1], told[0]]
+    expect(one).toContain('沈舟站在岸上，等了半天。杜若來了。沈舟問他吃過飯沒有。他搖了搖頭')
+    expect(two).toContain('杜若走了。杜若沒有回頭。')
+    for (const text of told) {
+      expect(text.length).toBeGreaterThanOrEqual(60)
+      expect(text.length).toBeLessThanOrEqual(120)
+    }
+    // (lines of a book with many of them, up to the heading before)
+    expect(cardOf('第一章　歸來\n「你是誰？」\n「我是杜若。」\n沒有人說話。\n第二章　雨\n沈舟走了。').told).toEqual(['「你是誰？」「我是杜若。」沒有人說話。'])
+  })
+})
+
+describe('every place somebody is named at', () => {
+  const sections = story('杜若來了。沈舟笑道：「杜若，請坐。」', '杜若坐下。\n沈舟走了。\n杜若也走了。', '雨下了一夜。杜若沒有回來。沈舟問起杜若。')
+  const people = new People(sections, { names: names('杜若', '沈舟') })
+  const at = (until: Place, skip = 0, count = 99): string[] => people.places('杜若', until, skip, count).map(({ text }) => text)
+
+  it('is there, the latest first, and no words twice', () => {
+    const all = at(end(sections))
+    expect(all[0]).toContain('沈舟問起杜若')
+    expect(all.at(-1)).toContain('杜若來了')
+    for (const words of ['沈舟問起杜若', '杜若沒有回來', '杜若也走了', '杜若坐下', '杜若，請坐', '杜若來了']) expect(all.filter((text) => text.includes(words))).toHaveLength(1)
+    const places = people.places('杜若', end(sections), 0, 99).map(({ place }) => place.chapter * 1000 + place.at)
+    expect(places).toEqual([...places].sort((a, b) => b - a))
+  })
+
+  it('comes a few at a time, and only those before the page', () => {
+    const all = at(end(sections))
+    expect([...at(end(sections), 0, 2), ...at(end(sections), 2, 2), ...at(end(sections), 4)]).toEqual(all)
+    expect(at(end(sections), all.length)).toEqual([])
+    expect(at({ chapter: 1, at: 0 }).join()).not.toContain('坐下')
+    expect(at({ chapter: 0, at: 0 })).toEqual([])
+    expect(people.places('雨下', end(sections), 0, 9)).toHaveLength(1)
   })
 })
 
@@ -94,7 +164,7 @@ describe('whose name it is', () => {
     expect(people.card('湘雲', end(sections)).also).toEqual(['史湘雲'])
     expect(people.card('史湘雲', end(sections))).toMatchObject({ also: ['湘雲'], times: 3 })
     // ...which the text hasn't told yet
-    expect(people.card('湘雲', { chapter: 0, at: 0 })).toEqual({ name: '湘雲', also: [], times: 0, with: [] })
+    expect(people.card('湘雲', { chapter: 0, at: 0 })).toEqual({ name: '湘雲', also: [], times: 0, told: [], with: [] })
   })
 
   it('two have one given name: it is the one told of most, by either name', () => {
@@ -126,10 +196,10 @@ describe('whose name it is', () => {
     const sections = story('今宵紅燈帳底臥鴛鴦。', '賈母的丫頭鴛鴦進來了。鴛鴦笑道：「好。」')
     const { first, times } = new People(sections, { names: names('鴛鴦', '賈母') }).card('鴛鴦', end(sections))
     expect(times).toBe(2)
-    expect(first!.place.chapter).toBe(1)
+    expect(first!.chapter).toBe(1)
     // ...and in a verse any name without a family name may be a thing
     const verse = story('霽月難逢，彩雲易散。心比天高，身為下賤。', '彩雲走進來，彩霞也跟在後面。')
-    expect(new People(verse, { names: names('彩雲', '彩霞') }).card('彩雲', end(verse))).toMatchObject({ times: 1, first: { place: { chapter: 1, at: 0 } } })
+    expect(new People(verse, { names: names('彩雲', '彩霞') }).card('彩雲', end(verse))).toMatchObject({ times: 1, first: { chapter: 1, at: 0 } })
   })
 
   /** What the card of a name says somebody is called as well, at the end of a text. */
@@ -185,7 +255,7 @@ describe('whose name it is', () => {
     expect(new People(other, { names: names('遲均', '遲衡山') }).card('遲衡山', end(other)).also).toEqual(['遲均'])
     // and a name that could be a word is somebody's from where the book says so
     const word = story('東造道：「這是舍弟，號子平。」子平坐下。')
-    expect(new People(word, { names: names('子平') }).card('子平', end(word)).first!.text).toContain('這是舍弟')
+    expect(new People(word, { names: names('子平') }).card('子平', end(word)).told[0].text).toContain('這是舍弟')
   })
 
   it('the one of most is not the one seen first', () => {
@@ -208,8 +278,9 @@ describe('whose name it is', () => {
     const sections = book(WEB_NOVEL)
     const people = new People(sections)
     expect(people.names.has('天劍宗')).toBe(false)
-    expect(people.card('天劍宗', end(sections))).toMatchObject({ name: '天劍宗', also: [], times: 2, with: [], first: { text: expect.stringContaining('天劍宗宗主的關門弟子') } })
-    expect(people.card('沒有這個人', end(sections))).toEqual({ name: '沒有這個人', also: [], times: 0, with: [] })
+    expect(people.card('天劍宗', end(sections))).toMatchObject({ name: '天劍宗', also: [], times: 2, with: [] })
+    expect(people.card('天劍宗', end(sections)).told.map(({ text }) => text)).toContainEqual(expect.stringContaining('天劍宗宗主的關門弟子'))
+    expect(people.card('沒有這個人', end(sections))).toEqual({ name: '沒有這個人', also: [], times: 0, told: [], with: [] })
     expect(people.card('', end(sections)).times).toBe(0)
   })
 })
@@ -221,8 +292,8 @@ describe('a place in the book', () => {
   it('is as far as a sentence is quoted', () => {
     const sections = story('蘇雪笑了。', PAGE)
     const until = { chapter: 1, at: PAGE.indexOf('手裡') }
-    expect(people(sections).card('林凡', until).first!.text).toBe('林凡走進來，')
-    expect(people(sections).card('走進來', until).first!.text).toBe('林凡走進來，')
+    expect(people(sections).card('林凡', until).told[0].text).toBe('林凡走進來，')
+    expect(people(sections).card('走進來', until).told[0].text).toBe('林凡走進來，')
   })
 
   // (the place may be in the middle of a name, which is none there yet)
@@ -233,7 +304,10 @@ describe('a place in the book', () => {
       for (let at = 0; at <= last; at++) {
         const until = { chapter, at }
         const cut = new People(cutAt(sections, until), { names: people.names })
-        for (const name of ['林凡', '林浩', '天劍宗']) expect(cut.card(name, until)).toEqual(people.card(name, until))
+        for (const name of ['林凡', '林浩', '天劍宗']) {
+          expect(cut.card(name, until)).toEqual(people.card(name, until))
+          expect(cut.places(name, until, 0, 9)).toEqual(people.places(name, until, 0, 9))
+        }
       }
     }
   })
@@ -245,16 +319,16 @@ describe('a place in the book', () => {
 
   it('has the last time somebody was met before the page it is on', () => {
     const page = '天黑了，雨下個不停。'.repeat(39)
-    const sections = story('林凡是蘇家的管家。', '林凡送來一封信。', `${page}林凡打開了門。`)
+    const sections = story('林凡是蘇家的管家。', '林凡賣了三畝田，替蘇雪還了債。', '林凡背著藥箱，連夜進山去救人。', '林凡送來一封信。', `${page}林凡打開了門。`)
     expect(people(sections).card('林凡', end(sections)).last!.text).toBe('林凡送來一封信。')
-    expect(people(sections).card('林凡', { chapter: 2, at: 0 }).last!.text).toBe('林凡送來一封信。')
+    expect(people(sections).card('林凡', { chapter: 4, at: 0 }).last!.text).toBe('林凡送來一封信。')
   })
 })
 
 describe('what is quoted', () => {
   const quoted = (text: string, words: string): Quote | undefined => {
     const sections = story(text)
-    return new People(sections, { names: names('林凡') }).card(words, end(sections)).first
+    return new People(sections, { names: names('林凡') }).card(words, end(sections)).told[0]
   }
 
   it('has all of the words asked about, and the mark on them', () => {
@@ -290,8 +364,7 @@ describe('what is not the story', () => {
     const sections: SectionText[] = [PREFACE, { text: '林凡之死\n第一章蘇雪殺林凡\n林凡走進來。蘇雪笑了。長青坐下。', kind: 'story', headings: [[0, 4]] }]
     const people = new People(sections, { names: names('林凡', '蘇雪', '長青') })
     const card = people.card('林凡', end(sections))
-    expect(card).toMatchObject({ also: [], times: 1, with: ['蘇雪', '長青'], first: { text: '林凡走進來。蘇雪笑了。' } })
-    expect(card.intro).toBeUndefined()
+    expect(card).toMatchObject({ also: [], times: 1, with: ['蘇雪', '長青'], told: [{ text: '林凡走進來。蘇雪笑了。長青坐下。' }] })
     expect(people.met(end(sections))).toEqual([])
     // (a name there can be pressed all the same)
     expect(people.mentions(0).filter(({ name }) => name === '林凡')).toHaveLength(3)
@@ -303,10 +376,10 @@ describe('what is not the story', () => {
   it('a heading and the story in one line are told apart', () => {
     const sections = story('第三回賈雨村夤緣復舊職林黛玉拋父進京都卻說雨村忙回頭看時，不是別人，乃是林黛玉。且聽下回分解。第四回林黛玉進府')
     const card = new People(sections, { names: names('林黛玉', '雨村') }).card('林黛玉', end(sections))
-    expect(card).toMatchObject({ times: 1, first: { text: '卻說雨村忙回頭看時，不是別人，乃是林黛玉。且聽下回分解。' } })
+    expect(card).toMatchObject({ times: 1, told: [{ text: '卻說雨村忙回頭看時，不是別人，乃是林黛玉。且聽下回分解。' }] })
     // (the 話說 of the next line begins nothing in this one)
     const next = story('第三回賈雨村夤緣復舊職，林黛玉進了榮國府，眾人都來迎接。\n話說次日起來，省過賈母。')
-    expect(new People(next, { names: names('林黛玉') }).card('林黛玉', end(next)).first!.text).toBe('林黛玉進了榮國府，眾人都來迎接。')
+    expect(new People(next, { names: names('林黛玉') }).card('林黛玉', end(next)).told[0].text).toBe('林黛玉進了榮國府，眾人都來迎接。話說次日起來，省過賈母。')
   })
 
   it('a heading may begin with the title of the book', () => {
@@ -320,7 +393,7 @@ describe('what is not the story', () => {
     const people = new People(sections, { names: names('林凡', '蘇雪') })
     expect(people.met(end(sections))).toEqual([{ name: '蘇雪', times: 2, first: { chapter: 0, at: 0 } }])
     expect(people.card('林凡', end(sections)).times).toBe(0)
-    for (const quote of Object.values(people.card('蘇雪', end(sections))).filter((q): q is Quote => !!q?.place)) expect(quote.text).not.toContain('林凡')
+    for (const { text } of people.card('蘇雪', end(sections)).told) expect(text).not.toContain('林凡')
   })
 
   /** Lines of a file, some of them marked as headings. */
@@ -338,26 +411,26 @@ describe('what is not the story', () => {
   it('is what the file has marked, whatever it is and however long', () => {
     const people = '人物表\n林凡：林家的獨子，最後死在蘇雪手裡。\n蘇雪：林凡的未婚妻，殺了林凡。'
     const sections = marked(['青雲記'], '〇', ['某人著'], '〇', ['上冊'], '〇', [people], '〇', ['第一章'], '林凡走進來。')
-    expect(new People(sections, { names: names('林凡', '蘇雪') }).card('林凡', end(sections))).toMatchObject({ times: 1, with: [], first: { text: '林凡走進來。' } })
+    expect(new People(sections, { names: names('林凡', '蘇雪') }).card('林凡', end(sections))).toMatchObject({ times: 1, with: [], told: [{ text: '林凡走進來。' }] })
   })
 
   it('ends a sentence before it and begins one after it', () => {
     const long = '那一天的黃昏林凡獨自一個人沿著河邊的小路慢慢地走回鎮上去心裡想著很多事情'
     const sections = marked(long, ['蘇雪之死'], '第二天下雨。')
-    for (const words of ['林凡', '黃昏']) expect(new People(sections, { names: names('林凡', '蘇雪') }).card(words, end(sections)).first!.text).toBe(long)
+    for (const words of ['林凡', '黃昏']) expect(new People(sections, { names: names('林凡', '蘇雪') }).card(words, end(sections)).told[0].text).toBe(long)
     const before: SectionText[] = [{ text: '蘇雪之死林凡坐下，很累。', kind: 'story', headings: [[0, 4]] }]
-    expect(new People(before, { names: names('林凡', '蘇雪') }).card('林凡', end(before)).first!.text).toBe('林凡坐下，很累。')
+    expect(new People(before, { names: names('林凡', '蘇雪') }).card('林凡', end(before)).told[0].text).toBe('林凡坐下，很累。')
     const inside: SectionText[] = [{ text: '林凡走了進來。蘇雪之死林凡坐下，很累，什麼話也不想說，就這樣過了一夜。', kind: 'story', headings: [[7, 11]] }]
     const card = new People(inside, { names: names('林凡', '蘇雪') }).card('林凡', end(inside))
     expect(card).toMatchObject({ times: 2, with: [] })
-    for (const quote of [card.first, card.intro, card.last]) expect(quote?.text ?? '').not.toContain('蘇雪之死')
+    for (const { text } of card.told) expect(text).not.toContain('蘇雪之死')
   })
 
   it('is no place to quote any words from, or to count a name in', () => {
     const sections: SectionText[] = [{ text: '導讀：這把長劍最後斷了。', kind: 'other', headings: [] }, ...marked(['長劍之謎林凡的死'], '林凡拿起長劍。')]
     const people = new People(sections, { names: names('林凡') })
-    expect(people.card('長劍', end(sections))).toMatchObject({ times: 1, first: { text: '林凡拿起長劍。' } })
-    expect(people.card('林凡', end(sections))).toMatchObject({ times: 1, first: { text: '林凡拿起長劍。' } })
+    expect(people.card('長劍', end(sections))).toMatchObject({ times: 1, told: [{ text: '林凡拿起長劍。' }] })
+    expect(people.card('林凡', end(sections))).toMatchObject({ times: 1, told: [{ text: '林凡拿起長劍。' }] })
   })
 })
 
@@ -373,7 +446,7 @@ describe('the classics', () => {
   it('tell who somebody is in their own words', () => {
     const at = placeAt(dream.sections, 0.06)
     const card = dream.people.card('賈蓉', at)
-    expect((card.intro ?? card.first)!.text).toContain('今年才十六歲，名叫賈蓉')
+    expect(card.told[0].text).toContain('今年才十六歲，名叫賈蓉')
     const late = end(dream.sections)
     expect(dream.people.card('湘云', late).also).toContain('史湘云')
     expect(dream.people.card('寶玉', late).also).toEqual(['賈寶玉'])
@@ -387,7 +460,9 @@ describe('the classics', () => {
       const until = placeAt(sections, 0.5)
       for (const { name } of people.met(until).slice(0, 80)) {
         const card = people.card(name, until)
-        for (const quote of [card.first, card.intro, card.last].filter((q): q is Quote => !!q)) {
+        expect(card.told.length).toBeGreaterThan(0)
+        expect(card.told.length).toBeLessThan(4)
+        for (const quote of [...card.told, ...(card.last ? [card.last] : []), ...people.places(name, until, 0, 5)]) {
           const { text, name: where, place } = quote
           const written = sections[place.chapter].text
           expect(written.replaceAll('\n', '')).toContain(text)
