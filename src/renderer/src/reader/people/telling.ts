@@ -50,10 +50,10 @@ const POLITE = /(?:姑娘|太太|夫人|奶奶|老爷|少爷|小姐|先生|妈�
 /** ，字玄德，…; ，涿郡人也 */
 const AFTER = /^(?:，|者，)([^，。；！？：「」]{2,24})(?=[，。；])/
 const COUNTRY = /(?:人氏|人也|之后也?|后裔|出身|之[子女妻妾弟兄姐妹母父孙侄婿徒]也?)$/
-const LOOKS = /(?<![先学医书门])生[得的]|长得|生就|身长|身材|身高|面如|面若|面目|面貌|眉目|相貌|模样|容貌|年方|年约|年纪约|年纪不|年纪轻|年已|年近|上下年纪|[一二三四五六七八九十百]岁|三十出头|(?:一双|一对|两只|有着?|长着|留着|满头|满脸|一脸|一头|一部|一张)[^，。]{0,8}(?:眼|须|胡|发|脸)|眼睛(?:很|又|下面|像|是)|头发(?:很|又|已|都|全|花|蓬|乱)|鼻子|身穿|头戴|打扮/
+const LOOKS = /(?<![先学医书门])生[得的]|长得|生就|身长|身材|身高|面如|面若|面目|面貌|眉目|相貌|模样|容貌|年方|年约|年纪约|年纪不|年纪轻|年已|年近|上下年纪|[一二三四五六七八九十百]岁|十(?:上下|开外|出头|左右|多了)|[快近][一二三四五六七八九]十|(?:一双|一对|两只|有着?|长着|留着|满头|满脸|一脸|一头|一部|一张)[^，。]{0,8}(?:眼|须|胡|发|脸)|眼睛(?:很|又|下面|像|是)|头发(?:很|又|已|都|全|花|蓬|乱)|鼻子|身穿|头戴|打扮/
 /** what they do for a living, whom they married, what they are like */
 const LIFE =
-  /^.{0,10}?(?:在[^，。]{1,12}?(?:做事|当差|教书|念书|读书|工作|上班|当了|做了|当过|做过)|(?:当|做)[过了][^，。]{0,10}[年官兵师役]|住在|家住|寄住|寄居|(?:靠|以)[^，。]{1,10}(?:为生|糊口|餬口|过活|度日)|嫁给|嫁与|嫁了|娶了|许[配与给]|收养)|^(?:这个?人|为人|自幼|自小|从小|素来|素性|素日|向来|一向|生性|性情|性子|平日|平生|本来?姓)/
+  /^.{0,10}?(?:在[^，。]{1,12}?(?:做事|当差|教书|念书|读书|工作|上班|当了|做了|当过|做过|学过|念过|读过|学习)|(?:当|做)[过了][^，。]{0,10}[年官兵师役]|住在|家住|寄住|寄居|(?:靠|以)[^，。]{1,10}(?:为生|糊口|餬口|过活|度日)|嫁给|嫁与|嫁了|娶了|许[配与给]|收养)|^(?:这个?人|为人|自幼|自小|从小(?![一-鿿]{0,2}[巷路屋阁门店镇村城山楼房径道窗箱盒桌床船车铺])|素来|素性|素日|向来|一向|生性|性情|性子|平日|平生|本来?姓)/
 /** a sentence without a subject that goes on with the one before */
 const GOES_ON = /^(?:只见)?(?:生得|长得|身长|身高|身材|面如|年方|年约|年纪|约莫|大约|[一二三四五六七八九十]{1,3}[来多]?岁|头戴|身穿|穿着)/
 const PRONOUN = /^(?:他|她|此人|这人|那人|其人|这位)/
@@ -72,7 +72,8 @@ const KINDRED = new Set(KIN)
 /** What the words after 是 make of somebody. */
 function predicate(words: string): number {
   // 是開碼頭的, but not 是知道的
-  if (/的$/.test(words)) return /^[开卖做种当打教唱写管养跑拉撑摆演搞学]/.test(words) && words.length < 9 ? 3.5 : 0
+  // (鄉下來的)
+  if (/的$/.test(words)) return (/^[开卖做种当打教唱写管养跑拉撑摆演搞学]/.test(words) && words.length < 9) || /(?:来|出身|长大|出来)的$/.test(words) ? 3.5 : 0
   const told = words.replace(/[了呢吧啊呀哩]$/, '')
   if (somebodyAtEnd(told) || COUNTRY.test(told) || /(?:之人|的人|人|者|高手|把子|之流|一员|领袖|至交|之交|至亲)$/.test(told)) return 5
   if (THING.test(told)) return 0
@@ -98,6 +99,8 @@ const ANYBODY = /^(?:[便又也就才都只因乃却忙急遂即则方还正已�
 const OF_SELF = /(?:^|[，。！；])(?:我|小弟|小的|小人|在下|老夫|老汉|老身|贫僧|贫道|小僧|小道|小生|学生|晚生|奴家?|妾身?|俺|咱|弟子|末将|侄女|小女子?)们?(?:本|原|乃|就|便|也|却|家|自幼|从小|向来|一向){0,3}(?:(姓|名叫|叫做?|住在|家住|在[^，。]{1,10}(?:做|开|当|教|住)|[开做当][了过着]?[^，。]{1,12}(?:店|铺|官|师|生意|买卖|差))|[是系乃]([^，。；！？：「」]{2,40}))/
 /** Whom they are spoken to as: 向蘧公孫道：「賢侄陪楊先生坐著」. (哥哥 and 兄弟 are anybody.) */
 const SPOKEN_TO_AS = /^(?:我的?|好)?(?:[贤表内外侄甥]{1,2}[兄弟侄甥婿妹姐子儿]|[表堂师]?[叔伯舅姨姑][父母爹妈]?|叔叔|伯伯|舅舅|姑姑|姑妈|爹爹?|父亲|母亲|爸爸?|妈妈?|娘|[爷奶]{2}|祖父|祖母|外公|外婆|孩儿|我儿|儿啊?|女儿|女婿|徒弟|徒儿|师[父傅尊兄弟姐妹]|恩师|老师|主[人公]|娘子|相公|夫人|丈人|岳父|岳母|亲家)(?=[^，。！？]{0,12}[，。！？]|[^，。！？]*$)/
+/** 想起大鳳, 聽說大鳳 */
+const NOT_THERE = /(?:不[见在]|[想说提谈记问听]起|[想谈说提]到|听说|惦记着?|梦见|忘[了记]|等着?|写信给)$/
 /** Where a chapter breaks off: 不知林凡性命如何，且聽下回分解 */
 const BREAKS_OFF = /性命如何|且[听看]下回|下回分解|有分教|毕竟.{0,16}(?:如何|怎生|何人)/
 
@@ -107,6 +110,18 @@ function own({ lead, tail, said }: Around): [string, string] {
   const from = Math.max(lead.lastIndexOf('「'), lead.lastIndexOf('"'))
   const to = tail.search(/[」"]/)
   return [lead.slice(from + 1), to < 0 ? tail : tail.slice(0, to + 1)]
+}
+
+/** Whether somebody without a name is met in some words, whom 他 may be from there on: 雨薇在巷口看見一個男人。他很年輕 */
+export const hasAnother = (words: string): boolean => /[一两几][个位名](?:[^，。；]{0,8}的)?[^，。；的]{0,4}(?:人|男子|女子|汉子|孩子?|青年|少年|老头|姑娘|小姐|先生|太太|军官|警察)/.test(words)
+
+/** How much a sentence about 他 tells of who he is: 他是鄉下來的; 0 when that is next to nothing. */
+export function toldOfPronoun(sentence: string): number {
+  if (!PRONOUN.test(sentence)) return 0
+  const words = sentence.replace(PRONOUN, '')
+  const is = IS.exec(words)
+  const told = (is ? predicate(is[1]) * 0.8 : 0) + (LOOKS.test(sentence) ? 1.5 : 0) + (LIFE.test(words) || OFFICE.test(words) ? 2 : 0)
+  return told >= 1.5 ? told : 0
 }
 
 /** How much of who somebody is their name's sentence tells, and the one after it. */
@@ -128,10 +143,12 @@ export function tellingOf(around: Around): Telling {
   // what they are to somebody: 林凡的堂兄林浩, 議郎蔡邕
   // (我還有一個哥哥，詹姆斯。 but not …的老頭子，阿Q也下了跪)
   const before = ENDS.test(tail) ? lead.replace(/，$/, '') : lead
-  const word = somebodyAtEnd(before.replace(/「$/, ''))
+  // (只有一個女兒，就是大鳳; 車廠子的主人是馬四爺)
+  const ends = before.replace(/(?:，?(?:[就便乃正即]是|叫)|是)?「?$/, '')
+  const word = somebodyAtEnd(ends)
   if (word) {
-    const from = before.replace(/「$/, '').slice(0, -word)
-    if (/[的之其他她我]$/.test(from) || word === 1) score += 4
+    const from = ends.slice(0, -word)
+    if (/[的之其他她我]$/.test(from) || word === 1 || /(?:是|叫)「?$/.test(before)) score += 4
     else if (!POLITE.test(before)) score += from.length > 2 && !/[，。]$/.test(from) ? 3 : 2
   }
 
@@ -165,11 +182,9 @@ export function tellingOf(around: Around): Telling {
       score += more
       goesOn = true
     }
-  } else if (next && PRONOUN.test(answer) && (asked || ((alone || !/[一-鿿]/.test(lead)) && !around.another))) {
-    const words = answer.replace(PRONOUN, '')
-    const on = IS.exec(words)
-    const more = (on ? predicate(on[1]) * 0.8 : 0) + (LOOKS.test(answer) ? 1.5 : 0) + (LIFE.test(words) || OFFICE.test(words) ? 2 : 0)
-    if (more >= 1.5) {
+  } else if (next && PRONOUN.test(answer) && (asked || (!hasAnother(tail) && (alone || !/[一-鿿]/.test(lead)) && !around.another))) {
+    const more = toldOfPronoun(answer)
+    if (more) {
       score += more + (asked ? 3 : 0)
       goesOn = true
     }
@@ -206,5 +221,5 @@ export function tellingOf(around: Around): Telling {
       if (SPOKEN_TO_AS.test(speech[1])) score += subject ? 0.8 : /[向对叫问与同]$/.test(lead) ? 1.6 : 0
     }
   }
-  return { score, who: Math.max(0, Math.min(who, score)), next: goesOn, there: !said && !listed && others < 9 && !belongs && !/不[见在]$/.test(lead), listed: others > 8 || (others > 3 && listed) }
+  return { score, who: Math.max(0, Math.min(who, score)), next: goesOn, there: !said && !listed && others < 9 && !belongs && !NOT_THERE.test(lead), listed: others > 8 || (others > 3 && listed) }
 }
