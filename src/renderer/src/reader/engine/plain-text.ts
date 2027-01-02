@@ -19,10 +19,12 @@ const LEFT_OUT = new Set(['head', 'title', 'script', 'style', 'template', 'rt', 
 const PICTURES = new Set(['img', 'image', 'svg'])
 const HEADINGS = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6'])
 /** A line of prose, which Project Gutenberg's texts have marked as a small heading here and there: it goes on after a sentence, or has two commas. */
-const PROSE = /.[。！？；][^」』”]|[，、].*[，、]/
+const PROSE = /.[。；][^」』”]|[，、].*[，、]/
 /** ...or it ends as a sentence does, and not as a title (第三章「狼來了」), or with what is to be said next. */
-const ENDS = /(?:[。！？；][」』”]?|[，：︰])$/
-/** ...unless it is numbered: 第三章 誰殺了他？ */
+const ENDS = /(?:[。；][」』”]?|[，：︰])$/
+/** ...or somebody says it. (林若蘭死了！ can be a title, and one that tells the end: better a line of the story lost.) */
+const SAID = /(?:^|[，：︰])[「『“][^「『“」』”]*[！？][」』”]$/
+/** ...unless it is numbered: 第三章 他走了。 */
 const NUMBERED = /^第[^。！？，]{1,7}[章回節节卷集部篇幕話话]/
 /** ...or it is as long as a line of a text wrapped at a fixed width, in Chinese characters and marks: no title is. */
 const LINE = 32
@@ -87,7 +89,7 @@ function isAside(el: Element, name: string): boolean {
 }
 
 /** Whether the words of a small heading are a line of the story. */
-const isProse = (words: string): boolean => PROSE.test(words) || (ENDS.test(words) && !NUMBERED.test(words)) || words.replace(/[ -~]/g, '').length >= LINE
+const isProse = (words: string): boolean => PROSE.test(words) || ((ENDS.test(words) || SAID.test(words)) && !NUMBERED.test(words)) || words.replace(/[ -~]/g, '').length >= LINE
 
 /** The text under a node of a chapter. (Its markup is walked through by hand: a book can nest it as deep as it likes.) */
 export function plainText(root: Node): PlainText {
