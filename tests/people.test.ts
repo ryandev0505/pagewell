@@ -130,6 +130,13 @@ describe('what a card tells of somebody', () => {
     expect(cardOf(...PAGES.slice(0, 4).map((page) => page + SNOW)).last).toBeUndefined()
   })
 
+  it('is rather little than nothing of somebody met a few times, and never a call', () => {
+    const pages = ['杜若是城裏的郎中。', '沈舟道：「杜若！」', '沈舟道：「請杜若來。」', '沈舟說道：「昨天夜裏杜若把田都賣了，連夜進山去了。」', '杜若笑了。']
+    const { told } = cardOf(...pages.map((page) => page + SNOW))
+    expect(told.join()).toContain('杜若把田都賣了')
+    expect(told.join()).not.toContain('「杜若！」')
+  })
+
   it('is all there is of somebody named three times or less, with the scene round it', () => {
     const scene = '河水漲了三尺。擺渡的人都回家去了。沈舟站在岸上，等了半天。杜若來了。沈舟問他吃過飯沒有。他搖了搖頭，在石頭上坐下。天慢慢黑了。遠處有人唱歌。'
     const { told, last } = cardOf(SNOW + scene + '雪下了一夜。', SNOW + '杜若走了。杜若沒有回頭。' + SNOW)
