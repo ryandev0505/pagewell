@@ -2,64 +2,30 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { languageScript, scriptLang } from '@shared/language'
 import { IconChevronLeft } from '../components/Icons'
 import { Popover } from '../components/Popover'
-import { useAppStore, useT, type Translate } from '../lib/app-store'
+import { useAppStore, useT } from '../lib/app-store'
 import type { AskedPerson } from './engine/types'
-import type { Card, Place, Quote } from './people/types'
+import type { Card } from './people/types'
 import { PersonFoot } from './PersonFoot'
-import { closePerson, getEngine, isEpub, recordJump, usePageScript, useReader } from './reader-store'
+import { chapterOf, Passage, shortChapter } from './PersonPassage'
+import { closePerson, getEngine, isEpub, usePageScript, useReader } from './reader-store'
 import { placeSlip, usePutAway } from './slip'
 import { BOOK_FONT, fontCss } from './themes'
 
 /** The height a card may come to: it opens on the side of its line that has room for it. */
-const ROOM = 440
+const ROOM = 500
 /** How long after a press the card shows, ms: the second press of a double-click comes by then, and puts it away unseen. */
 const DOUBLE_MS = 200
 /** How many other names of somebody's are told. */
 const MOST_NAMES = 4
+/** About how many letters of a passage are shown: four lines of the first, and three of the others, a size smaller. */
+const MOST_FIRST = 76
+const MOST_OTHER = 62
 
-const chapterOf = (place: Place | undefined): string | undefined => {
-  const engine = getEngine()
-  return place && isEpub(engine) ? engine.chapterOfPlace(place) : undefined
-}
-
-/** 第六回 of 第六回 賈寶玉初試雲雨情; a title without a number in quotation marks, if it is short. */
-function shortChapter(label: string | undefined, t: Translate): string | undefined {
-  if (!label) return undefined
-  const number = /^\s*(第\s*[^\s第]{1,8}?\s*[回章節节卷集部篇幕話话])/.exec(label)?.[1]
-  return number ?? (label.length <= 12 ? t('personInTitle', { title: label }) : undefined)
-}
-
-function goTo(quote: Quote): void {
-  const engine = getEngine()
-  recordJump()
-  closePerson()
-  if (isEpub(engine)) void engine.goToName(quote.place, quote.name[1]).catch((err: unknown) => console.warn('Could not go to a name', err))
-}
-
-/** A sentence of the book with the name in it; pressed, it is gone to. */
-function Sentence({ quote, label }: { quote: Quote; label?: string }): React.JSX.Element {
+/** What the book has told of somebody by then, in its own words: who they are, where they were last, and whom they are seen with. */
+function Telling({ card, onPick }: { card: Card; onPick(name: string): void }): React.JSX.Element {
   const t = useT()
-  const [start, length] = quote.name
-  const chapter = chapterOf(quote.place)
-  return (
-    <button className={`person-line${label ? ' later' : ''}`} title={t('personGo')} onClick={() => goTo(quote)}>
-      {label && <span className="person-label">{label}</span>}
-      <span className="person-words">
-        {quote.text.slice(0, start)}
-        <b>{quote.text.slice(start, start + length)}</b>
-        {quote.text.slice(start + length)}
-      </span>
-      {chapter && <span className="person-chapter">{chapter}</span>}
-    </button>
-  )
-}
-
-/** What the book has told of somebody by then, in its own sentences. */
-function About({ card, onPick }: { card: Card; onPick(name: string): void }): React.JSX.Element {
-  const t = useT()
-  const { name, also, times, first, intro, last } = card
-  const told = intro ?? first
-  const from = shortChapter(chapterOf(first?.place), t)
+  const { name, also, times, first, told, last } = card
+  const from = shortChapter(chapterOf(first), t)
   return (
     <>
       <header className="person-head">
@@ -71,16 +37,21 @@ function About({ card, onPick }: { card: Card; onPick(name: string): void }): Re
             : t('personFirstHere')}
         </p>
       </header>
-      {told ? <Sentence quote={told} /> : <p className="person-none">{t('personNone')}</p>}
-      {last && <Sentence quote={last} label={t('personLast')} />}
+      {!told.length && <p className="person-none">{t('personNone')}</p>}
+      {told.map((quote, i) => (
+        <Passage key={i} quote={quote} most={i ? MOST_OTHER : MOST_FIRST} className={i ? undefined : 'main'} chapter />
+      ))}
+      {last && <Passage quote={last} most={MOST_OTHER} label={t('personLast')} chapter />}
       {card.with.length > 0 && (
         <div className="person-with" role="group" aria-label={t('personWith')}>
           <span>{t('personWith')}</span>
-          {card.with.map((other) => (
-            <button key={other} onClick={() => onPick(other)}>
-              {other}
-            </button>
-          ))}
+          <div>
+            {card.with.map((other) => (
+              <button key={other} onClick={() => onPick(other)}>
+                {other}
+              </button>
+            ))}
+          </div>
         </div>
       )}
     </>
@@ -96,23 +67,25 @@ function Slip({ asked }: { asked: AskedPerson }): React.JSX.Element | null {
   const [path, setPath] = useState([asked.name])
   const [card, setCard] = useState<Card | null>(null)
   const name = path[path.length - 1]
+  const engine = getEngine()
+  const people = isEpub(engine) ? engine.people : null
 
   useEffect(() => {
     let live = true
-    const engine = getEngine()
-    const people = isEpub(engine) ? engine.people : null
     if (!people) closePerson()
-    people?.card(name, asked.place).then(
-      (next) => live && setCard(next),
-      (err: unknown) => {
-        console.error('The book could not say who it is', err)
-        if (live) closePerson()
-      }
-    )
+    else {
+      people.card(name, asked.place).then(
+        (next) => live && setCard(next),
+        (err: unknown) => {
+          console.error('The book could not say who it is', err)
+          if (live) closePerson()
+        }
+      )
+    }
     return () => {
       live = false
     }
-  }, [name, asked])
+  }, [people, name, asked])
 
   // (by the height it would take, not the one it was last made to fit: see DictionarySlip)
   const place = useCallback(
@@ -129,11 +102,11 @@ function Slip({ asked }: { asked: AskedPerson }): React.JSX.Element | null {
   // (it is made ready meanwhile: the first one takes a while to have its fonts)
   const delay = useRef<number>(undefined)
 
-  // what had the focus goes with the card of the one before: it stays in the card
-  const body = useRef<HTMLDivElement>(null)
+  // what had the focus goes with the card that turns to somebody else: it stays in the card
+  const slip = useRef<HTMLDivElement>(null)
   const held = useRef(false)
   useLayoutEffect(() => {
-    if (held.current && !body.current?.parentElement?.contains(document.activeElement)) body.current?.focus({ preventScroll: true })
+    if (held.current && !slip.current?.contains(document.activeElement)) slip.current?.querySelector<HTMLElement>('.person-body')?.focus({ preventScroll: true })
   }, [card])
 
   // (nothing is drawn for the few milliseconds it takes: an empty card would only flash)
@@ -152,6 +125,7 @@ function Slip({ asked }: { asked: AskedPerson }): React.JSX.Element | null {
       style={{ animationDelay: `${delay.current}ms` }}
     >
       <div
+        ref={slip}
         className="person-slip"
         style={{ fontFamily: fontCss(BOOK_FONT, script), '--words-font': words } as React.CSSProperties}
         onFocus={() => (held.current = true)}
@@ -166,8 +140,8 @@ function Slip({ asked }: { asked: AskedPerson }): React.JSX.Element | null {
           </button>
         )}
         {/* (somebody else's starts at its top) */}
-        <div ref={body} key={card.name} className="person-body" tabIndex={0} role="group" aria-label={card.name} lang={scriptLang(script)}>
-          <About card={card} onPick={(other) => setPath((was) => [...was, other])} />
+        <div key={card.name} className="person-body" tabIndex={0} role="group" aria-label={card.name} lang={scriptLang(script)}>
+          <Telling card={card} onPick={(other) => setPath((was) => [...was, other])} />
         </div>
         <PersonFoot card={card} asked={asked} />
       </div>
