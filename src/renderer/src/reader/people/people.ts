@@ -2,7 +2,7 @@
 // further. Pure: no page, no Worker.
 
 import { familyOf, findNames, isInVerse, isObjectAt, isSomebodyAt, isWord, nameFinder } from './names'
-import { linksIn, samePeople, type Link } from './one-person'
+import { linksIn, samePeople, type Link, type Same } from './one-person'
 import { Passages, type Passage } from './passages'
 import { plain } from './plain'
 import { firstFrom, inOrder, splits, storyIn, storyOf } from './story'
@@ -19,12 +19,8 @@ interface Told {
 }
 
 /** The people as they are known at a place. */
-interface Known {
+interface Known extends Same {
   story: Mention[]
-  /** how often each name has been used */
-  times: Map<string, number>
-  /** a name → the names of the same person, itself among them, the most used first */
-  forms(name: string): string[]
 }
 
 export class People {
@@ -282,7 +278,8 @@ export class People {
     }
     const total = (name: string): number => known.forms(name).reduce((sum, form) => sum + (times.get(form) ?? 0), 0)
     return [...together]
-      .filter(([, n]) => n >= 2 || named.length < 4)
+      // (not 匡超人 for 匡先生, who may be himself)
+      .filter(([name, n]) => (n >= 2 || named.length < 4) && ![...own].some((form) => known.mayBeOne(form, name)))
       .map(([name, n]) => [name, n / Math.sqrt(total(name))] as const)
       .sort((a, b) => b[1] - a[1])
       .slice(0, 5)

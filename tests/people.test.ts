@@ -290,6 +290,17 @@ describe('whose name it is', () => {
     expect(also('杜先生', ['杜若', '沈舟'], '杜若走了。', '雨'.repeat(300) + '沈舟道：「杜先生幾時來的？」魏青道：「杜先生早來了。」沈舟道：「請杜先生出來。」')).toEqual([])
   })
 
+  it('one who may be himself is no company', () => {
+    const company = (...texts: string[]): string[] => {
+      const sections = story(...texts)
+      return new People(sections, { names: names('杜先生', '杜若', '沈舟') }).card('杜先生', end(sections)).with
+    }
+    const page = '沈舟道：「杜先生請坐。」杜若坐下。'
+    // (the story itself says 杜先生 once: too little to join them, and too little to tell them apart)
+    expect(company(page, page, page, '杜先生走了。')).toEqual(['沈舟'])
+    expect(company(page, page, page, '杜先生和杜若都走了。').sort()).toEqual(['杜若', '沈舟'].sort())
+  })
+
   it('what somebody calls another is not the one who says it', () => {
     expect(also('寶姐姐', ['寶玉'], '寶玉道：「寶姐姐在家作什麼呢？」' + '雨'.repeat(160) + '寶玉笑道：「寶姐姐也來了？」')).toEqual([])
     expect(also('王老爺', ['王胡子'], '王胡子道：「王老爺請坐。」眾人坐下。王胡子道：「王老爺請茶。」王胡子道：「王老爺慢走。」')).toEqual([])
