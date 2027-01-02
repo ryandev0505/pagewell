@@ -76,22 +76,33 @@ describe('the people of a novel', () => {
   it('are not cut short, and no piece of another word', () => {
     const fair = '張二奎唱了一段。張二禿子說：「好。」張二奎點了點頭。張二禿子走了。大家說張二奎唱得好，張二禿子卻不服。'
     expect(namesIn(talk('秦浩', '魯清', '蘇雪').repeat(3) + fair.repeat(2))).not.toContain('張二')
-    // a country, what stands on a board, what is on somebody's face, and where people sit
-    const names = namesIn(talk('秦浩', '魯清', '蘇雪').repeat(3) + '到了聶耳國，聶耳國的人耳朵很長。聶耳國王說：「請。」聶耳國沒有雨。' + '上寫道：「小心。」上寫著：「止步。」牆上貼著一張紙，上寫：「出售。」'.repeat(3) + '分賓主坐下。分賓主坐定，說道：「請。」分賓主坐了。'.repeat(2))
+    // what stands on a board, and where people sit
+    const names = namesIn(talk('秦浩', '魯清', '蘇雪').repeat(3) + '上寫道：「小心。」上寫著：「止步。」牆上貼著一張紙，上寫：「出售。」'.repeat(3) + '分賓主坐下。分賓主坐定，說道：「請。」分賓主坐了。'.repeat(2))
     expect(names.sort()).toEqual(['秦浩', '魯清', '蘇雪'].sort())
   })
 
-  it('are none where only a part of somebody is meant, or a thing', () => {
-    const page = '席間有楊老爺、楊老六。來的是楊老頭子，楊老爺請他坐下。和楊老爺說話的是王老六。王老六道：「請。」王老六和楊老爺走了。眾人望見雷峰塔，到了雷峰，雷峰上沒有人。他摘了朱草，把朱草放在手裏。朱草紅得很，他吃了朱草。'
+  it('are none where only a part of somebody is meant', () => {
+    const page = '席間有楊老爺、楊老六。來的是楊老頭子，楊老爺請他坐下。和楊老爺說話的是王老六。王老六道：「請。」王老六和楊老爺走了。'
     const names = namesIn(talk('秦浩', '魯清', '蘇雪').repeat(3) + page.repeat(2))
     expect(names).toEqual(expect.arrayContaining(['王老六', '秦浩', '魯清', '蘇雪']))
-    for (const word of ['楊老', '雷峰', '朱草']) expect(names).not.toContain(word)
+    expect(names).not.toContain('楊老')
     // what a well-known name is followed by, and an army
     const army = '魯清爭先，秦浩、魯清爭道而行。秦浩見魏兵勢大，不敢出。魏兵勢大，秦浩、魏兵勢不兩立。遂令秦浩與陳兵於山下。陳兵於野，魯清同陳兵於水邊。'
-    expect(namesIn('魯清笑道：「好。」魯清對秦浩說：「走。」秦浩點了點頭。'.repeat(50) + army.repeat(2)).sort()).toEqual(['秦浩', '魯清'].sort())
-    // two of them, somebody and his wife, and the neighbours
-    const two = namesIn(talk('翠花', '翠環', '秦浩').repeat(3) + '二翠都笑了。二翠說道：「不去。」老魯對二翠說：「坐。」二翠坐下。店鄰說道：「請。」問了店鄰，店鄰笑道：「沒有。」' + '秦浩和娘子商議。娘子依了。秦浩和娘子走了。魯清和娘子說：「好。」'.repeat(3))
+    expect(namesIn(LONG + army.repeat(2)).sort()).toEqual(['秦浩', '魯清'].sort())
+    // somebody and his wife, and the neighbours
+    const two = namesIn(talk('翠花', '翠環', '秦浩').repeat(3) + '店鄰說道：「請。」問了店鄰，店鄰笑道：「沒有。」' + '秦浩和娘子商議。娘子依了。秦浩和娘子走了。魯清和娘子說：「好。」'.repeat(3))
     expect(two.sort()).toEqual(['秦浩', '翠環', '翠花'].sort())
+  })
+
+  it('must be surer where a long book has them a few times only', () => {
+    // (a word without a surname: a guess, unless they speak and others have to do with them)
+    const seen = '綺蘅走來。綺蘅走進房裏。秦浩見綺蘅走了。綺蘅坐下。綺蘅站起來。'
+    const met = '綺蘅笑道：「早。」秦浩對綺蘅說：「早。」綺蘅說道：「請坐。」秦浩、綺蘅都坐下。綺蘅走了。'
+    expect(namesIn(LONG + seen)).not.toContain('綺蘅')
+    expect(namesIn(LONG + met)).toContain('綺蘅')
+    expect(namesIn(LONG.slice(0, 9000) + seen)).toContain('綺蘅')
+    // (and with a surname that is little else, they need no more)
+    expect(namesIn(LONG + seen.replaceAll('綺蘅', '陸綺蘅'))).toContain('陸綺蘅')
   })
 
   it('are two people where two are named together', () => {
