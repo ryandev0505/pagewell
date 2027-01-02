@@ -12,6 +12,7 @@ function answer({ ask }: Asked): unknown {
   if (!people) return undefined
   if (ask.what === 'mentions') return people.mentions(ask.chapter)
   if (ask.what === 'card') return people.card(ask.name, ask.until)
+  if (ask.what === 'places') return people.places(ask.name, ask.until, ask.skip, ask.count)
   if (ask.what === 'met') return people.met(ask.until)
   if (ask.what === 'exclude') people.exclude(ask.names)
   return undefined
