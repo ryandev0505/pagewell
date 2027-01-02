@@ -109,7 +109,8 @@ const zh = {
   /** under the list: the words taken out of it, each with a way back */
   notNames: '不是人名',
   isAName: '恢復',
-  isANameLabel: '把「{name}」恢復成人名',
+  /** ...as a screen reader says it: it begins with what the button shows */
+  isANameLabel: '恢復「{name}」為人名',
   peopleHint: '點人名，可以看這個人是誰，不會劇透。',
   noToc: '這本書沒有目錄',
   searchBookPlaceholder: '在這本書中搜尋',
@@ -848,11 +849,11 @@ const en: Record<I18nKey, string> = {
   nobodyYetHint: 'As you read on, anyone mentioned at least twice will be listed here.',
   peopleSoFar: 'People so far',
   notAName: 'This isn’t a name',
-  notANameDone: '“{name}” is no longer taken for a name',
+  notANameDone: '“{name}” is no longer treated as a name',
   undo: 'Undo',
   notNames: 'Not names',
   isAName: 'Put back',
-  isANameLabel: 'Take “{name}” for a name again',
+  isANameLabel: 'Put back: treat “{name}” as a name again',
   peopleHint: 'Click a name to see who it is. No spoilers.',
   noToc: 'This book has no table of contents',
   searchBookPlaceholder: 'Search this book',
