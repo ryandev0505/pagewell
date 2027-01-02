@@ -1,4 +1,6 @@
-// A passage of the book with somebody's name in it, which is gone to when it is pressed.
+// What somebody's card and the list of the places they are named at have in common: a passage of
+// the book with the name in it, which is gone to when it is pressed.
+import { memo } from 'react'
 import { type Translate, useT } from '../lib/app-store'
 import { shorter } from './people/shorter'
 import type { Place, Quote } from './people/types'
@@ -33,17 +35,18 @@ interface PassageProps {
   label?: string
   /** the chapter it is in is told at its end */
   chapter?: boolean
+  tabIndex?: number
 }
 
 /** A passage of the book, with the name that it is told for marked in it. */
-export function Passage({ quote, most, className = '', label, chapter }: PassageProps): React.JSX.Element {
+export const Passage = memo(function Passage({ quote, most, className = '', label, chapter, tabIndex }: PassageProps): React.JSX.Element {
   const t = useT()
   const { text, name } = shorter(quote, most)
   const [start, length] = name
   const title = chapterOf(quote.place)
   const short = chapter ? shortChapter(title, t) : undefined
   return (
-    <button className={`person-line ${className}`} title={[t('personGo'), title].filter(Boolean).join('\n')} onClick={() => goTo(quote)}>
+    <button className={`person-line ${className}`} title={[t('personGo'), title].filter(Boolean).join('\n')} tabIndex={tabIndex} onClick={() => goTo(quote)}>
       {label && <span className="person-label">{label}</span>}
       <span className="person-words">
         {text.slice(0, start)}
@@ -53,4 +56,4 @@ export function Passage({ quote, most, className = '', label, chapter }: Passage
       {short && <span className="person-chapter">{short}</span>}
     </button>
   )
-}
+})

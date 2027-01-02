@@ -2719,6 +2719,8 @@
 .person-label,
 .person-none,
 .person-with > span,
+.person-places-all,
+.person-order,
 .person-foot {
   font-family: var(--words-font);
 }
@@ -2839,6 +2841,24 @@
   font-size: 15px;
   line-height: 1.7;
 }
+.person-slip button.person-places-all {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 26px;
+  margin: 4px -6px 0 auto;
+  padding: 0 4px 0 8px;
+  border-radius: 4px;
+  font-size: 13px;
+  color: var(--person-seal);
+}
+.person-slip button.person-places-all:hover {
+  background: var(--subtle-hover);
+}
+.person-places-all svg {
+  width: 13px;
+  height: 13px;
+}
 /* (a line of names, marked as those on the page are) */
 .person-with {
   display: flex;
@@ -2869,6 +2889,41 @@
 }
 .person-slip .person-with button:hover {
   background: var(--subtle-hover);
+}
+/* every place they are named at: short passages under the chapters they are in */
+.person-body.person-places {
+  max-height: 420px;
+  padding-top: 10px;
+}
+.person-order {
+  margin: 0 0 2px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--person-quiet);
+}
+.person-places h3 {
+  position: sticky;
+  z-index: 1;
+  top: -1px;
+  margin: 0 -24px;
+  padding: 8px 24px 3px;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.6;
+  color: var(--person-quiet);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  /* (a hair short of opaque: its letters are smoothed as those round it then) */
+  background: color-mix(in srgb, var(--flyout-bg) 98%, transparent);
+}
+.person-places ul {
+  margin: 0;
+  padding: 0 0 6px;
+  list-style: none;
+}
+.person-places .person-line {
+  margin-top: 0 !important;
 }
 .person-foot {
   flex: none;
