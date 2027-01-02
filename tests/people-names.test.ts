@@ -83,6 +83,9 @@ describe('the people of a novel', () => {
     const names = namesIn(talk('秦浩', '魯清', '蘇雪').repeat(3) + page.repeat(2))
     expect(names).toEqual(expect.arrayContaining(['王老六', '秦浩', '魯清', '蘇雪']))
     for (const word of ['楊老', '雷峰', '朱草']) expect(names).not.toContain(word)
+    // two of them, somebody and his wife, and the neighbours
+    const two = namesIn(talk('翠花', '翠環', '秦浩').repeat(3) + '二翠都笑了。二翠說道：「不去。」老魯對二翠說：「坐。」二翠坐下。店鄰說道：「請。」問了店鄰，店鄰笑道：「沒有。」' + '秦浩和娘子商議。娘子依了。秦浩和娘子走了。魯清和娘子說：「好。」'.repeat(3))
+    expect(two.sort()).toEqual(['秦浩', '翠環', '翠花'].sort())
   })
 
   it('are what the book says itself that somebody is called', () => {
