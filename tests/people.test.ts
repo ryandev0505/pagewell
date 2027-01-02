@@ -283,6 +283,10 @@ describe('whose name it is', () => {
     expect(also('劉太公', ['太公'], '史家莊的太公留他住下。太公道：「好。」', '雨'.repeat(300), '桃花村的劉太公迎了出來。劉太公道：「請。」')).toEqual([])
   })
 
+  it('the sixth of one family is not the sixth of another', () => {
+    expect(also('老六', ['方老六'], '楊家的老六走進來。老六笑道：「好。」', '方老六是典當鋪的朝奉。方老六道：「請。」')).toEqual([])
+  })
+
   it('a place among brothers is one person’s, and so is a girl of a family with one', () => {
     expect(also('杜九公', ['杜九太爺'], '杜九公笑了。沈舟道：「杜九太爺在家麼？」杜九公出來。沈舟道：「杜九太爺請。」杜九公坐下。')).toEqual(['杜九太爺'])
     expect(also('杜九公', ['杜八太爺'], '杜九公笑了。沈舟道：「杜八太爺在家麼？」杜九公出來。沈舟道：「杜八太爺請。」杜九公坐下。')).toEqual([])
