@@ -27,6 +27,8 @@ export interface Around {
 /** What is told of somebody, and how far it goes: in the sentence that names them, or to the end of the next. */
 export interface Telling {
   score: number
+  /** how much of it is who they are, and not what they do there */
+  who: number
   next: boolean
   /** they are there themselves: the story names them, and not one of a list */
   there: boolean
@@ -176,6 +178,7 @@ export function tellingOf(around: Around): Telling {
     goesOn = true
   }
 
+  const who = score
   // somebody asked for, called, or one of a list, is not told of
   const called = said && !named && !is && CALLS.test(lead) && CALL_ON.test(tail)
   if (asked) score -= 3
@@ -203,5 +206,5 @@ export function tellingOf(around: Around): Telling {
       if (SPOKEN_TO_AS.test(speech[1])) score += subject ? 0.8 : /[向对叫问与同]$/.test(lead) ? 1.6 : 0
     }
   }
-  return { score, next: goesOn, there: !said && !listed && others < 9 && !belongs && !/不[见在]$/.test(lead), listed: others > 8 || (others > 3 && listed) }
+  return { score, who: Math.max(0, Math.min(who, score)), next: goesOn, there: !said && !listed && others < 9 && !belongs && !/不[见在]$/.test(lead), listed: others > 8 || (others > 3 && listed) }
 }
