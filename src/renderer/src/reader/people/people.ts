@@ -4,7 +4,7 @@
 import { familyOf, findNames, isInVerse, isObjectAt, isSomebodyAt, isWord, nameFinder } from './names'
 import { linksIn, samePeople, type Link } from './one-person'
 import { plain } from './plain'
-import { isNamedAfter, tellingOf } from './telling'
+import { hasAnother, isNamedAfter, tellingOf, toldOfPronoun } from './telling'
 import type { Card, Mention, Met, Place, Quote, SectionText } from './types'
 
 /** What a file's text has of people. */
@@ -114,7 +114,7 @@ export class People {
       const score = passages[i].score - 0.3 * Math.log2(i)
       if (score > most) [first, most] = [passages[i], score]
     }
-    const told = [first]
+    const told = [this.joined(first, passages, [])]
     while (told.length < 3) {
       let next: Passage | undefined
       let most = ENOUGH[told.length - 1]
@@ -124,9 +124,23 @@ export class People {
         if (value > most) [next, most] = [passage, value]
       })
       if (!next) break
-      told.push(next)
+      told.push(this.joined(next, passages, told))
     }
     return told
+  }
+
+  /** A passage and the one right after it or before it, where that tells who they are as well: …只有一個女兒，就是大鳳。大鳳三十七八了還沒有出嫁。 */
+  private joined(passage: Passage, all: readonly Passage[], but: readonly Passage[]): Passage {
+    const { text } = this.sections[passage.of.chapter]
+    const meet = (a: number, b: number): boolean => a >= b || !/[^\s」”』’]/.test(text.slice(a, b))
+    let { from, to } = passage
+    for (const other of all) {
+      if (other.of.chapter !== passage.of.chapter || other.who < 1.5 || (other.from >= from && other.to <= to)) continue
+      if (but.some(({ of, from, to }) => of.chapter === other.of.chapter && other.from < to && other.to > from)) continue
+      const [start, end] = [Math.min(from, other.from), Math.max(to, other.to)]
+      if (end - start <= LONGEST && (other.from < from ? meet(other.to, from) : meet(to, other.from))) [from, to] = [start, end]
+    }
+    return { ...passage, from, to }
   }
 
   /** How much of what a passage tells another has told already. */
@@ -143,7 +157,9 @@ export class People {
     const all: Passage[] = []
     for (const m of named) {
       const before = all.at(-1)?.of.chapter === m.chapter ? all.at(-1) : undefined
-      if (!before || m.at >= before.to) all.push(this.widened(this.passage(m, until, own), until, before?.to ?? 0))
+      const passage = this.passage(m, until, own)
+      if (!before || m.at >= before.to) all.push(this.widened(passage, until, before?.to ?? 0))
+      else before.score = Math.max(before.score, passage.score)
     }
     return all.sort((a, b) => b.score - a.score)
   }
@@ -432,8 +448,12 @@ export class People {
     if (verse) score -= 2
     if (to - from < 14) score -= 0.8
 
+    // (別洛夫從小閣樓裡走出來。…他從前在大學裡學過法律)
+    const on = telling.who < 2 && !others.size && !telling.next && !verse && !hasAnother(tail) ? this.toldOn(text, to, from, end, own) : undefined
+    if (on) score += on.who
     const room = score < LITTLE && !(other && !own.has(other)) ? 2 * SHORT : SHORT
-    if (telling.next || (to - from < room && nextTo - from < (room > SHORT ? LONG_TAIL : LONGEST) && count(next, '「') === count(next, '」'))) to = nextTo
+    if (on) to = on.to
+    else if (telling.next || (to - from < room && nextTo - from < (room > SHORT ? LONG_TAIL : LONGEST) && count(next, '「') === count(next, '」'))) to = nextTo
     // (「警察怎麼說？」華生問道。)
     if (to - from < SHORT && from > least && CLOSES.test(text[from - 1])) {
       const open = lastOpening(text, from - 1)
@@ -454,7 +474,7 @@ export class People {
       while (from < at - 12 && !/[，；：、]/.test(text[from - 1])) from++
       if (from === at - 12) from = most
     }
-    if (to - at > Math.max(LONG_TAIL, length)) {
+    if (to - at > Math.max(on ? LONGEST : LONG_TAIL, length)) {
       const most = at + Math.max(LONG_TAIL, length)
       const least = Math.max(at + 30, named)
       to = most
@@ -466,7 +486,27 @@ export class People {
     // (what somebody says, without the end of a quotation that began before)
     const said = plain(text.slice(from, to))
     if (to > named && CLOSES.test(text[to - 1]) && count(said, '」') > count(said, '「')) to--
-    return { of, from, to, score, who: telling.who, there: telling.there && !verse }
+    return { of, from, to, score, who: telling.who + (on?.who ?? 0), there: telling.there && !verse }
+  }
+
+  /** Whether one of the next sentences says who they are, with nobody else named till then, and where it ends: 他是鄉下來的. */
+  private toldOn(text: string, at: number, from: number, end: number, own: ReadonlySet<string>): { to: number; who: number } | undefined {
+    for (let n = 0; n < 4; n++) {
+      while (at < end && /\s/.test(text[at])) at++
+      const to = this.sentenceTo(text, at, end)
+      if (at >= end || to - from > LONGEST) return undefined
+      const words = text.slice(at, to)
+      for (let i = 0; i < words.length - 1; i++) {
+        const other = this.find(words, i)
+        if (other && !own.has(other)) return undefined
+      }
+      const read = plain(words, this.dotted)
+      const who = CLOSES.test(words) || OPENS.test(words) ? 0 : toldOfPronoun(read)
+      if (who) return { to, who }
+      if (hasAnother(read)) return undefined
+      at = to
+    }
+    return undefined
   }
 
   /** A passage with the sentences after it and before it, by turns, till the scene comes back; `least`: no further back than this. No heading is crossed. */

@@ -46,6 +46,21 @@ describe('the sentence that tells who somebody is', () => {
     expect(both('杜若', ['沈舟'], '杜若來了信。沈舟道：「那個杜若？」老魏道：「他是做過福州知府的，今年八十二歲。」')[0]).toContain('他是做過福州知府的')
   })
 
+  it('may come some sentences on, about 他, and right after another', () => {
+    const page = '杜若從小閣樓裏走出來，慢慢地向橋頭走去。他避開了房東。\n他欠了很多錢。他從前在大學裏學過法律，半年前退了學。'
+    expect(both('杜若', ['沈舟'], page, '杜若問沈舟。', '杜若笑了。', '杜若笑了。')[0]).toBe(page.replace('\n', ''))
+    // (not of whom they see there, nor of another who is named)
+    expect(both('杜若', ['沈舟'], '杜若在巷口看見一個男人。他是個很高的軍官。', '杜若賣了田，帶著兩個弟弟進城去開藥鋪。', '杜若笑了。', '杜若笑了。')[0]).toContain('賣了田')
+    expect(both('杜若', ['沈舟'], '杜若走出來。他看見沈舟。他是個很高的軍官。', '杜若賣了田，帶著兩個弟弟進城去開藥鋪。', '杜若笑了。', '杜若笑了。')[0]).toContain('賣了田')
+    const two = '他沒有兒子，只有一個女兒，就是杜若。\n杜若三十七八了還沒有出嫁。她長得虎頭虎腦，幫助父親辦事是一把好手。'
+    expect(both('杜若', [], '馬車走遠了。' + two, '杜若笑了。', '杜若笑了。')[0]).toBe(two.replace('\n', ''))
+  })
+
+  it('is no place they are only thought of at', () => {
+    const last = both('杜若', ['沈舟'], '杜若是城裏的郎中。', '杜若把田賣了，帶著弟弟進城去。', '杜若救了一個落水的孩子。', '杜若送來一封信。', '沈舟想起杜若，一夜沒有睡。', '雨'.repeat(500))[1]
+    expect(last).toBe('杜若送來一封信。')
+  })
+
   it('is not how somebody else looks, who speaks to them or is looked at by them', () => {
     const page = '那人穿一件藍布棉襖，有五十來歲光景，鬚髮漆黑，見了杜若，拱一拱手，說：「杜先生，來了多時了？」'
     expect(both('杜若', [], '杜若是城裏的郎中。', page)[0]).toBe('杜若是城裏的郎中。')
