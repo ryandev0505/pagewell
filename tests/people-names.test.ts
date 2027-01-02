@@ -100,6 +100,11 @@ describe('the people of a novel', () => {
     expect(two.sort()).toEqual(['秦浩', '翠環', '翠花'].sort())
   })
 
+  it('are not what somebody does, or where they are from, however often they speak', () => {
+    const page = '守夜人走進來。守夜人笑道：「誰？」魯清對守夜人說：「是我。」守夜人點了點頭。'
+    for (const word of ['守夜人', '革命者', '檢票員', '吉普賽人', '許多人', '預審法官', '老處女', '副官']) expect(namesIn(LONG + page.replaceAll('守夜人', word).repeat(20))).toEqual(['魯清', '秦浩'])
+  })
+
   it('must be surer where a long book has them a few times only', () => {
     // (a word without a surname: a guess, unless they speak and others have to do with them)
     const seen = '綺蘅走來。綺蘅走進房裏。秦浩見綺蘅走了。綺蘅坐下。綺蘅站起來。'
