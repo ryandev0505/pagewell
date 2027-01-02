@@ -3,11 +3,12 @@
 // "billion laughs", where a few hundred bytes of entities grow to gigabytes of text).
 
 import { closeEmptyElements, escapeAmpersands } from './epub-repair'
+import { keepDom } from './keep-dom'
 
 /** Parses text as a document: DOMParser in the app, @xmldom/xmldom in the unit tests. */
 export type ParseXml = (text: string, type: 'application/xml' | 'text/html') => Document
 
-export const browserParse: ParseXml = (text, type) => new DOMParser().parseFromString(text, type)
+export const browserParse: ParseXml = (text, type) => keepDom(new DOMParser().parseFromString(text, type))
 
 /**
  * The named entities of HTML that books written by hand use; XML's own five stay as they
