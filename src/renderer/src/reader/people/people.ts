@@ -1,16 +1,11 @@
 // Who is who in a Chinese novel, in its own words and from its own text, up to a place and no
 // further. Pure: no page, no Worker.
 
-import { familyOf, findNames, isInVerse, japaneseOf, isObjectAt, isSomebodyAt, isWord, nameFinder, titleOf } from './names'
+import { familyOf, findNames, isInVerse, isObjectAt, isSomebodyAt, isWord, nameFinder } from './names'
+import { linksIn, samePeople, type Link } from './one-person'
 import { plain } from './plain'
 import { isNamedAfter, tellingOf } from './telling'
 import type { Card, Mention, Met, Place, Quote, SectionText } from './types'
-
-/** Two names the text says are one person's (劉備，字玄德), known from the end of those words on. */
-interface Link {
-  one: string
-  other: string
-}
 
 /** What a file's text has of people. */
 interface Told {
@@ -38,9 +33,6 @@ export class People {
   private ambiguous = new Map<string, boolean>()
   /** where one of those stands for somebody, and not for the thing */
   private meant = new WeakSet<Mention>()
-  /** the names that are a family name and a title, and where somebody says them */
-  private readonly called: ReadonlySet<string>
-  private spoken = new WeakSet<Mention>()
   /** the names are written 哈利．波特: the sentences end otherwise */
   private readonly dotted: boolean
   private told: (Told | undefined)[] = []
@@ -53,7 +45,6 @@ export class People {
     this.sections = sections.map(({ text, kind, headings }) => ({ text, kind, headings: inOrder(headings) }))
     this.names = options.names ?? findNames(this.sections.map(storyOf))
     this.dotted = [...this.names.keys()].some((name) => name.includes('．'))
-    this.called = new Set([...this.names.keys()].filter(isCall))
     this.exclude(options.exclude ?? [])
     // a book just opened is read through now, so that the first card waits for nothing
     if (!options.names) this.sections.forEach((_, chapter) => this.toldIn(chapter))
@@ -180,7 +171,6 @@ export class People {
           if (part === story.length || at < story[part][0]) continue
           named[part].push({ name, at: at - story[part][0], length })
           told.story.push(mention)
-          if (this.called.has(name) && isSaid(line, at)) this.spoken.add(mention)
           // (the first of them is enough: before())
           if (this.ambiguous.has(name) && !met.has(name)) {
             const AROUND = 36
@@ -255,100 +245,20 @@ export class People {
   /** Who is one person, by what the story has told before a place; `asked` may be named there for the first time. */
   private known({ chapter, at }: Place, asked?: string): Known {
     const isNew = (known: Known): boolean => asked !== undefined && this.isName(asked) && !known.times.has(asked)
-    if (this.lately?.until.chapter !== chapter || this.lately.until.at !== at) this.lately = { until: { chapter, at }, known: this.knownFrom(this.before({ chapter, at })) }
-    return isNew(this.lately.known) ? this.knownFrom(this.before({ chapter, at }), asked) : this.lately.known
+    if (this.lately?.until.chapter !== chapter || this.lately.until.at !== at) this.lately = { until: { chapter, at }, known: this.knownFrom({ chapter, at }) }
+    return isNew(this.lately.known) ? this.knownFrom({ chapter, at }, asked) : this.lately.known
   }
 
-  private knownFrom({ story, links }: { story: Mention[]; links: Link[] }, asked?: string): Known {
-    const times = new Map<string, number>()
-    for (const { name } of story) times.set(name, (times.get(name) ?? 0) + 1)
-    const seen = [...times.keys()]
-    if (asked) seen.push(asked)
-    const used = (name: string): number => times.get(name) ?? 0
-
-    const to = new Map<string, string>()
-    const root = (name: string): string => {
-      while (to.has(name)) name = to.get(name)!
-      return name
+  private knownFrom(until: Place, asked?: string): Known {
+    const { story, links } = this.before(until)
+    const around = (m: Mention, letters: number): { text: string; at: number } => {
+      const { text } = this.sections[m.chapter]
+      const end = m.chapter === until.chapter ? Math.min(until.at, text.length) : text.length
+      const before = text.slice(Math.max(0, m.at - letters), m.at)
+      const lead = before.slice(before.lastIndexOf('\n') + 1)
+      return { text: plain(lead + text.slice(m.at, Math.min(end, m.at + m.length + letters)).split('\n', 1)[0]), at: lead.length }
     }
-    const join = (one: string, other: string): void => {
-      const [a, b] = [root(one), root(other)]
-      if (a !== b) to.set(b, a)
-    }
-    // 史湘云 is 湘云, 福爾摩斯先生 is 福爾摩斯; 寶玉 is the one of the two with that name of whom there has been more
-    const isSeen = new Set(seen)
-    const fulls = new Map<string, string[]>()
-    for (const name of seen) {
-      if (/[兒儿]$/.test(name) && isSeen.has(name.slice(0, -1))) join(name.slice(0, -1), name)
-      for (const short of shorterOf(name)) {
-        if (!isSeen.has(short)) continue
-        const whole = fulls.get(short)
-        if (whole) whole.push(name)
-        else fulls.set(short, [name])
-      }
-    }
-    const meant = mostlyMeant(fulls, story)
-    for (const [short, whole] of fulls) join(meant.get(short) ?? whole[0], short)
-    for (const { one, other } of links) if (this.isName(one) && this.isName(other)) join(one, other)
-    for (const [called, name] of this.calledSo(seen, story, links, root)) join(name, called)
-
-    const groups = new Map<string, string[]>()
-    for (const name of seen) groups.set(root(name), [...(groups.get(root(name)) ?? []), name])
-    for (const group of groups.values()) group.sort((a, b) => used(b) - used(a))
-    return { story, times, forms: (name) => groups.get(root(name)) ?? [name] }
-  }
-
-  /**
-   * Who is meant by what somebody is called to their face: 匡先生 is 匡超人, and 補翁 is 老殘, whose
-   * other name is 補殘. The story itself doesn't call them so; and they are there nearly always when
-   * it is said, and nobody else is whom it could mean.
-   */
-  private calledSo(seen: string[], story: Mention[], aliases: Link[], root: (name: string) => string): [string, string][] {
-    const NEAR = 150
-    const titled = new Map<string, { n: number; said: number; near: Map<string, number> }>()
-    // by the letter that is said: a family's, or one of somebody's own names
-    const families = new Map<string, Set<string>>()
-    const givens = new Map<string, Set<string>>()
-    const add = (to: Map<string, Set<string>>, key: string, name: string): unknown => to.get(key)?.add(name) ?? to.set(key, new Set([name]))
-    for (const name of seen) {
-      if (this.called.has(name)) {
-        titled.set(name, { n: 0, said: 0, near: new Map() })
-        continue
-      }
-      const read = plain(name)
-      const family = familyOf(read)
-      if (titleOf(read) || read.length === family.length) continue
-      if (family) add(families, family, root(name))
-      for (const letter of read.slice(family.length)) add(givens, letter, root(name))
-    }
-    if (!titled.size) return []
-    for (const { one, other } of aliases) for (const letter of plain(other)) add(givens, letter, root(one))
-    const meant = (name: string): Set<string> | undefined => {
-      const read = plain(name)
-      return familyOf(read) ? families.get(familyOf(read)) : givens.get(read[0])
-    }
-    story.forEach((m, i) => {
-      const one = titled.get(m.name)
-      if (!one) return
-      one.n++
-      if (this.spoken.has(m)) one.said++
-      const some = meant(m.name)
-      if (!some) return
-      const near = new Set<string>()
-      for (const step of [-1, 1]) {
-        for (let k = i + step; story[k]?.chapter === m.chapter && Math.abs(story[k].at - m.at) < NEAR; k += step) {
-          const other = root(story[k].name)
-          if (story[k].name !== m.name && some.has(other)) near.add(other)
-        }
-      }
-      for (const name of near) one.near.set(name, (one.near.get(name) ?? 0) + 1)
-    })
-    const found: [string, string][] = []
-    for (const [name, { n, said, near }] of titled) {
-      const [most, next] = [...near].sort((a, b) => b[1] - a[1])
-      if (n > 1 && said / n >= 0.7 && most && most[1] > 1 && most[1] / n >= 0.6 && (next?.[1] ?? 0) <= most[1] / 3) found.push([name, most[0]])
-    }
-    return found
+    return { story, ...samePeople({ mentions: story, links, around }, (name) => this.isName(name), asked) }
   }
 
   /** Where any words stand in the story before a place. */
@@ -566,16 +476,6 @@ function lastMark(text: string, i: number, least: number): number {
 /** Whether a place is in the middle of a letter that is written with two. */
 const splits = (text: string, at: number): boolean => /[\udc00-\udfff]/.test(text[at] ?? '') || /[\ud800-\udbff]/.test(text[at - 1] ?? '')
 
-/** What men are called after their family name; a woman's may be her husband's, and an old man's his son's too. */
-const CALLED_SO = /^(?:先生|相公|师父|师傅|公子|少爷|老爷|大人|大?官人|兄弟?|[大二三四五]?哥|贤弟|贤侄|老?[弟兄]|[大二三四五]爷|公|翁|君|将军|教头|都头|押司|提辖|队长|局长|老师|教授|医生|老板|经理|总|姑娘|丫头|[哥姐妹]{2}|[哥姐]儿)$/
-/** ...and anybody after a letter of their own name: 補翁, 龍叔 */
-const OWN_LETTER = /^[^阿老小大二三四五六七八九](?:[翁兄哥弟姐妹叔伯公老]|丫头|[哥姐妹]{2}|[哥姐]儿)$/
-const isCall = (name: string): boolean => {
-  const read = plain(name)
-  const family = familyOf(read)
-  return family ? CALLED_SO.test(read.slice(family.length)) : OWN_LETTER.test(read)
-}
-
 /** 鳳姐 and 鳳姐兒 */
 const onlyEr = (a: string, b: string): boolean => a.length !== b.length && a.replace(/[兒儿]$/, '') === b.replace(/[兒儿]$/, '')
 
@@ -600,55 +500,6 @@ function inOrder(headings: readonly [number, number][]): [number, number][] {
     else if (to > from) all.push([from, to])
   }
   return all
-}
-
-/**
- * Of those with one given name, the one it stands for when it stands alone: who has been told of
- * most, by either. (甄寶玉 is always called so, to tell him from 寶玉: his full name is used more.)
- */
-function mostlyMeant(fulls: ReadonlyMap<string, string[]>, story: Mention[]): Map<string, string> {
-  const shared = new Map<string, { told: Map<string, number>; alone: number }>()
-  const shorts = new Map<string, string[]>()
-  for (const [short, whole] of fulls) {
-    if (whole.length < 2) continue
-    shared.set(short, { told: new Map(whole.map((name) => [name, 0])), alone: 0 })
-    for (const name of whole) shorts.set(name, [...(shorts.get(name) ?? []), short])
-  }
-  const meant = new Map<string, string>()
-  if (!shared.size) return meant
-  for (const { name } of story) {
-    const own = shared.get(name)
-    if (own) {
-      const most = meant.get(name)
-      if (most) own.told.set(most, own.told.get(most)! + 1)
-      else own.alone++
-    }
-    for (const short of shorts.get(name) ?? NONE) {
-      const { told, alone } = shared.get(short)!
-      told.set(name, told.get(name)! + 1 + alone)
-      shared.get(short)!.alone = 0
-      const most = meant.get(short)
-      if (!most || told.get(name)! > told.get(most)!) meant.set(short, name)
-    }
-  }
-  return meant
-}
-const NONE: readonly string[] = []
-
-/** The shorter names a name says by itself are the same person's: 湘云 of 史湘云, 哈利 and 波特 of 哈利・波特, 福爾摩斯 of 福爾摩斯先生. */
-function shorterOf(name: string): string[] {
-  const read = plain(name, true)
-  if (read.includes('・')) return read.split('・').flatMap((part, i, parts) => (i && i < parts.length - 1 ? [] : [name.slice(i ? -part.length : 0, i ? undefined : part.length)]))
-  const title = titleOf(read)
-  const own = name.slice(0, name.length - title.length)
-  // 田中 and 美咲 of 田中美咲
-  const japanese = japaneseOf(read).length
-  if (japanese && !title) return [name.slice(0, japanese), ...(name.length - japanese > 1 ? [name.slice(japanese)] : [])]
-  // (林沖娘子 and 達西小姐 are others; 文章伯 is 章伯, and no uncle)
-  if (title && !(title.length === 1 && familyOf(read).length === 1 && name.length === 3)) return title.length > 1 && own.length > 1 && !/太太|夫人|奶奶|娘子|小姐|妈妈|姑娘/.test(title) ? [own] : []
-  // (掌浦珠: three letters are a family name and a given one, whatever the family)
-  const given = name.slice(familyOf(read).length || (/^[^阿老小大二三四五六七八九十][\u3400-\u9fff]{2}$/.test(read) ? 1 : 0))
-  return given.length > 1 && given !== name ? [given] : []
 }
 
 const CHAPTER = /^(?:第[〇○零一二三四五六七八九十百千两0-9０-９]{1,7}[回章节卷部篇集话幕折]|[卷部][一二三四五六七八九十]{1,3}(?![一-鿿]{24})|楔子|序幕|尾声|引子|番外)/
@@ -707,38 +558,4 @@ function storyOf(section: SectionText): string {
     start += line.length + 1
   }
   return lines.join('\n')
-}
-
-const ALSO_CALLED =
-  /^(?:，|者，)?(?:表字|[字号]|名[叫唤曰为]|(?:又|亦|也)(?:[名号称]|[叫唤][做作])(?:字|为)?|(?:别|自|本|原|真|小|乳|法|诨|混|绰|外|道|后改|改)[名号叫唤称](?:字|为)?|后改|人称|(?:，?(?:此间|江湖上?|人[家们]?|众人|大家|村里人|都|皆)){1,2}(?:称为|称他|称她|叫他|叫她|叫做|唤做|唤作|呼为|称)|绰号|外号)(?:是|叫|叫做|唤|唤做|唤作|作|为|曰)?「?$/
-/** 匡迥，號超人； 關羽，河東解良人也，字雲長， */
-const NAMED_ALSO = /^(?:，|者，)?(?:[^，。；！？：「」其姓]{2,14}(?:人也?|人氏|之[后孙子弟]也?)，)?(?:表字|[字号]|[贱草别道雅][字号])(?:是|叫|作)?([\u3400-\u9fff]{2})[，。；」]/
-/** ...名叫老殘。此人原姓鐵，單名一個英字，號補殘， */
-const NAMED_AFTER = /^[，。](?:此人|这人|他)?[原本]?姓[\u3400-\u9fff]{1,2}，[^，。；！？：「」]{0,2}名[^，。；！？：「」]{1,6}，(?:表字|[字号]|[贱草别道雅][字号])(?:是|叫|作)?([\u3400-\u9fff]{2})[，。；」]/
-/** The names a line says are one person's, and where it has said so: 劉備，字玄德， `other` may be nobody's name as it is: 補殘 */
-function linksIn(line: string, names: { name: string; at: number; length: number }[], isName: (name: string) => boolean): (Link & { at: number })[] {
-  const links: (Link & { at: number })[] = []
-  const read = plain(line)
-  names.forEach(({ name, at, length }, i) => {
-    const end = at + length
-    const next = names[i + 1]
-    if (next && next.name !== name && next.at - end <= 16) {
-      // (其弟字…: somebody else's)
-      const after = next.at + next.length
-      const between = read.slice(end, next.at)
-      // (教頭林武師，名喚林沖; but 我有個女兒在張家，名喚春桃)
-      const isOne = ALSO_CALLED.test(between) && (!/名[叫唤曰为]/.test(between) || familyOf(plain(name)) === familyOf(plain(next.name)))
-      if (isOne && /^[，。；、也者」]/.test(read.slice(after, after + 1))) return links.push({ one: name, other: next.name, at: after + 1 })
-    }
-    const on = read.slice(end, end + 30)
-    const also = NAMED_ALSO.exec(on) ?? (/(?:[名人]叫做?|[名人]唤做?|叫他)「?$/.test(read.slice(Math.max(0, at - 5), at)) ? NAMED_AFTER.exec(on) : undefined)
-    // (nobody else is named before it)
-    if (!also || (next && next.at < end + also[0].length - 3)) return
-    const from = end + also[0].length - 3
-    const given = line.slice(from, from + 2)
-    // (遲均，字衡山: two letters are a family name and a given one, whatever the family)
-    const full = name.slice(0, familyOf(plain(name)).length || (name.length === 2 ? 1 : 0)) + given
-    links.push({ one: name, other: isName(full) ? full : given, at: from + 3 })
-  })
-  return links
 }
