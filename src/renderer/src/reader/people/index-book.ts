@@ -21,14 +21,16 @@ export interface Answer {
 /**
  * Has a Worker find the people of a book, and ask it about them: a long novel takes it a second.
  * Once closed it is gone, and what was still asked of it is never answered: it was of a book, or of
- * characters, that are no longer shown. `signal` closes it before it is done.
+ * characters, that are no longer shown. `signal` closes it before it is done; `gone` is called when
+ * it has come to an end of itself later on, and answers nothing more.
  */
-export function indexPeople(sections: SectionText[], exclude: readonly string[], signal?: AbortSignal): Promise<PeopleIndex> {
+export function indexPeople(sections: SectionText[], exclude: readonly string[], signal?: AbortSignal, gone?: () => void): Promise<PeopleIndex> {
   const worker = new Worker(new URL('./people.worker.ts', import.meta.url), { type: 'module', name: 'people' })
   const waiting = new Map<number, { done(said: unknown): void; fail(err: Error): void }>()
   let asked = 0
   let count = 0
   let closed = false
+  let known = false
   const close = (): void => {
     closed = true
     worker.terminate()
@@ -54,6 +56,7 @@ export function indexPeople(sections: SectionText[], exclude: readonly string[],
     const all = [...waiting.values()]
     close()
     for (const { fail } of all) fail(new Error(e.message || 'the Worker failed'))
+    if (known) gone?.()
   }
   signal?.addEventListener('abort', close, { once: true })
   if (signal?.aborted) close()
@@ -69,7 +72,10 @@ export function indexPeople(sections: SectionText[], exclude: readonly string[],
     close
   }
   return ask<void>({ what: 'index', sections, exclude }).then(
-    () => index,
+    () => {
+      known = true
+      return index
+    },
     (err) => {
       close()
       throw err
