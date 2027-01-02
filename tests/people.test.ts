@@ -125,6 +125,9 @@ describe('what is not the story', () => {
     const sections = story('第三回賈雨村夤緣復舊職林黛玉拋父進京都卻說雨村忙回頭看時，不是別人，乃是林黛玉。且聽下回分解。第四回林黛玉進府')
     const card = new People(sections, { names: names('林黛玉', '雨村') }).card('林黛玉', end(sections))
     expect(card).toMatchObject({ times: 1, first: { text: '卻說雨村忙回頭看時，不是別人，乃是林黛玉。且聽下回分解。' } })
+    // (the 話說 of the next line begins nothing in this one)
+    const next = story('第三回賈雨村夤緣復舊職，林黛玉進了榮國府，眾人都來迎接。\n話說次日起來，省過賈母。')
+    expect(new People(next, { names: names('林黛玉') }).card('林黛玉', end(next)).first!.text).toBe('林黛玉進了榮國府，眾人都來迎接。')
   })
 
   it('a file that marks every line of its text as a heading is read as text', () => {
