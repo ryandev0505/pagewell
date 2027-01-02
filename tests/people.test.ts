@@ -261,6 +261,14 @@ describe('what is not the story', () => {
     expect(new People(next, { names: names('林黛玉') }).card('林黛玉', end(next)).first!.text).toBe('林黛玉進了榮國府，眾人都來迎接。')
   })
 
+  it('a heading between two chapters in one line is none of either', () => {
+    const sections = story('蘇雪走了。不知後事如何，且聽下回分解。第十八回約詩會名士攜友訪書店會林凡話說蘇雪那晚吃了酒，回來睡下。')
+    const people = new People(sections, { names: names('林凡', '蘇雪') })
+    expect(people.met(end(sections))).toEqual([{ name: '蘇雪', times: 2, first: { chapter: 0, at: 0 } }])
+    expect(people.card('林凡', end(sections)).times).toBe(0)
+    for (const quote of Object.values(people.card('蘇雪', end(sections))).filter((q): q is Quote => !!q?.place)) expect(quote.text).not.toContain('林凡')
+  })
+
   /** Lines of a file, some of them marked as headings. */
   const marked = (...lines: (string | [heading: string])[]): SectionText[] => {
     let text = ''
