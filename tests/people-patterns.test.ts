@@ -3,12 +3,14 @@ import { join } from 'path'
 import { runInNewContext } from 'vm'
 import { describe, expect, it } from 'vitest'
 
-// The patterns of people/ read books of any length and any kind, so none of them may take longer
-// and longer to find out that a text doesn't fit. One does when a repeat can read the same letters
+// The patterns of people/, and those that tell the story from what stands round it, read books of
+// any length and any kind, so none of them may take longer and longer to find out that a text
+// doesn't fit. One does when a repeat can read the same letters
 // in two ways (急忙, where 急 and 忙 are in it as well): each more of them doubles the work. So each
 // pattern is given texts of its own alternatives, over and over, that end with what fits nothing.
 
-const DIR = join(__dirname, '..', 'src/renderer/src/reader/people')
+const READER = join(__dirname, '..', 'src/renderer/src/reader')
+const FILES = [...readdirSync(join(READER, 'people')).map((name) => join('people', name)), join('engine', 'story.ts'), join('engine', 'story-parts.ts')].filter((name) => name.endsWith('.ts'))
 
 /** The patterns written in a file: a / where a value can stand, to the / that ends it. */
 function patternsIn(source: string): RegExp[] {
@@ -127,8 +129,8 @@ describe('the patterns that read a book', () => {
     expect(stillAt(/^(?:[急忙]|連忙)*$/, 2000)).toBeUndefined()
   })
 
-  for (const file of readdirSync(DIR).filter((name) => name.endsWith('.ts'))) {
-    const patterns = patternsIn(readFileSync(join(DIR, file), 'utf8'))
+  for (const file of FILES) {
+    const patterns = patternsIn(readFileSync(join(READER, file), 'utf8'))
     if (patterns.length) {
       it(`none of ${file} takes longer and longer`, () => {
         for (const pattern of patterns) expect(stillAt(pattern, 2000), String(pattern).slice(0, 80)).toBeUndefined()
