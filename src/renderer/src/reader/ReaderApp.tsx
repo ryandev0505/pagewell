@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { BookData, Bookmark, BookRecord, ChineseDisplay } from '@shared/types'
+import type { BookData, Bookmark, BookRecord, ChineseDisplay, ReaderSettings } from '@shared/types'
 import { bookSettings } from '@shared/reader-themes'
 import { withAppName } from '../components/AppName'
 import { noteKeyboardInput } from '../components/dialog-focus'
@@ -17,7 +17,7 @@ import '../styles/reader.css'
 import { CardComposer } from './CardComposer'
 import { ReadingPane } from './ReadingPane'
 import { LOCKED_BOOK } from '@shared/drm'
-import type { EngineEvents, ReaderEngine, Relocation } from './engine/types'
+import type { AskedPerson, EngineEvents, ReaderEngine, Relocation } from './engine/types'
 import { PDF_PASSWORD_REFUSED } from './engine/types'
 import { NotesSidebar } from './NotesSidebar'
 import { pixelRatio, usePixelRatio } from './pixel-ratio'
@@ -56,6 +56,7 @@ import { StoryEnd } from './StoryEnd'
 import { BookNotePopover } from './BookNotePopover'
 import { wordsInNote } from './note-words'
 import { DictionarySlip } from './DictionarySlip'
+import { PersonCard } from './PersonCard'
 import { NoteEditor, SelectionMenu } from './SelectionMenu'
 import { chosenFamilies, lookForFonts, useInstalledFonts } from './installed-fonts'
 import { publishedLayout, REFLOWABLE } from './published-layout'
@@ -276,14 +277,14 @@ function handleWheel(e: WheelEvent): void {
 /** Whether something is open over the page that a press on the page puts away. */
 function somethingOpen(): boolean {
   const s = useReader.getState()
-  return !!(s.panel || s.selection || s.activeAnnotation || s.bookNote || s.lookup) || isMenuOpen()
+  return !!(s.panel || s.selection || s.activeAnnotation || s.bookNote || s.lookup || s.person) || isMenuOpen()
 }
 
 function closeTransient(): boolean {
   const s = useReader.getState()
-  if (s.panel || s.selection || s.activeAnnotation || s.bookNote || s.lookup) {
+  if (s.panel || s.selection || s.activeAnnotation || s.bookNote || s.lookup || s.person) {
     getEngine()?.clearSelection()
-    useReader.setState({ panel: null, selection: null, activeAnnotation: null, bookNote: null, lookup: null })
+    useReader.setState({ panel: null, selection: null, activeAnnotation: null, bookNote: null, lookup: null, person: null })
     return true
   }
   return false
@@ -307,6 +308,8 @@ function turnTo(side: Side): void {
 const finger = new Finger()
 /** whether something was open over the page when the finger was put down */
 let pressedToClose = false
+/** ...and when the mouse was pressed: somebody's card, or anything else */
+let pressedAway: AskedPerson | boolean = false
 
 /**
  * A finger on the page or beside it. Swiped sideways it turns the page; tapped near a side it
@@ -340,6 +343,7 @@ function touched(e: PointerEvent): void {
       if (somethingOpen()) return
       const side = turns ? sideOf(x, stage.width) : null
       if (side) turnTo(side)
+      else if (isEpub(engine) && engine.askTapped(e)) return
       else if (useReader.getState().chromeVisible && !chromeLocked()) useReader.setState({ chromeVisible: false })
       else revealChrome()
     }, 30)
@@ -556,7 +560,14 @@ function makeEvents(bookId: string): EngineEvents {
       if (readAloud.turnedPage) readerGoesOn()
       // a note's slip stays with its page: a turn of the wheel or a scroll takes it away
       const was = useReader.getState()
-      useReader.setState((was.bookNote || was.lookup) && was.relocation?.location !== r.location ? { relocation: r, bookNote: null, lookup: null } : { relocation: r })
+      const moved = was.relocation?.location !== r.location
+      const engine = getEngine()
+      useReader.setState({
+        relocation: r,
+        ...(moved && (was.bookNote || was.lookup) ? { bookNote: null, lookup: null } : {}),
+        // (the scrolling view is told of a while after: a name may have been pressed since it moved)
+        ...(moved && was.person && !(isEpub(engine) && engine.askedStays()) ? { person: null } : {})
+      })
       // reading aloud, the place is where the sentence being read begins (perhaps a page back)
       scheduleSave(bookId, readAloud.place() ?? r.place, r.progress)
       placeShown(useReadAloud.getState().phase !== 'off')
@@ -576,7 +587,8 @@ function makeEvents(bookId: string): EngineEvents {
     onSelection: (sel) => {
       // (told of again a moment after it was looked up: a press on the page closes the entry first)
       if (sel && useReader.getState().lookup?.text === sel.text) return
-      useReader.setState({ selection: sel, activeAnnotation: null, panel: null, lookup: null, chromeVisible: true })
+      if (sel && useReader.getState().person?.byKeyboard) return
+      useReader.setState({ selection: sel, activeAnnotation: null, panel: null, lookup: null, person: null, chromeVisible: true })
     },
     onAnnotationClick: (id, rect) => {
       // a click that ends a text selection is not a highlight click
@@ -588,15 +600,21 @@ function makeEvents(bookId: string): EngineEvents {
     onContentMouseDown: () => {
       readerGoesOn()
       const s = useReader.getState()
-      if (s.panel || s.selection || s.activeAnnotation || s.bookNote || s.lookup) {
-        useReader.setState({ panel: null, selection: null, activeAnnotation: null, bookNote: null, lookup: null })
+      pressedAway = s.person ?? somethingOpen()
+      if (s.panel || s.selection || s.activeAnnotation || s.bookNote || s.lookup || s.person) {
+        useReader.setState({ panel: null, selection: null, activeAnnotation: null, bookNote: null, lookup: null, person: null })
       }
     },
     onSideButton: sideButton,
     onTouch: touched,
     onWheel: handleWheel,
     onExternalLink: (url) => void window.folio.openExternal(url),
-    onNote: (note) => useReader.setState({ bookNote: note, selection: null, activeAnnotation: null, panel: null, lookup: null }),
+    onNote: (note) => useReader.setState({ bookNote: note, selection: null, activeAnnotation: null, panel: null, lookup: null, person: null }),
+    onPerson: (person) => useReader.setState({ person, bookNote: null, selection: null, activeAnnotation: null, panel: null, lookup: null }),
+    // (another name pressed has its card instead; the same one again, or anything else open, is put away)
+    pressPutsAway: ({ chapter, at }) =>
+      typeof pressedAway === 'boolean' ? pressedAway : pressedAway.place.chapter === chapter && pressedAway.place.at === at,
+    onPeople: (people) => useReader.setState({ people }),
     // a link in the text went elsewhere in the book: the footer offers the way back
     onLinkJump: () => {
       recordJump()
@@ -768,6 +786,9 @@ async function hashOf(record: BookRecord, file: ArrayBuffer): Promise<string | u
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-1', file))
   return Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
+
+/** Whether the reader wants to be told who is who in a novel (Settings > Reading). */
+const whoIsThis = (settings: ReaderSettings): boolean => !!(settings as { whoIsThis?: boolean }).whoIsThis
 
 /** How long opening a book waits, in ms, for the reader's installed font to be found (it takes about 100). */
 const LONGEST_FONT_WAIT = 2000
@@ -1045,8 +1066,8 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
     // the page is set again (other type, spacing or paper): a note's mark moves, and its slip
     // is put away rather than left where the mark was
     const setAs = JSON.stringify([engSettings, theme])
-    const { bookNote, lookup } = useReader.getState()
-    if (pageSetAs && pageSetAs !== setAs && (bookNote || lookup)) useReader.setState({ bookNote: null, lookup: null })
+    const { bookNote, lookup, person } = useReader.getState()
+    if (pageSetAs && pageSetAs !== setAs && (bookNote || lookup || person)) useReader.setState({ bookNote: null, lookup: null, person: null })
     pageSetAs = setAs
     const engine = getEngine()
     void engine?.applySettings(engSettings, theme).then(() => {
@@ -1054,6 +1075,13 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
       if (engine.getToc() !== useReader.getState().toc) useReader.setState({ toc: engine.getToc() })
     })
   }, [engSettings, theme, status])
+
+  // Who is who in a novel, once its first page is there.
+  const names = whoIsThis(storedSettings)
+  useEffect(() => {
+    const engine = getEngine()
+    if (status === 'ready' && isEpub(engine)) engine.knowPeople(names)
+  }, [status, names])
 
   // A book shown in the other characters has its title and its author shown in them too.
   const { traditional, taiwanTerms, simplified, mainlandTerms } = engSettings
@@ -1261,6 +1289,7 @@ export default function ReaderApp({ bookId }: { bookId: string }): React.JSX.Ele
       <SelectionMenu />
       <BookNotePopover />
       <DictionarySlip />
+      <PersonCard />
       <NoteEditor />
       <MenuHost />
       {cardDraft && <CardComposer key={cardDraft.id} draft={cardDraft} />}
