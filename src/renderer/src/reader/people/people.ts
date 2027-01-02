@@ -117,9 +117,11 @@ export class People {
     const told = [this.joined(first, passages, [])]
     while (told.length < 3) {
       let next: Passage | undefined
-      let most = ENOUGH[told.length - 1]
+      // (of somebody met a few times, anything that is no call and no list)
+      const few = named.length <= FEW_TIMES
+      let most = few ? 0 : ENOUGH[told.length - 1]
       passages.forEach((passage, i) => {
-        if (!passage.there && passage.who < 3) return
+        if (!passage.there && passage.who < 3 && !(few && !passage.listed && passage.score > 0)) return
         const value = passage.score - 0.05 * Math.log2(i + 1) + 0.3 * Math.min(4, Math.log2(around(named, passage.of))) - Math.max(...told.map((other) => this.alike(passage, other)))
         if (value > most) [next, most] = [passage, value]
       })
@@ -486,7 +488,7 @@ export class People {
     // (what somebody says, without the end of a quotation that began before)
     const said = plain(text.slice(from, to))
     if (to > named && CLOSES.test(text[to - 1]) && count(said, '」') > count(said, '「')) to--
-    return { of, from, to, score, who: telling.who + (on?.who ?? 0), there: telling.there && !verse }
+    return { of, from, to, score, who: telling.who + (on?.who ?? 0), there: telling.there && !verse, listed }
   }
 
   /** Whether one of the next sentences says who they are, with nobody else named till then, and where it ends: 他是鄉下來的. */
@@ -570,9 +572,12 @@ interface Passage {
   who: number
   /** the story tells of them as being there */
   there: boolean
+  listed: boolean
 }
 /** somebody named as often as this, or less: the card has all of it */
 const A_FEW = 3
+/** ...and as often as this: there is little to choose from */
+const FEW_TIMES = 10
 /** ...with so many letters around each at least, where there are any, and twice as many at most */
 const A_SCENE = 60
 /** what a passage must add to those a card has, to be one more of them: the second less than the third */
