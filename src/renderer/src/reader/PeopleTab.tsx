@@ -13,6 +13,9 @@ import { BOOK_FONT, fontCss } from './themes'
 /** Pages turned one after another are left to themselves; the list follows this much later, in ms. */
 const REST = 120
 
+/** How long somebody looked for from their card is brought into view when their row comes, in ms: the pane opens meanwhile, and the page is laid out anew. */
+const LOOKED_FOR = 3000
+
 /** Between the pane and a card beside it, in px. */
 const CARD_GAP = 8
 
@@ -102,12 +105,17 @@ interface RowProps {
   here: boolean
   /** their card is open */
   open: boolean
+  /** they were looked for from their card */
+  sought: boolean
 }
 
-const Row = memo(function Row({ name, times, label, lang, share, here, open }: RowProps): React.JSX.Element {
+/** 寶玉 of 寶玉兒 */
+const withoutEr = (name: string): string => name.replace(/(?<=..)[兒儿]$/, '')
+
+const Row = memo(function Row({ name, times, label, lang, share, here, open, sought }: RowProps): React.JSX.Element {
   return (
     <li>
-      <button data-name={name} tabIndex={here ? 0 : -1} aria-label={label} aria-haspopup="dialog" aria-expanded={open}>
+      <button data-name={name} tabIndex={here ? 0 : -1} aria-label={label} aria-haspopup="dialog" aria-expanded={open} aria-current={sought || undefined}>
         <span className="people-name" lang={lang}>
           {name}
         </span>
@@ -128,7 +136,7 @@ function openCard(name: string, row: Element, place: Place, byKeyboard: boolean)
   const line = new DOMRect(pane.left, rect.top, pane.width + CARD_GAP, rect.height)
   getEngine()?.clearSelection()
   useReader.setState({
-    person: { name, place, anchor: { rect, line, flow: 'vertical-rl' }, byKeyboard },
+    person: { name, place, anchor: { rect, line, flow: 'vertical-rl' }, byKeyboard, fromList: true },
     selection: null,
     activeAnnotation: null,
     bookNote: null,
@@ -153,7 +161,9 @@ const People = memo(function People({ met, until, page }: Shown): React.JSX.Elem
   const open = useReader((s) => s.person?.name)
   const list = useRef<HTMLUListElement>(null)
   const [at, setAt] = useState<string>()
-  const here = met.some(({ name }) => name === at) ? at : met[0].name
+  const peopleAt = useReader((s) => s.peopleAt)
+  const sought = peopleAt && met.find(({ name }) => peopleAt.names.map(withoutEr).includes(withoutEr(name)))?.name
+  const here = met.some(({ name }) => name === at) ? at : (sought ?? met[0].name)
   const last = met.length - 1
 
   // (a row taken out of the list takes the focus with it: the one in its place has it then)
@@ -162,6 +172,23 @@ const People = memo(function People({ met, until, page }: Shown): React.JSX.Elem
   useLayoutEffect(() => {
     if (focused >= 0 && document.activeElement === document.body) rows()[Math.min(focused, last)].focus({ preventScroll: true })
   })
+
+  // somebody looked for from their card has their row in the middle of the pane, once it is there.
+  // (Not one who is named a second time pages later: they are only marked.)
+  const found = useRef<typeof peopleAt>(null)
+  useLayoutEffect(() => {
+    if (!sought || found.current === peopleAt || performance.now() - peopleAt!.since > LOOKED_FOR) return
+    found.current = peopleAt
+    const row = rows().find((el) => el.dataset.name === sought)!
+    const pane = row.closest('.notes-scroll')!
+    const [a, b] = [row.getBoundingClientRect(), pane.getBoundingClientRect()]
+    pane.scrollTop += a.top + a.height / 2 - (b.top + b.height / 2)
+    setAt(sought)
+    if (peopleAt!.byKeyboard) row.focus({ preventScroll: true })
+  }, [sought, peopleAt])
+  useEffect(() => {
+    if (open) useReader.setState({ peopleAt: null })
+  }, [open])
 
   const press = (e: React.MouseEvent): void => {
     const row = (e.target as Element).closest('button')
@@ -188,6 +215,7 @@ const People = memo(function People({ met, until, page }: Shown): React.JSX.Elem
           share={Math.max(2, Math.round(100 * Math.sqrt(times / met[0].times)))}
           here={name === here}
           open={name === open}
+          sought={name === sought}
         />
       ))}
     </ul>
@@ -231,6 +259,7 @@ export function PeopleTab(): React.JSX.Element {
   const t = useT()
   const script = usePageScript()
   const { shown, ahead } = useMet()
+  useEffect(() => () => useReader.setState({ peopleAt: null }), [])
   // (a Chinese character is an em wide: the bars begin under each other)
   const longest = Math.min(8, Math.max(2, ...(shown?.met ?? []).map(({ name }) => name.length)))
   return (

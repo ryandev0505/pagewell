@@ -133,6 +133,8 @@ export interface AskedPerson {
   anchor: SlipAnchor
   /** asked of words selected, from a menu: the card takes the focus if it was chosen with a key */
   byKeyboard?: boolean
+  /** pressed in the list of those met */
+  fromList?: true
   /** pressed with the mouse, when (performance.now): a second press soon after makes it a double-click, which selects a word */
   pressedAt?: number
 }

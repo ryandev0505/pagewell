@@ -113,6 +113,7 @@ export const zhCN: Record<Exclude<I18nKey, ChineseDictionaryKey>, string> = {
   peopleRow: '{name}，提过 {n} 次',
   nobodyYet: '还没有人出场',
   nobodyYetHint: '读下去，提过两次以上的人会列在这里。',
+  peopleSoFar: '出场过的人',
   notAName: '这不是人名',
   notANameDone: '“{name}”不再当作人名',
   undo: '撤销',

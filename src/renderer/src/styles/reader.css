@@ -1960,7 +1960,8 @@
   background: var(--tb-hover);
 }
 .people-list button:active,
-.people-list button[aria-expanded='true'] {
+.people-list button[aria-expanded='true'],
+.people-list button[aria-current='true'] {
   background: var(--tb-active);
 }
 .people-list button:focus-visible {
@@ -2859,23 +2860,47 @@
   align-items: center;
   justify-content: space-between;
   gap: 0 12px;
-  padding: 6px 12px 7px 20px;
+  padding: 5px 8px 5px 20px;
   border-top: 1px solid var(--person-line);
   font-size: 12.5px;
   line-height: 1.5;
   color: var(--person-quiet);
 }
-.person-slip button.not-a-name {
+.person-foot > div {
+  display: flex;
+  align-items: center;
   margin-left: auto;
-  padding: 2px 8px 3px;
-  border-radius: 4px;
-  color: var(--text);
-  text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, var(--text) 30%, transparent);
-  text-underline-offset: 0.3em;
 }
-.person-slip button.not-a-name:hover {
+.person-foot button {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+.person-foot button:hover {
   background: var(--subtle-hover);
+}
+.person-slip button.person-all {
+  gap: 2px;
+  padding: 0 4px 0 8px;
+  color: var(--person-seal);
+}
+.person-slip button.person-more {
+  justify-content: center;
+  width: 26px;
+  padding: 0;
+}
+.person-more.unknown {
+  visibility: hidden;
+}
+.person-all svg {
+  width: 13px;
+  height: 13px;
+}
+.person-more svg {
+  width: 16px;
+  height: 16px;
 }
 .person-slip button:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--text) 55%, transparent);
