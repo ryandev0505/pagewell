@@ -67,6 +67,10 @@ describe('the sentence that tells who somebody is', () => {
     expect(both('杜若', [], '杜若往外看時，見一個十六七歲的丫頭，生得十分乾淨。', '杜若賣了田，帶著兩個弟弟進城去開藥鋪。')[0]).toContain('賣了田')
   })
 
+  it('is not what is told of somebody who names them', () => {
+    expect(both('杜若', [], '「請杜若」在城裏當差、今年五十歲、頭戴方巾的老魏說。', '杜若把田賣了，帶著弟弟進城去開藥鋪。', '杜若笑了。', '杜若笑了。')[0]).toContain('把田賣了')
+  })
+
   it('is no call, nor a list of names', () => {
     const list = '當日來的有沈舟、魏青、杜若、陸平、韓松、許安、秦浩、魯清、蘇雪、方遠、唐月、林凡。'
     expect(both('杜若', ['沈舟'], '沈舟道：「杜若，許久不見，一向在哪裏？」', '杜若把賣田的銀子都給了弟弟，自己回山裏去了。')[0]).toContain('賣田的銀子')
@@ -121,6 +125,9 @@ describe('what a card tells of somebody', () => {
     const [who, deed] = PAGES
     const { told } = cardOf(who + SNOW, deed + SNOW, deed + SNOW, deed + SNOW)
     expect(told).toHaveLength(2)
+    // (a book with a chapter in it twice says who they are twice)
+    const twice = '老魏的女婿，姓杜，名叫杜若，是城裏的郎中，今年五十歲。'
+    expect(cardOf(twice + SNOW, twice + SNOW, '杜若笑了。' + SNOW, '杜若笑了。' + SNOW).told.filter((text) => text.includes('女婿'))).toHaveLength(1)
     expect(cardOf(who + deed + SNOW, '杜若笑了。' + SNOW, '杜若笑了。' + SNOW).told.join().split('連夜進山').length).toBeLessThan(3)
   })
 
@@ -225,6 +232,7 @@ describe('whose name it is', () => {
     const people = new People(sections, { names: names('哈利・波特', '哈利', '達西先生', '達西', '達西小姐', '達西太太') })
     expect(people.card('哈利', end(sections)).also).toEqual(['哈利・波特'])
     expect(people.card('達西', end(sections)).also).toEqual(['達西先生'])
+    expect(also('達西', ['達西小姐'], '達西小姐來了。達西笑道：「好。」')).toEqual([])
   })
 
   it('a name that is a word as well is nobody until it is somebody', () => {
