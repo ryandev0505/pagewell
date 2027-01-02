@@ -3,7 +3,7 @@
 
 import { familyOf, findNames, isInVerse, isObjectAt, isSomebodyAt, isWord, nameFinder } from './names'
 import { linksIn, samePeople, type Link } from './one-person'
-import { A_FEW, Passages, type Passage } from './passages'
+import { Passages, type Passage } from './passages'
 import { plain } from './plain'
 import { firstFrom, inOrder, splits, storyIn, storyOf } from './story'
 import { isNamedAfter } from './telling'
@@ -72,9 +72,9 @@ export class People {
     const card: Card = { name, also: forms.filter((form) => form !== name && known.times.has(form) && !onlyEr(form, name)), times: named.length, told: [], with: this.isName(name) ? this.company(own, named, known, until) : [] }
     if (!named.length) return card
     card.first = { chapter: named[0].chapter, at: named[0].at }
-    const told = named.length > A_FEW ? this.passages.telling(named, until, own) : this.passages.all(named, until, own)
+    const told = this.passages.telling(named, until, own)
     card.told = told.map((passage) => this.passages.quote(passage))
-    const last = named.length > A_FEW ? this.passages.last(named, until, own, told) : undefined
+    const last = this.passages.last(named, until, own, told)
     if (last) card.last = this.passages.quote(last)
     return card
   }
