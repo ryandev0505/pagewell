@@ -65,6 +65,19 @@ describe('the people of a novel', () => {
     expect(names.sort()).toEqual(['秦浩', '魯清', '蘇雪'].sort())
   })
 
+  it('are none where only a part of somebody is meant, or a thing', () => {
+    const page = '席間有楊老爺、楊老六。來的是楊老頭子，楊老爺請他坐下。和楊老爺說話的是王老六。王老六道：「請。」王老六和楊老爺走了。眾人望見雷峰塔，到了雷峰，雷峰上沒有人。他摘了朱草，把朱草放在手裏。朱草紅得很，他吃了朱草。'
+    const names = namesIn(talk('秦浩', '魯清', '蘇雪').repeat(3) + page.repeat(2))
+    expect(names).toEqual(expect.arrayContaining(['王老六', '秦浩', '魯清', '蘇雪']))
+    for (const word of ['楊老', '雷峰', '朱草']) expect(names).not.toContain(word)
+  })
+
+  it('are what the book says itself that somebody is called', () => {
+    const page = '秦浩，字伯淵，江東人也。魯清知伯淵之才，舉於郡。伯淵之書，今不傳。'
+    expect(namesIn(talk('秦浩', '魯清', '蘇雪').repeat(3) + page)).toContain('伯淵')
+    expect(namesIn(talk('秦浩', '魯清', '蘇雪').repeat(3) + page.replace('字伯淵，', ''))).not.toContain('伯淵')
+  })
+
   it('do not take their family name from the one who tells the book', () => {
     const page = '余戲題其簽曰：「好。」余與素雲同飲。素雲笑曰：「善。」余亦笑。余嘗至其家。余戲曰：「何如？」素雲曰：「可。」余曰：「諾。」余見素雲來，余以酒與之。余不飲。余始知素雲善飲，余嘗問素雲。余戲之。余始悔，余顧素雲而笑。'
     expect(namesIn(page.repeat(2))).toEqual(['素雲'])
