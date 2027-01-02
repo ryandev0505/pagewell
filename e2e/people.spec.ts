@@ -496,6 +496,26 @@ test('every place somebody is named at is listed, the latest first, and gone to'
   await all.click()
   await expect(lines.first()).toBeVisible()
   await expect(title(page)).toHaveCount(0)
+  // the chapter scrolled through stays named at the edge, with nothing seen above it
+  const above = await list.evaluate(async (el) => {
+    el.scrollTop = 130
+    await new Promise((done) => requestAnimationFrame(done))
+    return el.querySelector('h3')!.getBoundingClientRect().top - el.getBoundingClientRect().top
+  })
+  expect(Math.abs(above)).toBeLessThanOrEqual(1)
+  // (nor through it, where a line that has the focus is scrolled under it)
+  await page.keyboard.press('Shift')
+  await lines.nth(6).focus()
+  expect(
+    await list.evaluate(async (el) => {
+      const line = document.activeElement!
+      const name = line.closest('section')!.querySelector('h3')!
+      el.scrollTop += line.getBoundingClientRect().top - el.getBoundingClientRect().top - 10
+      await new Promise((done) => requestAnimationFrame(done))
+      const at = name.getBoundingClientRect()
+      return line.matches(':focus-visible') && document.elementFromPoint(at.left + 40, at.top + 20) === name
+    })
+  ).toBe(true)
   // some of them, and more as it is scrolled
   const wanted = await page.evaluate(async () => {
     const { useReader, getEngine } = (window as any).__folioReader

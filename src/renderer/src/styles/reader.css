@@ -2968,8 +2968,9 @@
 }
 .person-places h3 {
   position: sticky;
-  z-index: 1;
-  top: -1px;
+  z-index: 3;
+  /* (at the edge itself, past the room over the list: nothing is seen above it) */
+  top: -11px;
   margin: 0 -24px;
   padding: 8px 24px 3px;
   overflow: hidden;
