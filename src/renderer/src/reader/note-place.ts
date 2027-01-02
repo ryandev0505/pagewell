@@ -19,7 +19,7 @@ export interface Box {
 export interface SlipPlace {
   left: number
   top: number
-  /** the slip is made this narrow (vertical lines) or this short, to keep clear of the line */
+  /** the slip is made this narrow (vertical lines) or this short, to keep clear of the line and in the window */
   maxWidth?: number
   maxHeight?: number
 }
@@ -93,6 +93,9 @@ export function placeNoteSlip({
   const maxWidth = Math.max(side === 'right' ? room.right : room.left, Math.min(w, SLIP_MIN_WIDTH))
   const shown = Math.min(w, maxWidth)
   const left = clamp(side === 'right' ? edgeRight : edgeLeft - shown, bounds.left, bounds.right - shown)
-  const top = clamp(Math.round((mark.top + mark.bottom) / 2 - h / 2), page.top, page.bottom - h)
-  return { left, top, maxWidth: Math.floor(maxWidth) }
+  // (one longer than the page is made as short as that, and its text scrolls)
+  const maxHeight = Math.floor(page.bottom - page.top)
+  const high = Math.min(h, maxHeight)
+  const top = clamp(Math.round((mark.top + mark.bottom) / 2 - high / 2), page.top, page.bottom - high)
+  return { left, top, maxWidth: Math.floor(maxWidth), maxHeight }
 }
