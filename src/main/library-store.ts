@@ -504,6 +504,7 @@ export function migrateReaderSettings(stored: Partial<ReaderSettings> | undefine
   if (typeof r.fixedTwoPages !== 'boolean') delete out.fixedTwoPages
   if (!(typeof out.fontSize === 'number' && out.fontSize > 0)) out.fontSize = 100
   if (typeof out.cjkSpacing !== 'boolean') out.cjkSpacing = DEFAULT_READER_SETTINGS.cjkSpacing
+  if (typeof out.whoIsThis !== 'boolean') out.whoIsThis = DEFAULT_READER_SETTINGS.whoIsThis
   return out
 }
 

@@ -403,6 +403,8 @@ export const zhCN: Record<Exclude<I18nKey, ChineseDictionaryKey>, string> = {
   autoHyphenation: '自动断字',
   keepAwake: '阅读时屏幕常亮',
   keepAwakeHint: '最后一次操作后，屏幕保持常亮 10 分钟',
+  whoIsThisOn: '点人名看这是谁',
+  whoIsThisOnDesc: '读中文小说时点一下人名，看书里怎么说这个人；只引用前面的原句，不会剧透',
   readingGoals: '阅读目标',
   todaysReading: '今日阅读',
   booksReadThisYear: '今年读完的书',

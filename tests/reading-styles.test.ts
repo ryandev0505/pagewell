@@ -249,3 +249,8 @@ describe('scrolling', () => {
     expect('pdfScrollMode' in migrateReaderSettings({ pdfScrollMode: 'sideways' } as never)).toBe(false)
   })
 })
+
+it('whether a name pressed tells who it is, is as the reader said, and else as the defaults have it then', () => {
+  for (const said of [true, false]) expect(migrateReaderSettings({ whoIsThis: said }).whoIsThis).toBe(said)
+  for (const odd of [undefined, 'yes', 1, null]) expect(migrateReaderSettings({ whoIsThis: odd } as never).whoIsThis).toBe(DEFAULT_READER_SETTINGS.whoIsThis)
+})
