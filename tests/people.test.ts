@@ -161,6 +161,10 @@ describe('what a card tells of somebody', () => {
       expect(text.length).toBeGreaterThanOrEqual(60)
       expect(text.length).toBeLessThanOrEqual(120)
     }
+    // (twice in one sentence too long to be quoted: no words twice)
+    const servants = '跟去的是門上的家人杜若，簽押的家人沈舟，料理家務的家人老魏，還有他們各家的兒子，大小跟班的三四個人，外薦的長隨兩三個人，以至廚子、火夫等，一共二十多人，都跟了老爺去，各人收拾行李，又僱了車輛牲口，內中杜若最老成，老爺叫他管賬。'
+    const [first, second] = cardOf(servants).told.sort((a, b) => servants.indexOf(a) - servants.indexOf(b))
+    expect(servants.indexOf(second)).toBeGreaterThanOrEqual(first.length)
     // (lines of a book with many of them, up to the heading before)
     expect(cardOf('第一章　歸來\n「你是誰？」\n「我是杜若。」\n沒有人說話。\n第二章　雨\n沈舟走了。').told).toEqual(['「你是誰？」「我是杜若。」沒有人說話。'])
     expect(cardOf('杜若走了。\n雨夜\n沈舟笑了。').told).toEqual(['杜若走了。'])

@@ -84,14 +84,25 @@ export class Passages {
     return 0.5 * Math.min(one.who, other.who) + 3 * same + (one.of.chapter === other.of.chapter && Math.abs(one.of.at - other.of.at) < SCENE ? 1 : 0)
   }
 
+  private wordsOf({ of: { chapter }, from, to }: Passage): string {
+    return this.sections[chapter].text.slice(from, to)
+  }
+
   /** Of somebody named a few times only, all that is told, with enough around each to bring the scene back. */
   all(named: Mention[], until: Place, own: ReadonlySet<string>): Passage[] {
     const all: Passage[] = []
     for (const m of named) {
       const before = all.at(-1)?.of.chapter === m.chapter ? all.at(-1) : undefined
       const passage = this.passage(m, until, own)
-      if (!before || m.at >= before.to) all.push(this.widened(passage, until, before?.to ?? 0))
-      else before.score = Math.max(before.score, passage.score)
+      // (twice in one long sentence: the second passage begins where the first one ends)
+      passage.from = Math.max(passage.from, before?.to ?? 0)
+      if (before && m.at < before.to) {
+        before.score = Math.max(before.score, passage.score)
+        continue
+      }
+      const wide = this.widened(passage, until, before?.to ?? 0)
+      // (a book with a chapter in it twice has the same words again)
+      if (all.every((other) => this.wordsOf(other) !== this.wordsOf(wide))) all.push(wide)
     }
     return all.sort((a, b) => b.score - a.score)
   }
@@ -105,9 +116,7 @@ export class Passages {
     const MANY = 60
     let latest = named.length - 1
     while (latest >= 0 && !(named[latest].chapter < until.chapter || until.at - named[latest].at > ON_THE_PAGE)) latest--
-    const words = ({ of: { chapter }, from, to }: Passage): string => this.sections[chapter].text.slice(from, to)
-    // (a book with a chapter in it twice has the same words again)
-    const isNew = (passage: Passage): boolean => told.every((other) => words(other) !== words(passage) && !(other.of.chapter === passage.of.chapter && passage.of.at >= other.from && passage.of.at < other.to))
+    const isNew = (passage: Passage): boolean => told.every((other) => this.wordsOf(other) !== this.wordsOf(passage) && !(other.of.chapter === passage.of.chapter && passage.of.at >= other.from && passage.of.at < other.to))
     // (…and not once more as the sentence after one of those, or before it)
     const apart = (passage: Passage): Passage => {
       for (const { of, from, to } of told) {
