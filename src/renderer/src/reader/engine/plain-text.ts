@@ -18,8 +18,14 @@ const BLOCKS = new Set(
 const LEFT_OUT = new Set(['head', 'title', 'script', 'style', 'template', 'rt', 'rp', 'rtc'])
 const PICTURES = new Set(['img', 'image', 'svg'])
 const HEADINGS = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6'])
-/** A line of prose, which Project Gutenberg's texts have marked as a small heading here and there. */
-const PROSE = /[。！？；][^」』”]|[，、].*[，、]/
+/** A line of prose, which Project Gutenberg's texts have marked as a small heading here and there: it goes on after a sentence, or has two commas. */
+const PROSE = /.[。！？；][^」』”]|[，、].*[，、]/
+/** ...or it ends as a sentence does, and not as a title (第三章「狼來了」), or with what is to be said next. */
+const ENDS = /(?:[。！？；][」』”]?|[，：︰])$/
+/** ...unless it is numbered: 第三章 誰殺了他？ */
+const NUMBERED = /^第[^。！？，]{1,7}[章回節节卷集部篇幕話话]/
+/** ...or it is as long as a line of a text wrapped at a fixed width, in Chinese characters and marks: no title is. */
+const LINE = 32
 /** On what is in a file and isn't its story, marked before its text is taken (story.ts). */
 export const APART_ATTR = 'data-folio-apart'
 
@@ -80,6 +86,9 @@ function isAside(el: Element, name: string): boolean {
   return name === 'sup' && isNoteMark(firstLetters(el, 9))
 }
 
+/** Whether the words of a small heading are a line of the story. */
+const isProse = (words: string): boolean => PROSE.test(words) || (ENDS.test(words) && !NUMBERED.test(words)) || words.replace(/[ -~]/g, '').length >= LINE
+
 /** The text under a node of a chapter. (Its markup is walked through by hand: a book can nest it as deep as it likes.) */
 export function plainText(root: Node): PlainText {
   const parts: string[] = []
@@ -135,7 +144,7 @@ export function plainText(root: Node): PlainText {
     if (BLOCKS.has((node as Element).localName.toLowerCase())) endLine()
     if (apart?.el !== node) return
     const small = /^h[456]$/i.test((node as Element).localName)
-    if (length > apart.from && !(small && PROSE.test(parts.slice(apart.part).join('')))) headings.push([apart.from, length])
+    if (length > apart.from && !(small && isProse(parts.slice(apart.part).join('').trimEnd()))) headings.push([apart.from, length])
     apart = undefined
   }
   for (let node: Node | null = root; node; ) {
