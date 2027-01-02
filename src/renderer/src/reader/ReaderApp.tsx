@@ -616,7 +616,8 @@ function makeEvents(bookId: string): EngineEvents {
     // (another name pressed has its card instead; the same one again, or anything else open, is put away)
     pressPutsAway: ({ chapter, at }) =>
       typeof pressedAway === 'boolean' ? pressedAway : pressedAway.place.chapter === chapter && pressedAway.place.at === at,
-    onPeople: (people) => useReader.setState({ people }),
+    // (told of none: switched off, or the book's characters change, and then they are looked for again)
+    onPeople: (people) => useReader.setState((s) => ({ people, peopleSought: !people && !!s.people && !!useAppStore.getState().settings.reader.whoIsThis, ...(people ? {} : { person: null }) })),
     // a link in the text went elsewhere in the book: the footer offers the way back
     onLinkJump: () => {
       recordJump()

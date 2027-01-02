@@ -22,7 +22,7 @@ const CARD_GAP = 8
 /** Whether the notes pane has the people: of a novel whose names are known, or one with words to take for names again. */
 export function useHasPeople(): boolean {
   const on = useAppStore((s) => !!s.settings.reader.whoIsThis)
-  return useReader((s) => s.people > 0 || (on && wordsNotNames(s.data.notNames).length > 0))
+  return useReader((s) => s.people > 0 || (on && (s.peopleSought || wordsNotNames(s.data.notNames).length > 0)))
 }
 
 interface Shown {
@@ -46,7 +46,8 @@ const mayBeBefore = (page: Relocation, other: Relocation): boolean =>
 function useMet(): { shown: Shown | null; ahead: boolean } {
   const [shown, setShown] = useState<Shown | null>(null)
   const ahead = useReader((s) => !!shown && !!s.relocation && mayBeBefore(s.relocation, shown.page))
-  const changes = useReader((s) => `${s.people} ${s.peopleChanges}`)
+  const people = useReader((s) => s.people)
+  const changes = useReader((s) => s.peopleChanges)
   /** the last question asked, and the one that waits for its turn */
   const asked = useRef(0)
   const waiting = useRef<object | null>(null)
@@ -67,7 +68,12 @@ function useMet(): { shown: Shown | null; ahead: boolean } {
     setTimeout(() => waiting.current === turn && requestIdleCallback(inTurn, { timeout: 500 }), ms)
   }, [])
 
-  useEffect(() => askIn(0), [changes, askIn])
+  useEffect(() => {
+    // (looked for again in the book's other characters: nobody is shown in those it had)
+    asked.current++
+    if (!people) setShown(null)
+  }, [people])
+  useEffect(() => askIn(0), [people, changes, askIn])
   useEffect(() => {
     let turnedAt = -REST
     return useReader.subscribe(({ relocation: page }, { relocation: was }) => {
