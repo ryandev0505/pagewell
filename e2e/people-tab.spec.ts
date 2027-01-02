@@ -1,16 +1,44 @@
 import { expect, Locator, Page, test } from '@playwright/test'
+import { mkdtempSync, writeFileSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
+import JSZip from 'jszip'
 import type { BookData } from '../src/shared/types'
-import { importFixtures, launchApp, Launched, openReader, selectWords } from './launch'
+import { blackPng, importFixtures, launchApp, Launched, openReader, selectWords } from './launch'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 // The people met so far in a novel, in the notes pane; the words the reader says are no names; and
 // the hint, once, that a name can be pressed.
 
+/** A novel with no more than six people, and a page that is a picture, in a file without a space, between its chapters. */
+const SIX = ['林若蘭', '陳大山', '許文清', '趙小滿', '王翠花', '李國強']
+async function sixPeople(): Promise<string> {
+  const lines = ['$說：「今天的天氣真好，我們出去走走。」', '$問道：「你昨天去了哪裡？」', '$笑著說：「沒有關係，明天再來。」', '「我不知道。」$低聲說。', '$站起來，看著窗外的雨，說道：「快回家吧。」']
+  const pages = (from: number): string => Array.from({ length: 70 }, (_, i) => `<p>${lines[i % lines.length].replace('$', SIX[(from + i * i) % SIX.length])}</p>`).join('\n')
+  const files: Record<string, string> = { c1: `<h2>第一章</h2>${pages(0)}`, picture: '<div><img src="p.png" alt=""/></div>', c2: `<h2>第二章</h2>${pages(1)}` }
+  const zip = new JSZip()
+  zip.file('mimetype', 'application/epub+zip', { compression: 'STORE' })
+  zip.file('META-INF/container.xml', '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="c.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
+  const ids = Object.keys(files)
+  zip.file(
+    'c.opf',
+    `<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="i"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="i">six</dc:identifier><dc:title>六個人</dc:title><dc:language>zh-TW</dc:language></metadata><manifest>${ids.map((id) => `<item id="${id}" href="${id}.xhtml" media-type="application/xhtml+xml"/>`).join('')}<item id="p" href="p.png" media-type="image/png"/><item id="nav" href="nav.xhtml" properties="nav" media-type="application/xhtml+xml"/></manifest><spine>${ids.map((id) => `<itemref idref="${id}"/>`).join('')}</spine></package>`
+  )
+  zip.file('nav.xhtml', '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><body><nav epub:type="toc"><ol><li><a href="c1.xhtml">第一章</a></li><li><a href="c2.xhtml">第二章</a></li></ol></nav></body></html>')
+  for (const [id, body] of Object.entries(files)) zip.file(`${id}.xhtml`, `<html xmlns="http://www.w3.org/1999/xhtml"><head><title></title></head><body>${body}</body></html>`)
+  zip.file('p.png', blackPng(60))
+  const path = join(mkdtempSync(join(tmpdir(), 'pagewell-six-')), 'six.epub')
+  writeFileSync(path, await zip.generateAsync({ type: 'nodebuffer' }))
+  return path
+}
+
 let ctx: Launched
 test.beforeAll(async () => {
   ctx = await launchApp()
   await importFixtures(ctx.library, ['xiyouji.epub', 'alice.epub'])
+  await ctx.library.evaluate((path) => window.folio.importFiles([path]), await sixPeople())
+  await expect.poll(() => ctx.library.evaluate(async () => (await window.folio.getLibrary()).books.map((b) => b.title))).toContain('六個人')
   await ctx.library.evaluate(() => window.folio.updateSettings({ peopleHinted: true }))
   await whoIsThis(true)
 })
@@ -20,7 +48,7 @@ const whoIsThis = (on: boolean): Promise<unknown> =>
   ctx.library.evaluate(async (whoIsThis) => window.folio.updateSettings({ reader: { ...(await window.folio.getLibrary()).settings.reader, whoIsThis } }), on)
 
 /** The people of the book open in a window; `data`: what is kept of the book is that, and no more. */
-async function open(title = '西遊記', data: Partial<BookData> | null = {}, people = true): Promise<Page> {
+async function open(title = '西遊記', data: Partial<BookData> | null = {}, people = 20): Promise<Page> {
   if (data) {
     await ctx.library.evaluate(
       async ({ title, data }) => {
@@ -34,7 +62,7 @@ async function open(title = '西遊記', data: Partial<BookData> | null = {}, pe
   }
   const page = await openReader(ctx.app, ctx.library, title)
   await page.waitForFunction(() => !!(window as any).__folioReader?.useReader.getState().relocation, null, { timeout: 60_000 })
-  if (people) await expect.poll(() => state(page, 'people'), { timeout: 60_000 }).toBeGreaterThan(20)
+  if (people) await expect.poll(() => state(page, 'people'), { timeout: 60_000 }).toBeGreaterThanOrEqual(people)
   return page
 }
 const state = <T = any>(page: Page, key: string): Promise<T> => page.evaluate((key) => (window as any).__folioReader.useReader.getState()[key], key)
@@ -68,6 +96,27 @@ async function goTo(page: Page, progress: number): Promise<void> {
   await page.evaluate(async (progress) => (window as any).__folioReader.getEngine().goToProgress(progress), progress)
   await expect.poll(async () => JSON.stringify(await names(page)) === JSON.stringify(await metHere(page)), { timeout: 15_000 }).toBe(true)
 }
+/** Shows the book in the other characters; `seen` has the tabs chosen from then on, on every frame, and whether somebody is listed. */
+const inSimplified = (page: Page, simplified: boolean): Promise<void> =>
+  page.evaluate((simplified) => {
+    const { useReader } = (window as any).__folioReader
+    const { data } = useReader.getState()
+    const seen = ((window as any).seen = new Set<string>())
+    const look = (): void => {
+      if ((window as any).seen !== seen) return
+      seen.add(`${document.querySelector('.notes-tabs [aria-selected="true"]')?.getAttribute('data-tab')}${document.querySelector('.people-list') ? '' : ', nobody'}`)
+      requestAnimationFrame(look)
+    }
+    look()
+    useReader.setState({ data: { ...data, chinese: { ...data.chinese, simplified } } })
+  }, simplified)
+/** Asks who somebody is, or any words, as from the page. */
+const askWho = (page: Page, name: string): Promise<void> =>
+  page.evaluate((name) => {
+    const { getEngine, useReader } = (window as any).__folioReader
+    const box = new DOMRect(700, 300, 40, 20)
+    useReader.setState({ person: { name, place: getEngine().endOfPage(), anchor: { rect: box, line: box, flow: 'horizontal' } } })
+  }, name)
 const metHere = (page: Page): Promise<string[]> =>
   page.evaluate(async () => {
     const engine = (window as any).__folioReader.getEngine()
@@ -194,6 +243,18 @@ test('a card opened on the page leads to the list, with them marked and in view'
   const [pane, box] = [await page.locator('.notes-scroll').boundingBox(), await row(page, main).boundingBox()]
   expect(box!.y).toBeGreaterThan(pane!.y)
   expect(box!.y + box!.height).toBeLessThan(pane!.y + pane!.height)
+  // pressed as soon as it is there, a row has its card, and keeps it as the page settles beside the pane
+  await page.evaluate(() => (window as any).__folioReader.useReader.setState({ notesOpen: false }))
+  await still(page)
+  await askWho(page, main)
+  await card(page).getByRole('button', { name: '出場過的人' }).click()
+  await rows(page).first().click()
+  await expect(card(page)).toBeVisible()
+  await still(page)
+  await expect(card(page)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await askWho(page, main)
+  await card(page).getByRole('button', { name: '出場過的人' }).click()
   // (with the mouse, the keys stay with the page)
   expect(await page.evaluate(() => !!document.activeElement?.closest('.notes-sidebar'))).toBe(false)
   // their card from here has no way to where it was opened, and the mark goes
@@ -221,6 +282,120 @@ test('a card opened on the page leads to the list, with them marked and in view'
   await expect(card(page).locator('.person-foot')).toContainText('只看此处之前的内容')
   expect(new Set(await fonts()).size).toBe(2)
   await ctx.library.evaluate(() => window.folio.updateSettings({ language: 'zh-TW' }))
+  await page.close()
+})
+
+test('a card opened from the list has its foot in the lowest window, and its text scrolls', async () => {
+  const page = await open()
+  await openTab(page)
+  await goTo(page, 0.4)
+  const url = page.url()
+  await ctx.app.evaluate(({ BrowserWindow }, url) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL() === url)!.setContentSize(560, 440), url)
+  await expect.poll(() => page.evaluate(() => innerHeight)).toBeLessThan(450)
+  await still(page)
+  let scrolled = 0
+  for (let n = 0; n < 5; n++) {
+    await rows(page).nth(n).click()
+    await expect(card(page)).toBeVisible()
+    const [foot, over] = await card(page).evaluate((el) => {
+      const body = el.querySelector('.person-body')!
+      return [innerHeight - el.querySelector('.person-foot')!.getBoundingClientRect().bottom, body.scrollHeight - body.clientHeight]
+    })
+    expect(foot).toBeGreaterThanOrEqual(0)
+    if (over > 0) scrolled++
+    await page.keyboard.press('Escape')
+    await page.evaluate(() => (window as any).__folioReader.useReader.setState({ person: null }))
+  }
+  expect(scrolled).toBeGreaterThan(0)
+  await page.close()
+})
+
+test('a novel of six people is one still with some taken out, and with all of them', async () => {
+  let page = await open('六個人', {}, 6)
+  await openTab(page)
+  await goTo(page, 1)
+  const all = await names(page)
+  expect([...all].sort()).toEqual([...SIX].sort())
+  /** Takes out the one who has the focus, with the keys. */
+  const takeOut = async (name: string): Promise<void> => {
+    await expect(row(page, name)).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(card(page).locator('h2')).toHaveText(name)
+    await card(page).getByRole('button', { name: '更多' }).focus()
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('Enter')
+    await expect(row(page, name)).toHaveCount(0)
+  }
+  await rows(page).first().focus()
+  await takeOut(all[0])
+  // (the next one in its place has the focus then)
+  await takeOut(all[1])
+  await page.close()
+  page = await open('六個人', null, 6)
+  await openTab(page)
+  await goTo(page, 1)
+  expect(await names(page)).toEqual(all.slice(2))
+  await rows(page).first().focus()
+  for (const name of all.slice(2)) await takeOut(name)
+  // with nobody left the tab stays, and the keys are at the way back
+  await expect(tab(page)).toHaveAttribute('aria-selected', 'true')
+  await expect(page.locator('.people-tab')).toContainText('還沒有人出場')
+  await expect(page.locator('.people-not li')).toHaveCount(6)
+  await expect(page.locator('.people-not button').first()).toBeFocused()
+  // the message's way back, with the keys, leads to their row
+  await page.locator('.toast').getByRole('button', { name: '復原' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(row(page, all[5])).toBeFocused()
+  for (const name of all.slice(0, 5)) await page.getByRole('button', { name: `恢復「${name}」為人名` }).click()
+  await expect.poll(() => names(page)).toEqual(all)
+  await page.close()
+})
+
+test('a page that is a picture has those met before it', async () => {
+  const page = await open('六個人', {}, 6)
+  await openTab(page)
+  await goTo(page, 1)
+  const [later, met] = await page.evaluate(async () => {
+    const engine = (window as any).__folioReader.getEngine()
+    const said = (list: any[]): string[] => list.map((m) => `${m.name}${m.times}`)
+    const both = [said(await engine.people.met(engine.endOfPage())), said(await engine.people.met({ chapter: 1, at: 0 }))]
+    await engine.goTo('picture.xhtml')
+    return both
+  })
+  expect(met.length).toBeGreaterThan(2)
+  expect(met).not.toEqual(later)
+  await expect.poll(async () => (await rows(page).allTextContents()).map((text) => text.replace(/\s/g, ''))).toEqual(met)
+  await page.close()
+})
+
+test('a row leads nowhere while the list is of a page further on', async () => {
+  const page = await open()
+  await openTab(page)
+  await goTo(page, 0.5)
+  await page.evaluate(() => {
+    const { getEngine, useReader } = (window as any).__folioReader
+    // (the answer for the page gone back to takes its time)
+    const { people } = getEngine()
+    const met = people.met
+    people.met = (until: unknown) => new Promise((done) => setTimeout(() => done(met.call(people, until)), 2500))
+    ;(window as any).opened = 0
+    useReader.subscribe((s: any) => s.person && (window as any).opened++)
+    void getEngine().goToProgress(0.1)
+  })
+  await expect(page.locator('.people-list.ahead')).toHaveCount(1)
+  await page.evaluate(() => document.querySelector<HTMLElement>('.people-list li button')!.click())
+  expect(await page.evaluate(() => (window as any).opened)).toBe(0)
+  await expect(rows(page).first()).toBeVisible()
+  await rows(page).first().click()
+  await expect(card(page)).toBeVisible()
+  // ...and only of somebody is there to say that the word is no name
+  await expect(card(page).getByRole('button', { name: '更多' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await askWho(page, '如何')
+  await expect(card(page).locator('h2')).toHaveText('如何')
+  await page.waitForTimeout(3000)
+  await expect(card(page).locator('.person-more')).toBeHidden()
   await page.close()
 })
 
@@ -263,11 +438,11 @@ test('a word said to be no name is none at once, in the list and on the page, an
   await goTo(page, 0.3)
   expect(await names(page)).not.toContain(word)
   // taken for a name again from the foot of the list, with the keys
-  const back = page.getByRole('button', { name: `把「${word}」恢復成人名` })
+  const back = page.getByRole('button', { name: `恢復「${word}」為人名` })
   await back.focus()
   await page.keyboard.press('Enter')
   await expect(row(page, word)).toHaveCount(1)
-  await expect(page.getByRole('button', { name: `把「${known[5]}」恢復成人名` })).toBeFocused()
+  await expect(page.getByRole('button', { name: `恢復「${known[5]}」為人名` })).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(page.locator('.people-not')).toHaveCount(0)
   await expect.poll(() => names(page)).toEqual(known)
@@ -292,20 +467,21 @@ test('a word said to be no name on another PC goes from here, and one shown in t
   await expect(row(page, word)).toHaveCount(0)
   await expect(page.locator('.people-not li')).toHaveText(new RegExp(word))
   // the same word in the other characters
-  await page.evaluate(() => {
-    const { useReader } = (window as any).__folioReader
-    const { data } = useReader.getState()
-    useReader.setState({ data: { ...data, chinese: { ...data.chinese, simplified: true } } })
-  })
+  await inSimplified(page, true)
   await expect.poll(() => names(page), { timeout: 60_000 }).toContain(another)
   expect(await names(page)).not.toContain(simplified)
-  await page.getByRole('button', { name: `把「${word}」恢復成人名` }).click()
+  expect(await page.evaluate(() => [...(window as any).seen].sort())).toEqual(['people', 'people, nobody'])
+  await page.getByRole('button', { name: `恢復「${word}」為人名` }).click()
   await expect(row(page, simplified)).toHaveCount(1)
+  // (and with no word under the list that the tab would stay for)
+  await inSimplified(page, false)
+  await expect.poll(() => names(page), { timeout: 60_000 }).toContain(word)
+  expect(await page.evaluate(() => [...(window as any).seen].sort())).toEqual(['people', 'people, nobody'])
   await page.close()
 })
 
 test('a book without people has its notes pane as it was, and so has every book with the switch off', async () => {
-  const alice = await open('Alice', {}, false)
+  const alice = await open('Alice', {}, 0)
   await alice.keyboard.press('Control+Shift+N')
   await expect(alice.locator('.notes-tabs [role="tab"]')).toHaveText(['畫線與筆記', '書籤'])
   await alice.close()
@@ -313,11 +489,15 @@ test('a book without people has its notes pane as it was, and so has every book 
   const page = await open()
   await openTab(page)
   await expect(tab(page)).toHaveAttribute('aria-selected', 'true')
+  await goTo(page, 0.3)
+  await rows(page).first().click()
+  await expect(page.locator('.popover.person')).toBeVisible()
   const settings = ctx.library.locator('.settings-page')
   await ctx.library.evaluate(() => window.folio.openSettings())
   const card = settings.locator('.settings-card', { hasText: '點人名看這是誰' })
   await expect(card.getByRole('switch')).toBeChecked()
   await card.getByRole('switch').click()
+  await expect(page.locator('.popover.person')).toHaveCount(0)
   // (the tab goes, and the notes are there in its place)
   await expect(page.locator('.notes-tabs [role="tab"]')).toHaveText(['畫線與筆記', '書籤'])
   await expect(page.locator('.notes-tabs [data-tab="notes"]')).toHaveAttribute('aria-selected', 'true')
