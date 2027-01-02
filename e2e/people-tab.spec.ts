@@ -4,7 +4,7 @@ import { importFixtures, launchApp, Launched, openReader } from './launch'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-// The people met so far in a novel, in the notes pane.
+// The people met so far in a novel, in the notes pane, and the words the reader says are no names.
 
 let ctx: Launched
 test.beforeAll(async () => {
@@ -23,7 +23,9 @@ async function open(title = '西遊記', data: Partial<BookData> | null = {}, pe
     await ctx.library.evaluate(
       async ({ title, data }) => {
         const { id } = (await window.folio.getLibrary()).books.find((b) => b.title.includes(title))!
-        await window.folio.saveBookData(id, { location: undefined, progress: 0, chinese: { asked: true }, ...data })
+        const { notNames } = await window.folio.getBookData(id)
+        const back = Object.fromEntries(Object.keys(notNames ?? {}).map((name) => [name, { at: 1, out: true as const }]))
+        await window.folio.saveBookData(id, { location: undefined, progress: 0, chinese: { asked: true }, notNames: back, ...data })
       },
       { title, data }
     )
@@ -34,9 +36,11 @@ async function open(title = '西遊記', data: Partial<BookData> | null = {}, pe
   return page
 }
 const state = <T = any>(page: Page, key: string): Promise<T> => page.evaluate((key) => (window as any).__folioReader.useReader.getState()[key], key)
+const dataOf = (page: Page): Promise<BookData> => page.evaluate(() => window.folio.getBookData((window as any).__folioReader.useReader.getState().bookId))
 
 const tab = (page: Page): Locator => page.locator('.notes-tabs [data-tab="people"]')
 const rows = (page: Page): Locator => page.locator('.people-list:not(.ahead) li button')
+const row = (page: Page, name: string): Locator => page.locator(`.people-list:not(.ahead) li button[data-name="${name}"]`)
 const names = (page: Page): Promise<string[]> => rows(page).locator('.people-name').allTextContents()
 const card = (page: Page): Locator => page.locator('.popover.person')
 async function openTab(page: Page): Promise<void> {
@@ -159,6 +163,85 @@ test('goes by the keys alone, and Enter opens a card that gives the focus back',
   await page.keyboard.press('ArrowRight')
   await expect(card(page)).toHaveCount(0)
   await expect.poll(async () => (await state(page, 'relocation')).location).not.toBe(place.location)
+  await page.close()
+})
+
+test('a word said to be no name is none at once, in the list and on the page, and stays so', async () => {
+  let page = await open()
+  await openTab(page)
+  await goTo(page, 0.3)
+  const known = await names(page)
+  const word = known[3]
+  const onPages = (): Promise<boolean> =>
+    page.evaluate(async (word) => {
+      const { people } = (window as any).__folioReader.getEngine()
+      for (let i = 0; i < 12; i++) if ((await people.mentions(i)).some((m: any) => m.name === word)) return true
+      return false
+    }, word)
+  expect(await onPages()).toBe(true)
+  const say = async (word: string): Promise<void> => {
+    await row(page, word).click()
+    await card(page).getByRole('button', { name: '這不是人名' }).click()
+    await expect(card(page)).toHaveCount(0)
+    await expect(row(page, word)).toHaveCount(0)
+  }
+  await say(word)
+  expect(await onPages()).toBe(false)
+  await expect(page.locator('.people-not li')).toHaveText(new RegExp(word))
+  // the message's way back
+  await expect(page.locator('.toast')).toContainText(`「${word}」不再當作人名`)
+  await page.locator('.toast').getByRole('button', { name: '復原' }).click()
+  await expect(row(page, word)).toHaveCount(1)
+  await expect(page.locator('.people-not')).toHaveCount(0)
+  expect(await onPages()).toBe(true)
+  // said of two, kept with the book, and none when it is opened again
+  await say(word)
+  await say(known[5])
+  await expect.poll(async () => Object.entries((await dataOf(page)).notNames ?? {}).filter(([, { out }]) => !out).map(([name]) => name).sort()).toEqual([word, known[5]].sort())
+  await page.close()
+  page = await open('西遊記', null)
+  await openTab(page)
+  await goTo(page, 0.3)
+  expect(await names(page)).not.toContain(word)
+  // taken for a name again from the foot of the list, with the keys
+  const back = page.getByRole('button', { name: `把「${word}」恢復成人名` })
+  await back.focus()
+  await page.keyboard.press('Enter')
+  await expect(row(page, word)).toHaveCount(1)
+  await expect(page.getByRole('button', { name: `把「${known[5]}」恢復成人名` })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.people-not')).toHaveCount(0)
+  await expect.poll(() => names(page)).toEqual(known)
+  await page.close()
+})
+
+test('a word said to be no name on another PC goes from here, and one shown in the other characters too', async () => {
+  const page = await open()
+  await openTab(page)
+  await goTo(page, 0.3)
+  // (names of the book that Simplified characters write otherwise, those that are found)
+  const known = await names(page)
+  const [[word, simplified], [, another]] = [['劉洪', '刘洪'], ['如來', '如来'], ['大聖', '大圣'], ['魏徵', '魏征'], ['齊天', '齐天']].filter(([name]) => known.includes(name))
+  // (as the library tells of a file another PC has changed)
+  const data = await dataOf(page)
+  await ctx.app.evaluate(
+    ({ BrowserWindow }, { id, data }) => {
+      for (const w of BrowserWindow.getAllWindows()) w.webContents.send('event:bookdata-changed', id, data)
+    },
+    { id: await state<string>(page, 'bookId'), data: { ...data, notNames: { ...data.notNames, [word]: { at: Date.now() + 5 } } } }
+  )
+  await expect(row(page, word)).toHaveCount(0)
+  await expect(page.locator('.people-not li')).toHaveText(new RegExp(word))
+  // the same word in the other characters
+  await page.evaluate(() => {
+    const { useReader } = (window as any).__folioReader
+    const { data } = useReader.getState()
+    useReader.setState({ data: { ...data, chinese: { ...data.chinese, simplified: true } } })
+  })
+  await expect.poll(() => names(page), { timeout: 60_000 }).toContain(another)
+  expect(await names(page)).not.toContain(simplified)
+  await page.getByRole('button', { name: `把「${word}」恢復成人名` }).click()
+  await expect(row(page, simplified)).toHaveCount(1)
   await page.close()
 })
 
