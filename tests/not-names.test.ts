@@ -108,6 +108,16 @@ describe('in a library two PCs share', () => {
     expect(names(here)).toEqual(['大家'])
   })
 
+  it('a file with anything else in their place gives a window those of the right shape, and none where there are none', () => {
+    const was = JSON.parse(readFileSync(dataFile(), 'utf8'))
+    const read = (notNames: unknown): unknown => {
+      writeFileSync(dataFile(), JSON.stringify({ ...was, notNames }))
+      return new LibraryStore(folder, 'en').getBookData(id).notNames
+    }
+    expect(read({ 長老: { at: 5, out: 'yes' }, 大家: 7, [' ']: { at: 5 } })).toEqual({ 長老: { at: 5 } })
+    for (const odd of ['長老', 7, null, ['長老'], { 長老: 1 }]) expect(read(odd)).toBeUndefined()
+  })
+
   it('what each says as the other’s save waits is kept of both', () => {
     const there = new LibraryStore(folder, 'en')
     there.getBookData(id)
