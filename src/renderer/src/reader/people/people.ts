@@ -1,7 +1,7 @@
 // Who is who in a Chinese novel, in its own words and from its own text, up to a place and no
 // further. Pure: no page, no Worker.
 
-import { DOUBLE, findNames, SURNAMES } from './names'
+import { familyOf, findNames, plain } from './names'
 import type { Card, Mention, Met, Place, Quote, SectionText } from './types'
 
 /** Two names the text says are one person's (劉備，字玄德), known from the end of those words on. */
@@ -285,8 +285,8 @@ function firstFrom(mentions: Mention[], at: number): number {
 
 /** 湘云 of 史湘云. */
 function givenName(name: string): string {
-  const rest = DOUBLE.some((double) => name.startsWith(double)) ? name.slice(2) : SURNAMES.includes(name[0]) ? name.slice(1) : ''
-  return rest.length >= 2 ? rest : ''
+  const given = name.slice(familyOf(plain(name)).length)
+  return given.length > 1 && given !== name ? given : ''
 }
 
 /** How much of the start of a line is a heading; `whole`: the line doesn't go on. */
