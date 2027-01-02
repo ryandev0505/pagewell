@@ -35,6 +35,11 @@ export class Passages {
    * rather a scene that is about them. What is told later tells less: the reader met them before.
    */
   telling(named: Mention[], until: Place, own: ReadonlySet<string>): Passage[] {
+    if (named.length <= A_FEW + 1) {
+      const all = this.all(named, until, own)
+      // (four, where they take no more room than three may)
+      return all.length > 3 && all.reduce((sum, { from, to }) => sum + to - from, 0) > 6 * A_SCENE ? all.slice(0, 3) : all
+    }
     // (not every one of thousands: the first of them, and some of all the others)
     const looked = named.length <= MOST_LOOKED_AT ? named : [...named.slice(0, MOST_LOOKED_AT / 2), ...Array.from({ length: MOST_LOOKED_AT / 2 }, (_, i) => named[Math.floor(MOST_LOOKED_AT / 2 + (i * (named.length - MOST_LOOKED_AT / 2)) / (MOST_LOOKED_AT / 2))])]
     const passages = looked.map((m) => this.passage(m, until, own))
@@ -89,7 +94,7 @@ export class Passages {
   }
 
   /** Of somebody named a few times only, all that is told, with enough around each to bring the scene back. */
-  all(named: Mention[], until: Place, own: ReadonlySet<string>): Passage[] {
+  private all(named: Mention[], until: Place, own: ReadonlySet<string>): Passage[] {
     const all: Passage[] = []
     for (const m of named) {
       const before = all.at(-1)?.of.chapter === m.chapter ? all.at(-1) : undefined
@@ -318,8 +323,8 @@ export class Passages {
   }
 }
 
-/** somebody named as often as this, or less: the card has all of it */
-export const A_FEW = 3
+/** somebody named as often as this, or less: the card has all of it, and once more if that is short */
+const A_FEW = 3
 /** ...and as often as this: there is little to choose from */
 const FEW_TIMES = 10
 /** ...with so many letters around each at least, where there are any, and twice as many at most */

@@ -54,7 +54,7 @@ describe('the sentence that tells who somebody is', () => {
     expect(both('杜若', ['沈舟'], '杜若在巷口看見一個男人。他是個很高的軍官。', '杜若賣了田，帶著兩個弟弟進城去開藥鋪。', '杜若笑了。', '杜若笑了。')[0]).toContain('賣了田')
     expect(both('杜若', ['沈舟'], '杜若走出來。他看見沈舟。他是個很高的軍官。', '杜若賣了田，帶著兩個弟弟進城去開藥鋪。', '杜若笑了。', '杜若笑了。')[0]).toContain('賣了田')
     const two = '他沒有兒子，只有一個女兒，就是杜若。\n杜若三十七八了還沒有出嫁。她長得虎頭虎腦，幫助父親辦事是一把好手。'
-    expect(both('杜若', [], '馬車走遠了。' + two, '杜若笑了。', '杜若笑了。')[0]).toBe(two.replace('\n', ''))
+    expect(both('杜若', [], '馬車走遠了。' + two, '杜若笑了。', '杜若笑了。', '杜若笑了。')[0]).toBe(two.replace('\n', ''))
   })
 
   it('is no place they are only thought of at', () => {
@@ -140,6 +140,19 @@ describe('what a card tells of somebody', () => {
     const late = '杜若送來一封信。' + SNOW
     expect(cardOf(...PAGES.map((page) => page + SNOW), late).last).toBe('杜若送來一封信。')
     expect(cardOf(...PAGES.slice(0, 4).map((page) => page + SNOW)).last).toBeUndefined()
+    // (and not what it has already, where a chapter is in the book twice)
+    const again = cardOf(...[0, 1, 3].map((i) => PAGES[i] + '\n杜若笑了。杜若笑了。' + SNOW), ...Array.from({ length: 9 }, () => '杜若笑了。' + SNOW), PAGES[1] + '\n杜若送來一封信。' + SNOW)
+    expect(again.told.join()).toContain('連夜進山')
+    expect(again.last).toBe('杜若送來一封信。')
+  })
+
+  it('is all four of somebody named four times, or three where they are long', () => {
+    const pages = PAGES.slice(0, 4)
+    expect(cardOf(...pages).told).toHaveLength(4)
+    const { told, last } = cardOf(...pages.map((page) => page + '河水漲了三尺，擺渡的人都回家去了，岸上一個人也沒有，' + '只聽見風聲，'.repeat(9) + '天慢慢地黑了。'))
+    expect(told).toHaveLength(3)
+    expect(told.join()).not.toContain('許久不見')
+    expect(last).toBeUndefined()
   })
 
   it('is rather little than nothing of somebody met a few times, and never a call', () => {
@@ -374,9 +387,9 @@ describe('a place in the book', () => {
 
   it('has the last time somebody was met before the page it is on', () => {
     const page = '天黑了，雨下個不停。'.repeat(39)
-    const sections = story('林凡是蘇家的管家。', '林凡賣了三畝田，替蘇雪還了債。', '林凡背著藥箱，連夜進山去救人。', '林凡送來一封信。', `${page}林凡打開了門。`)
+    const sections = story('林凡是蘇家的管家。', '林凡笑了。', '林凡賣了三畝田，替蘇雪還了債。', '林凡背著藥箱，連夜進山去救人。', '林凡送來一封信。', `${page}林凡打開了門。`)
     expect(people(sections).card('林凡', end(sections)).last!.text).toBe('林凡送來一封信。')
-    expect(people(sections).card('林凡', { chapter: 4, at: 0 }).last!.text).toBe('林凡送來一封信。')
+    expect(people(sections).card('林凡', { chapter: 5, at: 0 }).last!.text).toBe('林凡送來一封信。')
   })
 })
 
@@ -516,7 +529,7 @@ describe('the classics', () => {
       for (const { name } of people.met(until).slice(0, 80)) {
         const card = people.card(name, until)
         expect(card.told.length).toBeGreaterThan(0)
-        expect(card.told.length).toBeLessThan(4)
+        expect(card.told.length).toBeLessThan(card.times === 4 ? 5 : 4)
         for (const quote of [...card.told, ...(card.last ? [card.last] : []), ...people.places(name, until, 0, 5)]) {
           const { text, name: where, place } = quote
           const written = sections[place.chapter].text
