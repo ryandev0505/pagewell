@@ -43,6 +43,8 @@ describe('the people of a novel', () => {
     expect(dream).toEqual(expect.arrayContaining(['寶玉', '黛玉', '襲人', '平儿', '劉姥姥', '鳳姐', '賈母', '史湘云', '賈蓉', '周瑞家的']))
     const west = [...findNames((await xiyouji()).map(({ text }) => text)).keys()]
     expect(west).toEqual(expect.arrayContaining(['行者', '八戒', '唐僧', '沙僧', '三藏', '玉帝']))
+    // (things of its verses: 龍吟虎嘯，鶴舞猿啼)
+    for (const word of ['龍吟', '白鹿', '伏虎', '孔雀屏']) expect(west).not.toContain(word)
     for (const names of [dream, west]) for (const word of [...NOBODY, '太太', '老爺', '和尚', '師父', '國王', '一面', '如今']) expect(names).not.toContain(word)
   })
 
