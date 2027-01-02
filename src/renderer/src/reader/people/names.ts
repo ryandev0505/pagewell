@@ -253,6 +253,8 @@ export function isCommon(word: string): boolean {
   // 阿叔, 彭府上, 虞兩家, 卞幾家
   if ((word.length === 2 && word[0] === '阿' && KIN_ONE.includes(word[1])) || (word.length > 2 && /府上$|[两几]家$|[二三两]公$|^本|^[魏吴蜀汉晋秦](?:兵|军(?!师))/.test(word))) return true
   if (word.length > 2 && TOGETHER.test(word)) return true
+  // 守夜人, 革命者, 檢票員
+  if (word.length > 2 && /[人者员]$/.test(word) && !familyOf(word) && !titleOf(word)) return true
   if (word.length > 2 && /^[老小大二三四五六七八九十众诸群各男女新旧假贼]/.test(word) && COMMON.has(word.slice(1))) return true
   if (/[们等辈贼]$|[二三两吴魏蜀汉]人$|^多[官人]/.test(word) || /^[众群]|^诸[^葛]/.test(word)) return true
   // 白衣少年, 黑袍老者
