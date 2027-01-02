@@ -1,11 +1,13 @@
 import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { scriptLang } from '@shared/language'
+import { wordsNotNames } from '@shared/not-names'
+import { focusFirst } from '../components/dialog-focus'
 import { IconPerson } from '../components/Icons'
-import { useT } from '../lib/app-store'
+import { useAppStore, useT } from '../lib/app-store'
 import type { Relocation } from './engine/types'
 import { peopleHere } from './people/shown'
 import type { Met, Place } from './people/types'
-import { getEngine, usePageScript, useReader } from './reader-store'
+import { getEngine, sayNotName, usePageScript, useReader } from './reader-store'
 import { BOOK_FONT, fontCss } from './themes'
 
 /** Pages turned one after another are left to themselves; the list follows this much later, in ms. */
@@ -14,8 +16,11 @@ const REST = 120
 /** Between the pane and a card beside it, in px. */
 const CARD_GAP = 8
 
-/** Whether the notes pane has the people: of a novel whose names are known. */
-export const useHasPeople = (): boolean => useReader((s) => s.people > 0)
+/** Whether the notes pane has the people: of a novel whose names are known, or one with words to take for names again. */
+export function useHasPeople(): boolean {
+  const on = useAppStore((s) => !!s.settings.reader.whoIsThis)
+  return useReader((s) => s.people > 0 || (on && wordsNotNames(s.data.notNames).length > 0))
+}
 
 interface Shown {
   met: Met[]
@@ -38,7 +43,7 @@ const mayBeBefore = (page: Relocation, other: Relocation): boolean =>
 function useMet(): { shown: Shown | null; ahead: boolean } {
   const [shown, setShown] = useState<Shown | null>(null)
   const ahead = useReader((s) => !!shown && !!s.relocation && mayBeBefore(s.relocation, shown.page))
-  const people = useReader((s) => s.people)
+  const changes = useReader((s) => `${s.people} ${s.peopleChanges}`)
   /** the last question asked, and the one that waits for its turn */
   const asked = useRef(0)
   const waiting = useRef<object | null>(null)
@@ -59,7 +64,7 @@ function useMet(): { shown: Shown | null; ahead: boolean } {
     setTimeout(() => waiting.current === turn && requestIdleCallback(inTurn, { timeout: 500 }), ms)
   }, [])
 
-  useEffect(() => askIn(0), [people, askIn])
+  useEffect(() => askIn(0), [changes, askIn])
   useEffect(() => {
     let turnedAt = -REST
     return useReader.subscribe(({ relocation: page }, { relocation: was }) => {
@@ -151,7 +156,7 @@ const People = memo(function People({ met, until, page }: Shown): React.JSX.Elem
   const here = met.some(({ name }) => name === at) ? at : met[0].name
   const last = met.length - 1
 
-  // (a row that goes, a page back, takes the focus with it: the one in its place has it then)
+  // (a row taken out of the list takes the focus with it: the one in its place has it then)
   const rows = (): HTMLElement[] => [...(list.current?.querySelectorAll('button') ?? [])]
   const focused = list.current?.contains(document.activeElement) ? rows().indexOf(document.activeElement as HTMLElement) : -1
   useLayoutEffect(() => {
@@ -189,7 +194,39 @@ const People = memo(function People({ met, until, page }: Shown): React.JSX.Elem
   )
 })
 
-/** 「人物」 in the notes pane: those met up to the page in view, the most mentioned first. */
+/** The words the reader has said are no names, the one said last first, each with a way back. */
+function NotNames(): React.JSX.Element | null {
+  const t = useT()
+  const lang = scriptLang(usePageScript())
+  const words = wordsNotNames(useReader((s) => s.data.notNames))
+  if (!words.length) return null
+  const putBack = (word: string, button: HTMLElement): void => {
+    // (the keys go on from the next one, or from the list)
+    if (document.activeElement === button) {
+      const row = button.closest('li')!
+      const beside = [row.nextElementSibling, row.previousElementSibling].map((li) => li?.querySelector('button'))
+      focusFirst(...beside, document.querySelector('.people-list [tabindex="0"]'))
+    }
+    sayNotName(word, true)
+  }
+  return (
+    <section className="people-not">
+      <h3>{t('notNames')}</h3>
+      <ul>
+        {words.map((word) => (
+          <li key={word}>
+            <span lang={lang}>{word}</span>
+            <button className="btn subtle" aria-label={t('isANameLabel', { name: word })} onClick={(e) => putBack(word, e.currentTarget)}>
+              {t('isAName')}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+/** 「人物」 in the notes pane: those met up to the page in view, the most mentioned first, and the words that are no names. */
 export function PeopleTab(): React.JSX.Element {
   const t = useT()
   const script = usePageScript()
@@ -211,6 +248,7 @@ export function PeopleTab(): React.JSX.Element {
           <span>{t('nobodyYetHint')}</span>
         </div>
       )}
+      <NotNames />
     </div>
   )
 }

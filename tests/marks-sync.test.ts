@@ -4,6 +4,7 @@ import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LibraryStore } from '../src/main/library-store'
 import type { MarkAnchors } from '../src/shared/anchors'
+import { wordsNotNames } from '../src/shared/not-names'
 import type { Annotation, BookData, Bookmark } from '../src/shared/types'
 import type { Placed, PlaceRequest, ReaderEngine } from '../src/renderer/src/reader/engine/types'
 
@@ -111,6 +112,20 @@ describe('where highlights are, saved while the other PC’s list comes in', () 
     mainHasItsTurn()
     expect(mine.getBookData(id).annotations).toEqual(inWindow().annotations)
     expect(inWindow().annotations.every((a) => a.quote)).toBe(true)
+  })
+
+  it('keeps a word said here to be no name, and those said there', () => {
+    open(structuredClone(mine.getBookData(id)))
+    reader.sayNotName('長老')
+    theirs.saveBookData(id, { notNames: { 大家: { at: Date.now() }, 三人: { at: Date.now() } } })
+    reader.takeMarks(theirFileComes()!)
+    const said = (data: BookData): string[] => wordsNotNames(data.notNames).sort()
+    expect(said(inWindow())).toEqual(['三人', '大家', '長老'])
+    reader.sayNotName('大家', true)
+    mainHasItsTurn()
+    mine.flushAll()
+    expect(said(inWindow())).toEqual(['三人', '長老'])
+    expect(said(onDisk())).toEqual(['三人', '長老'])
   })
 
   it('leaves a highlight the other PC has found elsewhere meanwhile where that found it', async () => {
