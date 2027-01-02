@@ -2879,6 +2879,7 @@ export class EpubEngine implements ReaderEngine {
         await this.contentsKnown.catch(() => undefined)
         return this.flatToc.filter((entry) => entry.spineIndex >= 0).map(({ item, spineIndex }): Listed => ({ label: item.label, target: item.target, level: item.level, spineIndex }))
       },
+      title: () => this.shownText(this.metadata.title ?? ''),
       sample: () => this.sampleText(),
       read: (section) => this.asShown(section),
       hiding: (section, doc) => unseen.of(doc, section.url),

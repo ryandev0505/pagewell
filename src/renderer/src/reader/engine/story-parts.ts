@@ -243,15 +243,22 @@ function typical(chapters: Reading[]): Reading {
   return { letters, speech: middle(long.map(({ speech }) => speech)), me: middle(long.map(({ me }) => me)), books: middle(long.map(({ books }) => books)) }
 }
 
-/** What of each file isn't of the story. */
-export function sortedOut(files: ReadFile[]): SectionText[] {
+/** What of each file isn't of the story; `listed`: the contents, and `title`: the book's own, as it is shown. */
+export function sortedOut(files: ReadFile[], listed: Listed[], title: string): SectionText[] {
   const parts = partsOf(files)
   number(parts)
+  const name = letters(title.slice(0, 200))
+  /** whether a title is only the book's: 風雪夜歸人（精校版） */
+  const isName = (title: string): boolean => {
+    const words = letters(title.slice(0, 200))
+    return words === name || (words.length > 1 && name.length > 1 && (words.includes(name) || name.includes(words)))
+  }
+  const isNamed = (part: Part): boolean => part.titles.some((title) => !isName(title))
   const isRound = (part: Part): boolean => part.titles.some((title) => kindOfTitle(title) === 'other')
-  const hasContents = parts.filter((part) => part.listed).length > 1
-  const hasNames = parts.some((part) => part.titles.length && !isRound(part))
+  const hasContents = listed.filter(({ label }) => !isName(label) && kindOfTitle(label) === 'story').length > 1
+  const hasNames = parts.some((part) => isNamed(part) && !isRound(part))
   /** whether it stands where the chapters of the book do: in the contents, or under a heading, or in a file of its own */
-  const hasPlace = (part: Part): boolean => (hasContents ? part.listed : !hasNames || part.titles.length > 0)
+  const hasPlace = (part: Part): boolean => (hasContents ? part.listed : !hasNames || isNamed(part))
 
   /** where a part ends with all that stands under lower headings in it */
   const endOf = (i: number): number => {
@@ -267,7 +274,7 @@ export function sortedOut(files: ReadFile[]): SectionText[] {
   }
 
   // (the pieces of a text that has no chapters are none)
-  const isPiece = (part: Part): boolean => part.listed && !part.titles.length
+  const isPiece = (part: Part): boolean => part.listed && !isNamed(part)
   const long = [...parts.keys()].filter((i) => hasPlace(parts[i]) && !isRound(parts[i]) && (hasNames || !isPiece(parts[i])) && endOf(i) - parts[i].text >= SHORT)
   const counted = long.filter((i) => parts[i].numbered)
   const isNumbered = counted.length > 0 && counted.length * 2 >= long.length
@@ -275,8 +282,12 @@ export function sortedOut(files: ReadFile[]): SectionText[] {
   const many = Math.min(SAMPLE, chapters.length)
   const book = typical(Array.from({ length: many }, (_, k) => readingOf(chapters[Math.floor((k * chapters.length) / many)])))
 
+  /** whether a line at its top says that a part is no story: 文案：… */
+  const saysRound = ({ file, text, to }: Part): boolean => files[file].lines.some(({ from, says }) => says === 'round' && from >= text && from < Math.min(to, text + NEAR))
   /** whether a part reads as the book does */
   const reads = (i: number): boolean => {
+    // (the blurb of a novel from the web is often a little scene, and has no title, or the book's)
+    if (!isNamed(parts[i]) && (isNumbered || saysRound(parts[i]))) return false
     const { letters, speech, me, books } = readingOf(i)
     if (books > 3 + 2 * book.books || me > 8 + 3 * book.me) return false
     return parts[i].titles.some((title) => PROLOGUE.test(title)) ? speech > 0.1 * book.speech : letters >= Math.max(SHORT, book.letters / 4) && speech >= 0.4 * book.speech
@@ -315,7 +326,7 @@ export function sortedOut(files: ReadFile[]): SectionText[] {
     let done = 0
     let here = 0
     // (a text without chapters may begin with its blurb, and nothing says so)
-    if (start && (chapters.length < 2 || !start.titles.length) && !start.numbered) cuts.push([start.text, untilSpeech(text, start.text, start.to, lines)])
+    if (start && (chapters.length < 2 || !isNamed(start)) && !start.numbered) cuts.push([start.text, untilSpeech(text, start.text, start.to, lines)])
     for (const { from, to, says } of lines) {
       if (from < done) continue
       done = to

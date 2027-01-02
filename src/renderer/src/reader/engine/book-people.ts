@@ -48,6 +48,8 @@ export interface PeopleHost {
   sections(): Section[]
   /** the contents once they are all known, in reading order */
   contents(): Promise<Listed[]>
+  /** the book's title, as it is shown */
+  title(): string
   /** the opening text of the book */
   sample(): Promise<string>
   /** a chapter in a document of its own, its text as the page shows it */
@@ -234,7 +236,7 @@ export class BookPeople {
       files.push({ text: plain.text, apart: plain.headings, ...signsOf(plain), entries, said: kindOfFile(doc), linear: !!file.linear })
     }
     this.parts = files.map(({ entries }) => [...entries].sort((a, b) => a.at - b.at))
-    return sortedOut(files)
+    return sortedOut(files, listed, this.book.title())
   }
 
   /** Where in a file's text an entry of the contents is, the `nth` in it. */

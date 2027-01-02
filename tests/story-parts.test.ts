@@ -1,7 +1,7 @@
 import { DOMParser } from '@xmldom/xmldom'
 import { describe, expect, it } from 'vitest'
 import { plainText } from '../src/renderer/src/reader/engine/plain-text'
-import { type ReadFile, signsOf, sortedOut, startsAt } from '../src/renderer/src/reader/engine/story-parts'
+import { type Entry, type ReadFile, signsOf, sortedOut, startsAt } from '../src/renderer/src/reader/engine/story-parts'
 import { FRONTS, inParagraphs, PROLOGUES, told } from './story-fronts'
 import { workSince } from './work'
 
@@ -20,7 +20,7 @@ function storyOf(files: string[], toc: Toc, says: Partial<Pick<ReadFile, 'said' 
     const entries = listed.filter((entry) => entry.spineIndex === index).map((entry) => ({ entry, at: 0, starts: startsAt(plain, entry.label) }))
     return { text: plain.text, apart: plain.headings, ...signsOf(plain), entries: entries.sort((a, b) => a.starts - b.starts), linear: true, ...says[index] }
   })
-  return sortedOut(read).map(({ text, kind, headings }) => {
+  return sortedOut(read, listed, TITLE).map(({ text, kind, headings }) => {
     if (kind === 'other') return ''
     let left = ''
     let at = 0
@@ -100,6 +100,32 @@ describe('what stands before the first chapter', () => {
         expect(bookWith(talk(0), label, names)[0], label).toBe('')
       }
     }
+  })
+
+  it('is no story with no title of its own, though it reads as the story does, when the first chapter has a number', () => {
+    for (const label of [undefined, TITLE, `${TITLE}（精校版）`, `【全集】${TITLE}`, `${TITLE} 某人著`]) {
+      for (const front of label ? [talk(0), `<h1>${label}</h1>${talk(0)}`] : [talk(0)]) {
+        const left = bookWith(front, label, NUMBERED)
+        expect(left[0], label).toBe('')
+        tellsNothing(`${label}`, left, ALL)
+      }
+    }
+    tellsNothing('in one file', storyOf([TELLS + talk(0) + chapter('第一章 風', 1) + chapter('第二章 雨', 2)], []), [1, 2])
+    // (and so has the title page of the next book)
+    const next = storyOf([chapter('第一章 風', 1), chapter('第二章 雨', 2), `<h1>${TITLE} 續集</h1>${talk(0)}`, chapter('第一章 雪', 3)], [['第一章 風', 0], ['第二章 雨', 1], [`${TITLE} 續集`, 2], ['第一章 雪', 3]])
+    expect(next[2]).toBe('')
+    // (where no chapter has a number it may be the first of them)
+    expect(has(bookWith(talk(0), undefined, NAMED)[0], 0)).toBe(true)
+    expect(has(bookWith(talk(0), '緣起', NUMBERED)[0], 0)).toBe(true)
+  })
+
+  it('is no story with no title of its own, under a line that says what it is', () => {
+    for (const line of ['文案：', '內容簡介', '【人物表】']) for (const label of [undefined, TITLE]) expect(bookWith(p('某人 著', line) + talk(0), label, NAMED)[0], `${line} ${label}`).toBe('')
+  })
+
+  it('is told by the headings, when the contents name only the book and what stands round it', () => {
+    const files = [`<h1>${TITLE}</h1>${p('某人 著')}`, `<h2>版權頁</h2>${p('某某出版社')}`, ...NAMED.map((name, i) => chapter(name, i + 1))]
+    tellsNothing('the title and the copyright', storyOf(files, [[TITLE, 0], ['版權頁', 1]]), ALL)
   })
 
   it('is no story in a book half of whose chapters are short, with nobody who speaks', () => {
@@ -248,12 +274,12 @@ describe('what a line of a book says is no story', () => {
 describe('the parts of a book', () => {
   it('are told in time, however the book is made', () => {
     const many = (markup: string, n = 20_000): string => markup.repeat(n)
-    const books = ['<p>內容簡介：</p>', '<p>PS：好</p>', '<h2>第一章 風</h2>', '<h1>一</h1><h2>二</h2><h3>三</h3>', '<p>簡介</p><p>雨</p>', '<p>主角：她</p>', '<h2>雨</h2><p>「</p>', `<p>${'一'.repeat(40)}</p>`, `<h3>${'第一'.repeat(20)}</h3>`].map((markup) => plainOf(many(markup)))
+    const books = ['<p>內容簡介：</p>', '<p>PS：好</p>', '<h2>第一章 風</h2>', '<h1>一</h1><h2>二</h2><h3>三</h3>', '<p>簡介</p><p>雨</p>', '<p>主角：她</p>', '<h2>雨</h2><p>「</p>', `<p>${'一'.repeat(40)}</p>`, `<h3>${'第一'.repeat(20)}</h3>`, `<h2>${TITLE}</h2><p>文案：</p>`].map((markup) => plainOf(many(markup)))
     for (const plain of books) {
-      const entries = Array.from({ length: 5000 }, (_, i) => ({ entry: { label: `第${i}章`, target: '', level: i % 3, spineIndex: 0 }, at: i, starts: i }))
-      for (const listed of [[], entries]) {
+      const entriesOf = (label: (i: number) => string): Entry[] => Array.from({ length: 5000 }, (_, i) => ({ entry: { label: label(i), target: '', level: i % 3, spineIndex: 0 }, at: i, starts: i }))
+      for (const listed of [[], entriesOf((i) => `第${i}章`), entriesOf(() => TITLE)]) {
         const began = process.cpuUsage()
-        sortedOut([{ text: plain.text, apart: plain.headings, ...signsOf(plain), entries: listed, linear: true }])
+        sortedOut([{ text: plain.text, apart: plain.headings, ...signsOf(plain), entries: listed, linear: true }], listed.map(({ entry }) => entry), TITLE)
         expect(workSince(began), plain.text.slice(0, 12)).toBeLessThan(1500)
       }
     }
