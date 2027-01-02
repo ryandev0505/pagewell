@@ -15,17 +15,17 @@ import { ADDRESS, KIN, SOMEBODY, TITLE, TITLES, WORK } from './who-words'
 /** Traditional characters and the Simplified ones that are read for them, as far as the lists here have them. */
 const PAIRS =
   '丟丢並并乾干亂乱亞亚佈布佢他併并來来侷局係系俠侠俬私倆俩個个們们倖幸倫伦側侧偵侦傑杰備备傢家傭佣傳传傷伤僅仅僕仆儍傻儲储兇凶兒儿內内兩两凱凯別别則则剋克剛刚劃划劉刘劊刽劍剑勁劲勞劳勢势勸劝區区卻却卽即厤历厲厉參参吳吴吿告呂吕呌叫員员唸念問问啞哑喚唤喫吃喬乔單单嗎吗嘆叹嘍喽嘗尝噹当嚇吓嚐尝嚥咽嚮向嚴严囉啰囌苏囑嘱囘回國国' +
-  '圍围園园圓圆圖图團团場场塊块壞坏壯壮壽寿夥伙奧奥妳你姊姐姦奸姪侄婁娄婦妇婭娅媽妈嫗妪嬤嬷嬪嫔嬭奶嬰婴嬸婶孃娘孫孙學学宮宫寗宁實实寧宁寫写寶宝將将尋寻對对導导層层峯峰島岛崑昆嵗岁嶺岭嶽岳帥帅師师帳帐幫帮幷并幹干幾几庫库廝厮廟庙廢废廣广廻回張张強强彆别彌弥彔录彿佛後后從从復复悶闷愛爱慣惯慮虑慼戚慾欲應应懞蒙懷怀戀恋戰战戲戏' +
-  '戶户捨舍揚扬揮挥搖摇搧扇搶抢摟搂摯挚撐撑撥拨撫抚撲扑撿捡擠挤擡抬擺摆攬揽敎教敵敌數数斬斩於于旣既時时暢畅曆历曏向書书會会東东枱台査查楊杨業业榦干榮荣槍枪樂乐樑梁樓楼樹树橋桥機机檔档檢检檯台櫃柜權权欒栾歎叹歐欧歡欢歲岁歷历歸归殺杀氣气決决沒没沖冲況况淩凌湯汤溫温滿满漁渔漢汉漸渐澤泽濛蒙瀋沈瀰弥灑洒灘滩為为烏乌無无煩烦熱热' +
-  '營营爲为爺爷爾尔牠它狀状猶犹獃呆獨独獵猎現现瑪玛環环瓊琼甯宁畢毕畫画異异畵画當当痠酸瘋疯發发皺皱盜盗監监盧卢眞真眾众睜睁矇蒙矓眬硃朱祂他祇只祕秘祿禄禦御禪禅禮礼禿秃稟禀穀谷穩稳窩窝箇个節节範范簡简籠笼糰团紀纪約约紅红納纳紐纽紙纸級级紮扎細细紳绅終终組组結结絕绝給给統统絲丝絶绝經经維维網网緊紧編编緩缓練练緻致縣县縫缝縮缩' +
-  '總总繆缪繫系繼继續续纔才罵骂羅罗羣群義义習习聖圣聞闻聲声聳耸聶聂職职聼听聽听聾聋肅肃脩修脫脱膚肤臉脸臺台與与興兴舉举舊旧舘馆茲兹荊荆莊庄華华萊莱萬万葉叶著着葯药蓆席蓋盖蔔卜蔘参蔣蒋蕭萧薑姜薩萨薹苔藍蓝藝艺藥药藺蔺蘇苏蘭兰處处號号蝦虾蠻蛮衆众衕同衚胡衛卫衝冲衞卫衹只裏里裝装裡里製制複复襬摆見见視视親亲覺觉觀观計计託托記记' +
-  '訝讶許许訴诉証证詔诏詞词詩诗詫诧話话該该詳详誇夸誌志認认語语說说説说誰谁談谈請请諦谛諫谏諱讳諸诸諾诺謀谋謂谓謝谢證证識识譚谭議议護护譽誉讀读讓让豐丰貓猫貝贝財财貢贡貧贫販贩貴贵費费貼贴賀贺賈贾賊贼賓宾賞赏賠赔賢贤賣卖賤贱賴赖賽赛趕赶趙赵車车軍军軒轩較较輕轻輩辈輯辑轄辖轅辕轉转辭辞農农迴回這这連连週周進进遊游過过達达遜逊' +
-  '適适遲迟遷迁遺遗邁迈還还邊边郵邮鄉乡鄒邹鄔邬鄧邓鄭郑鄰邻醫医釋释鈍钝鈕钮鈡钟銀银鋒锋錄录錢钱錫锡録录錶表鍵键鍾钟鎖锁鎭镇鎮镇鏇旋鏈链鏢镖鐘钟鐵铁長长門门閆闫閉闭開开間间閔闵閣阁閤合閨闺閭闾閻阎闆板闇暗闕阙關关闞阚陳陈陸陆陽阳隊队階阶隨随隱隐隻只雖虽雙双離离雲云電电霧雾靜静鞏巩鞦秋韆千韋韦韓韩項项須须頓顿領领頭头顏颜顔颜' +
-  '願愿顧顾顯显風风颱台飯饭養养餘余館馆餵喂饒饶馬马馮冯駕驾駙驸駝驼駡骂駱骆騎骑騙骗騰腾驀蓦驗验驚惊體体髮发鬆松鬍胡鬚须鬧闹鬱郁魚鱼魯鲁鮑鲍鳳凤鳴鸣鵑鹃麗丽麥麦麪面麫面麯曲麴曲麵面麼么麽么黃黄點点黨党鼕冬齊齐齣出龍龙龐庞龔龚'
+  '圍围園园圓圆圖图團团場场塊块壞坏壯壮壽寿夥伙奧奥妳你姊姐姦奸姪侄婁娄婦妇婭娅媽妈嫗妪嬤嬷嬪嫔嬭奶嬰婴嬸婶孃娘孫孙學学宮宫寗宁實实寧宁寫写寶宝將将尋寻對对導导層层岡冈峯峰島岛崑昆崗岗嵗岁嶺岭嶽岳帥帅師师帳帐帶带幫帮幷并幹干幾几庫库廝厮廟庙廢废廣广廻回張张強强彆别彌弥彔录彿佛後后從从復复悶闷愛爱慣惯慮虑慼戚慾欲應应懞蒙懷怀' +
+  '戀恋戰战戲戏戶户捨舍捲卷揚扬揮挥搖摇搧扇搶抢摟搂摯挚摺折撐撑撥拨撫抚撲扑撿捡擠挤擡抬擺摆攬揽敎教敵敌數数斬斩於于旣既時时暢畅曆历曏向書书會会東东枱台査查楊杨業业榦干榮荣槍枪樂乐樑梁樓楼樹树橋桥機机檔档檢检檯台櫃柜權权欒栾歎叹歐欧歡欢歲岁歷历歸归殺杀氣气決决沒没沖冲況况淩凌湯汤溫温滿满漁渔漢汉漸渐澤泽濛蒙瀋沈瀰弥灑洒灘滩' +
+  '為为烏乌無无煩烦熱热營营爲为爺爷爾尔牠它狀状猶犹獃呆獨独獵猎現现瑪玛環环瓊琼甯宁畢毕畫画異异畵画當当痠酸瘋疯發发皺皱盜盗監监盧卢眞真眾众睜睁矇蒙矓眬硃朱祂他祇只祕秘祿禄禦御禪禅禮礼禿秃稟禀稱称穀谷穩稳窩窝箇个節节範范簡简籠笼糰团紀纪約约紅红納纳紐纽紙纸級级紮扎細细紳绅終终組组結结絕绝給给統统絲丝絶绝經经維维網网綽绰緊紧' +
+  '編编緩缓練练緻致縣县縫缝縮缩總总繆缪繫系繼继續续纔才罵骂羅罗羣群義义習习聖圣聞闻聲声聳耸聶聂職职聼听聽听聾聋肅肃脩修脫脱腳脚膚肤臉脸臺台與与興兴舉举舊旧舘馆茲兹荊荆莊庄華华萊莱萬万葉叶著着葯药蓆席蓋盖蔔卜蔘参蔣蒋蕭萧薑姜薩萨薹苔藍蓝藝艺藥药藺蔺蘇苏蘭兰處处號号蝦虾蠻蛮衆众衕同衚胡衛卫衝冲衞卫衹只裏里裝装裡里製制複复襬摆' +
+  '見见視视親亲覺觉觀观計计託托記记訝讶許许訴诉証证詔诏詞词詩诗詫诧話话該该詳详誇夸誌志認认語语說说説说誰谁談谈請请諢诨諦谛諫谏諱讳諸诸諾诺謀谋謂谓謝谢證证識识譚谭議议護护譽誉讀读讓让豐丰豬猪貓猫貝贝財财貢贡貧贫販贩貴贵費费貼贴賀贺賈贾賊贼賓宾賞赏賠赔賢贤賣卖賤贱賴赖賽赛趕赶趙赵車车軍军軒轩較较輕轻輩辈輯辑轄辖轅辕轉转辭辞' +
+  '農农迴回這这連连週周進进遊游過过達达遜逊適适遲迟遷迁遺遗邁迈還还邊边郵邮鄉乡鄒邹鄔邬鄧邓鄭郑鄰邻醫医釋释鈍钝鈕钮鈡钟銀银鋒锋錄录錢钱錫锡録录錶表鍵键鍾钟鎖锁鎭镇鎮镇鏇旋鏈链鏢镖鐘钟鐵铁長长門门閆闫閉闭開开間间閔闵閣阁閤合閨闺閭闾閻阎闆板闇暗闕阙關关闞阚陣阵陳陈陸陆陽阳隊队階阶隨随隱隐隻只雖虽雙双離离雲云電电霧雾靜静鞏巩' +
+  '鞦秋韆千韋韦韓韩項项須须頓顿領领頭头顏颜顔颜願愿顧顾顯显風风颱台飯饭養养餘余館馆餵喂饒饶馬马馮冯駕驾駙驸駝驼駡骂駱骆騎骑騙骗騰腾驀蓦驗验驚惊體体髮发鬆松鬍胡鬚须鬧闹鬱郁魚鱼魯鲁鮑鲍鳳凤鳴鸣鵑鹃麗丽麥麦麪面麫面麯曲麴曲麵面麼么麽么黃黄點点黨党鼕冬齊齐齣出龍龙龐庞龔龚'
 
 const TABLE = Uint16Array.from({ length: 65536 }, (_, i) => i)
 for (let i = 0; i < PAIRS.length; i += 2) TABLE[PAIRS.charCodeAt(i)] = PAIRS.charCodeAt(i + 1)
-for (const [like, as] of [['“『‘﹁﹃《〈', '「'], ['”』’﹂﹄》〉', '」'], [':︰﹕∶', '：'], [',﹐', '，'], ['．.﹒', '。'], ['!﹗', '！'], ['?﹖', '？'], [';﹔', '；'], ['·‧•∙･', '・'], ['—–―', '…']])
+for (const [like, as] of [['“『‘﹁﹃', '「'], ['”』’﹂﹄', '」'], ['〈', '《'], ['〉', '》'], [':︰﹕∶', '：'], [',﹐', '，'], ['．.﹒', '。'], ['!﹗', '！'], ['?﹖', '？'], [';﹔', '；'], ['·‧•∙･', '・'], ['—–―', '…']])
   for (const c of like) TABLE[c.charCodeAt(0)] = as.charCodeAt(0)
 
 /** The text as it is read here: letter for letter, so that a place in the one is the same place in the other. */
@@ -47,9 +47,9 @@ const list = (words: string): string[] => words.trim().split(/\s+/)
 const SURNAMES =
   '赵钱孙李周吴郑王冯陈褚卫蒋沈韩杨朱秦许吕施张孔曹严魏陶姜戚谢邹苏潘葛奚范彭鲁韦苗俞袁柳鲍史唐费岑薛雷贺倪汤滕殷罗毕郝邬傅卞齐康伍顾孟黄穆萧尹姚邵汪祁狄臧戴宋庞熊纪舒屈项祝董梁杜阮蓝闵贾娄童郭梅林徐邱骆夏蔡田樊胡凌霍虞柯卢邓郁洪崔龚程嵇邢裴陆荣翁荀甄封芮储靳汲邴糜焦侯宓仇栾甘祖武符刘景詹龙叶黎薄蒲卓蔺屠蒙乔翟谭姬申冉桑桂濮寿扈燕冀浦庄晏柴瞿阎慕茹艾鱼廖庾耿匡寇禄阙殳沃蔚隆巩聂晁敖融訾辛阚饶鞠蒯荆竺桓岳佟佘牟尉闫肖付覃'
 /** ...and those that begin many a word: 高興, 方才, 花園, 石頭. */
-const SURNAMES_TOO = '何尤华金章云马凤花方任廉安常乐于时皮元卜平和毛米贝明计伏成谈茅席季麻强路江颜盛刁钟高万支管经房解应宗丁宣包石吉段富巫乌弓牧车全秋仲宫宁钮关相红游权公木水牛白温满广国文东利师空丰查火展余左莫池闻司宿习易古曾沙巢商阳冷简墨班巴曲'
+const SURNAMES_TOO = '猪何尤华金章云马凤花方任廉安常乐于时皮元卜平和毛米贝明计伏成谈茅席季麻强路江颜盛刁钟高万支管经房解应宗丁宣包石吉段富巫乌弓牧车全秋仲宫宁钮关相红游权公木水牛白温满广国文东利师空丰查火展余左莫池闻司宿习易古曾沙巢商阳冷简墨班巴曲'
 /** The words those of the first kind begin: no names. */
-const ORDINARY = new Set(list(`备细 详细 仔细 底细 诧异 何苦 何必 何曾 何不 何故 何事 何处 何人 何等 何足 何妨 何须 何况 何尝 何时 何以 何如 何在 何方 何日 何物 何止 何其 何来 何谓 成日 成天 成为 成就 成功 成亲 成人 常常 常言 常人 高声 高叫 高兴 高大 高处 高低 高傲 高明 安敢 安能 安肯 安静 安心 安全 安排 安慰 安然 安稳 安民 安顿 安详 方才 方欲 方便 方向 方法 方略 方圆 方可 方知 时时 时常 时候 时间 时刻 时有 时闻 时辰 时而 明日 明天 明早 明晚 明年 明儿 明白 明明 明亮 明显 平日 平时 平安 平静 平生 平常 平身 平地 应声 应该 应当 应付 应酬 关系 关心 关上 关于 关键 和气 和平 和解 和睦 花园 花瓶 花朵 金子 金色 金银 金光 石头 石阶 石块 白日 白天 白色 白银 白光 白发 白马 马上 马车 马匹 马蹄 车子 车上 车夫 路上 路人 路边 江湖 江上 江山 江边 江南 江东 颜色 颜面 家里 国家 广场 东西 东边 利害 利落 强烈 强大 强盗 温柔 温暖 温和 温度 盛怒 盛大 解释 解决 解开 房里 房间 房中 支持 支撑 管家 管教 全部 全身 全家 全然 红色 红了 红着 游戏 游人 水面 水里 牛马 文字 文件 文章 丰富 火光 火把 查看 查问 展开 展现 余下 左右 左边 左手 左侧 左思 古人 古代 古来 古老 沙发 沙滩 沙漠 冷笑 冷汗 冷静 冷淡 冷漠 简单 简直 曾经 阳光 阳台 商议 商量 商人 商店 习惯 易如 司机 满面 满脸 满眼 满意 满足 满嘴 满口 满身 满头 满心 满座 多少 多半 段时 段路 伏地 伏乞 伏在 计策 计划 计较 席上 席间 班师 班部 曲子 巴掌 巴结 连忙 连声 连日 连夜 连同 伏兵 毛病 皮肤 皮衣 米饭 乐意 乐器 乐声 麻烦 麻木 云雾 云端 云层 经过 经验 经常 经历 万一 万分 万事 万物 万望 万人 万岁 别处 别人 别的 别说 空气 空中 空地 宫中 宫里 宫女 宫殿 宗族 宗门 权力 权势 相信 相识 相见 相对 相公 相煩 相烦 全体 秋天 秋风 章程 支吾 茅屋 茅草 巫女 弓箭 牧童 富贵 富有 吉利 吉日 包围 包袱 包括 包裹 段落
+const ORDINARY = new Set(list(`莫说 莫要 莫非 莫名 莫不 莫怪 莫大 猪肉 猪头 猪圈 猪羊 猪油 猪脚 猪蹄 猪血 猪狗 猪食 备细 详细 仔细 底细 诧异 何苦 何必 何曾 何不 何故 何事 何处 何人 何等 何足 何妨 何须 何况 何尝 何时 何以 何如 何在 何方 何日 何物 何止 何其 何来 何谓 成日 成天 成为 成就 成功 成亲 成人 常常 常言 常人 高声 高叫 高兴 高大 高处 高低 高傲 高明 安敢 安能 安肯 安静 安心 安全 安排 安慰 安然 安稳 安民 安顿 安详 方才 方欲 方便 方向 方法 方略 方圆 方可 方知 时时 时常 时候 时间 时刻 时有 时闻 时辰 时而 明日 明天 明早 明晚 明年 明儿 明白 明明 明亮 明显 平日 平时 平安 平静 平生 平常 平身 平地 应声 应该 应当 应付 应酬 关系 关心 关上 关于 关键 和气 和平 和解 和睦 花园 花瓶 花朵 金子 金色 金银 金光 石头 石阶 石块 白日 白天 白色 白银 白光 白发 白马 马上 马车 马匹 马蹄 车子 车上 车夫 路上 路人 路边 江湖 江上 江山 江边 江南 江东 颜色 颜面 家里 国家 广场 东西 东边 利害 利落 强烈 强大 强盗 温柔 温暖 温和 温度 盛怒 盛大 解释 解决 解开 房里 房间 房中 支持 支撑 管家 管教 全部 全身 全家 全然 红色 红了 红着 游戏 游人 水面 水里 牛马 文字 文件 文章 丰富 火光 火把 查看 查问 展开 展现 余下 左右 左边 左手 左侧 左思 古人 古代 古来 古老 沙发 沙滩 沙漠 冷笑 冷汗 冷静 冷淡 冷漠 简单 简直 曾经 阳光 阳台 商议 商量 商人 商店 习惯 易如 司机 满面 满脸 满眼 满意 满足 满嘴 满口 满身 满头 满心 满座 多少 多半 段时 段路 伏地 伏乞 伏在 计策 计划 计较 席上 席间 班师 班部 曲子 巴掌 巴结 连忙 连声 连日 连夜 连同 伏兵 毛病 皮肤 皮衣 米饭 乐意 乐器 乐声 麻烦 麻木 云雾 云端 云层 经过 经验 经常 经历 万一 万分 万事 万物 万望 万人 万岁 别处 别人 别的 别说 空气 空中 空地 宫中 宫里 宫女 宫殿 宗族 宗门 权力 权势 相信 相识 相见 相对 相公 相煩 相烦 全体 秋天 秋风 章程 支吾 茅屋 茅草 巫女 弓箭 牧童 富贵 富有 吉利 吉日 包围 包袱 包括 包裹 段落
   周围 周遭 周到 周年 周末 周游 周全 周密 周身 周旋 许多 许久 许可 许诺 许愿 许是 许下 严重 严肃 严格 严厉 严密 严寒 严峻 严防 严加 严令 张开 张望 张罗 张口 张嘴 张皇 张扬 张贴 张牙 黄昏 黄金 黄色 黄土 黄河 黄泉 黄帝 黄巾 黄袍 黄叶 黄沙 黄酒 黄门 蓝色
   蓝天 蓝光 梅花 梅树 宋朝 宋代 唐朝 唐突 唐代 夏天 夏日 夏夜 夏季 夏末 夏至 秦朝 魏国 赵国 陆续 陆地 陆上 贺喜 贺礼 郑重 韩国 荣华 荣幸 荣耀 荣府 荣誉 荣归 祖宗 祖先 祖上 祖国 祖传 祖孙 屈服 屈指 屈辱 屈膝 顾虑 顾客 顾忌 顾及 顾盼 顾自 顾念 施展 施礼
   施舍 施行 施法 孙子 孙女 罗列 罗帐 杨柳 柳树 柳枝 柳叶 程度 林中 林子 林间 林木 林立 林外 费力 费心 费用 费事 费劲 项目 项链 项上 童子 童年 童话 童声 景色 景象 景物 景致 景况 祝福 祝贺 祝寿 祝愿 洪水 洪亮 洪荒 洪福 龙头 龙椅 龙凤 龙虎 龙王 叶子 叶片
@@ -61,7 +61,7 @@ const ORDINARY = new Set(list(`备细 详细 仔细 底细 诧异 何苦 何必 
 const DOUBLE = list('司马 诸葛 欧阳 夏侯 上官 令狐 独孤 慕容 皇甫 公孙 尉迟 东方 南宫 西门 百里 东郭 端木 轩辕 宇文 长孙 呼延 钟离 太史 澹台 申屠 闾丘 司徒 司空 完颜 耶律 拓跋 纳兰 爱新觉罗 北冥 北堂')
 
 /** What no name has in it. */
-const NEVER = '的了是我你您他她它们这那哪谁么吗呢吧啊呀哦啦嘛嗯哼哎唉喂很没把被就也都又且或若虽却则所以其此另各某些什怎已将要可该须必为乃之而与及并但因只仅刚最更较越使得即既便曰矣焉乎哉兮吾汝几每再还着'
+const NEVER = '谓的了是我你您他她它们这那哪谁么吗呢吧啊呀哦啦嘛嗯哼哎唉喂很没把被就也都又且或若虽却则所以其此另各某些什怎已将要可该须必为乃之而与及并但因只仅刚最更较越使得即既便曰矣焉乎哉兮吾汝几每再还着'
 /** ...and what few have, or only some kinds of them (七斤, 行者, 楊過): the book must say more for it. */
 const SELDOM = '不在有一二三四五六七八九十百千两半个人去来到上下前后里外内中间左右时说道话问答听闻看见望笑哭叫喊喝骂想知觉心手口头眼脸身声色气走坐站立起过进出回开关住吃做作打拿放给对向和同跟从自由往至能会应当太多少大小好老新旧真假先才忙急忽然如今日夜晚早年月天地风雨山水路门家房车马国城州府县村此何无非正方向尔'
 /** What a name follows when somebody is talked to, taken along, sent or looked for. */
@@ -69,7 +69,7 @@ const TAKES = '和与同跟对向被叫让请问谓令命遣教劝见扶拉陪�
 /** What is counted, or one of many. */
 const COUNTS = '个位名群些伙两众诸各每某几帮'
 /** What follows a name as well, and is no part of it: 玄德從, 鳳姐來. */
-const ALONG = '在回来去从到至出入上下进过往和与同是有无等打给尚素甚嘱依唤传谢'
+const ALONG = '于守等兵军阵营寨做作成得带请在回来去从到至出入上下进过往和与同是有无等打给尚素甚嘱依唤传谢'
 
 /** What comes between somebody and what they do. */
 const HOW = new Set(list(`连忙 赶忙 急忙 慌忙 赶紧 忽然 突然 猛然 猛地 蓦然 陡然 立刻 立即 立时 马上 登时 顿时 终于 仍然 依然 仍旧 依旧 似乎 仿佛 好像 有些 有点 不禁 不由 不由得 不觉 忍不住 禁不住 一边 一面 一时 一把 一手 一眼 低声 轻声 大声 柔声 沉声 厉声 高声 朗声 随即 随后 当即 当下 自己 独自 亲自 亲手 同时 果然 果真 竟然 居然 已经 正在 渐渐 几乎 只得 只好 只能 只是 只管 方才 方欲 不敢 不肯 不能 不会 不愿 不再 没有
@@ -84,7 +84,7 @@ const DO = '说道问答曰笑哭骂喊叫喝听看望见走坐站跑跪躺睡�
 const SAID = '说道问答喊叫曰笑骂喝叹嚷吼哭哼念唱劝奏谏禀告云言'
 
 /** Letters foreign names are written with. */
-const ABROAD = '阿埃艾爱安奥巴拔白班邦包保鲍贝本比彼毕宾波伯勃博布查达戴丹当道德登迪蒂丁东杜敦多俄恩尔发法菲费芬丰弗夫福傅盖甘戈格葛贡古瓜哈海汉豪赫黑亨洪胡华怀惠霍基吉加嘉杰金津卡凯坎康考柯科克肯孔库夸奎昆拉莱赖兰朗劳勒雷蕾黎里理丽利莉琳林龙卢鲁露伦罗洛吕马玛麦迈曼芒毛梅美门蒙孟米密明缪摩莫默姆穆拿娜纳南瑙内尼妮宁纽农努诺欧帕派潘庞佩彭皮匹平珀蒲普奇契恰乔切琴青琼丘屈热仁日荣瑞若萨塞赛桑瑟森莎沙山珊舍圣施石史士舒斯丝司思苏索塔泰坦汤唐陶特腾提田廷通图托瓦万旺威薇韦维卫魏温文翁沃乌武伍西希锡席夏香肖谢辛欣休许逊雅亚扬耶叶伊易因英永尤约泽扎詹珍芝朱列烈兹卓佐垂拜甫狄凤赛雪冬妥耶夫茜黛妲姬娅苔'
+const ABROAD = '阿埃艾爱安奥巴拔白班邦包保鲍贝本比彼毕宾波伯勃博布查达戴丹当道德登迪蒂丁东杜敦多俄恩尔发法菲费芬丰弗夫福傅盖甘戈格葛贡古瓜哈海汉豪赫黑亨洪胡华怀惠霍基吉加嘉杰金津卡凯坎康考柯科克肯孔库夸奎昆拉莱赖兰朗劳勒雷蕾黎里理丽利莉琳林龙卢鲁露伦罗洛吕马玛麦迈曼芒毛梅美门蒙孟米密明缪摩莫默姆穆拿娜纳南瑙内尼妮宁纽农努诺欧帕派潘庞佩彭皮匹平珀蒲普奇契恰乔切琴青琼丘屈热仁日荣瑞若萨塞赛桑瑟森莎沙山珊舍圣施石史士舒斯丝司思苏索塔泰坦汤唐陶特腾提田廷通图托瓦万旺威薇韦维卫魏温文翁沃乌武伍西希锡席夏香肖谢辛欣休许逊雅亚扬耶叶伊易因英永尤约泽扎詹珍芝朱列烈兹卓佐垂拜甫狄敏凤赛雪冬妥耶夫茜黛妲姬娅苔'
 /** ...and those that little else has. */
 const ABROAD_ONLY = new Set('垂埃奥鲍勃迪蒂尔菲弗戈赫柯克拉莱勒蕾莉琳伦洛玛姆娜妮努诺帕佩珀普萨塞瑟莎斯丝托瓦薇维沃逊娅伊兹佐茜黛妲特德森')
 
@@ -108,6 +108,11 @@ flag(SAID, SAY)
 flag(ABROAD, FOREIGN)
 const DOES_SET = new Set(DOES)
 const TITLE_SET = new Set(TITLES)
+
+/** Whether somebody does something at this place, speaks, or is talked to: 鴛鴦笑道, not 紅燈帳底臥鴛鴦. */
+export function isSomebodyAt(s: string, at: number, end: number): boolean {
+  return !!doing(s, end) || speaks(s, end, at - 1) || (at > 0 && (!!(FLAGS[s.charCodeAt(at - 1)] & TAKE) || s[at - 1] === '找' || s[end] === '等')) || (s[at - 1] === '「' && /[，！]/.test(s[end] ?? ''))
+}
 
 /** What a book says of a word that could be a name: how often it stands there, and how. */
 interface Word {
@@ -255,13 +260,13 @@ const [OF, OF_OLD, AND_MARK, AND, AND_OLD, SEVERAL, OPENS, COMMA, CALL, COLON, D
 
 /** What a word nobody is called by begins with, or ends with: 人報, 入帳; 窗外, 林子裏. */
 const NOT_FIRST = new Set('人有在到去来说道问听看见望想知起开做放给前后里外内口手心头眼脸身当无非入出上下不打吃住今昨次忽忙急拜跪坐站走叫喊哭笑')
-const NOT_LAST = new Set('里外内上下前后边处旁间时日夜声地')
+const NOT_LAST = new Set('里外内上下前后边处旁傍间时日夜声地一')
 
-const PLACE = /[郡县州府城寨庄村镇山河江湖海国寺庙关桥路街宫殿楼阁峰岭洞谷岛省市区院堂馆店屋房]$/
+const PLACE = /[郡县州府城寨庄村镇山河江湖海国寺庙关桥路街宫殿楼阁峰岭岗冈洞谷岛省市区院堂馆店屋房]$/
 
 const words = new Intl.Segmenter('zh', { granularity: 'word' })
 /** Whether the browser's own list has it as one word (许多, 东西; some famous names as well). */
-const isWord = (name: string): boolean => [...words.segment(name)].length === 1
+export const isWord = (name: string): boolean => [...words.segment(name)].length === 1
 
 const COMMON = new Set([...KIN, ...WORK, ...SOMEBODY, ...ADDRESS, ...TITLES, '人家'])
 
@@ -274,6 +279,10 @@ export function isCommon(word: string): boolean {
   for (let i = 1; i < word.length; i++) if (word.length > 2 && COMMON.has(word.slice(0, i)) && COMMON.has(word.slice(i)) && (i > 1 || word.length - i > 1)) return true
   return false
 }
+
+const SOMEBODY_SET = new Set([...KIN, ...WORK, ...SOMEBODY])
+/** What tells who somebody is when it stands beside their name: 堂兄, 議郎, 少女. */
+export const isSomebody = (word: string): boolean => SOMEBODY_SET.has(word) || (word.length > 2 && /^[老小大二三女男]/.test(word) && SOMEBODY_SET.has(word.slice(1)))
 
 const most = (counts: Map<number, number>): [number, number] => {
   let best: [number, number] = [0, 0]
@@ -316,8 +325,13 @@ function sureness(w: Word, words: ReadonlyMap<string, Word>): number {
   const person = (w.does + w.spoke) / (n + 1)
   const met = w.taken + w.listed + w.called
   const object = (met + (w.owns + w.seen) / 2) / (n + 1)
-  // (顧明哲, 陳四爺: a family name and two letters that keep beginning clauses, with this and that after them, need little more)
-  const whole = strong && word.length === family.length + 2 && w.starts >= 2 && w.starts / n >= 0.5 && w.next.size > 2
+  // (顧明哲, 陳四爺: a family name and two letters that keep beginning clauses, with this and that after them, need little more; 白眉道人)
+  // ...and 張翼德 is not 張翼, however seldom he does anything by that name
+  const shorter = words.get(word.slice(0, -1))
+  const full = strong && word.length === family.length + 2
+  const whole =
+    ((full || (titleOf(word).length > 1 && word.length > 3)) && w.starts >= 2 && w.starts / n >= 0.5 && w.next.size > 2) ||
+    (full && shorter && n >= 5 && n / shorter.n > 0.05 && w.next.size > 4 && !(FLAGS[word.charCodeAt(word.length - 1)] & (OPEN | AFTER | RARE)))
   if (!whole && (w.does + w.spoke + met < 1 || person + object < 0.1)) return 0
   const title = titleOf(word)
   const familiar = /^[阿小老][^\n]$/.test(word)
@@ -329,7 +343,7 @@ function sureness(w: Word, words: ReadonlyMap<string, Word>): number {
   const rest = words.get(word.slice(1))
   // 寶玉笑, 玄德從, 向寶玉, 連王夫人
   if (end & (DO1 | HOW1 | SAY | TAKE) && !title && ((base && base.n > n * 1.3) || object < 0.05)) return 0
-  if (end & AFTER && base && base.n > n * 3) return 0
+  if (end & (AFTER | RARE) && base && base.n > n * 3 && !title) return 0
   if (base && base.n > n * 8 && met < 2 && !title && !DOUBLE.includes(base.word)) return 0
   if (start & (DO1 | HOW1 | SAY | TAKE | RARE) && rest && rest.n > n && !title && !familiar && (!family || met < 2)) return 0
   if (title && !family && start & (given.length > 1 ? OPEN : OPEN | RARE | COUNT)) return 0
@@ -346,8 +360,9 @@ function sureness(w: Word, words: ReadonlyMap<string, Word>): number {
     (0.5 * w.starts) / n +
     Math.log2(n) / 10 +
     { titled: 1.9, abroad: 1.9, family: strong ? 1.7 : 1.1, familiar: 1.1, free: 0 }[kind] -
-    (kind !== 'family' || !strong ? (isWord(word) ? 0.6 : 0) : 0) -
-    0.4 * rare -
+    // (how it is used says more the more often it is)
+    (kind !== 'family' || !strong ? (isWord(word) ? 0.6 : 0) : 0) * (n < 50 ? 1 : 0.6) -
+    0.4 * rare * (n < 50 ? 1 : 0.4) -
     (kind === 'free' && met < 1 ? 0.6 : 0) -
     (PLACE.test(word) ? 0.8 : 0) -
     8 * (w.counted > 1 || n < 20 ? w.counted / (n + 1) : 0) -
@@ -378,23 +393,32 @@ function dotted(s: string): { whole: Set<string>; parts: Set<string> } {
   const whole = new Set<string>()
   const parts = new Set<string>()
   const MOST = 9
+  const isLetter = (i: number): boolean => i >= 0 && i < s.length && !!(FLAGS[s.charCodeAt(i)] & (HAN | LATIN)) && !(FLAGS[s.charCodeAt(i)] & (NO | TAKE))
   for (let dot = s.indexOf(DOT); dot >= 0; dot = s.indexOf(DOT, dot + 1)) {
+    // as far as foreign letters go; if that is next to nothing (阿不思・), to the start of the clause
     let from = dot
-    while (from > 0 && dot - from < MOST && isForeign(s, from - 1)) from--
-    let to = dot + 1
-    for (let part = 0; to < s.length && part < MOST && (isForeign(s, to) || s[to] === DOT); to++) part = s[to] === DOT ? 0 : part + 1
-    // (…・波特道)
-    while (to > dot + 2 && FLAGS[s.charCodeAt(to - 1)] & (SAY | DO1 | HOW1)) to--
+    while (dot - from < MOST && isForeign(s, from - 1)) from--
+    if (dot - from < 2) while (dot - from < 4 && isLetter(from - 1)) from--
+    let to = dot
+    for (let parts = 1; s[to] === DOT && parts < 4; parts++) {
+      const part = to + 1
+      to = part
+      while (to - part < MOST && isForeign(s, to)) to++
+      if (to - part < 2) while (to - part < 3 && isLetter(to)) to++
+      // (…・波特道：)
+      if (to - part > 2 && s[to - 1] === '道' && FLAGS[s.charCodeAt(to)] & EDGE) to--
+    }
     const names = s.slice(from, to).split(DOT)
-    if (names.length > 4 || names.some((name) => name.length < 2)) continue
+    dot = to - 1
+    // (《論語・子罕》 is a book)
+    if (names.some((name) => name.length < 2) || s.slice(Math.max(0, from - 12), from).lastIndexOf('《') > s.slice(Math.max(0, from - 12), from).lastIndexOf('》') || !names.some((name) => [...name].every((_, i) => isForeign(name, i)))) continue
     whole.add(names.join(DOT))
     for (const name of names) parts.add(name)
-    dot = to - 1
   }
   return { whole, parts }
 }
 const DOT = '・'
-const isForeign = (s: string, i: number): boolean => !!(FLAGS[s.charCodeAt(i)] & FOREIGN)
+const isForeign = (s: string, i: number): boolean => i >= 0 && i < s.length && !!(FLAGS[s.charCodeAt(i)] & FOREIGN)
 
 /** The names in a book's chapters, as the book writes them, and how often, the most used first. */
 export function findNames(chapters: readonly string[]): Map<string, number> {
@@ -410,6 +434,13 @@ export function findNames(chapters: readonly string[]): Map<string, number> {
   for (const part of parts) {
     const w = words.get(part)
     if (w && !isCommon(part) && (w.does + w.spoke + w.taken + w.called) / w.n > 0.1) names.add(part)
+  }
+  // the wife of 周瑞 is 周瑞家的
+  for (const name of names) {
+    const { n, next } = words.get(name) ?? newWord(name)
+    if (name.length < 3 || !name.endsWith('家') || (next.get(OF) ?? 0) < n * 0.8) continue
+    names.delete(name)
+    names.add(name + '的')
   }
   const surest = [...names]
   for (const { word, sure } of words.values()) {
