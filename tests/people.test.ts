@@ -246,6 +246,7 @@ describe('whose name it is', () => {
     // not before it has been said twice, nor where there are two of the family, or with that letter
     expect(people.card('杜先生', { chapter: 0, at: 20 }).also).toEqual([])
     expect(also('杜先生', ['杜若', '杜衡'], talk('杜先生', '杜若').replaceAll('沈舟', '杜衡'))).toEqual([])
+    expect(also('杜先生', ['杜若', '杜老爺'], talk('杜先生', '杜若') + '沈舟道：「杜先生慢走。」杜若和杜老爺一齊出來。')).toEqual([])
     expect(also('補翁', ['魏青', '林補'], '魏青，號補山，是個畫師。林補進來。' + talk('補翁', '魏青'))).toEqual([])
     // and not where the story itself calls them so: there it is somebody
     expect(also('杜先生', ['杜若'], '杜先生進來了，杜若跟在後面。杜先生坐下，杜若站著。杜先生笑道：「好。」')).toEqual([])
