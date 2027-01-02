@@ -5,7 +5,7 @@ export interface Mention extends Place { name: string; length: number }
 export interface SectionText { text: string; kind: 'story' | 'other'; headings: [from: number, to: number][] }
 /** A sentence of the book, and where in it the name stands. */
 export interface Quote { place: Place; text: string; name: [start: number, length: number] }
-/** `told`: one to three passages that together say who it is, the most telling first (all there are, of somebody named three times or less); `last`: their last scene, when it is none of those. */
+/** `told`: one to three passages that together say who it is, the most telling first (all there are, of somebody named three times or less; four, of somebody named four times in few words); `last`: their last scene, when it is none of those. */
 export interface Card { name: string; also: string[]; times: number; first?: Place; told: Quote[]; last?: Quote; with: string[] }
 export interface Met { name: string; times: number; first: Place }
 /** What the window asks of the people of a book. */
