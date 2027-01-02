@@ -87,6 +87,7 @@ describe('the people of a novel', () => {
     // what stands on a board, and where people sit
     const names = namesIn(talk('秦浩', '魯清', '蘇雪').repeat(3) + '上寫道：「小心。」上寫著：「止步。」牆上貼著一張紙，上寫：「出售。」'.repeat(3) + '分賓主坐下。分賓主坐定，說道：「請。」分賓主坐了。'.repeat(2))
     expect(names.sort()).toEqual(['秦浩', '魯清', '蘇雪'].sort())
+    expect(namesIn(LONG + '牆上貼著一張紙，只見上寫道：「小心。」上寫道：「止步。」'.repeat(30))).not.toContain('上寫')
   })
 
   it('are none where only a part of somebody is meant', () => {
