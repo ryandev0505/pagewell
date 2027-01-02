@@ -179,6 +179,12 @@ describe('every place somebody is named at', () => {
 })
 
 describe('whose name it is', () => {
+  /** What the card of a name says somebody is called as well, at the end of a text. */
+  const also = (name: string, others: string[], ...texts: string[]): string[] => {
+    const sections = story(...texts)
+    return new People(sections, { names: names(name, ...others) }).card(name, end(sections)).also
+  }
+
   it('one person has a shorter name and a longer one', () => {
     const sections = story('史湘雲來了。', '湘雲笑道：「好。」湘雲坐下。')
     const people = new People(sections, { names: names('史湘雲', '湘雲') })
@@ -195,6 +201,13 @@ describe('whose name it is', () => {
     expect(people.card('寶玉', end(sections))).toMatchObject({ also: ['賈寶玉'], times: 4 })
     expect(people.card('甄寶玉', end(sections))).toMatchObject({ also: [], times: 3 })
     expect(people.met(end(sections)).map(({ name }) => name)).toEqual(['寶玉', '甄寶玉'])
+  })
+
+  it('two have one foreign name: it is nobody’s in particular, unless one of them is hardly told of', () => {
+    const page = '約翰・哈特利進來了。約翰・史密斯坐下。約翰笑道：「早。」'
+    expect(also('約翰', ['約翰・哈特利', '約翰・史密斯'], page + page)).toEqual([])
+    expect(also('約翰', ['約翰・哈特利', '約翰・史密斯'], page + '約翰坐下。約翰・哈特利走了。'.repeat(3))).toEqual(['約翰・哈特利'])
+    expect(also('班納特', ['班納特先生', '伊莉莎白・班納特'], '班納特先生走了。伊莉莎白・班納特笑了。班納特笑道：「好。」')).toEqual([])
   })
 
   it('another name is theirs once the text has said so', () => {
@@ -223,12 +236,6 @@ describe('whose name it is', () => {
     const verse = story('霽月難逢，彩雲易散。心比天高，身為下賤。', '彩雲走進來，彩霞也跟在後面。')
     expect(new People(verse, { names: names('彩雲', '彩霞') }).card('彩雲', end(verse))).toMatchObject({ times: 1, first: { chapter: 1, at: 0 } })
   })
-
-  /** What the card of a name says somebody is called as well, at the end of a text. */
-  const also = (name: string, others: string[], ...texts: string[]): string[] => {
-    const sections = story(...texts)
-    return new People(sections, { names: names(name, ...others) }).card(name, end(sections)).also
-  }
 
   it('what others call them to their face is theirs, where nobody else can be meant', () => {
     const talk = (called: string, name: string): string => `沈舟道：「${called}請坐。」${name}坐下。沈舟又道：「${called}吃茶。」${name}接過茶來。沈舟道：「${called}幾時動身？」${name}道：「明日。」`
