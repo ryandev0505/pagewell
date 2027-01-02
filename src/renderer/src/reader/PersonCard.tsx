@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { scriptLang } from '@shared/language'
+import { languageScript, scriptLang } from '@shared/language'
 import { IconChevronLeft } from '../components/Icons'
 import { Popover } from '../components/Popover'
-import { useT, type Translate } from '../lib/app-store'
+import { useAppStore, useT, type Translate } from '../lib/app-store'
 import type { AskedPerson } from './engine/types'
 import type { Card, Place, Quote } from './people/types'
 import { PersonFoot } from './PersonFoot'
@@ -90,6 +90,8 @@ function About({ card, onPick }: { card: Card; onPick(name: string): void }): Re
 function Slip({ asked }: { asked: AskedPerson }): React.JSX.Element | null {
   const t = useT()
   const script = usePageScript()
+  // (its own words are in the characters of the interface, which a font for the book's may not have)
+  const words = useAppStore((s) => fontCss(BOOK_FONT, languageScript(s.settings.language)))
   /** whose cards have been gone through, the one shown last */
   const [path, setPath] = useState([asked.name])
   const [card, setCard] = useState<Card | null>(null)
@@ -151,7 +153,7 @@ function Slip({ asked }: { asked: AskedPerson }): React.JSX.Element | null {
     >
       <div
         className="person-slip"
-        style={{ fontFamily: fontCss(BOOK_FONT, script) }}
+        style={{ fontFamily: fontCss(BOOK_FONT, script), '--words-font': words } as React.CSSProperties}
         onFocus={() => (held.current = true)}
         onBlur={(e) => {
           if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) held.current = false
