@@ -13,6 +13,7 @@ import {
   textOffset,
   wordsHeld
 } from '../src/renderer/src/reader/engine/quotes'
+import { workSince } from './work'
 
 /** A chapter's body, parsed as a chapter is. */
 function body(xhtml: string): Element {
@@ -287,7 +288,7 @@ describe('findQuote', () => {
   it('looks through a long book quickly', () => {
     const book = Array.from({ length: 60 }, (_, c) => chapter(c * 100, c * 100 + 100))
     const folded = book.map(foldWithPlaces)
-    const t0 = performance.now()
+    const t0 = process.cpuUsage()
     let found = 0
     for (let i = 0; i < 200; i++) {
       const c = (i * 7) % 60
@@ -295,6 +296,6 @@ describe('findQuote', () => {
       if (findQuote(quoteOf(book[c], exact), folded.slice(Math.max(0, c - 2), c + 3), [], { fuzzy: true })) found++
     }
     expect(found).toBe(200)
-    expect(performance.now() - t0).toBeLessThan(5000)
+    expect(workSince(t0)).toBeLessThan(5000)
   })
 })

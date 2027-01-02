@@ -80,7 +80,8 @@ describe('fontsSettled', () => {
     const { fontsSettled } = await import('../src/renderer/src/reader/engine/epub-patches')
     const started = Date.now()
     await fontsSettled({ status: 'loading', ready: new Promise(() => undefined) }, (done) => setTimeout(done, 0), undefined, 30)
-    expect(Date.now() - started).toBeLessThan(1000)
+    // (by the clock: to wait is no work. Far more than the 30 ms it is given, for a busy PC)
+    expect(Date.now() - started).toBeLessThan(2500)
   })
 })
 
@@ -218,7 +219,8 @@ describe('whenImportsArrive', () => {
     const { sheet } = readerStyle()
     const started = Date.now()
     await whenImportsArrive(() => sheet, (done) => setTimeout(done, 5), 30)
-    expect(Date.now() - started).toBeLessThan(1000)
+    // (by the clock: to wait is no work. Far more than the 30 ms it is given, for a busy PC)
+    expect(Date.now() - started).toBeLessThan(2500)
   })
 })
 

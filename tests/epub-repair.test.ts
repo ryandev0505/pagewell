@@ -1,6 +1,7 @@
 import JSZip from 'jszip'
 import { describe, expect, it } from 'vitest'
 import { closeEmptyElements, escapeAmpersands, forgivingZip } from '../src/renderer/src/lib/epub-repair'
+import { workSince } from './work'
 
 describe('closeEmptyElements', () => {
   it('gives an empty element of XHTML the end tag HTML wants', () => {
@@ -15,11 +16,11 @@ describe('closeEmptyElements', () => {
   })
 
   it('takes a time that grows with the text, not with its square', () => {
-    const started = Date.now()
+    const started = process.cpuUsage()
     closeEmptyElements('<a'.repeat(300_000))
     closeEmptyElements(`<${'a'.repeat(600_000)}`)
     closeEmptyElements(`<a ${'b '.repeat(300_000)}`)
-    expect(Date.now() - started).toBeLessThan(2000)
+    expect(workSince(started)).toBeLessThan(2000)
   })
 })
 

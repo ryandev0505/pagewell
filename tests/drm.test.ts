@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { MAX_ENCRYPTION_XML } from '../src/main/locked'
 import { isLockedEpub } from '../src/shared/drm'
+import { workSince } from './work'
 
 const encryption = (...algorithms: string[]): string =>
   `<?xml version="1.0"?>
@@ -66,9 +67,9 @@ describe('an EPUB locked by DRM', () => {
   for (const [name, [start, unit]] of Object.entries(shapes)) {
     it(`is looked for in no time in ${name}`, () => {
       const text = start + unit.repeat(Math.floor((MAX_ENCRYPTION_XML - start.length) / unit.length))
-      const from = performance.now()
+      const from = process.cpuUsage()
       expect(isLockedEpub([], text)).toBe(false)
-      expect(performance.now() - from).toBeLessThan(1000)
+      expect(workSince(from)).toBeLessThan(1000)
     })
   }
 

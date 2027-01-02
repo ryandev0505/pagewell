@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { closeAllComics } from '../src/main/comic'
 import { LibraryStore } from '../src/main/library-store'
 import { codePageOf, fileNameFor, LIMITS, namesOf, sweepUnzipped, ZippedBooks } from '../src/main/zipped-books'
+import { workSince } from './work'
 
 // Novels are handed out in zips, by the one or the dozen. The zips are made here.
 
@@ -147,9 +148,9 @@ describe('a zip of books', () => {
   })
 
   it('is looked through at once, whatever its names are made of', async () => {
-    const started = performance.now()
+    const started = process.cpuUsage()
     expect(await titlesOf('digits.zip', { [`readme${'1'.repeat(60)}x.txt`]: LONG, 'readme 2024.txt': LONG })).toEqual([`readme${'1'.repeat(60)}x.txt`])
-    expect(performance.now() - started).toBeLessThan(2000)
+    expect(workSince(started)).toBeLessThan(2000)
   })
 
   it('keeps short texts when they are all there is, or the chapters of a book', async () => {

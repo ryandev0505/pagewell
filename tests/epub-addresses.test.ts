@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { readdress, readdressMarkup, readdressStyles } from '../src/renderer/src/lib/epub-addresses'
+import { workSince } from './work'
 
 const files = ['1.png', '2.png', '11.png', '112.png', 'images/a b.jpg', '../fonts/x.ttf', 'style.css', 'a&b.png', 'pic(1).png']
 const to = readdress(files, files.map((_, i) => `blob:${i}`))
@@ -109,7 +110,7 @@ describe('the addresses of a book’s files', () => {
   })
 
   it('take a time that grows with the chapter, not with its square', () => {
-    const started = Date.now()
+    const started = process.cpuUsage()
     readdressMarkup('<a '.repeat(200_000), to)
     readdressMarkup(`<img src="1.png"/>`.repeat(50_000), to)
     readdressMarkup('<style>'.repeat(5_000), to)
@@ -128,6 +129,7 @@ describe('the addresses of a book’s files', () => {
         readdressMarkup(`<img srcset="${many.replace(/["<]/, '')}${before.replace('"', '')}${many.replace(/["<]/, '').repeat(100_000)}" src="1.png"/>`, to)
         readdressMarkup(`<style>${before}${many.replace('<', '')}${many.replace('<', '').repeat(100_000)}${end}</style>`, to)
       }
-    expect(Date.now() - started).toBeLessThan(3000)
+    // (1.6 s of work on a fast PC; 9 s with the quickest of these in the square of its length)
+    expect(workSince(started)).toBeLessThan(5500)
   })
 })

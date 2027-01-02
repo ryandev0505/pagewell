@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { curlyQuotes } from '../src/renderer/src/reader/chinese'
 import { edgeChar, hasLatinQuote, LATIN_QUOTES_ATTR, pageLang, sameFamilies, textParagraph } from '../src/renderer/src/reader/page-marks'
+import { workSince } from './work'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /** A text node and an element, as edgeChar reads them: an element whose whole text is read throws. */
@@ -61,7 +62,7 @@ describe('page marks', () => {
     const many = Array.from({ length: 200_000 }, () => textNode('中文的段落'))
     const before = element([textNode('Do'), ...many, element([element([textNode('n'), textNode('')])])])
     const after = element([element([textNode(''), textNode('t worry')]), ...many.slice(0, 1000)])
-    const started = performance.now()
+    const started = process.cpuUsage()
     expect(edgeChar(before, 'last')).toBe('n')
     expect(edgeChar(after, 'first')).toBe('t')
     expect(hasLatinQuote('’', edgeChar(before, 'last'), edgeChar(after, 'first'))).toBe(true)
@@ -71,7 +72,7 @@ describe('page marks', () => {
     for (let i = 0; i < 1000; i++) deep = element([deep])
     expect(edgeChar(deep, 'first')).toBe('')
     expect(edgeChar(null, 'last')).toBe('')
-    expect(performance.now() - started).toBeLessThan(50)
+    expect(workSince(started)).toBeLessThan(50)
   })
 
   it('measure a chapter on a paragraph without English quotation marks, or on one with them where all have them', () => {
