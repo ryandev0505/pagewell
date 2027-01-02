@@ -168,6 +168,53 @@ test('goes by the keys alone, and Enter opens a card that gives the focus back',
   await page.close()
 })
 
+test('a card opened on the page leads to the list, with them marked and in view', async () => {
+  const page = await open()
+  await page.evaluate(() => (window as any).__folioReader.getEngine().goToProgress(0.6))
+  await still(page)
+  // somebody far down the list, who is asked about on the page (by another of their names, if they have one)
+  const [name, main] = await page.evaluate(async () => {
+    const { getEngine, useReader } = (window as any).__folioReader
+    const engine = getEngine()
+    const until = engine.endOfPage()
+    const met = (await engine.people.met(until)).map((m: any) => m.name)
+    const cards = await Promise.all(met.slice(40, 90).map((name: string) => engine.people.card(name, until)))
+    const { also, name: main } = cards.find((c: any) => c.also.length) ?? cards[0]
+    const box = new DOMRect(500, 300, 40, 20)
+    useReader.setState({ person: { name: also[0] ?? main, place: until, anchor: { rect: box, line: box, flow: 'horizontal' } } })
+    return [also[0] ?? main, main]
+  })
+  await expect(card(page).locator('h2')).toHaveText(name)
+  await card(page).getByRole('button', { name: '出場過的人' }).click()
+  await expect(card(page)).toHaveCount(0)
+  await expect(tab(page)).toHaveAttribute('aria-selected', 'true')
+  await expect(row(page, main)).toHaveAttribute('aria-current', 'true')
+  await expect(page.locator('.people-list [aria-current]')).toHaveCount(1)
+  await still(page)
+  const [pane, box] = [await page.locator('.notes-scroll').boundingBox(), await row(page, main).boundingBox()]
+  expect(box!.y).toBeGreaterThan(pane!.y)
+  expect(box!.y + box!.height).toBeLessThan(pane!.y + pane!.height)
+  // (with the mouse, the keys stay with the page)
+  expect(await page.evaluate(() => !!document.activeElement?.closest('.notes-sidebar'))).toBe(false)
+  // their card from here has no way to where it was opened, and the mark goes
+  await row(page, main).click()
+  await expect(card(page).getByRole('button', { name: '更多' })).toBeVisible()
+  await expect(card(page).getByRole('button', { name: '出場過的人' })).toHaveCount(0)
+  await expect(page.locator('.people-list [aria-current]')).toHaveCount(0)
+  // with the keys: the focus goes along, from another tab of the pane
+  await page.keyboard.press('Escape')
+  await page.locator('.notes-tabs [data-tab="bookmarks"]').click()
+  await page.evaluate((name) => {
+    const { getEngine, useReader } = (window as any).__folioReader
+    const box = new DOMRect(700, 300, 40, 20)
+    useReader.setState({ person: { name, place: getEngine().endOfPage(), anchor: { rect: box, line: box, flow: 'horizontal' }, byKeyboard: true } })
+  }, main)
+  await card(page).getByRole('button', { name: '出場過的人' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(row(page, main)).toBeFocused()
+  await page.close()
+})
+
 test('a word said to be no name is none at once, in the list and on the page, and stays so', async () => {
   let page = await open()
   await openTab(page)
@@ -183,7 +230,8 @@ test('a word said to be no name is none at once, in the list and on the page, an
   expect(await onPages()).toBe(true)
   const say = async (word: string): Promise<void> => {
     await row(page, word).click()
-    await card(page).getByRole('button', { name: '這不是人名' }).click()
+    await card(page).getByRole('button', { name: '更多' }).click()
+    await page.getByRole('menuitem', { name: '這不是人名' }).click()
     await expect(card(page)).toHaveCount(0)
     await expect(row(page, word)).toHaveCount(0)
   }

@@ -4,8 +4,8 @@ import { IconChevronLeft } from '../components/Icons'
 import { Popover } from '../components/Popover'
 import { useT, type Translate } from '../lib/app-store'
 import type { AskedPerson } from './engine/types'
-import { NotAName } from './NotAName'
 import type { Card, Place, Quote } from './people/types'
+import { PersonFoot } from './PersonFoot'
 import { closePerson, getEngine, isEpub, recordJump, usePageScript, useReader } from './reader-store'
 import { placeSlip, usePutAway } from './slip'
 import { BOOK_FONT, fontCss } from './themes'
@@ -167,10 +167,7 @@ function Slip({ asked }: { asked: AskedPerson }): React.JSX.Element | null {
         <div ref={body} key={card.name} className="person-body" tabIndex={0} role="group" aria-label={card.name} lang={scriptLang(script)}>
           <About card={card} onPick={(other) => setPath((was) => [...was, other])} />
         </div>
-        <footer className="person-foot">
-          <span>{t('personNoSpoilers')}</span>
-          <NotAName name={card.name} place={asked.place} />
-        </footer>
+        <PersonFoot card={card} asked={asked} />
       </div>
     </Popover>
   )
