@@ -485,6 +485,14 @@ test('the card is put away by a press elsewhere, on the same name, and a page tu
   await page.keyboard.press('PageDown')
   await expect(title(page)).toHaveCount(0)
   const on = await restsAt(page)
+  // the search opened with its keys is there instead of it
+  await page.mouse.click(...(await spot(page, '趙小虎')))
+  await expect(title(page)).toHaveText('趙小虎')
+  await page.keyboard.press('Control+f')
+  await expect.poll(async () => (await state(page)).panel).toBe('search')
+  await expect(title(page)).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect.poll(async () => (await state(page)).panel).toBeNull()
   // a panel open over the page is put away by a press on a name, and nothing else
   await page.keyboard.press('Control+f')
   await expect.poll(async () => (await state(page)).panel).toBe('search')
