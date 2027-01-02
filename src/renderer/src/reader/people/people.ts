@@ -38,6 +38,9 @@ export class People {
   private ambiguous = new Map<string, boolean>()
   /** where one of those stands for somebody, and not for the thing */
   private meant = new WeakSet<Mention>()
+  /** the names that are a family name and a title, and where somebody says them */
+  private readonly called: ReadonlySet<string>
+  private spoken = new WeakSet<Mention>()
   /** the names are written 哈利．波特: the sentences end otherwise */
   private readonly dotted: boolean
   private told: (Told | undefined)[] = []
@@ -50,6 +53,7 @@ export class People {
     this.sections = sections.map(({ text, kind, headings }) => ({ text, kind, headings: inOrder(headings) }))
     this.names = options.names ?? findNames(this.sections.map(storyOf))
     this.dotted = [...this.names.keys()].some((name) => name.includes('．'))
+    this.called = new Set([...this.names.keys()].filter(isCall))
     this.exclude(options.exclude ?? [])
     // a book just opened is read through now, so that the first card waits for nothing
     if (!options.names) this.sections.forEach((_, chapter) => this.toldIn(chapter))
@@ -141,6 +145,7 @@ export class People {
           if (part === story.length || at < story[part][0]) continue
           named[part].push({ name, at: at - story[part][0], length })
           told.story.push(mention)
+          if (this.called.has(name) && isSaid(line, at)) this.spoken.add(mention)
           // (the first of them is enough: before())
           if (this.ambiguous.has(name) && !met.has(name)) {
             const AROUND = 36
@@ -153,7 +158,7 @@ export class People {
           }
         }
         story.forEach(([a, b], i) => {
-          if (named[i].length > 1) for (const link of linksIn(line.slice(a, b), named[i])) told.links.push({ ...link, at: start + a + link.at })
+          if (named[i].length) for (const link of linksIn(line.slice(a, b), named[i], (name) => this.isName(name))) told.links.push({ ...link, at: start + a + link.at })
         })
       }
       start = end + 1
@@ -250,11 +255,65 @@ export class People {
     const meant = mostlyMeant(fulls, story)
     for (const [short, whole] of fulls) join(meant.get(short) ?? whole[0], short)
     for (const { one, other } of links) if (this.isName(one) && this.isName(other)) join(one, other)
+    for (const [called, name] of this.calledSo(seen, story, links, root)) join(name, called)
 
     const groups = new Map<string, string[]>()
     for (const name of seen) groups.set(root(name), [...(groups.get(root(name)) ?? []), name])
     for (const group of groups.values()) group.sort((a, b) => used(b) - used(a))
     return { story, times, forms: (name) => groups.get(root(name)) ?? [name] }
+  }
+
+  /**
+   * Who is meant by what somebody is called to their face: 匡先生 is 匡超人, and 補翁 is 老殘, whose
+   * other name is 補殘. The story itself doesn't call them so; and they are there nearly always when
+   * it is said, and nobody else is whom it could mean.
+   */
+  private calledSo(seen: string[], story: Mention[], aliases: Link[], root: (name: string) => string): [string, string][] {
+    const NEAR = 150
+    const titled = new Map<string, { n: number; said: number; near: Map<string, number> }>()
+    // by the letter that is said: a family's, or one of somebody's own names
+    const families = new Map<string, Set<string>>()
+    const givens = new Map<string, Set<string>>()
+    const add = (to: Map<string, Set<string>>, key: string, name: string): unknown => to.get(key)?.add(name) ?? to.set(key, new Set([name]))
+    for (const name of seen) {
+      if (this.called.has(name)) {
+        titled.set(name, { n: 0, said: 0, near: new Map() })
+        continue
+      }
+      const read = plain(name)
+      const family = familyOf(read)
+      if (titleOf(read) || read.length === family.length) continue
+      if (family) add(families, family, root(name))
+      for (const letter of read.slice(family.length)) add(givens, letter, root(name))
+    }
+    if (!titled.size) return []
+    for (const { one, other } of aliases) for (const letter of plain(other)) add(givens, letter, root(one))
+    const meant = (name: string): Set<string> | undefined => {
+      const read = plain(name)
+      return familyOf(read) ? families.get(familyOf(read)) : givens.get(read[0])
+    }
+    story.forEach((m, i) => {
+      const one = titled.get(m.name)
+      if (!one) return
+      one.n++
+      if (this.spoken.has(m)) one.said++
+      const some = meant(m.name)
+      if (!some) return
+      const near = new Set<string>()
+      for (const step of [-1, 1]) {
+        for (let k = i + step; story[k]?.chapter === m.chapter && Math.abs(story[k].at - m.at) < NEAR; k += step) {
+          const other = root(story[k].name)
+          if (story[k].name !== m.name && some.has(other)) near.add(other)
+        }
+      }
+      for (const name of near) one.near.set(name, (one.near.get(name) ?? 0) + 1)
+    })
+    const found: [string, string][] = []
+    for (const [name, { n, said, near }] of titled) {
+      const [most, next] = [...near].sort((a, b) => b[1] - a[1])
+      if (n > 1 && said / n >= 0.7 && most && most[1] > 1 && most[1] / n >= 0.6 && (next?.[1] ?? 0) <= most[1] / 3) found.push([name, most[0]])
+    }
+    return found
   }
 
   /** Where any words stand in the story before a place. */
@@ -413,8 +472,49 @@ function lineStart(text: string, at: number, most: number): number {
   return line >= 0 ? from + line + 1 : from ? -1 : 0
 }
 
+/**
+ * Whether a place is in what somebody says: a quotation has begun before it in its line, and not
+ * ended. Some books have a mark the wrong way round now and then (道：”…, 。“說著，).
+ */
+function isSaid(text: string, at: number): boolean {
+  const FAR = 600
+  const least = Math.max(0, at - FAR)
+  let closed = 0
+  let same = 0
+  for (let i = at - 1; i >= least && text[i] !== '\n'; i--) {
+    if (text[i] === '"') same++
+    const closes = /[」”』’]/.test(text[i])
+    if (!closes && !OPENS.test(text[i])) continue
+    if (closes ? /[：:]/.test(text[i - 1] ?? '') : !(ENDED.test(text[i - 1] ?? '') && lastMark(text, i - 1, least) === 1)) {
+      if (!closed) return true
+      closed--
+    } else closed++
+  }
+  return same % 2 === 1
+}
+const OPENS = /[「“『‘]/
+const ENDED = /[。！？!?]/
+/** The mark of a quotation before a place: 1 for one that opens, -1 for one that closes, 0 for none in its line. */
+function lastMark(text: string, i: number, least: number): number {
+  for (; i >= least && text[i] !== '\n'; i--) {
+    if (OPENS.test(text[i])) return 1
+    if (/[」”』’]/.test(text[i])) return -1
+  }
+  return 0
+}
+
 /** Whether a place is in the middle of a letter that is written with two. */
 const splits = (text: string, at: number): boolean => /[\udc00-\udfff]/.test(text[at] ?? '') || /[\ud800-\udbff]/.test(text[at - 1] ?? '')
+
+/** What men are called after their family name; a woman's may be her husband's, and an old man's his son's too. */
+const CALLED_SO = /^(?:先生|相公|师父|师傅|公子|少爷|老爷|大人|大?官人|兄弟?|[大二三四五]?哥|贤弟|贤侄|老?[弟兄]|[大二三四五]爷|公|翁|君|将军|教头|都头|押司|提辖|队长|局长|老师|教授|医生|老板|经理|总|姑娘|丫头|[哥姐妹]{2}|[哥姐]儿)$/
+/** ...and anybody after a letter of their own name: 補翁, 龍叔 */
+const OWN_LETTER = /^[^阿老小大二三四五六七八九](?:[翁兄哥弟姐妹叔伯公老]|丫头|[哥姐妹]{2}|[哥姐]儿)$/
+const isCall = (name: string): boolean => {
+  const read = plain(name)
+  const family = familyOf(read)
+  return family ? CALLED_SO.test(read.slice(family.length)) : OWN_LETTER.test(read)
+}
 
 /** 鳳姐 and 鳳姐兒 */
 const onlyEr = (a: string, b: string): boolean => a.length !== b.length && a.replace(/[兒儿]$/, '') === b.replace(/[兒儿]$/, '')
@@ -481,9 +581,10 @@ function shorterOf(name: string): string[] {
   if (read.includes('・')) return read.split('・').flatMap((part, i, parts) => (i && i < parts.length - 1 ? [] : [name.slice(i ? -part.length : 0, i ? undefined : part.length)]))
   const title = titleOf(read)
   const own = name.slice(0, name.length - title.length)
-  // (林沖娘子 and 達西小姐 are others)
-  if (title) return title.length > 1 && own.length > 1 && !/太太|夫人|奶奶|娘子|小姐|妈妈|姑娘/.test(title) ? [own] : []
-  const given = name.slice(familyOf(read).length)
+  // (林沖娘子 and 達西小姐 are others; 文章伯 is 章伯, and no uncle)
+  if (title && !(title.length === 1 && familyOf(read).length === 1 && name.length === 3)) return title.length > 1 && own.length > 1 && !/太太|夫人|奶奶|娘子|小姐|妈妈|姑娘/.test(title) ? [own] : []
+  // (掌浦珠: three letters are a family name and a given one, whatever the family)
+  const given = name.slice(familyOf(read).length || (/^[^阿老小大二三四五六七八九十][\u3400-\u9fff]{2}$/.test(read) ? 1 : 0))
   return given.length > 1 && given !== name ? [given] : []
 }
 
@@ -538,19 +639,34 @@ function storyOf(section: SectionText): string {
 }
 
 const ALSO_CALLED =
-  /^(?:，|者，)?(?:表字|[字号]|(?:又|亦|也|别|自|本|原|真|小|乳|法|诨|混|绰|外|道|后改|改)[名号叫唤称](?:字|为)?|后改|人称|(?:，?(?:此间|江湖上?|人[家们]?|众人|大家|村里人|都|皆)){1,2}(?:称为|称他|称她|叫他|叫她|叫做|唤做|唤作|呼为|称)|绰号|外号)(?:是|叫|叫做|唤|唤做|唤作|作|为|曰)?「?$/
-/** The names a line says are one person's, and where it has said so: 劉備，字玄德， */
-function linksIn(line: string, names: { name: string; at: number; length: number }[]): (Link & { at: number })[] {
+  /^(?:，|者，)?(?:表字|[字号]|名[叫唤曰为]|(?:又|亦|也)(?:[名号称]|[叫唤][做作])(?:字|为)?|(?:别|自|本|原|真|小|乳|法|诨|混|绰|外|道|后改|改)[名号叫唤称](?:字|为)?|后改|人称|(?:，?(?:此间|江湖上?|人[家们]?|众人|大家|村里人|都|皆)){1,2}(?:称为|称他|称她|叫他|叫她|叫做|唤做|唤作|呼为|称)|绰号|外号)(?:是|叫|叫做|唤|唤做|唤作|作|为|曰)?「?$/
+/** 匡迥，號超人； 關羽，河東解良人也，字雲長， */
+const NAMED_ALSO = /^(?:，|者，)?(?:[^，。；！？：「」其姓]{2,14}(?:人也?|人氏|之[后孙子弟]也?)，)?(?:表字|[字号]|[贱草别道雅][字号])(?:是|叫|作)?([\u3400-\u9fff]{2})[，。；」]/
+/** ...名叫老殘。此人原姓鐵，單名一個英字，號補殘， */
+const NAMED_AFTER = /^[，。](?:此人|这人|他)?[原本]?姓[\u3400-\u9fff]{1,2}，[^，。；！？：「」]{0,2}名[^，。；！？：「」]{1,6}，(?:表字|[字号]|[贱草别道雅][字号])(?:是|叫|作)?([\u3400-\u9fff]{2})[，。；」]/
+/** The names a line says are one person's, and where it has said so: 劉備，字玄德， `other` may be nobody's name as it is: 補殘 */
+function linksIn(line: string, names: { name: string; at: number; length: number }[], isName: (name: string) => boolean): (Link & { at: number })[] {
   const links: (Link & { at: number })[] = []
   const read = plain(line)
-  for (let i = 1; i < names.length; i++) {
-    const [one, other] = [names[i - 1], names[i]]
-    const end = one.at + one.length
-    const between = read.slice(end, other.at)
-    // (其弟字…: somebody else's)
-    if (other.at - end > 16 || one.name === other.name || !ALSO_CALLED.test(between)) continue
-    const after = other.at + other.length
-    if (/^[，。；、也者」]/.test(read.slice(after, after + 1))) links.push({ one: one.name, other: other.name, at: after + 1 })
-  }
+  names.forEach(({ name, at, length }, i) => {
+    const end = at + length
+    const next = names[i + 1]
+    if (next && next.name !== name && next.at - end <= 16) {
+      // (其弟字…: somebody else's)
+      const after = next.at + next.length
+      const between = read.slice(end, next.at)
+      // (教頭林武師，名喚林沖; but 我有個女兒在張家，名喚春桃)
+      const isOne = ALSO_CALLED.test(between) && (!/名[叫唤曰为]/.test(between) || familyOf(plain(name)) === familyOf(plain(next.name)))
+      if (isOne && /^[，。；、也者」]/.test(read.slice(after, after + 1))) return links.push({ one: name, other: next.name, at: after + 1 })
+    }
+    const on = read.slice(end, end + 30)
+    const also = NAMED_ALSO.exec(on) ?? (/(?:[名人]叫做?|[名人]唤做?|叫他)「?$/.test(read.slice(Math.max(0, at - 5), at)) ? NAMED_AFTER.exec(on) : undefined)
+    // (nobody else is named before it)
+    if (!also || (next && next.at < end + also[0].length - 3)) return
+    const from = end + also[0].length - 3
+    const given = line.slice(from, from + 2)
+    const full = name.slice(0, familyOf(plain(name)).length) + given
+    links.push({ one: name, other: isName(full) ? full : given, at: from + 3 })
+  })
   return links
 }
