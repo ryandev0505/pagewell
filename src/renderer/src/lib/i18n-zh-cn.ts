@@ -119,7 +119,7 @@ export const zhCN: Record<Exclude<I18nKey, ChineseDictionaryKey>, string> = {
   undo: '撤销',
   notNames: '不是人名',
   isAName: '恢复',
-  isANameLabel: '把“{name}”恢复成人名',
+  isANameLabel: '恢复“{name}”为人名',
   peopleHint: '点人名，可以看这个人是谁，不会剧透。',
   noToc: '这本书没有目录',
   searchBookPlaceholder: '在书中搜索',
