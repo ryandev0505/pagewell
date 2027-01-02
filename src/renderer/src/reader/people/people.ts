@@ -1,7 +1,7 @@
 // Who is who in a Chinese novel, in its own words and from its own text, up to a place and no
 // further. Pure: no page, no Worker.
 
-import { familyOf, findNames, isSomebodyAt, isWord, nameFinder, plain, titleOf } from './names'
+import { familyOf, findNames, isSomebodyAt, isThingAt, isWord, nameFinder, plain, titleOf } from './names'
 import { isNamedAfter, tellingOf } from './telling'
 import type { Card, Mention, Met, Place, Quote, SectionText } from './types'
 
@@ -37,13 +37,18 @@ export class People {
   private ambiguous = new Set<string>()
   /** where one of those stands for somebody, and not for the thing */
   private meant = new WeakSet<Mention>()
+  /** the names are written 哈利．波特: the sentences end otherwise */
+  private readonly dotted: boolean
   private told: (Told | undefined)[] = []
+  /** what was last asked of: one place is asked about many times, by a card and the list */
+  private lately: { until: Place; known: Known } | undefined
 
   constructor(
     private readonly sections: SectionText[],
     options: { names?: ReadonlyMap<string, number>; exclude?: readonly string[] } = {}
   ) {
     this.names = options.names ?? findNames(sections.map(storyOf))
+    this.dotted = [...this.names.keys()].some((name) => name.includes('．'))
     this.exclude(options.exclude ?? [])
     // a book just opened is read through now, so that the first card waits for nothing
     if (!options.names) sections.forEach((_, chapter) => this.toldIn(chapter))
@@ -55,6 +60,7 @@ export class People {
     this.find = nameFinder([...this.names.keys()].filter((name) => !this.out.has(name)))
     this.ambiguous = new Set([...this.names.keys()].filter((name) => name.length < 4 && isWord(plain(name))))
     this.told = []
+    this.lately = undefined
   }
 
   mentions(chapter: number): Mention[] {
@@ -131,9 +137,10 @@ export class People {
           if (!story.some(([a, b]) => at >= a && at < b)) continue
           told.story.push(mention)
           if (this.ambiguous.has(name) && !this.meant.has(mention)) {
-            const read = plain(line.slice(Math.max(0, at - 12), at + length + 16))
-            const from = Math.min(12, at)
-            if (isSomebodyAt(read, from, from + length) || isNamedAfter(read.slice(0, from))) this.meant.add(mention)
+            const AROUND = 36
+            const read = plain(line.slice(Math.max(0, at - AROUND), at + length + AROUND))
+            const from = Math.min(AROUND, at)
+            if (isSomebodyAt(read, from, from + length) || isNamedAfter(read.slice(0, from)) || !isThingAt(read, from, from + length)) this.meant.add(mention)
           }
         }
         for (const [a, b] of story) for (const link of linksIn(line.slice(a, b), found.filter(({ at }) => at >= a && at < b).map((m) => ({ ...m, at: m.at - a })))) told.links.push({ ...link, at: start + a + link.at })
@@ -179,7 +186,7 @@ export class People {
       const { story, links } = this.toldIn(until.chapter)
       parts.push({ mentions: [], story: story.slice(0, firstFrom(story, line)), links: links.filter((link) => link.at < line) }, this.read(until.chapter, line, at))
     }
-    // (珍珠 and 清風 are nobody until somebody of that name does something)
+    // (珍珠 and 清風 are nobody until the words are somebody's)
     const met = new Set<string>()
     const story: Mention[] = []
     for (const part of parts) {
@@ -195,12 +202,17 @@ export class People {
   }
 
   /** Who is one person, by what the story has told before a place; `asked` may be named there for the first time. */
-  private known(until: Place, asked?: string): Known {
-    const { story, links } = this.before(until)
+  private known({ chapter, at }: Place, asked?: string): Known {
+    const isNew = (known: Known): boolean => asked !== undefined && this.isName(asked) && !known.times.has(asked)
+    if (this.lately?.until.chapter !== chapter || this.lately.until.at !== at) this.lately = { until: { chapter, at }, known: this.knownFrom(this.before({ chapter, at })) }
+    return isNew(this.lately.known) ? this.knownFrom(this.before({ chapter, at }), asked) : this.lately.known
+  }
+
+  private knownFrom({ story, links }: { story: Mention[]; links: Link[] }, asked?: string): Known {
     const times = new Map<string, number>()
     for (const { name } of story) times.set(name, (times.get(name) ?? 0) + 1)
     const seen = [...times.keys()]
-    if (asked && this.isName(asked) && !times.has(asked)) seen.push(asked)
+    if (asked) seen.push(asked)
     const used = (name: string): number => times.get(name) ?? 0
 
     const to = new Map<string, string>()
@@ -275,6 +287,10 @@ export class People {
 
   // ---------------------------------------------------------- quoting
 
+  private ends(text: string, i: number, end: number): boolean {
+    return !(this.dotted && text[i] === '．') && endsSentence(text, i, end)
+  }
+
   /** The sentence somebody is named in, and how much it tells of them. */
   private passage({ chapter, at, name, length }: Mention, until: Place): Passage {
     const { text } = this.sections[chapter]
@@ -282,24 +298,26 @@ export class People {
     const line = text.lastIndexOf('\n', at - 1) + 1
     const heading = headingLength(text.slice(line, Math.min(line + 60, end)), false)
     const marked = this.sections[chapter].headings.filter(([a, b]) => a >= line && b <= at).map(([, b]) => b)
-    const least = Math.max(line + heading <= at ? line + heading : 0, ...marked)
+    const least = Math.max(heading && line + heading <= at ? line + heading : 0, ...marked)
     let from = at
-    while (from > least && at - from < LONGEST && !endsSentence(text, from - 1, end)) from--
+    while (from > least && at - from < LONGEST && !this.ends(text, from - 1, end)) from--
     const on = (i: number): number => {
       const start = i
-      while (i < end && i - start < LONGEST && !endsSentence(text, i, end)) i++
+      while (i < end && i - start < LONGEST && !this.ends(text, i, end)) i++
       if (i < end && text[i] !== '\n') i++
       while (i < end && CLOSES.test(text[i])) i++
       return i
     }
     let to = on(at + length)
     while (from < at && (CLOSES.test(text[from]) || /[，、；：。！？．…\s]/.test(text[from]))) from++
-    const words = (a: number, b: number): string => plain(text.slice(a, b).replace(/\n/g, ''))
+    const words = (a: number, b: number): string => plain(text.slice(a, b).replace(/\n/g, ''), this.dotted)
     const nextTo = to < end && text[to] !== '\n' && !/^第.{1,5}[回章]/.test(text.slice(to, Math.min(to + 8, end))) ? on(to) : to
     const [lead, tail, next] = [words(from, at), words(at + length, to), words(to, nextTo)]
     let alone = true
     for (let i = from; alone && i < to - 1; i++) if ((i < at || i >= at + length) && this.find(text, i)) alone = false
-    const telling = tellingOf(lead, tail, next, length !== name.length, alone)
+    // (the next sentence may be of somebody else)
+    const other = nextTo > to ? this.find(text, to) : undefined
+    const telling = tellingOf(lead, tail, other && other !== name ? '' : next, length !== name.length, alone)
     let { score } = telling
     // the story itself, with somebody in it who does something, rather than a word or two of talk
     const talk = lead.startsWith('「') || count(lead, '「') > count(lead, '」') || count(tail, '」') > count(tail, '「')
@@ -401,7 +419,7 @@ function mostlyMeant(short: string, whole: string[], story: Mention[]): string {
 
 /** The shorter names a name says by itself are the same person's: 湘云 of 史湘云, 哈利 and 波特 of 哈利・波特, 福爾摩斯 of 福爾摩斯先生. */
 function shorterOf(name: string): string[] {
-  const read = plain(name)
+  const read = plain(name, true)
   if (read.includes('・')) return read.split('・').flatMap((part, i, parts) => (i && i < parts.length - 1 ? [] : [name.slice(i ? -part.length : 0, i ? undefined : part.length)]))
   const title = titleOf(read)
   const own = name.slice(0, name.length - title.length)

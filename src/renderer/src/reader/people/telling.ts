@@ -24,6 +24,11 @@ const POLITE = /(?:姑娘|太太|夫人|奶奶|老爷|少爷|小姐|先生|妈�
 const AFTER = /^(?:，|者，)([^，。；！？：「」]{2,24})(?=[，。；])/
 const COUNTRY = /(?:人氏|人也|之后也?|后裔|出身|之[子女妻妾弟兄姐妹母父孙侄婿徒]也?)$/
 const LOOKS = /(?<![先学医书门])生[得的]|长得|生就|身长|身材|身高|面如|面若|面目|面貌|眉目|相貌|模样|容貌|年方|年约|年纪约|年纪不|年纪轻|年已|年近|上下年纪|[一二三四五六七八九十百]岁|三十出头|胡子|胡须|头发|眼睛|身穿|头戴|打扮/
+/** what they do for a living, whom they married, what they are like */
+const LIFE =
+  /^.{0,10}?(?:在[^，。]{1,12}?(?:做事|当差|教书|念书|读书|工作|上班|当了|做了|当过|做过)|(?:当|做)[过了][^，。]{0,10}[年官兵师役]|住在|家住|寄住|寄居|(?:靠|以)[^，。]{1,10}(?:为生|糊口|餬口|过活|度日)|嫁给|嫁与|嫁了|娶了|许配|收养)|^(?:这个?人|为人|自幼|自小|从小|素来|素性|素日|向来|一向|生性|性情|性子|平日|平生|本来?姓)/
+/** a sentence without a subject that goes on with the one before */
+const GOES_ON = /^(?:只见)?(?:生得|长得|身长|身高|身材|面如|年方|年约|年纪|约莫|大约|[一二三四五六七八九十]{1,3}[来多]?岁|头戴|身穿|穿着)/
 const PRONOUN = /^(?:他|她|此人|这人|那人|其人|这位)/
 /** Whether the words before a name say that it is one, or what the one of that name is. */
 export const isNamedAfter = (lead: string): boolean => NAMED.test(lead) || CALLED.test(lead) || somebodyAtEnd(lead) > 0
@@ -34,6 +39,8 @@ function somebodyAtEnd(words: string): number {
   for (let length = Math.min(5, words.length); length > 1; length--) if (isSomebody(words.slice(-length))) return length
   return /[之的其长次幼][子女妻妾弟兄姐妹母父媳婿侄孙徒]$/.test(words) ? 1 : 0
 }
+
+const somebodyAtStart = (words: string): boolean => [2, 3].some((length) => isSomebody(words.slice(0, length)))
 
 /** What the words after 是 make of somebody. */
 function predicate(words: string): number {
@@ -57,10 +64,11 @@ export function tellingOf(lead: string, tail: string, next: string, whole: boole
   if (whole || NAMED.test(lead) || (CALLED.test(lead) && ENDS.test(tail))) score += 5
 
   // what they are to somebody: 林凡的堂兄林浩, 議郎蔡邕
-  const before = lead.replace(/[，「…]+$/, '')
-  const word = somebodyAtEnd(before)
-  if (word && before.length - lead.length > -2) {
-    const from = before.slice(0, -word)
+  // (我還有一個哥哥，詹姆斯。 but not …的老頭子，阿Q也下了跪)
+  const before = ENDS.test(tail) ? lead.replace(/，$/, '') : lead
+  const word = somebodyAtEnd(before.replace(/「$/, ''))
+  if (word) {
+    const from = before.replace(/「$/, '').slice(0, -word)
     if (/[的之其他她我]$/.test(from) || word === 1) score += 4
     else if (!POLITE.test(before)) score += from.length > 2 && !/[，。]$/.test(from) ? 3 : 2
   }
@@ -73,17 +81,21 @@ export function tellingOf(lead: string, tail: string, next: string, whole: boole
   const near = tail.split('「', 1)[0].split(/[，；：]/, 3).join('，')
   if (LOOKS.test(near)) score += 2
   else if (LOOKS.test(lead)) score += 1
-  if (REVEALED.test(lead)) score += 1.5
+  // (她是林凡從小訂下的未婚妻, 正是林凡的堂兄: of somebody else)
+  const another = /[是乃系为]$/.test(lead) && /^[^，。；！？]*[的之]/.test(tail)
+  if (LIFE.test(tail) && !another) score += 2
+  if (/^的/.test(tail) && somebodyAtStart(tail.slice(1))) score += 0.8
+  if (REVEALED.test(lead) && !another) score += 1.5
 
   // 他是林家家主林嘯的獨子
   if (next && PRONOUN.test(next) && (alone || !/[一-鿿]/.test(lead))) {
     const on = IS.exec(next.replace(PRONOUN, ''))
-    const more = (on ? predicate(on[1]) * 0.8 : 0) + (LOOKS.test(next) ? 1.5 : 0)
+    const more = (on ? predicate(on[1]) * 0.8 : 0) + (LOOKS.test(next) ? 1.5 : 0) + (LIFE.test(next.replace(PRONOUN, '')) ? 2 : 0)
     if (more >= 1.5) {
       score += more
       goesOn = true
     }
-  } else if (next && alone && LOOKS.test(next.slice(0, 8))) {
+  } else if (next && alone && GOES_ON.test(next)) {
     score += 1.5
     goesOn = true
   }

@@ -1,0 +1,49 @@
+import { describe, expect, it } from 'vitest'
+import { findNames } from '../src/renderer/src/reader/people/names'
+import { book, hongloumeng, xiyouji } from './people-books'
+import { CITY_NOVEL, CLASSICAL, DETECTIVE, ESSAY, HISTORY, MAGIC, OFFICIALS, POEM, RECIPE, RUSSIAN, WEB_NOVEL } from './people-pages'
+
+const namesIn = (text: string): string[] => [...findNames(book(text).map((section) => section.text)).keys()]
+/** What stands where a name could, and is none. */
+const NOBODY = ['點頭', '点头', '商議', '三人', '眾人', '众人', '起身', '大家', '東西', '东西', '許多', '许多', '周圍', '周围', '忽然', '老人', '少年', '少女', '沉默', '不知']
+
+describe('the people of a novel', () => {
+  it('are found in a web novel', () => {
+    const names = namesIn(WEB_NOVEL)
+    expect(names).toEqual(expect.arrayContaining(['林凡', '蘇雪', '林浩', '林震天', '葉清璇', '林嘯', '歐陽烈', '小翠', '王胖子']))
+    for (const word of NOBODY) expect(names).not.toContain(word)
+  })
+
+  it('are found in Simplified characters, between “ ”', () => {
+    const names = namesIn(CITY_NOVEL)
+    expect(names).toEqual(expect.arrayContaining(['沈知夏', '陆景深', '顾明哲', '林薇', '周叔', '陆老爷子', '陈助理']))
+    for (const word of NOBODY) expect(names).not.toContain(word)
+  })
+
+  it('are found by foreign names, with a dot in them or without', () => {
+    expect(namesIn(DETECTIVE)).toEqual(expect.arrayContaining(['福爾摩斯', '華生', '雷斯垂德', '赫德森太太', '伊莉莎白', '羅伊洛特醫生', '詹姆斯']))
+    expect(namesIn(MAGIC)).toEqual(expect.arrayContaining(['哈利・波特', '哈利', '罗恩', '赫敏', '海格', '斯内普', '马尔福']))
+    expect(namesIn(RUSSIAN)).toEqual(expect.arrayContaining(['索羅金', '娜斯塔霞', '伊凡・伊里奇', '柳芭', '格里戈里', '安德烈・彼得羅維奇・索羅金']))
+    // (the dot of some editions is a full stop where others have 。)
+    expect(namesIn(MAGIC.replaceAll('・', '．'))).toEqual(expect.arrayContaining(['哈利．波特', '哈利']))
+  })
+
+  it('are found in older prose, and in classical Chinese', () => {
+    expect(namesIn(OFFICIALS)).toEqual(expect.arrayContaining(['沈伯安', '沈老太太', '胡師爺', '阿根', '費小舫', '邢觀察', '梅寶卿', '陸中丞']))
+    expect(namesIn(CLASSICAL)).toEqual(expect.arrayContaining(['王生', '張誠', '張訥', '牛氏']))
+  })
+
+  it('are found in the classics, and no others among those named most', async () => {
+    const dream = [...findNames(hongloumeng().map(({ text }) => text)).keys()]
+    expect(dream).toEqual(expect.arrayContaining(['寶玉', '黛玉', '襲人', '平儿', '劉姥姥', '鳳姐', '賈母', '史湘云', '賈蓉', '周瑞家的']))
+    const west = [...findNames((await xiyouji()).map(({ text }) => text)).keys()]
+    expect(west).toEqual(expect.arrayContaining(['行者', '八戒', '唐僧', '沙僧', '三藏', '玉帝']))
+    for (const names of [dream, west]) for (const word of [...NOBODY, '太太', '老爺', '和尚', '師父', '國王', '一面', '如今']) expect(names).not.toContain(word)
+  })
+
+  it('are not found where there are none', () => {
+    for (const text of [ESSAY, POEM, RECIPE, HISTORY]) expect(namesIn(text).length).toBeLessThan(5)
+    expect(namesIn('').length).toBe(0)
+    expect(namesIn('It was a dark and stormy night. '.repeat(200)).length).toBe(0)
+  })
+})
