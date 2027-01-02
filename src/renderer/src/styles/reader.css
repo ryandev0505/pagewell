@@ -2814,6 +2814,8 @@
 .person-also {
   font-size: 14px;
   color: var(--person-quiet);
+  /* (a name goes to the next line whole) */
+  word-break: keep-all;
 }
 .person-head p {
   display: flex;

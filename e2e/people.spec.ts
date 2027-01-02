@@ -482,6 +482,25 @@ test('the way to all places goes to a line of its own as a whole, under the word
   expect(own.top).toBeGreaterThan(words.top)
   expect(own.words).toBe(words.words)
   expect(own.high).toBe(one.high)
+  // and none of their other names is cut in two by the end of a line
+  const names = ['唐御弟', '江流兒', '玄奘法師', '旃檀功德佛', '金蟬長老']
+  const cut = await page.locator('.person-head').evaluate((head, names) => {
+    const also = document.createElement('span')
+    also.className = 'person-also'
+    also.textContent = names.join('、')
+    head.querySelector('h2')!.after(also)
+    const range = document.createRange()
+    return [200, 230, 260, 290, 320].flatMap((width) => {
+      ;(head as HTMLElement).style.width = `${width}px`
+      return names.filter((name) => {
+        const at = also.textContent!.indexOf(name)
+        range.setStart(also.firstChild!, at)
+        range.setEnd(also.firstChild!, at + name.length)
+        return range.getClientRects().length > 1
+      })
+    })
+  }, names)
+  expect(cut).toEqual([])
   await done(page)
 })
 
