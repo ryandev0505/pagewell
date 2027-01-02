@@ -50,6 +50,16 @@ describe('the text of a chapter, for the names in it', () => {
     expect(headings.map(([from, to]) => text.slice(from, to))).toEqual(['宴桃園豪傑三結義，斬黃巾英雄首立功\n', '一、二、三\n'])
   })
 
+  it('takes a small heading that ends as a sentence does for a line of the story, and a title for none', () => {
+    const kept = (words: string, level = 5): boolean => plainText(body(`<h${level}>${words}</h${level}><p>她笑了。</p>`)).headings.length > 0
+    const prose = ['陳大山不開口。', '“老陳。”', '「你這沒良心的陳大山！」', '林若蘭談閒天︰', '她想出這樣的話來：', '三年九月十四日，', '“過了二十年又是一個……”陳大山在百忙中說出半句從來不說的話來給站在門外的']
+    for (const level of [4, 5, 6]) expect(prose.filter((words) => kept(words, level))).toEqual([])
+    // (a large one is a title, whatever it ends in)
+    for (const level of [1, 2, 3]) expect([...prose, '誰殺了他？'].filter((words) => !kept(words, level))).toEqual([])
+    const titles = ['陳大山正傳', '第三章「狼來了」', '第三章 誰殺了他？', '第十二回 「你是誰？」', '風雪夜，歸人', '。粗體字', '然而……', '甄士隱詳說太虛情 賈雨村歸結紅樓夢', 'The Adventure of the Second Stain and the Missing Letter']
+    expect(titles.filter((words) => !kept(words))).toEqual([])
+  })
+
   it('knows where each letter of a page is in it', () => {
     const root = body('<p>林\u00ad若<b>蘭 道</b></p><p><ruby>許<rt>ㄒㄩˇ</rt></ruby>文清</p>')
     const plain = plainText(root)
