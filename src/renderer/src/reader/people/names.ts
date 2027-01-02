@@ -39,22 +39,30 @@ export function isSomebodyAt(s: string, at: number, end: number): boolean {
   return !!doing(s, end) || speaks(s, end, at - 1) || (at > 0 && (!!(FLAGS[s.charCodeAt(at - 1)] & TAKE) || s[at - 1] === '找' || s[end] === '等')) || (s[at - 1] === '「' && /[，！]/.test(s[end] ?? ''))
 }
 
-/** Whether a word is rather the thing at this place, and nobody's name: the end of a verb's words (臥鴛鴦), or in a verse. */
-export function isThingAt(s: string, at: number, end: number): boolean {
+/** Whether a word stands at the end of a verb's words, as a thing does: 紅燈帳底臥鴛鴦. */
+export function isObjectAt(s: string, at: number): boolean {
   const before = at ? FLAGS[s.charCodeAt(at - 1)] : EDGE
-  if (before & HAN && !(before & (OPEN | AFTER | RARE))) return true
-  // four clauses of one length: 霽月難逢，彩云易散。心比天高，身為下賤
+  return !!(before & HAN) && !(before & (OPEN | AFTER | RARE))
+}
+
+/** Whether a word is in a verse, or in a passage as regular as one: four clauses of one length. 霽月難逢，彩云易散。心比天高，身為下賤 */
+export function isInVerse(s: string, at: number, end: number): boolean {
+  const MOST = 8
   const clause = (i: number, step: 1 | -1): number => {
     let n = 0
-    while (n < 9 && s[i + step * n] !== undefined && !(FLAGS[s.charCodeAt(i + step * n)] & EDGE)) n++
+    while (n <= MOST && i + step * n >= 0 && i + step * n < s.length && !(FLAGS[s.charCodeAt(i + step * n)] & EDGE)) n++
     return n
   }
   const [lead, tail] = [clause(at - 1, -1), clause(end, 1)]
   const length = lead + tail + end - at
-  if (length < 4 || length > 8) return false
+  if (length < 4 || length > MOST) return false
   let same = 1
-  for (let i = at - lead - 2; same < 4 && i > 0 && clause(i, -1) === length; i -= length + 1) same++
-  for (let i = end + tail + 1; same < 4 && i < s.length && clause(i, 1) === length; i += length + 1) same++
+  const past = (i: number, step: 1 | -1): number => {
+    while (i >= 0 && i < s.length && FLAGS[s.charCodeAt(i)] & EDGE) i += step
+    return i
+  }
+  for (let i = past(at - lead - 1, -1); same < 4 && i > 0 && clause(i, -1) === length; i = past(i - length, -1)) same++
+  for (let i = past(end + tail, 1); same < 4 && i < s.length && clause(i, 1) === length; i = past(i + length, 1)) same++
   return same > 3
 }
 
@@ -275,7 +283,7 @@ function isNoName(word: string, { family, strong, title }: Shape): boolean {
   if (isCommon(word) || ORDINARY.has(word) || DOUBLE.includes(word)) return true
   // 林家, 趙莊
   if (family && word.length === family.length + 1 && /[家府门宅庄村寨镇军兵营党朝国]/.test(end)) return true
-  if ((ORDINARY.has(word.slice(0, 2)) && !title) || (!family && NOT_FIRST.has(word[0]))) return true
+  if (!family && NOT_FIRST.has(word[0])) return true
   if (NOT_LAST.has(end) && !isAbroad(word) && (!strong || word.length === 2)) return true
   // 司徒王 of 司徒王允; 兩個婆子
   if (!strong && word.length > 2 && COMMON.has(word.slice(0, 2)) && !TITLE_SET.has(word.slice(2))) return true
@@ -352,6 +360,8 @@ function sureness(w: Word, words: ReadonlyMap<string, Word>): number {
     (!(kind === 'family' && strong) && isWord(word) ? (often ? 0.36 : 0.6) : 0) -
     rare * (often ? 0.16 : 0.4) -
     (PLACE.test(word) ? 0.8 : 0) -
+    // (何苦來, but 白玉堂)
+    (!title && ORDINARY.has(word.slice(0, 2)) ? 1.5 : 0) -
     8 * (w.counted > 1 || n < 20 ? w.counted / (n + 1) : 0) -
     (2 * w.split) / n -
     (n >= 8 && w.ends / n < 0.02 ? 1 : 0)
@@ -450,14 +460,20 @@ export function findNames(chapters: readonly string[]): Map<string, number> {
   }
 
   const counts = new Map<string, number>()
+  const verses = new Map<string, number>()
+  const FEW = 20
   const find = nameFinder(names)
   for (let i = 0; i < s.length - 1; i++) {
     const name = find(s, i)
     if (!name) continue
     const written = text.slice(i, i + name.length)
-    counts.set(written, (counts.get(written) ?? 0) + 1)
+    const n = (counts.get(written) ?? 0) + 1
+    counts.set(written, n)
+    if (n < FEW && isInVerse(s, i, i + name.length)) verses.set(written, (verses.get(written) ?? 0) + 1)
     i += name.length - 1
   }
+  // 龍吟虎嘯，鶴舞猿啼: what is hardly told of but in verses is a thing of theirs
+  for (const [name, n] of verses) if (n > counts.get(name)! * 0.3 && counts.get(name)! < FEW) counts.delete(name)
   return new Map([...counts].sort((a, b) => b[1] - a[1]))
 }
 

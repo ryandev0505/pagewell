@@ -1,7 +1,7 @@
 // Who is who in a Chinese novel, in its own words and from its own text, up to a place and no
 // further. Pure: no page, no Worker.
 
-import { familyOf, findNames, isSomebodyAt, isThingAt, isWord, nameFinder, titleOf } from './names'
+import { familyOf, findNames, isInVerse, isObjectAt, isSomebodyAt, isWord, nameFinder, titleOf } from './names'
 import { plain } from './plain'
 import { isNamedAfter, tellingOf } from './telling'
 import type { Card, Mention, Met, Place, Quote, SectionText } from './types'
@@ -34,8 +34,8 @@ export class People {
   readonly names: ReadonlyMap<string, number>
   private out = new Set<string>()
   private find: (text: string, i: number) => string | undefined = () => undefined
-  /** the names that are words too: 鴛鴦, 清風 */
-  private ambiguous = new Set<string>()
+  /** the names without a family name, which could be things as well (彩雲); `true`: a word of the dictionary (鴛鴦) */
+  private ambiguous = new Map<string, boolean>()
   /** where one of those stands for somebody, and not for the thing */
   private meant = new WeakSet<Mention>()
   /** the names are written 哈利．波特: the sentences end otherwise */
@@ -59,7 +59,7 @@ export class People {
   exclude(names: readonly string[]): void {
     this.out = new Set(names)
     this.find = nameFinder([...this.names.keys()].filter((name) => !this.out.has(name)))
-    this.ambiguous = new Set([...this.names.keys()].filter((name) => name.length < 4 && isWord(plain(name))))
+    this.ambiguous = new Map([...this.names.keys()].filter((name) => name.length < 4 && !familyOf(plain(name))).map((name) => [name, isWord(plain(name))]))
     this.told = []
     this.lately = undefined
   }
@@ -124,6 +124,7 @@ export class People {
     const { text, kind } = this.sections[chapter]
     const headings = headingsOf(this.sections[chapter], to)
     const told: Told = { mentions: [], story: [], links: [] }
+    const met = new Set<string>()
     for (let start = from; start < to; ) {
       const newline = text.indexOf('\n', start)
       const whole = newline >= 0 && newline < to
@@ -137,11 +138,15 @@ export class People {
           told.mentions.push(mention)
           if (!story.some(([a, b]) => at >= a && at < b)) continue
           told.story.push(mention)
-          if (this.ambiguous.has(name) && !this.meant.has(mention)) {
+          // (the first of them is enough: before())
+          if (this.ambiguous.has(name) && !met.has(name)) {
             const AROUND = 36
             const read = plain(line.slice(Math.max(0, at - AROUND), at + length + AROUND))
             const from = Math.min(AROUND, at)
-            if (isSomebodyAt(read, from, from + length) || isNamedAfter(read.slice(0, from)) || !isThingAt(read, from, from + length)) this.meant.add(mention)
+            if (isSomebodyAt(read, from, from + length) || isNamedAfter(read.slice(0, from)) || !(isInVerse(read, from, from + length) || (this.ambiguous.get(name) && isObjectAt(read, from)))) {
+              this.meant.add(mention)
+              met.add(name)
+            }
           }
         }
         for (const [a, b] of story) for (const link of linksIn(line.slice(a, b), found.filter(({ at }) => at >= a && at < b).map((m) => ({ ...m, at: m.at - a })))) told.links.push({ ...link, at: start + a + link.at })
