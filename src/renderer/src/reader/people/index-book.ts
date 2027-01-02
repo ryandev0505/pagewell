@@ -1,4 +1,4 @@
-import type { Card, Mention, Met, PeopleIndex, Place, SectionText } from './types'
+import type { Card, Mention, Met, PeopleIndex, Place, Quote, SectionText } from './types'
 
 /** What the window asks of the Worker, each with a number of its own, and what comes back. */
 export interface Asked {
@@ -7,6 +7,7 @@ export interface Asked {
     | { what: 'index'; sections: SectionText[]; exclude: readonly string[] }
     | { what: 'mentions'; chapter: number }
     | { what: 'card'; name: string; until: Place }
+    | { what: 'places'; name: string; until: Place; skip: number; count: number }
     | { what: 'met'; until: Place }
     | { what: 'exclude'; names: readonly string[] }
 }
@@ -62,6 +63,7 @@ export function indexPeople(sections: SectionText[], exclude: readonly string[],
     },
     mentions: (chapter) => ask<Mention[]>({ what: 'mentions', chapter }),
     card: (name, until) => ask<Card>({ what: 'card', name, until }),
+    places: (name, until, skip, count) => ask<Quote[]>({ what: 'places', name, until, skip, count }),
     met: (until) => ask<Met[]>({ what: 'met', until }),
     exclude: (names) => ask<void>({ what: 'exclude', names }),
     close
