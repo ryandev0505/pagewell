@@ -1,4 +1,5 @@
 // A book's data from two libraries made one (turning sync on where both have the book).
+import { laterNotNames } from '../shared/not-names'
 import type { Annotation, BookData, Bookmark } from '../shared/types'
 import { timeOf } from './times'
 
@@ -138,7 +139,8 @@ function placedAt(data: BookData, written: number): number {
  * (one deleted in one of them comes back: nothing tells that it was deleted). Everything else
  * is one thing: the place, the zoom, the way pages turn, each choice for Chinese text. It is
  * the newer file's, or the other's where that has none; but the place is the one gone to last,
- * where the times tell (BookData.placeAt). `mine` is unchanged where `theirs` brings nothing.
+ * where the times tell (BookData.placeAt), and so is what was said of each name (notNames).
+ * `mine` is unchanged where `theirs` brings nothing.
  * `sameFile`: both libraries have the same file of the book. `written`: when the file of each
  * was, where that is known. (Else a place with no time comes before any that has one, and after
  * the page a book has only opened at.)
@@ -156,6 +158,8 @@ export function mergeBookData(mine: BookData, theirs: BookData, theirsNewer: boo
     // (the time is that of the place kept)
     merged.placeAt = merged.location === mine.location ? mine.placeAt : theirs.placeAt
   }
+  const notNames = laterNotNames(mine.notNames, theirs.notNames)
+  if (notNames) merged.notNames = notNames
   if (mine.chinese && theirs.chinese) merged.chinese = theirsNewer ? { ...mine.chinese, ...theirs.chinese } : { ...theirs.chinese, ...mine.chinese }
   return { ...(merged as unknown as BookData), annotations: bothNotes(mine.annotations, theirs.annotations, sameFile), bookmarks: bothNotes(mine.bookmarks, theirs.bookmarks, sameFile) }
 }
