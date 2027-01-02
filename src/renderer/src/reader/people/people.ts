@@ -1,7 +1,8 @@
 // Who is who in a Chinese novel, in its own words and from its own text, up to a place and no
 // further. Pure: no page, no Worker.
 
-import { familyOf, findNames, isSomebodyAt, isThingAt, isWord, nameFinder, plain, titleOf } from './names'
+import { familyOf, findNames, isSomebodyAt, isThingAt, isWord, nameFinder, titleOf } from './names'
+import { plain } from './plain'
 import { isNamedAfter, tellingOf } from './telling'
 import type { Card, Mention, Met, Place, Quote, SectionText } from './types'
 
@@ -475,7 +476,7 @@ function storyIn(line: string, start: number, headings: [number, number][], whol
   return from < to ? [[from, to]] : []
 }
 
-/** A file's story, as names are looked for in it: what is none of it is blank. */
+/** A file's story, as names are looked for in it. */
 function storyOf(section: SectionText): string {
   if (section.kind !== 'story') return ''
   const headings = headingsOf(section)
@@ -489,7 +490,7 @@ function storyOf(section: SectionText): string {
 }
 
 const ALSO_CALLED =
-  /^(?:，|者，)?(?:表字|[字号]|(?:又|亦|也|别|自|本|原|真|小|乳|法|诨|混|绰|外|道|后改|改)[名号叫唤称](?:字|为)?|后改|人称|(?:，?(?:此间|江湖上?|人|人家|众人|大家|村里人|都|皆|人们)){1,2}(?:称为|称他|称她|叫他|叫她|叫做|唤做|唤作|呼为|称)|绰号|外号)(?:是|叫|叫做|唤|唤做|唤作|作|为|曰)?「?$/
+  /^(?:，|者，)?(?:表字|[字号]|(?:又|亦|也|别|自|本|原|真|小|乳|法|诨|混|绰|外|道|后改|改)[名号叫唤称](?:字|为)?|后改|人称|(?:，?(?:此间|江湖上?|人[家们]?|众人|大家|村里人|都|皆)){1,2}(?:称为|称他|称她|叫他|叫她|叫做|唤做|唤作|呼为|称)|绰号|外号)(?:是|叫|叫做|唤|唤做|唤作|作|为|曰)?「?$/
 /** The names a line says are one person's, and where it has said so: 劉備，字玄德， */
 function linksIn(line: string, names: { name: string; at: number; length: number }[]): (Link & { at: number })[] {
   const links: (Link & { at: number })[] = []
