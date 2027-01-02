@@ -352,6 +352,49 @@ test('a novel of six people is one still with some taken out, and with all of th
   await page.close()
 })
 
+test('a name put back with the keys has them on its own row, or on that of who it is', async () => {
+  const page = await open()
+  await openTab(page)
+  await goTo(page, 0.3)
+  const takeWithKeys = async (name: string): Promise<void> => {
+    await card(page).getByRole('button', { name: '更多' }).focus()
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('Enter')
+    await expect.poll(async () => Object.keys((await dataOf(page)).notNames ?? {})).toContain(name)
+    await expect(row(page, name)).toHaveCount(0)
+  }
+  const undo = async (): Promise<void> => {
+    await page.locator('.toast').getByRole('button', { name: '復原' }).focus()
+    await page.keyboard.press('Enter')
+  }
+  const also = (name: string): Promise<string[]> =>
+    page.evaluate(async (name) => {
+      const engine = (window as any).__folioReader.getEngine()
+      return (await engine.people.card(name, engine.endOfPage())).also
+    }, name)
+  const name = '八戒'
+  const others = await also(name)
+  await row(page, name).focus()
+  await page.keyboard.press('Enter')
+  await expect(card(page).locator('h2')).toHaveText(name)
+  await takeWithKeys(name)
+  // (another name of theirs has a row meanwhile)
+  await expect.poll(async () => (await names(page)).some((one) => others.includes(one))).toBe(true)
+  await undo()
+  await expect(row(page, name)).toBeFocused()
+  await expect(page.locator('.people-list [aria-current]')).toHaveCount(1)
+  // one without a row, from the page
+  const other = others[0]
+  await expect(row(page, other)).toHaveCount(0)
+  await askWho(page, other)
+  await expect(card(page).locator('h2')).toHaveText(other)
+  await takeWithKeys(other)
+  await undo()
+  await expect(row(page, name)).toBeFocused()
+  await page.close()
+})
+
 test('a page that is a picture has those met before it', async () => {
   const page = await open('六個人', {}, 6)
   await openTab(page)

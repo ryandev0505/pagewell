@@ -41,9 +41,10 @@ export function PersonFoot({ card: { name, also }, asked }: { card: Card; asked:
     sayNotName(name)
     const undo = (): void => {
       sayNotName(name, true)
-      // (the message goes with the focus: with the keys, and the list open, that is on their row again)
-      const { notesOpen, notesTab } = useReader.getState()
-      if (pressedWithKey() && notesOpen && notesTab === 'people') showAmongPeople([name, ...also], true)
+      // (the message goes with the focus: with the keys, and the list open, that is on their row again,
+      // once it is there: until then, another of their names may have one of its own)
+      const { notesOpen, notesTab, peopleChanges } = useReader.getState()
+      if (pressedWithKey() && notesOpen && notesTab === 'people') showAmongPeople([name, ...also], true, peopleChanges + 1)
     }
     showToast(t('notANameDone', { name }), UNDO_FOR, { label: t('undo'), run: undo })
   }

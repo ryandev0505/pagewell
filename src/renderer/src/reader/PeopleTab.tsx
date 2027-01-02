@@ -33,6 +33,8 @@ interface Shown {
   until: Place
   /** the pages in view then */
   page: Relocation
+  /** how often the names had changed by then */
+  changes: number
 }
 
 /**
@@ -64,8 +66,9 @@ function useMet(): { shown: Shown | null; ahead: boolean } {
       const page = useReader.getState().relocation
       const here = page && peopleHere()
       if (!here) return
+      const changes = useReader.getState().peopleChanges
       const met = await here.people.met(here.until)
-      if (question === asked.current) startTransition(() => setShown({ met, until: here.until, page }))
+      if (question === asked.current) startTransition(() => setShown({ met, until: here.until, page, changes }))
     }
     const inTurn = (): void => void ask().catch((err: unknown) => console.warn('people: no answer', err))
     setTimeout(() => waiting.current === turn && requestIdleCallback(inTurn, { timeout: 500 }), ms)
@@ -164,14 +167,14 @@ const KEYS: Record<string, (at: number, last: number) => number> = {
 }
 
 /** Those met, each with a bar and a count; the arrows go from one to the next, and Enter opens their card. */
-const People = memo(function People({ met, until, page }: Shown): React.JSX.Element {
+const People = memo(function People({ met, until, page, changes }: Shown): React.JSX.Element {
   const t = useT()
   const lang = scriptLang(usePageScript())
   const open = useReader((s) => s.person?.name)
   const list = useRef<HTMLUListElement>(null)
   const [at, setAt] = useState<string>()
   const peopleAt = useReader((s) => s.peopleAt)
-  const sought = peopleAt && met.find(({ name }) => peopleAt.names.map(withoutEr).includes(withoutEr(name)))?.name
+  const sought = peopleAt && changes >= peopleAt.changes && met.find(({ name }) => peopleAt.names.map(withoutEr).includes(withoutEr(name)))?.name
   const here = met.some(({ name }) => name === at) ? at : (sought ?? met[0].name)
   const last = met.length - 1
 

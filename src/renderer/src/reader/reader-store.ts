@@ -63,8 +63,8 @@ interface ReaderState {
   peopleSought: boolean
   /** goes up when they are told of otherwise: a word was said to be no name, or to be one after all */
   peopleChanges: number
-  /** somebody looked for in the list of them, by any of their names, and since when (performance.now); `byKeyboard`: the keys go there */
-  peopleAt: { names: string[]; since: number; byKeyboard: boolean } | null
+  /** somebody looked for in the list of them, by any of their names, and since when (performance.now); `byKeyboard`: the keys go there; `changes`: not in a list from before that many of them */
+  peopleAt: { names: string[]; since: number; byKeyboard: boolean; changes: number } | null
   searchQuery: string
   searchResults: SearchResult[]
   searching: boolean
@@ -306,9 +306,9 @@ export function closePerson(): void {
 }
 
 /** From somebody's card to the list of all who have been met, with them marked in it. */
-export function showAmongPeople(names: string[], byKeyboard: boolean): void {
+export function showAmongPeople(names: string[], byKeyboard: boolean, changes = useReader.getState().peopleChanges): void {
   closePerson()
-  useReader.setState({ notesOpen: true, notesTab: 'people', panel: null, peopleAt: { names, since: performance.now(), byKeyboard } })
+  useReader.setState({ notesOpen: true, notesTab: 'people', panel: null, peopleAt: { names, since: performance.now(), byKeyboard, changes } })
 }
 
 export function closeCard(): void {
