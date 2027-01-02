@@ -70,6 +70,7 @@ describe('the sentence that tells who somebody is', () => {
   })
 
   it('is not what is told of somebody who names them', () => {
+    expect(both('杜若', ['沈舟'], '「不瞞杜若你說，小弟賤號叫做沈舟，在城裏開個書店，各處的名士都認得我。」', '沈舟道：「杜若來了。」', ...Array.from({ length: 4 }, () => '沈舟道：「杜若！」'))[0]).not.toContain('開個書店')
     expect(both('杜若', [], '「請杜若」在城裏當差、今年五十歲、頭戴方巾的老魏說。', '杜若把田賣了，帶著弟弟進城去開藥鋪。', '杜若笑了。', '杜若笑了。')[0]).toContain('把田賣了')
   })
 
