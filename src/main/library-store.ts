@@ -113,6 +113,11 @@ interface LibraryFile {
 /** How long what was taken away is remembered: a PC may be away as long before it syncs. */
 const REMOVED_FOR_MS = 90 * 24 * 60 * 60_000
 
+/** What the reader was asked, or told of, once: they are not asked again, whichever library they go on with. */
+function keepAsked(mine: AppSettings, theirs: AppSettings): void {
+  for (const key of ['ratingAsked', 'peopleHinted'] as const) if (theirs[key]) mine[key] = true
+}
+
 /** What was taken away, from library.json: only what is known by an id, and not longer than that. */
 function parseRemoved(value: unknown): Record<string, number> {
   const out: Record<string, number> = {}
@@ -759,6 +764,7 @@ export class LibraryStore {
    */
   restoredOver(before: LibraryStore): void {
     const { books, collections, removed } = before.state
+    keepAsked(this.state.settings, before.state.settings)
     for (const { id, edited } of books) {
       const book = this.getBook(id)
       if (!book) continue
@@ -1299,6 +1305,7 @@ export class LibraryStore {
     const idMap = new Map<string, string>()
     /** books it has that were removed here */
     const taken: BookRecord[] = []
+    keepAsked(this.state.settings, copy.settings)
     this.state.readRecords = bothRecords(this.state.readRecords, copy.readRecords)
     for (const book of copy.books) {
       const mine = this.ownOf(book)
@@ -1410,8 +1417,7 @@ export class LibraryStore {
     // nor where a shelf was moved to here, when an older version, which knows nothing of that, has
     // saved them as they stood before
     next.collections = takeMoves(next.collections, this.state.collections)
-    // (nor is the reader told again of what they have been told of here)
-    if (this.state.settings.peopleHinted) next.settings.peopleHinted = true
+    keepAsked(next.settings, this.state.settings)
     // nor how far a book was read here, waiting to be written; one whose own data is known is
     // read as far as that says (another PC's library.json can be older than it)
     for (const book of next.books) {
@@ -1567,7 +1573,9 @@ export class LibraryStore {
     this.state.collections = takeMoves(this.state.collections, other.collections)
     this.state.readRecords = bothRecords(this.state.readRecords, other.readRecords)
     mergeStats(this.state.stats, other.stats, (id) => this.onRecord(id) ?? idMap.get(id))
+    const { settings } = this.state
     if (options.takeSettings) this.state.settings = other.settings
+    keepAsked(this.state.settings, options.takeSettings ? settings : other.settings)
     return added
   }
 
