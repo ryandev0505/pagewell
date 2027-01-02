@@ -38,6 +38,8 @@ export class People {
   private told: (Told | undefined)[] = []
   /** what was last asked of: one place is asked about many times, by a card and the list */
   private lately: { until: Place; known: Known } | undefined
+  /** the places last asked for, a few at a time: those found, and the mentions still to be looked at */
+  private listed: { name: string; until: Place; own: ReadonlySet<string>; named: Mention[]; found: Passage[] } | undefined
 
   private readonly sections: SectionText[]
   private readonly passages: Passages
@@ -58,6 +60,7 @@ export class People {
     this.ambiguous = new Map([...this.names.keys()].filter((name) => name.length < 4 && !familyOf(plain(name))).map((name) => [name, isWord(plain(name))]))
     this.told = []
     this.lately = undefined
+    this.listed = undefined
   }
 
   mentions(chapter: number): Mention[] {
@@ -78,18 +81,23 @@ export class People {
 
   /** Every place somebody is named at before `until`, or any words stand at, the latest first: a passage each, and not two that overlap. */
   places(name: string, until: Place, skip: number, count: number): Quote[] {
-    const { own, named } = this.about(name, until)
-    const found: Quote[] = []
-    let later: Passage | undefined
-    for (let i = named.length - 1; i >= 0 && found.length < count; i--) {
-      const m = named[i]
-      const next = later?.of.chapter === m.chapter ? later : undefined
-      if (next && m.at >= next.from) continue
-      later = this.passages.passage(m, until, own)
-      if (next) later.to = Math.max(m.at + m.length, Math.min(later.to, next.from))
-      if (skip-- <= 0) found.push(this.passages.quote(later))
+    const { chapter, at } = until
+    if (this.listed?.name !== name || this.listed.until.chapter !== chapter || this.listed.until.at !== at) {
+      const { own, named } = this.about(name, until)
+      this.listed = { name, until: { chapter, at }, own, named, found: [] }
     }
-    return found
+    const { own, named, found } = this.listed
+    const first = Math.max(0, skip)
+    const last = first + Math.max(0, count)
+    while (named.length && found.length < last) {
+      const m = named.pop()!
+      const next = found.at(-1)?.of.chapter === m.chapter ? found.at(-1) : undefined
+      if (next && m.at >= next.from) continue
+      const passage = this.passages.passage(m, until, own)
+      if (next) passage.to = Math.max(m.at + m.length, Math.min(passage.to, next.from))
+      found.push(passage)
+    }
+    return found.slice(first, last).map((passage) => this.passages.quote(passage))
   }
 
   /** All that is known of a name at a place: the names of that person, and every place one of them stands at. */
@@ -280,9 +288,6 @@ export class People {
       .slice(0, 5)
       .map(([name]) => name)
   }
-
-  // ---------------------------------------------------------- quoting
-
 }
 
 /** 鳳姐 and 鳳姐兒 */

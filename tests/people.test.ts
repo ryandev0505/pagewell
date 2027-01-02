@@ -581,6 +581,20 @@ describe('a text made to keep it busy', () => {
     expect(cpu(() => people.met(end(sections)))).toBeLessThan(2000)
   })
 
+  it('the places of a name between lone marks, in a line of a million letters', () => {
+    const sections = story('”林凡笑。'.repeat(LENGTH))
+    const people = new People(sections, { names: names('林凡') })
+    expect(cpu(() => expect(people.places('林凡', end(sections), 0, 400)).toHaveLength(400))).toBeLessThan(500)
+  })
+
+  it('a page of places after thousands of others, which are not looked for again', () => {
+    const sections = story('林凡笑。'.repeat(20_000))
+    const people = new People(sections, { names: names('林凡') })
+    const first = cpu(() => people.places('林凡', end(sections), 9000, 20))
+    expect(cpu(() => people.places('林凡', end(sections), 9020, 20))).toBeLessThan(Math.max(50, first / 4))
+    expect(people.places('林凡', end(sections), 9019, 2)).toEqual([...people.places('林凡', end(sections), 9019, 1), ...people.places('林凡', end(sections), 9020, 1)])
+  })
+
   it('a hundred thousand names in one line', () => {
     const sections = story('林凡笑。'.repeat(150_000) + '姓林名凡，笑。')
     expect(new People(sections, { names: names('林凡') }).mentions(0)).toHaveLength(150_001)

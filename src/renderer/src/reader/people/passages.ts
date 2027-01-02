@@ -288,8 +288,8 @@ export class Passages {
       let start = from
       while (start > least && /[，、；：\s]/.test(text[start - 1])) start--
       if (start < from) {
-        const line = text.lastIndexOf('\n', start - 1) + 1
-        least = Math.max(least, line + heading(line))
+        const line = lineStart(text, start, LONGEST)
+        if (line >= 0) least = Math.max(least, line + heading(line))
       }
       if (start <= least) return from
       // (沈舟道：「…。…。」 and not the last words of it)
@@ -297,7 +297,8 @@ export class Passages {
       if (open < least) return from
       start = this.sentenceFrom(text, open, least, end)
       // (「…」沈舟說。)
-      return start > least && CLOSES.test(text[start - 1]) ? Math.max(least, lastOpening(text, start - 1)) : start
+      const said = start > least && CLOSES.test(text[start - 1]) ? lastOpening(text, start - 1) : -1
+      return said >= least ? said : start
     }
     for (let turn = 0, stuck = 0; stuck < 2 && to - from < A_SCENE; turn++) {
       const most = 2 * A_SCENE - (to - from)
