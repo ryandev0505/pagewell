@@ -290,6 +290,44 @@ test('a name pressed has a card of what came before it, and nothing of the prefa
   await done(page)
 })
 
+test('a card has one to three passages and the last scene', async () => {
+  const page = await open()
+  const lines = page.locator('.person-line')
+  // somebody just met: all there is
+  await chapter(page, 'c4')
+  await page.mouse.click(...(await spot(page, '馬天佑', 0, { nth: 1 })))
+  await expect(title(page)).toHaveText('馬天佑')
+  await expect(lines).toHaveCount(1)
+  await expect(lines).toContainText('來了一個生人，叫做馬天佑')
+  await expect(page.locator('.person')).not.toContainText('上次出現')
+  await page.waitForTimeout(350)
+  await page.keyboard.press('Escape')
+  await expect(title(page)).toHaveCount(0)
+  // somebody met often: the first is the largest, and only the last scene says that it is that
+  await page.mouse.click(...(await spot(page, '林婉蘭')))
+  await expect(title(page)).toHaveText('林婉蘭')
+  const told = await lines.evaluateAll((els) =>
+    els.map((el) => ({
+      main: el.matches('.main'),
+      last: el.textContent!.startsWith('上次出現'),
+      size: parseFloat(getComputedStyle(el.querySelector('.person-words')!).fontSize),
+      name: el.querySelector('b')!.textContent,
+      chapter: el.querySelector('.person-chapter')!.textContent
+    }))
+  )
+  expect(told.length).toBeGreaterThan(1)
+  expect(told.length).toBeLessThanOrEqual(4)
+  expect(told.map(({ main }) => main)).toEqual(told.map((_, i) => i === 0))
+  for (const { size } of told.slice(1)) expect(size).toBeLessThan(told[0].size)
+  expect(told.slice(0, -1).some(({ last }) => last)).toBe(false)
+  expect(told.filter(({ last }) => !last).length).toBeLessThanOrEqual(3)
+  for (const { name, chapter } of told) {
+    expect(name).toContain('林婉蘭')
+    expect(chapter).toMatch(/^第[一二三]章$/)
+  }
+  await done(page)
+})
+
 test('the card is put away by a press elsewhere, on the same name, and a page turned', async () => {
   const page = await open()
   await chapter(page, 'c2')
