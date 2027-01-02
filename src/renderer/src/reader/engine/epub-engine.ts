@@ -53,6 +53,7 @@ import { placeMarks } from './placing'
 import { drawing, loadBlanks, neverSeen } from './stand-in'
 import { type ChapterText, pointAt } from './quotes'
 import type { Listed } from './story-parts'
+import { Unseen } from './unseen'
 import { scaleTypeSizes } from './type-sizes'
 import {
   bookFontCss,
@@ -2871,6 +2872,7 @@ export class EpubEngine implements ReaderEngine {
     this.names = null
     if (!wanted) return
     const { events } = this.opts
+    const unseen = new Unseen(async (url) => (await (this.book as any).archive.getText(url)) ?? '')
     this.names = new BookPeople({
       sections: () => ((this.book.spine as any).spineItems ?? []) as Section[],
       contents: async () => {
@@ -2880,6 +2882,7 @@ export class EpubEngine implements ReaderEngine {
       title: () => this.metadata.title ?? '',
       sample: () => this.sampleText(),
       read: (section) => this.asShown(section),
+      hiding: (section, doc) => unseen.of(doc, section.url),
       placeIn: (doc, target) => {
         const at = this.cfiHelper.isCfiString(target) ? this.pointOf(target, doc) : undefined
         if (at) return [at.startContainer, at.startOffset]
