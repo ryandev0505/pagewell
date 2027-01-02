@@ -133,12 +133,41 @@ describe('what is not the story', () => {
     expect(new People(next, { names: names('林黛玉') }).card('林黛玉', end(next)).first!.text).toBe('林黛玉進了榮國府，眾人都來迎接。')
   })
 
-  it('a file that marks every line of its text as a heading is read as text', () => {
-    const lines = ['第一章', '林凡走進來，坐了下來，', '林凡看著窗外，想了很久。', '林凡說：「好。」', '林凡站起來，走了出去。', '林凡回來了，很高興。', '林凡睡了，一直到天亮。']
-    const text = lines.join('\n')
-    let at = 0
-    const headings = lines.map((line): [number, number] => [at, (at += line.length + 1) - 1])
-    expect(new People([{ text, kind: 'story', headings }], { names: names('林凡') }).card('林凡', { chapter: 0, at: text.length }).times).toBeGreaterThan(3)
+  /** Lines of a file, some of them marked as headings. */
+  const marked = (...lines: (string | [heading: string])[]): SectionText[] => {
+    let text = ''
+    const headings: [number, number][] = []
+    for (const line of lines) {
+      if (text) text += '\n'
+      if (typeof line !== 'string') headings.push([text.length, text.length + line[0].length])
+      text += typeof line === 'string' ? line : line[0]
+    }
+    return [{ text, kind: 'story', headings }]
+  }
+
+  it('is what the file has marked, whatever it is and however long', () => {
+    const people = '人物表\n林凡：林家的獨子，最後死在蘇雪手裡。\n蘇雪：林凡的未婚妻，殺了林凡。'
+    const sections = marked(['青雲記'], '〇', ['某人著'], '〇', ['上冊'], '〇', [people], '〇', ['第一章'], '林凡走進來。')
+    expect(new People(sections, { names: names('林凡', '蘇雪') }).card('林凡', end(sections))).toMatchObject({ times: 1, with: [], first: { text: '林凡走進來。' } })
+  })
+
+  it('ends a sentence before it and begins one after it', () => {
+    const long = '那一天的黃昏林凡獨自一個人沿著河邊的小路慢慢地走回鎮上去心裡想著很多事情'
+    const sections = marked(long, ['蘇雪之死'], '第二天下雨。')
+    for (const words of ['林凡', '黃昏']) expect(new People(sections, { names: names('林凡', '蘇雪') }).card(words, end(sections)).first!.text).toBe(long)
+    const before: SectionText[] = [{ text: '蘇雪之死林凡坐下，很累。', kind: 'story', headings: [[0, 4]] }]
+    expect(new People(before, { names: names('林凡', '蘇雪') }).card('林凡', end(before)).first!.text).toBe('林凡坐下，很累。')
+    const inside: SectionText[] = [{ text: '林凡走了進來。蘇雪之死林凡坐下，很累，什麼話也不想說，就這樣過了一夜。', kind: 'story', headings: [[7, 11]] }]
+    const card = new People(inside, { names: names('林凡', '蘇雪') }).card('林凡', end(inside))
+    expect(card).toMatchObject({ times: 2, with: [] })
+    for (const quote of [card.first, card.intro, card.last]) expect(quote?.text ?? '').not.toContain('蘇雪之死')
+  })
+
+  it('is no place to quote any words from, or to count a name in', () => {
+    const sections: SectionText[] = [{ text: '導讀：這把長劍最後斷了。', kind: 'other', headings: [] }, ...marked(['長劍之謎林凡的死'], '林凡拿起長劍。')]
+    const people = new People(sections, { names: names('林凡') })
+    expect(people.card('長劍', end(sections))).toMatchObject({ times: 1, first: { text: '林凡拿起長劍。' } })
+    expect(people.card('林凡', end(sections))).toMatchObject({ times: 1, first: { text: '林凡拿起長劍。' } })
   })
 })
 
@@ -212,6 +241,29 @@ describe('a text made to keep it busy', () => {
     const name = [...people.names.keys()][0] ?? '林凡'
     expect(cpu(() => people.card(name, end(sections)))).toBeLessThan(2000)
     expect(cpu(() => people.met(end(sections)))).toBeLessThan(2000)
+  })
+
+  it.each([
+    ['lines that are all headings', (i: number) => `林凡${i % 7}`, '\n'],
+    ['headings in one line', () => '林凡笑。林凡笑。', '']
+  ])('%s', (_, unit, between) => {
+    const headings: [number, number][] = []
+    let text = ''
+    for (let i = 0; text.length < LENGTH; i++) {
+      const line = unit(i)
+      headings.push([text.length, text.length + line.length - (between ? 0 : 4)])
+      text += line + between
+    }
+    const sections: SectionText[] = [{ text, kind: 'story', headings }]
+    let people!: People
+    expect(cpu(() => (people = new People(sections, { names: names('林凡') })))).toBeLessThan(2000)
+    for (const words of ['林凡', '笑。']) expect(cpu(() => people.card(words, end(sections)))).toBeLessThan(2000)
+    expect(cpu(() => people.met(end(sections)))).toBeLessThan(2000)
+  })
+
+  it('a hundred thousand names in one line', () => {
+    const sections = story('林凡笑。'.repeat(150_000) + '姓林名凡，笑。')
+    expect(new People(sections, { names: names('林凡') }).mentions(0)).toHaveLength(150_001)
   })
 
   it('many names at once', () => {
