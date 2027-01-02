@@ -11,9 +11,9 @@
 // All of it reads the text in one set of characters (plain): Simplified, and one kind of quotes.
 
 import { isDotted, plain } from './plain'
-import { ABROAD, ABROAD_ONLY, ADDRESS, ALONG, COUNTS, DO, DOES, DOUBLE, HOW, HOW_ONE, KIN, NEVER, NOT_FIRST, NOT_LAST, ONE_OF_MANY, ORDINARY, PLACE, SAID, SELDOM, SOMEBODY, SURNAMES, SURNAMES_TOO, TAKES, TITLE, TITLES, WORK } from './words'
+import { ABROAD, ABROAD_ONLY, ADDRESS, ALONG, COUNTS, DO, DOES, DOUBLE, HARDLY, HOW, HOW_ONE, KIN, NEVER, NOT_FIRST, NOT_LAST, ONE_OF_MANY, ORDINARY, PLACE, SAID, SELDOM, SOMEBODY, SURNAMES, SURNAMES_TOO, TAKES, TITLE, TITLES, WORK } from './words'
 
-const [EDGE, HAN, LATIN, AFTER, FAMILY, NO, RARE, TAKE, COUNT, HOW1, DO1, SAY, FOREIGN] = Array.from({ length: 13 }, (_, i) => 1 << i)
+const [EDGE, HAN, LATIN, AFTER, FAMILY, NO, RARE, TAKE, COUNT, HOW1, DO1, SAY, FOREIGN, GRAMMAR] = Array.from({ length: 14 }, (_, i) => 1 << i)
 const FLAGS = new Uint16Array(65536)
 const flag = (letters: string, bit: number): void => {
   for (const c of letters) FLAGS[c.charCodeAt(0)] |= bit
@@ -23,6 +23,7 @@ flag('ABCDEFGHIJKLMNOPQRSTUVWXYZＡＢＣＤＥＦＧＨＩＪＫＬＭＮＯＰ
 flag('。，！？；：、「」《》〈〉…（）()[]【】\n"\'', EDGE)
 flag(SURNAMES + SURNAMES_TOO, FAMILY)
 flag(NEVER, NO)
+flag(HARDLY, GRAMMAR)
 flag(SELDOM, RARE)
 flag(TAKES, TAKE)
 flag(COUNTS, COUNT)
@@ -175,8 +176,12 @@ function candidates(s: string, least: number): Word[] {
     for (let length = 5; length <= run; length++) add(length)
     for (let length = 3; length <= run; length++) if (TITLE_SET.has(s.slice(i + length, i + length + 2))) add(length + 2)
   }
-  return [...found].filter(([word, { starts, does }]) => starts >= least && (does || SURNAMES.includes(word[0]))).map(([word]) => newWord(word))
+  return [...found]
+    .filter(([word, { starts, does }]) => starts >= least && (does || SURNAMES.includes(word[0])) && (does / starts > 0.3 || !hasGrammar(word) || word.length === familyOf(word).length + 2))
+    .map(([word]) => newWord(word))
 }
+
+const hasGrammar = (word: string): boolean => [...word].some((c) => FLAGS[c.charCodeAt(0)] & GRAMMAR)
 
 const newWord = (word: string): Word => ({ word, n: 0, starts: 0, ends: 0, does: 0, spoke: 0, taken: 0, seen: 0, is: 0, owns: 0, listed: 0, counted: 0, called: 0, split: 0, next: new Map(), last: new Map() })
 
@@ -250,7 +255,7 @@ export function titleOf(word: string): string {
   return word.length > 1 && word.length < 4 && TITLE.includes(word.at(-1)!) ? word.at(-1)! : ''
 }
 
-const OPEN = DO1 | HOW1 | SAY | TAKE | NO
+const OPEN = DO1 | HOW1 | SAY | TAKE | NO | GRAMMAR
 
 /** How a word is made, which says something of whether it is a name by itself. */
 interface Shape {
@@ -261,6 +266,8 @@ interface Shape {
   title: string
   /** letters that names seldom have */
   rare: number
+  /** ...and letters of the grammar */
+  grammar: number
 }
 
 function shapeOf(word: string): Shape {
@@ -273,18 +280,28 @@ function shapeOf(word: string): Shape {
     family,
     strong: family.length > 1 || (!!family && SURNAMES.includes(family)),
     title,
-    rare: [...given].filter((c) => FLAGS[c.charCodeAt(0)] & RARE).length
+    rare: [...given].filter((c) => FLAGS[c.charCodeAt(0)] & RARE).length,
+    grammar: [...given].filter((c) => FLAGS[c.charCodeAt(0)] & GRAMMAR).length
   }
 }
 
+/** Whether the book says loud and clear that a word is somebody: they speak or act nearly half the time, in clauses of their own, and others have to do with them. What letters it is written with is nothing against that. */
+function isHeard({ word, n, starts, does, spoke, taken, listed, called, counted, ends }: Word): boolean {
+  const met = taken + listed + called
+  const end = FLAGS[word.charCodeAt(word.length - 1)]
+  return n >= 12 && (does + spoke) / n > 0.38 && spoke > 3 && starts / n > 0.45 && met >= 2 && met / n > 0.012 && (ends > 0 || met / n > 0.1) && counted / n < 0.02 && (n >= 50 || !(end & (OPEN | AFTER | RARE)))
+}
+
 /** Whether a word is surely none, by itself: a word of the language, or one begun or ended as no name is. */
-function isNoName(word: string, { family, strong, title }: Shape): boolean {
+function isNoName({ word, n, taken, does, spoke }: Word, { family, strong, title }: Shape, heard: boolean): boolean {
   const end = word.at(-1)!
-  if (isCommon(word) || ORDINARY.has(word) || DOUBLE.includes(word)) return true
+  if (isCommon(word) || ORDINARY.has(word) || DOUBLE.includes(word) || DOES_SET.has(word) || HOW.has(word)) return true
   // 林家, 趙莊
   if (family && word.length === family.length + 1 && /[家府门宅庄村寨镇军兵营党朝国]/.test(end)) return true
-  if (!family && NOT_FIRST.has(word[0])) return true
-  if (NOT_LAST.has(end) && !isAbroad(word) && (!strong || word.length === 2)) return true
+  if (!(heard && taken / n > 0.05) && !family && NOT_FIRST.has(word[0])) return true
+  // (武后, but 山背後)
+  if (title === '后' && !(word.length === family.length + 1 && (strong || (does + spoke) / n > 0.2))) return true
+  if (!heard && !title && NOT_LAST.has(end) && !isAbroad(word) && (!strong || word.length === 2)) return true
   // 司徒王 of 司徒王允; 兩個婆子
   if (!strong && word.length > 2 && COMMON.has(word.slice(0, 2)) && !TITLE_SET.has(word.slice(2))) return true
   return /^[一二三四五六七八九十两几][个位名家]/.test(word)
@@ -297,8 +314,8 @@ function isPart({ word, n, next, last, starts, split, taken, called, listed, is,
   const [first, end] = [FLAGS[word.charCodeAt(0)], FLAGS[word.charCodeAt(word.length - 1)]]
   const sticks = (letter: number, times: number): boolean => n > 2 && times / n > 0.7 && !!(FLAGS[letter] & HAN) && !(FLAGS[letter] & OPEN)
   if (sticks(after, afterN) || sticks(before, beforeN)) return true
-  // (the letter next to it is rather of a word with that one: 王夫|人, 辛亥革|命)
-  if (n > 2 && afterN / n > 0.5 && FLAGS[after] & HAN && isWord(word.at(-1)! + String.fromCharCode(after))) return true
+  // (the letter next to it is rather of a word with that one: 王夫|人, 辛亥革|命; but 多九公|道)
+  if (n > 2 && afterN / n > 0.5 && FLAGS[after] & HAN && !(FLAGS[after] & SAY) && isWord(word.at(-1)! + String.fromCharCode(after))) return true
   if (n > 2 && beforeN / n > 0.5 && FLAGS[before] & HAN && isWord(String.fromCharCode(before) + word[0])) return true
   if (after === COLON && afterN / n > 0.5 && (end & SAY || word.endsWith('云'))) return true
   // 雲縱馬 of 趙雲縱馬
@@ -331,8 +348,9 @@ function sureness(w: Word, words: ReadonlyMap<string, Word>): number {
   const { word, n } = w
   if (!n) return 0
   const shape = shapeOf(word)
-  const { kind, family, strong, title, rare } = shape
-  if (isNoName(word, shape) || isPart(w, shape, words)) return 0
+  const { kind, family, strong, title, rare, grammar } = shape
+  const heard = isHeard(w)
+  if (isNoName(w, shape, heard) || isPart(w, shape, words)) return 0
 
   // they do what people do, and others have to do with them
   const person = (w.does + w.spoke) / (n + 1)
@@ -346,28 +364,32 @@ function sureness(w: Word, words: ReadonlyMap<string, Word>): number {
     ((full || (title.length > 1 && word.length > 3)) && w.starts >= 2 && w.starts / n >= 0.5 && w.next.size > 2) ||
     (full && shorter && n >= 5 && n / shorter.n > 0.05 && w.next.size > 4 && !(FLAGS[word.charCodeAt(word.length - 1)] & (OPEN | AFTER | RARE)))
   if (!whole && (w.does + w.spoke + met < 1 || person + object < 0.1)) return 0
+  // (陰若花 is for 若花 to make a name: see findNames)
+  const doubtful = grammar > 0 && !heard && !(strong && word.length > 2 && person + object > 0.3)
+  if (doubtful && !(family && word.length === family.length + 2)) return 0
   if (n < 3 && (person < 0.3 || kind === 'free')) return 0
   if (kind === 'free' && word.length > 3 && met < 1 && (person < 0.3 || w.starts / n < 0.6 || rare > 0)) return 0
   // what is done may follow any word of a clause, but nobody takes 忽然 along or talks to 高聲
-  if (!strong && !title && kind !== 'abroad' && (!family || word.length === 2) && n >= 8 && met / n < 0.04) return 0
+  if (!heard && !strong && !title && kind !== 'abroad' && (!family || word.length === 2) && n >= 8 && met / n < 0.04) return 0
 
   // (how it is used says more the more often it is)
   const often = n >= 50
-  return (
+  const sure =
     4 * Math.min(0.5, person) +
     4 * Math.min(0.3, object) +
     (0.5 * w.starts) / n +
     Math.log2(n) / 10 +
     { titled: 1.9, abroad: 1.9, family: strong ? 1.7 : 1.1, familiar: 1.1, free: met < 1 ? -0.6 : 0 }[kind] -
     (!(kind === 'family' && strong) && isWord(word) ? (often ? 0.36 : 0.6) : 0) -
-    rare * (often ? 0.16 : 0.4) -
+    rare * (often || heard ? 0.16 : 0.4) -
+    grammar * (heard ? 0.2 : 0.8) -
     (PLACE.test(word) ? 0.8 : 0) -
     // (何苦來, but 白玉堂)
     (!title && ORDINARY.has(word.slice(0, 2)) ? 1.5 : 0) -
     8 * (w.counted > 1 || n < 20 ? w.counted / (n + 1) : 0) -
     (2 * w.split) / n -
     (n >= 8 && w.ends / n < 0.02 ? 1 : 0)
-  )
+  return doubtful ? Math.min(LIKELY, sure) : sure
 }
 
 /** 伊莉莎白, 哈利・波特 */
