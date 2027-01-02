@@ -88,6 +88,13 @@ describe('whose name it is', () => {
     expect(new People(verse, { names: names('彩雲', '彩霞') }).card('彩雲', end(verse))).toMatchObject({ times: 1, first: { place: { chapter: 1, at: 0 } } })
   })
 
+  it('the one of most is not the one seen first', () => {
+    const sections = story('甄寶玉進來。賈寶玉笑道：「好。」賈寶玉坐下。寶玉去了。寶玉又來了。')
+    const people = new People(sections, { names: names('賈寶玉', '甄寶玉', '寶玉') })
+    expect(people.card('寶玉', end(sections)).also).toEqual(['賈寶玉'])
+    expect(people.card('甄寶玉', end(sections))).toMatchObject({ also: [], times: 1 })
+  })
+
   it('the reader says what is no name, and takes it back', () => {
     const sections = story('操大怒。操大喜。曹操笑道：「好。」曹操坐下。')
     const people = new People(sections, { names: names('操大', '曹操'), exclude: ['操大'] })
@@ -272,7 +279,8 @@ describe('the classics', () => {
         // now any letter, now a name that is pressed
         const pressed = people.mentions(until.chapter).find(({ at }) => at >= until.at)
         if (share > 0.1 && pressed) until = { chapter: pressed.chapter, at: pressed.at }
-        const cut = new People(cutAt(sections, until), { names: people.names })
+        // (what are names is known of the whole book, and nothing else is: not how often they are in it)
+        const cut = new People(cutAt(sections, until), { names: names(...[...people.names.keys()].sort()) })
         const met = people.met(until)
         expect(cut.met(until)).toEqual(met)
         for (const name of new Set([...met.map(({ name }) => name), ...(pressed ? [pressed.name] : []), '太太'])) expect(cut.card(name, until)).toEqual(people.card(name, until))
