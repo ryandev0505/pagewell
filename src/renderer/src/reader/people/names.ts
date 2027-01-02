@@ -549,8 +549,9 @@ export function findNames(chapters: readonly string[]): Map<string, number> {
   const s = plain(text, stops)
   const words = weigh(s, Math.max(2, Math.min(6, Math.round(s.length / 300_000) + 1)))
   // (余戲題其簽曰: in a book told by 余, that is no family name)
-  const told = (s.match(/[。，；：「」\n]余[曰与以亦不之为谓乃则见闻笑问至既因遂甚欲知有尝始复]/g) ?? []).length
-  if (told > 5) for (const word of words.keys()) if (word[0] === '余') words.delete(word)
+  // (余有達 and 余大先生 are of the Yu family)
+  const told = (s.match(/[。，；：「」\n]余[曰与以亦不之为谓乃则见闻笑问至既因遂甚欲知尝始复]/g) ?? []).length
+  if (told > 5 && told > s.split('余').length * 0.2) for (const word of words.keys()) if (word[0] === '余') words.delete(word)
   const names = new Set<string>()
   for (const { word, n, sure } of words.values()) if (sure >= enough(s.length, n)) names.add(word)
   // both halves of 哈利・波特, where they do anything by themselves
