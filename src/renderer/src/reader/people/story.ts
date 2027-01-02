@@ -11,8 +11,13 @@ export const LONGEST = 160
 /** What ends a quotation */
 export const CLOSES = /[」”』’"]/
 export const count = (text: string, letter: string): number => text.split(letter).length - 1
-/** Where the quotation begins that ends at a letter, or -1. */
-export const lastOpening = (text: string, at: number): number => Math.max(...['「', '“', '『'].map((quote) => text.lastIndexOf(quote, at)))
+/** Where the quotation begins that ends at a letter, or -1 when that is further back than it matters. */
+export const lastOpening = (text: string, at: number): number => {
+  const from = Math.max(0, at - LONGEST)
+  const near = text.slice(from, at + 1)
+  const open = Math.max(...['「', '“', '『'].map((quote) => near.lastIndexOf(quote)))
+  return open < 0 ? -1 : from + open
+}
 
 /** Whether a sentence ends with a letter. A line that stops in the middle of one goes on in the next, in a file with its lines cut short. */
 export function endsSentence(text: string, i: number, end: number): boolean {
