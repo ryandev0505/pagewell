@@ -542,6 +542,8 @@ export function findNames(chapters: readonly string[]): Map<string, number> {
     }
   }
 
+  if (!speakers(names, words)) return new Map()
+
   const counts = new Map<string, number>()
   const verses = new Map<string, number>()
   const FEW = 20
@@ -558,6 +560,16 @@ export function findNames(chapters: readonly string[]): Map<string, number> {
   // 龍吟虎嘯，鶴舞猿啼: what is hardly told of but in verses is a thing of theirs
   for (const [name, n] of verses) if (n > counts.get(name)! * 0.3 && counts.get(name)! < FEW) counts.delete(name)
   return new Map([...counts].sort((a, b) => b[1] - a[1]))
+}
+
+/**
+ * Whether the names are of people who speak, as in a story. In a handbook nobody does (橫排, 範本,
+ * 檔案名 are what its sentences are about); in the novels this was made with at least half do.
+ */
+function speakers(names: ReadonlySet<string>, words: ReadonlyMap<string, Word>): boolean {
+  const known = [...names].flatMap((name) => words.get(name) ?? [])
+  const speaking = known.filter(({ spoke, next }) => spoke || [...SAID].some((verb) => next.has(verb.charCodeAt(0))))
+  return !known.length || speaking.length / known.length >= 0.4
 }
 
 /** For each letter, where the name that it is in ends; 0 when it is in none. */
