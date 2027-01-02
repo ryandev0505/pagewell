@@ -253,8 +253,6 @@ export function isCommon(word: string): boolean {
   // 阿叔, 彭府上, 虞兩家, 卞幾家
   if ((word.length === 2 && word[0] === '阿' && KIN_ONE.includes(word[1])) || (word.length > 2 && /府上$|[两几]家$|[二三两]公$|^本|^[魏吴蜀汉晋秦](?:兵|军(?!师))/.test(word))) return true
   if (word.length > 2 && TOGETHER.test(word)) return true
-  // 守夜人, 革命者, 檢票員
-  if (word.length > 2 && /[人者员]$/.test(word) && !familyOf(word) && !titleOf(word)) return true
   if (word.length > 2 && /^[老小大二三四五六七八九十众诸群各男女新旧假贼]/.test(word) && COMMON.has(word.slice(1))) return true
   if (/[们等辈贼]$|[二三两吴魏蜀汉]人$|^多[官人]/.test(word) || /^[众群]|^诸[^葛]/.test(word)) return true
   // 白衣少年, 黑袍老者
@@ -336,8 +334,6 @@ function isNoName({ word, n, taken }: Word, { family, strong, title }: Shape, he
   if (family && word.length === family.length + 1 && /[家府门宅庄村寨镇军兵营党朝国]/.test(end)) return true
   // (上寫道：「…, however often it is said of a board)
   if (!family && NOT_FIRST.has(word[0]) && (!(heard && taken / n > 0.05) || FLAGS[end.charCodeAt(0)] & (DO1 | SAY | TAKE))) return true
-  // 山背後
-  if (title === '后' && word.length > 2 && isWord(word.slice(-2))) return true
   if (!heard && !title && NOT_LAST.has(end) && !isAbroad(word) && (!strong || word.length === 2)) return true
   return /^[一二三四五六七八九十两几][个位名家]/.test(word)
 }
@@ -352,8 +348,7 @@ function isPart({ word, n, next, last, starts, ends, split, taken, called, liste
   const [first, end] = [FLAGS[word.charCodeAt(0)], FLAGS[word.charCodeAt(word.length - 1)]]
   // (明修棧|道, though many a name has 道 after it: then somebody's words follow; 亞特蘭|大, always)
   const sticks = (letter: number, times: number): boolean => n > 2 && times / n > 0.7 && !!(FLAGS[letter] & HAN) && (!(FLAGS[letter] & OPEN) || (n < 10 && !spoke) || (times / n > 0.9 && !(FLAGS[letter] & SAY) && letter !== OF && letter !== OF_OLD))
-  // (蒙先生 of 拉蒙先生: 拉 is a verb as well)
-  if (sticks(after, afterN) || sticks(before, beforeN) || (n > 2 && beforeN / n > 0.7 && FLAGS[before] & FOREIGN && words.has(String.fromCharCode(before) + word))) return true
+  if (sticks(after, afterN) || sticks(before, beforeN)) return true
   // (the letter next to it is rather of a word with that one: 王夫|人, 辛亥革|命; but 多九公|道, 隨緣兒|媳婦)
   if (n > 2 && afterN / n > 0.5 && FLAGS[after] & HAN && !(FLAGS[after] & SAY) && !(word.length > 2 && word.endsWith('儿')) && isWord(word.at(-1)! + String.fromCharCode(after))) return true
   if (n > 2 && beforeN / n > 0.5 && FLAGS[before] & HAN && isWord(String.fromCharCode(before) + word[0])) return true
