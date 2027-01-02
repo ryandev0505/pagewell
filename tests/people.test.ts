@@ -3,6 +3,7 @@ import { People } from '../src/renderer/src/reader/people/people'
 import type { Place, Quote, SectionText } from '../src/renderer/src/reader/people/types'
 import { book, cutAt, hongloumeng, placeAt, xiyouji } from './people-books'
 import { CITY_NOVEL, DETECTIVE, MAGIC, OFFICIALS, WEB_NOVEL } from './people-pages'
+import { workSince } from './work'
 
 const names = (...all: string[]): ReadonlyMap<string, number> => new Map(all.map((name) => [name, 1]))
 const end = (sections: SectionText[]): Place => ({ chapter: sections.length - 1, at: sections.at(-1)!.text.length })
@@ -546,8 +547,7 @@ describe('a text made to keep it busy', () => {
   const cpu = (work: () => void): number => {
     const from = process.cpuUsage()
     work()
-    const { user, system } = process.cpuUsage(from)
-    return (user + system) / 1000
+    return workSince(from)
   }
 
   it.each(['」趙' + '忙笑'.repeat(2000), '。趙' + '笑忙笑'.repeat(50), '姓姓', '。王王王王', '趙', '」', '姓趙，名', '姓林名凡字林凡，', '哈利・', '克・斯', '「林凡，', '林凡說：「', '林凡。他是', '林凡笑道：「好。」姓林名凡，', '第一回', '林凡\n', '林凡、王平、李四'])('%.12s…', (unit) => {
