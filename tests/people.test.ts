@@ -225,6 +225,19 @@ describe('a place in the book', () => {
     expect(people(sections).card('走進來', until).first!.text).toBe('林凡走進來，')
   })
 
+  // (the place may be in the middle of a name, which is none there yet)
+  it('is as far as anything is read, at every letter of a page', () => {
+    for (const sections of [book(WEB_NOVEL), story('林凡走進來，把濕透的雨傘放在門口，又低頭看了看自己的鞋。蘇雪笑了。')]) {
+      const people = new People(sections, { names: names('林凡', '林浩', '林震天', '蘇雪', '葉清璇') })
+      const { chapter, at: last } = end(sections)
+      for (let at = 0; at <= last; at++) {
+        const until = { chapter, at }
+        const cut = new People(cutAt(sections, until), { names: people.names })
+        for (const name of ['林凡', '林浩', '天劍宗']) expect(cut.card(name, until)).toEqual(people.card(name, until))
+      }
+    }
+  })
+
   it('is as far as anybody is counted, whoever the book has most of', () => {
     const sections = story('林凡笑了。林凡坐下。林凡走了。蘇雪笑了。蘇雪坐下。' + PAGE)
     expect(people(sections).met(end(sections)).map(({ name, times }) => [name, times])).toEqual([['林凡', 4], ['蘇雪', 3]])
@@ -386,7 +399,7 @@ describe('the classics', () => {
         let until = placeAt(sections, share)
         // now any letter, now a name that is pressed
         const pressed = people.mentions(until.chapter).find(({ at }) => at >= until.at)
-        if (share > 0.1 && pressed) until = { chapter: pressed.chapter, at: pressed.at }
+        if (share > 0.1 && pressed) until = { chapter: pressed.chapter, at: pressed.at + (share > 0.5 ? 1 : 0) }
         // (what are names is known of the whole book, and nothing else is: not how often they are in it)
         const cut = new People(cutAt(sections, until), { names: names(...[...people.names.keys()].sort()) })
         const met = people.met(until)

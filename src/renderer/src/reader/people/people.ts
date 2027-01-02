@@ -337,17 +337,19 @@ export class People {
     const words = (a: number, b: number): string => plain(text.slice(a, b).replace(/\n/g, ''), this.dotted)
     const nextTo = to < end && text[to] !== '\n' && !/^第.{1,5}[回章]/.test(text.slice(to, Math.min(to + 8, end))) ? on(to) : to
     const [lead, tail, next] = [words(from, at), words(at + length, to), words(to, nextTo)]
+    // (a name the place is in the middle of is none yet)
+    const read = text.slice(from, nextTo)
     const others = new Set<string>()
     // (…賈薔，賈菖，賈菱，賈芸，賈芹: with a name on one side of it and a mark between, or both)
     let listed = /[、]$/.test(lead) || /^、/.test(tail)
     for (let i = from; i < to - 1; i++) {
-      const other = i < at || i >= at + length ? this.find(text, i) : undefined
+      const other = i < at || i >= at + length ? this.find(read, i - from) : undefined
       if (!other) continue
       if (!own.has(other)) others.add(other)
       if ((i + other.length + 1 === at && /[，,]/.test(text[at - 1])) || (i === at + length + 1 && /[，,]/.test(text[i - 1]))) listed = true
       i += other.length - 1
     }
-    const other = nextTo > to ? this.find(text, to) : undefined
+    const other = nextTo > to ? this.find(read, to - from) : undefined
     const telling = tellingOf({ lead, tail, next, another: !!other && !own.has(other), whole: length !== name.length, others: others.size, listed, said: isSaid(text, at) })
     let { score } = telling
     const verse = isInVerse(plain(text.slice(Math.max(0, at - FEW), Math.min(end, at + length + FEW)), this.dotted), Math.min(at, FEW), Math.min(at, FEW) + length)
