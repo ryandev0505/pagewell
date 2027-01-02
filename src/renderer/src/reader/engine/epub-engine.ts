@@ -2926,8 +2926,10 @@ export class EpubEngine implements ReaderEngine {
   endOfPage(): Place | undefined {
     const end = this.location?.end
     const contents = end && this.shownContents(end.index)
-    const range = contents && rangeOf(contents, end.cfi)
-    return range ? this.names?.placeOf(contents, range.endContainer, range.endOffset) : undefined
+    if (!contents || !this.names) return undefined
+    const range = rangeOf(contents, end.cfi)
+    // (a page that is all picture has no place in the text: nobody of its file has come yet)
+    return range ? this.names.placeOf(contents, range.endContainer, range.endOffset) : { chapter: end.index, at: 0 }
   }
 
   /** A chapter as its page shows it (prepareChapter), in a document of its own: its structure, its characters, its notes' marks known. */
