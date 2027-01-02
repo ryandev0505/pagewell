@@ -38,6 +38,11 @@ describe('the people of a novel', () => {
     expect(namesIn(CLASSICAL)).toEqual(expect.arrayContaining(['王生', '張誠', '張訥', '牛氏']))
   })
 
+  it('do not take their family name from the one who tells the book', () => {
+    const page = '余戲題其簽曰：「好。」余與素雲同飲。素雲笑曰：「善。」余亦笑。余嘗至其家。余戲曰：「何如？」素雲曰：「可。」余曰：「諾。」余見素雲來，余以酒與之。余不飲。余始知素雲善飲，余嘗問素雲。余戲之。余始悔，余顧素雲而笑。'
+    expect(namesIn(page.repeat(2))).toEqual(['素雲'])
+  })
+
   it('are found in the classics, and no others among those named most', async () => {
     const dream = [...findNames(hongloumeng().map(({ text }) => text)).keys()]
     expect(dream).toEqual(expect.arrayContaining(['寶玉', '黛玉', '襲人', '平儿', '劉姥姥', '鳳姐', '賈母', '史湘云', '賈蓉', '周瑞家的']))
