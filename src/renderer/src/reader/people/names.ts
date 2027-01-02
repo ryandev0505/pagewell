@@ -351,7 +351,8 @@ function isPart({ word, n, next, last, starts, ends, split, taken, called, liste
   const [first, end] = [FLAGS[word.charCodeAt(0)], FLAGS[word.charCodeAt(word.length - 1)]]
   // (明修棧|道, though many a name has 道 after it: then somebody's words follow)
   const sticks = (letter: number, times: number): boolean => n > 2 && times / n > 0.7 && !!(FLAGS[letter] & HAN) && (!(FLAGS[letter] & OPEN) || (n < 10 && !spoke))
-  if (sticks(after, afterN) || sticks(before, beforeN)) return true
+  // (蒙先生 of 拉蒙先生: 拉 is a verb as well)
+  if (sticks(after, afterN) || sticks(before, beforeN) || (n > 2 && beforeN / n > 0.7 && FLAGS[before] & FOREIGN && words.has(String.fromCharCode(before) + word))) return true
   // (the letter next to it is rather of a word with that one: 王夫|人, 辛亥革|命; but 多九公|道, 隨緣兒|媳婦)
   if (n > 2 && afterN / n > 0.5 && FLAGS[after] & HAN && !(FLAGS[after] & SAY) && !(word.length > 2 && word.endsWith('儿')) && isWord(word.at(-1)! + String.fromCharCode(after))) return true
   if (n > 2 && beforeN / n > 0.5 && FLAGS[before] & HAN && isWord(String.fromCharCode(before) + word[0])) return true
@@ -379,8 +380,8 @@ function isPart({ word, n, next, last, starts, ends, split, taken, called, liste
     // 向寶玉
     if (first & (DO1 | HOW1 | SAY | TAKE | RARE) && rest && rest.n > n && !/^[阿小老].$/.test(word) && (!family || met < 2)) return true
   }
-  // 求老爺 (but 端王, 九姑娘)
-  if (title && !family && !RANKED.test(word) && (title.length > 1 || n < 10) && first & (word.length - title.length > 1 ? OPEN : OPEN | RARE | COUNT)) return true
+  // 求老爺 (but 端王, 九姑娘, 拉蒙先生)
+  if (title && !family && !RANKED.test(word) && !isForeignName(word.slice(0, -title.length)) && (title.length > 1 || n < 10) && first & (word.length - title.length > 1 ? OPEN : OPEN | RARE | COUNT)) return true
   // 張二 of 張二奎 and 張二禿子: what follows is hardly ever what follows somebody
   const glued = [...next].reduce((sum, [letter, times]) => sum + (FLAGS[letter] & (HAN | LATIN) && !(FLAGS[letter] & (OPEN | AFTER | RARE | COUNT)) ? times : 0), 0)
   if (!title && kind !== 'abroad' && n > 3 && n < 60 && glued / n > 0.7) return true
@@ -447,6 +448,7 @@ function sureness(w: Word, words: ReadonlyMap<string, Word>, japanese: boolean):
 }
 
 /** 伊莉莎白, 哈利・波特 */
+const isForeignName = (word: string): boolean => word.length > 1 && [...word].every((c) => FLAGS[c.charCodeAt(0)] & FOREIGN)
 const isAbroad = (word: string): boolean => word.includes('・') || (word.length > 2 && [...word].every((c) => FLAGS[c.charCodeAt(0)] & FOREIGN) && [...word].some((c) => ABROAD_ONLY.has(c)))
 
 /**
@@ -501,7 +503,8 @@ function dotted(s: string, stops: boolean): { whole: Set<string>; parts: Set<str
   const MOST = 9
   const isLetter = (i: number): boolean => i >= 0 && i < s.length && !!(FLAGS[s.charCodeAt(i)] & (HAN | LATIN)) && !(FLAGS[s.charCodeAt(i)] & (NO | TAKE))
   const isOne = (name: string): boolean => name.length > 1 || !!(FLAGS[name.charCodeAt(0)] & (FOREIGN | FAMILY))
-  const found: { first: string; rest: string; last: string }[] = []
+  const isTitle = (i: number): boolean => TITLE_SET.has(s.slice(i, i + 2))
+  const found: { first: string; rest: string; last: string; title: string }[] = []
   for (let dot = s.indexOf(DOT); dot >= 0; dot = s.indexOf(DOT, dot + 1)) {
     // as far as foreign letters go; if that is next to nothing (阿不思・), to the start of the clause
     let from = dot
@@ -511,20 +514,22 @@ function dotted(s: string, stops: boolean): { whole: Set<string>; parts: Set<str
     for (let parts = 1; s[to] === DOT && parts < 4; parts++) {
       const part = to + 1
       to = part
-      while (to - part < MOST && isForeign(s, to)) to++
+      // (德・拉蒙夫人, 德・克魯瓦侯爵)
+      while (to - part < MOST && isForeign(s, to) && !(to > part + 1 && isTitle(to))) to++
       // (蘇珊・李說)
       if (to - part < 2) while (to - part < 3 && isLetter(to) && !(to > part && FLAGS[s.charCodeAt(to)] & (DO1 | SAY | HOW1))) to++
       // (…・波特道：)
       if (to - part > 2 && s[to - 1] === '道' && FLAGS[s.charCodeAt(to)] & EDGE) to--
     }
     const names = s.slice(from, to).split(DOT)
+    const title = names.at(-1)!.length > 1 && isTitle(to) ? s.slice(to, to + 2) : ''
     dot = to - 1
     // (《論語・子罕》 is a book)
     const before = s.slice(Math.max(0, from - 12), from)
     if (!names.every(isOne) || before.lastIndexOf('《') > before.lastIndexOf('》') || !isFromAbroad(names, stops)) continue
     const first = names[0].replace(/^[得可连当](?=..)/, '')
     const last = names.at(-1)!.replace(/(?<=..)[得可连当留]$/, '')
-    found.push({ first, rest: names.slice(1, -1).map((name) => name + DOT).join(''), last })
+    found.push({ first, rest: names.slice(1, -1).map((name) => name + DOT).join(''), last, title })
   }
   // the shortest way each is written, by what stands on the other side of the dot
   const shortest = (one: 'first' | 'last', other: 'first' | 'last'): void => {
@@ -541,9 +546,9 @@ function dotted(s: string, stops: boolean): { whole: Set<string>; parts: Set<str
   shortest('last', 'first')
   const whole = new Set<string>()
   const parts = new Set<string>()
-  for (const { first, rest, last } of found) {
-    whole.add(first + DOT + rest + last)
-    for (const name of [first, last, ...rest.split(DOT)]) if (name.length > 1) parts.add(name)
+  for (const { first, rest, last, title } of found) {
+    whole.add(first + DOT + rest + last + title)
+    for (const name of [first, last, last + title, ...rest.split(DOT)]) if (name.length > 1) parts.add(name)
   }
   return { whole, parts }
 }
