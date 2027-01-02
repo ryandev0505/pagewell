@@ -132,19 +132,47 @@ describe('whose name it is', () => {
     expect(new People(verse, { names: names('彩雲', '彩霞') }).card('彩雲', end(verse))).toMatchObject({ times: 1, first: { place: { chapter: 1, at: 0 } } })
   })
 
+  /** What the card of a name says somebody is called as well, at the end of a text. */
+  const also = (name: string, others: string[], ...texts: string[]): string[] => {
+    const sections = story(...texts)
+    return new People(sections, { names: names(name, ...others) }).card(name, end(sections)).also
+  }
+
   it('what others call them to their face is theirs, where nobody else can be meant', () => {
     const talk = (called: string, name: string): string => `沈舟道：「${called}請坐。」${name}坐下。沈舟又道：「${called}吃茶。」${name}接過茶來。沈舟道：「${called}幾時動身？」${name}道：「明日。」`
-    const sections = story(talk('杜先生', '杜若'), '魏青，號補山，是個畫師。' + talk('補翁', '魏青'), '杜先生的太太來了。')
+    const sections = story(talk('杜先生', '杜若'), '魏青，號補山，是個畫師。' + talk('補翁', '魏青'))
     const people = new People(sections, { names: names('杜先生', '杜若', '補翁', '魏青', '沈舟') })
     expect(people.card('杜先生', end(sections)).also).toEqual(['杜若'])
     expect(people.card('補翁', end(sections)).also).toEqual(['魏青'])
-    // not before it has been said twice, nor where there are two of the family
+    // not before it has been said twice, nor where there are two of the family, or with that letter
     expect(people.card('杜先生', { chapter: 0, at: 20 }).also).toEqual([])
-    const two = story(talk('杜先生', '杜若').replaceAll('沈舟', '杜衡'))
-    expect(new People(two, { names: names('杜先生', '杜若', '杜衡') }).card('杜先生', end(two)).also).toEqual([])
+    expect(also('杜先生', ['杜若', '杜衡'], talk('杜先生', '杜若').replaceAll('沈舟', '杜衡'))).toEqual([])
+    expect(also('補翁', ['魏青', '林補'], '魏青，號補山，是個畫師。林補進來。' + talk('補翁', '魏青'))).toEqual([])
     // and not where the story itself calls them so: there it is somebody
-    const told = story('杜先生進來了，杜若跟在後面。杜先生坐下，杜若站著。杜先生笑道：「好。」')
-    expect(new People(told, { names: names('杜先生', '杜若') }).card('杜先生', end(told)).also).toEqual([])
+    expect(also('杜先生', ['杜若'], '杜先生進來了，杜若跟在後面。杜先生坐下，杜若站著。杜先生笑道：「好。」')).toEqual([])
+    // nor where they aren't there when it is said, or another is there more often
+    expect(also('杜先生', ['杜若', '沈舟'], '杜若走了。', '雨'.repeat(300) + '沈舟道：「杜先生幾時來的？」魏青道：「杜先生早來了。」沈舟道：「請杜先生出來。」')).toEqual([])
+  })
+
+  it('what somebody calls another is not the one who says it', () => {
+    expect(also('寶姐姐', ['寶玉'], '寶玉道：「寶姐姐在家作什麼呢？」' + '雨'.repeat(160) + '寶玉笑道：「寶姐姐也來了？」')).toEqual([])
+    expect(also('王老爺', ['王胡子'], '王胡子道：「王老爺請坐。」眾人坐下。王胡子道：「王老爺請茶。」王胡子道：「王老爺慢走。」')).toEqual([])
+    // (and where the words come first)
+    expect(also('王老爺', ['王胡子'], '「王老爺請坐。」王胡子說。眾人坐下。「王老爺請茶。」王胡子說。眾人笑了。「王老爺慢走。」王胡子說。')).toEqual([])
+  })
+
+  it('a wife, a father and a son are others, whoever is there', () => {
+    const talk = (called: string): string => `沈舟道：「${called}請坐。」杜若坐下。沈舟又道：「${called}吃茶。」杜若接過茶來。`.repeat(2)
+    for (const other of ['杜太太', '杜夫人', '杜太公', '杜小姐', '杜氏', '杜老太爺']) expect(also(other, ['杜若', '沈舟'], talk(other))).toEqual([])
+    expect(also('劉太公', ['太公'], '史家莊的太公留他住下。太公道：「好。」', '雨'.repeat(300), '桃花村的劉太公迎了出來。劉太公道：「請。」')).toEqual([])
+  })
+
+  it('a place among brothers is one person’s, and so is a girl of a family with one', () => {
+    expect(also('杜九公', ['杜九太爺'], '杜九公笑了。沈舟道：「杜九太爺在家麼？」杜九公出來。沈舟道：「杜九太爺請。」杜九公坐下。')).toEqual(['杜九太爺'])
+    expect(also('杜九公', ['杜八太爺'], '杜九公笑了。沈舟道：「杜八太爺在家麼？」杜九公出來。沈舟道：「杜八太爺請。」杜九公坐下。')).toEqual([])
+    const page = '玉蘭姑娘是杜家的獨女，杜玉蘭今年十六歲。杜姑娘低了頭，杜玉蘭卻不說話。沈舟道：「杜姑娘請坐。」杜玉蘭坐下。'
+    expect(also('杜玉蘭', ['玉蘭姑娘', '杜姑娘'], page).sort()).toEqual(['杜姑娘', '玉蘭姑娘'].sort())
+    expect(also('杜玉蘭', ['杜姑娘'], page)).toEqual([])
   })
 
   it('a name of their own goes with the family name as well', () => {
