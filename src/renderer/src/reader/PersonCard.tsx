@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { languageScript, scriptLang } from '@shared/language'
-import { IconChevronLeft } from '../components/Icons'
+import { IconChevronLeft, IconChevronRight } from '../components/Icons'
 import { Popover } from '../components/Popover'
 import { useAppStore, useT } from '../lib/app-store'
 import type { AskedPerson } from './engine/types'
-import type { Card } from './people/types'
+import type { Card, PeopleIndex, Place } from './people/types'
 import { PersonFoot } from './PersonFoot'
 import { chapterOf, Passage, shortChapter } from './PersonPassage'
+import { PersonPlaces } from './PersonPlaces'
 import { closePerson, getEngine, isEpub, usePageScript, useReader } from './reader-store'
 import { placeSlip, usePutAway } from './slip'
 import { BOOK_FONT, fontCss } from './themes'
@@ -21,8 +22,20 @@ const MOST_NAMES = 4
 const MOST_FIRST = 76
 const MOST_OTHER = 62
 
+/** What is told of somebody, and whether they are named at other places than it has. */
+interface About {
+  card: Card
+  more: boolean
+}
+
+async function ask(people: PeopleIndex, name: string, until: Place): Promise<About> {
+  const card = await people.card(name, until)
+  const shown = card.told.length + (card.last ? 1 : 0)
+  return { card, more: card.times > shown && (await people.places(name, until, shown, 1)).length > 0 }
+}
+
 /** What the book has told of somebody by then, in its own words: who they are, where they were last, and whom they are seen with. */
-function Telling({ card, onPick }: { card: Card; onPick(name: string): void }): React.JSX.Element {
+function Telling({ about: { card, more }, onAll, onPick }: { about: About; onAll(): void; onPick(name: string): void }): React.JSX.Element {
   const t = useT()
   const { name, also, times, first, told, last } = card
   const from = shortChapter(chapterOf(first), t)
@@ -42,6 +55,12 @@ function Telling({ card, onPick }: { card: Card; onPick(name: string): void }): 
         <Passage key={i} quote={quote} most={i ? MOST_OTHER : MOST_FIRST} className={i ? undefined : 'main'} chapter />
       ))}
       {last && <Passage quote={last} most={MOST_OTHER} label={t('personLast')} chapter />}
+      {more && (
+        <button className="person-places-all" onClick={onAll}>
+          {t('personPlaces', { n: times })}
+          <IconChevronRight />
+        </button>
+      )}
       {card.with.length > 0 && (
         <div className="person-with" role="group" aria-label={t('personWith')}>
           <span>{t('personWith')}</span>
@@ -65,7 +84,9 @@ function Slip({ asked }: { asked: AskedPerson }): React.JSX.Element | null {
   const words = useAppStore((s) => fontCss(BOOK_FONT, languageScript(s.settings.language)))
   /** whose cards have been gone through, the one shown last */
   const [path, setPath] = useState([asked.name])
-  const [card, setCard] = useState<Card | null>(null)
+  const [about, setAbout] = useState<About | null>(null)
+  /** the card has turned to the list of the places they are named at */
+  const [all, setAll] = useState(false)
   const name = path[path.length - 1]
   const engine = getEngine()
   const people = isEpub(engine) ? engine.people : null
@@ -74,8 +95,8 @@ function Slip({ asked }: { asked: AskedPerson }): React.JSX.Element | null {
     let live = true
     if (!people) closePerson()
     else {
-      people.card(name, asked.place).then(
-        (next) => live && setCard(next),
+      ask(people, name, asked.place).then(
+        (next) => live && setAbout(next),
         (err: unknown) => {
           console.error('The book could not say who it is', err)
           if (live) closePerson()
@@ -87,12 +108,15 @@ function Slip({ asked }: { asked: AskedPerson }): React.JSX.Element | null {
     }
   }, [people, name, asked])
 
+  // (the list is lower than a long card: it stays on the side that one opened on)
+  const room = useRef(ROOM)
   // (by the height it would take, not the one it was last made to fit: see DictionarySlip)
   const place = useCallback(
     (el: HTMLElement) => {
       const fitted = el.style.maxHeight
       el.style.maxHeight = ''
-      const to = placeSlip(el, asked.anchor, ROOM)
+      room.current = Math.max(room.current, el.offsetHeight)
+      const to = placeSlip(el, asked.anchor, room.current)
       el.style.maxHeight = fitted
       return to
     },
@@ -102,21 +126,31 @@ function Slip({ asked }: { asked: AskedPerson }): React.JSX.Element | null {
   // (it is made ready meanwhile: the first one takes a while to have its fonts)
   const delay = useRef<number>(undefined)
 
-  // what had the focus goes with the card that turns to somebody else: it stays in the card
+  // what had the focus goes as the card turns to somebody else, or to the list and back: it stays in the card
   const slip = useRef<HTMLDivElement>(null)
   const held = useRef(false)
+  const turned = useRef(false)
   useLayoutEffect(() => {
-    if (held.current && !slip.current?.contains(document.activeElement)) slip.current?.querySelector<HTMLElement>('.person-body')?.focus({ preventScroll: true })
-  }, [card])
+    const el = slip.current
+    if (held.current && el && !el.contains(document.activeElement)) {
+      const back = turned.current && !all && el.querySelector<HTMLElement>('.person-places-all')
+      if (back) back.focus()
+      else el.querySelector<HTMLElement>('.person-body')?.focus({ preventScroll: true })
+    }
+    turned.current = all
+  }, [about, all])
 
   // (nothing is drawn for the few milliseconds it takes: an empty card would only flash)
-  if (!card) return null
+  if (!about || !people) return null
+  const { card } = about
   delay.current ??= asked.pressedAt === undefined ? 0 : Math.max(0, Math.round(asked.pressedAt + DOUBLE_MS - performance.now()))
-  const before = path[path.length - 2]
+  const before = all ? card.name : path[path.length - 2]
+  const back = (): void => (all ? setAll(false) : setPath((was) => was.slice(0, -1)))
   return (
     <Popover
       anchorRect={asked.anchor.rect}
       onClose={closePerson}
+      onEscape={all ? back : closePerson}
       className="person"
       place={place}
       label={t('personLabel', { name: card.name })}
@@ -134,15 +168,19 @@ function Slip({ asked }: { asked: AskedPerson }): React.JSX.Element | null {
         }}
       >
         {before && (
-          <button className="person-back" lang={scriptLang(script)} aria-label={t('personBack', { name: before })} onClick={() => setPath((was) => was.slice(0, -1))}>
+          <button className="person-back" lang={scriptLang(script)} aria-label={t('personBack', { name: before })} onClick={back}>
             <IconChevronLeft />
             {before}
           </button>
         )}
-        {/* (somebody else's starts at its top) */}
-        <div key={card.name} className="person-body" tabIndex={0} role="group" aria-label={card.name} lang={scriptLang(script)}>
-          <Telling card={card} onPick={(other) => setPath((was) => [...was, other])} />
-        </div>
+        {all ? (
+          <PersonPlaces people={people} name={card.name} until={asked.place} />
+        ) : (
+          // (somebody else's starts at its top)
+          <div key={card.name} className="person-body" tabIndex={0} role="group" aria-label={card.name} lang={scriptLang(script)}>
+            <Telling about={about} onAll={() => setAll(true)} onPick={(other) => setPath((was) => [...was, other])} />
+          </div>
+        )}
         <PersonFoot card={card} asked={asked} />
       </div>
     </Popover>

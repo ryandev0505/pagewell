@@ -290,9 +290,10 @@ test('a name pressed has a card of what came before it, and nothing of the prefa
   await done(page)
 })
 
-test('a card has one to three passages and the last scene', async () => {
+test('a card has one to three passages and the last scene, and the way to the rest where there are more', async () => {
   const page = await open()
   const lines = page.locator('.person-line')
+  const all = page.locator('.person-places-all')
   // somebody just met: all there is
   await chapter(page, 'c4')
   await page.mouse.click(...(await spot(page, '馬天佑', 0, { nth: 1 })))
@@ -300,12 +301,14 @@ test('a card has one to three passages and the last scene', async () => {
   await expect(lines).toHaveCount(1)
   await expect(lines).toContainText('來了一個生人，叫做馬天佑')
   await expect(page.locator('.person')).not.toContainText('上次出現')
+  await expect(all).toHaveCount(0)
   await page.waitForTimeout(350)
   await page.keyboard.press('Escape')
   await expect(title(page)).toHaveCount(0)
   // somebody met often: the first is the largest, and only the last scene says that it is that
   await page.mouse.click(...(await spot(page, '林婉蘭')))
   await expect(title(page)).toHaveText('林婉蘭')
+  await expect(all).toBeVisible()
   const told = await lines.evaluateAll((els) =>
     els.map((el) => ({
       main: el.matches('.main'),
@@ -325,6 +328,106 @@ test('a card has one to three passages and the last scene', async () => {
     expect(name).toContain('林婉蘭')
     expect(chapter).toMatch(/^第[一二三]章$/)
   }
+  const times = Number(/提過 (\d+) 次/.exec((await page.locator('.person-head').textContent())!)![1])
+  await expect(all).toHaveText(`看全部 ${times} 處`)
+  await done(page)
+})
+
+test('every place somebody is named at is listed, the latest first, and gone to', async () => {
+  const page = await open()
+  await chapter(page, 'c4')
+  const was = (await state(page)).place
+  await page.mouse.click(...(await spot(page, '林婉蘭')))
+  const list = page.locator('.person-places')
+  const lines = list.locator('.person-line')
+  const all = page.locator('.person-places-all')
+  await all.click()
+  await expect(lines.first()).toBeVisible()
+  await expect(title(page)).toHaveCount(0)
+  // some of them, and more as it is scrolled
+  const wanted = await page.evaluate(async () => {
+    const { useReader, getEngine } = (window as any).__folioReader
+    const { name, place } = useReader.getState().person
+    const places = await getEngine().people.places(name, place, 0, 10_000)
+    return { places: places.map((q: any) => [q.place.chapter, q.place.at]), until: [place.chapter, place.at] }
+  })
+  expect(wanted.places.length).toBeGreaterThan(30)
+  const before = (a: number[], b: number[]): boolean => a[0] < b[0] || (a[0] === b[0] && a[1] < b[1])
+  for (const [i, place] of wanted.places.entries()) expect(before(place, i ? wanted.places[i - 1] : wanted.until)).toBe(true)
+  expect(await lines.count()).toBeLessThan(wanted.places.length)
+  await expect
+    .poll(async () => {
+      await list.evaluate((el) => el.scrollTo(0, el.scrollHeight))
+      return lines.count()
+    })
+    .toBe(wanted.places.length)
+  // under the chapters they are in
+  await expect(list.locator('h3')).toHaveText(['第三章 怪字', '第二章 舊信', '第一章 風雪夜歸人'])
+  for (const words of await lines.locator('.person-words').allTextContents()) expect(words).toContain('林婉蘭')
+  for (const told of ['公主', '嫁給', '火災', '馬天佑']) await expect(list).not.toContainText(told)
+  // back to the card, and to the list again, which starts at its top
+  await page.click('.person-back')
+  await expect(title(page)).toHaveText('林婉蘭')
+  await all.click()
+  await expect(lines.first()).toBeVisible()
+  expect(await list.evaluate((el) => el.scrollTop)).toBe(0)
+  // one pressed is gone to, with the way back
+  await list.evaluate((el) => el.scrollTo(0, el.scrollHeight))
+  await expect(list.locator('h3', { hasText: '第二章' })).toHaveCount(1)
+  const one = list.locator('section', { hasText: '第二章' }).locator('.person-line').first()
+  const words = (await one.locator('.person-words').textContent())!.replace(/…/g, '')
+  await one.click()
+  await expect(page.locator('.person')).toHaveCount(0)
+  await expect.poll(() => page.evaluate(() => (window as any).__folioReader.useReader.getState().relocation?.chapterLabel)).toBe('第二章 舊信')
+  await spot(page, words.slice(0, 6))
+  await page.locator('.jump-btn').first().click()
+  await expect.poll(async () => (await state(page)).place).toBe(was)
+  await done(page)
+})
+
+test('the keys go through the list of places, and Escape goes back to the card first', async () => {
+  const page = await open()
+  await chapter(page, 'c4')
+  await page.mouse.click(...(await spot(page, '林婉蘭')))
+  const lines = page.locator('.person-places .person-line')
+  const all = page.locator('.person-places-all')
+  await all.focus()
+  await page.keyboard.press('Enter')
+  await expect(lines.first()).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(lines.nth(1)).toBeFocused()
+  await page.keyboard.press('PageDown')
+  await expect(lines.nth(6)).toBeFocused()
+  await page.keyboard.press('ArrowUp')
+  await expect(lines.nth(5)).toBeFocused()
+  // (the list is one stop of Tab's: the one come from is come back to)
+  await page.keyboard.press('Shift+Tab')
+  await expect(page.locator('.person-back')).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(lines.nth(5)).toBeFocused()
+  // the last of those there, and more come under it
+  const some = await lines.count()
+  await page.keyboard.press('End')
+  await expect(lines.nth(some - 1)).toBeFocused()
+  await expect.poll(() => lines.count()).toBeGreaterThan(some)
+  await page.keyboard.press('ArrowDown')
+  await expect(lines.nth(some)).toBeFocused()
+  await page.keyboard.press('Home')
+  await expect(lines.first()).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(title(page)).toHaveText('林婉蘭')
+  await expect(all).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(lines.first()).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.person')).toHaveCount(0)
+  await expect.poll(() => page.evaluate(() => (window as any).__folioReader.useReader.getState().relocation?.chapterLabel)).toBe('第三章 怪字')
+  await chapter(page, 'c4')
+  await page.mouse.click(...(await spot(page, '林婉蘭')))
+  await expect(title(page)).toHaveText('林婉蘭')
+  await page.waitForTimeout(350)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.person')).toHaveCount(0)
   await done(page)
 })
 
