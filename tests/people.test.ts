@@ -83,6 +83,9 @@ describe('whose name it is', () => {
     const { first, times } = new People(sections, { names: names('鴛鴦', '賈母') }).card('鴛鴦', end(sections))
     expect(times).toBe(2)
     expect(first!.place.chapter).toBe(1)
+    // ...and in a verse any name without a family name may be a thing
+    const verse = story('霽月難逢，彩雲易散。心比天高，身為下賤。', '彩雲走進來，彩霞也跟在後面。')
+    expect(new People(verse, { names: names('彩雲', '彩霞') }).card('彩雲', end(verse))).toMatchObject({ times: 1, first: { place: { chapter: 1, at: 0 } } })
   })
 
   it('the reader says what is no name, and takes it back', () => {
