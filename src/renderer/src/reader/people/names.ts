@@ -336,7 +336,8 @@ function isNoName({ word, n, taken, does, spoke, told }: Word, { family, strong,
   if (isCommon(word) || ORDINARY.has(word) || PLACES.has(word) || INSTITUTION.test(word) || word[0] === '姓' || DOUBLE.includes(word) || DOES_SET.has(word) || HOW.has(word)) return true
   // 林家, 趙莊
   if (family && word.length === family.length + 1 && /[家府门宅庄村寨镇军兵营党朝国]/.test(end)) return true
-  if (!(heard && taken / n > 0.05) && !family && NOT_FIRST.has(word[0])) return true
+  // (上寫道：「…, however often it is said of a board)
+  if (!family && NOT_FIRST.has(word[0]) && (!(heard && taken / n > 0.05) || FLAGS[end.charCodeAt(0)] & (DO1 | SAY | TAKE))) return true
   // 山背後
   if (title === '后' && word.length > 2 && isWord(word.slice(-2))) return true
   if (!heard && !title && NOT_LAST.has(end) && !isAbroad(word) && (!strong || word.length === 2)) return true
