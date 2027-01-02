@@ -97,6 +97,9 @@ describe('the people of a novel', () => {
   it('do not take their family name from the one who tells the book', () => {
     const page = '余戲題其簽曰：「好。」余與素雲同飲。素雲笑曰：「善。」余亦笑。余嘗至其家。余戲曰：「何如？」素雲曰：「可。」余曰：「諾。」余見素雲來，余以酒與之。余不飲。余始知素雲善飲，余嘗問素雲。余戲之。余始悔，余顧素雲而笑。'
     expect(namesIn(page.repeat(2))).toEqual(['素雲'])
+    // ...but somebody else tells of the 余 family
+    const family = talk('余大先生', '余有達', '秦浩').repeat(4) + '余有達知道了。余有達問道：「誰？」'.repeat(3)
+    expect(namesIn(family)).toEqual(expect.arrayContaining(['余大先生', '余有達']))
   })
 
   it('are found in the classics, and no others among those named most', async () => {
