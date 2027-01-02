@@ -142,7 +142,7 @@ export class BookPeople {
     const { notNames } = this
     try {
       const sections = await text
-      if (sections && !signal.aborted) index = await indexPeople(sections, notNames, signal)
+      if (sections && !signal.aborted) index = await indexPeople(sections, notNames, signal, () => signal.aborted || this.stop())
       if (index && notNames !== this.notNames) await index.exclude(this.notNames)
     } catch (err) {
       if (!signal.aborted) console.warn('the people of the book could not be found', err)

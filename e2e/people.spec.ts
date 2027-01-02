@@ -815,6 +815,42 @@ test('a name the reader says is none is no longer one, until it is taken back; t
   await done(page)
 })
 
+test('a book whose Worker has come to an end has no people any more, and its page is as any other', async () => {
+  const page = await open({ on: false })
+  // (to have hold of the Worker)
+  await page.evaluate(() => {
+    const w = window as any
+    const Real = w.Worker
+    w.Worker = class extends Real {
+      constructor(...args: any[]) {
+        super(...args)
+        w.theWorker = this
+      }
+    }
+  })
+  await ctx.library.evaluate(() => window.folio.updateSettings({ reader: { whoIsThis: true } } as any))
+  await known(page)
+  await chapter(page, 'c2')
+  const at = await spot(page, '林婉蘭', 1)
+  expect(await under(page, at)).toBe('林婉蘭')
+  const stage = (await page.locator('.reader-stage').boundingBox())!
+  let middle = at
+  for (let nth = 0; Math.abs((middle[0] - stage.x) / stage.width - 0.5) > 0.22; nth++) middle = await spot(page, PEOPLE[nth % PEOPLE.length], 1, { nth: Math.floor(nth / PEOPLE.length) })
+  await page.evaluate(() => (window as any).theWorker.dispatchEvent(new ErrorEvent('error', { message: 'out of memory' })))
+  await expect.poll(() => page.evaluate(() => (window as any).__folioReader.useReader.getState().people)).toBe(0)
+  expect(await marked(page)).toBeNull()
+  expect(await under(page, [at[0] + 1, at[1] + 1])).toBeNull()
+  // (and a tap on what was one shows the toolbar, as it does on any words)
+  await page.evaluate(() => (window as any).__folioReader.useReader.setState({ chromeVisible: false }))
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: middle[0], y: middle[1] }] })
+  await page.waitForTimeout(60)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await expect.poll(async () => (await state(page)).chrome).toBe(true)
+  await expect(title(page)).toHaveCount(0)
+  await done(page)
+})
+
 test('a finger on a name in the middle opens the card; the sides turn the page', async () => {
   const page = await open()
   await chapter(page, 'c1')
