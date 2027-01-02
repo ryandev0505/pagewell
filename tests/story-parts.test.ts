@@ -93,6 +93,15 @@ describe('what stands before the first chapter', () => {
     for (const label of ['一個雨夜', '前奏', '十年前', 'Prologue', '00 風起']) for (const names of [NUMBERED, NAMED]) expect(has(bookWith(chapter(label, 0), label, names)[0], 0), label).toBe(true)
   })
 
+  it('is no story when it is called an excerpt, though it reads as the story does', () => {
+    for (const label of ['精彩片段', '精彩內容搶先看', '试读', '搶先讀', '內文試閱', '內文節錄', '書摘一', 'Excerpt']) {
+      for (const names of [NUMBERED, NAMED]) {
+        expect(bookWith(`<h2>${label}</h2>${talk(0)}`, label, names)[0], label).toBe('')
+        expect(bookWith(talk(0), label, names)[0], label).toBe('')
+      }
+    }
+  })
+
   it('is no story in a book half of whose chapters are short, with nobody who speaks', () => {
     const silent = p(...Array.from({ length: 11 }, (_, i) => `雪下了一整夜，鎮上一個人也沒有，連狗也不叫。這是第${i}次。`))
     for (const front of ['光陰', '那年冬天']) {
@@ -192,7 +201,7 @@ describe('what stands between the chapters', () => {
   })
 
   it('is the story when only its title says otherwise, or only its text', () => {
-    for (const label of ['自我介紹', '最後的話', '家譜', '聲明', '目錄', '主角', '第三章 簡介']) for (const names of [NUMBERED, NAMED]) expect(has(between(label, talk(7), names).join(''), 7), label).toBe(true)
+    for (const label of ['自我介紹', '最後的話', '家譜', '聲明', '目錄', '主角', '片段', '第三章 簡介']) for (const names of [NUMBERED, NAMED]) expect(has(between(label, talk(7), names).join(''), 7), label).toBe(true)
     // (short, and not in the book's numbering)
     for (const names of [NUMBERED, NAMED, ['I', 'II', 'III']]) expect(between('一個雨夜', p('雪下了一整夜。'), names)[2], names[0]).toContain('雪下了一整夜')
     // (第三章: its title says both)

@@ -10,8 +10,8 @@ export type Kind = 'story' | 'other'
 
 /** What stands round a story is called so, or ends so, in Traditional and in Simplified characters. (Its text is asked too: story-parts.ts.) */
 const ROUND =
-  /(?:序[言文]?|自[敘叙]|前言|引言|凡例|[導导][讀读言論论]|[簡简][介表]|介[紹绍]|提要|大[綱纲]|梗概|回[顧顾]|(?:人物|角色).{0,3}|[設设]定|[關关][係系]|[表譜谱圖图]|目[錄录次]|版[權权].{0,2}|[說说]明|[聲声]明|推[薦荐].{0,2}|[好書书總总][評评]|文案|[訪访][談谈]|附[錄录]|[後后][記记]|跋|[註注][釋释解]|致[謝谢]|感言|的[話话]|[標标][籤签]|[關关][鍵键]字|主角|配角)$/
-const ROUND_ENGLISH = /^(?:cover|title ?page|copyright|(?:table of )?contents|preface|foreword|introduction|dedication|about|acknowledge?ments?|afterword|appendix|(?:end|foot)?notes|index|glossary|.{0,20}characters|.{0,12}[’']s? note|synopsis|map)$|project ?gutenberg/i
+  /(?:序[言文]?|自[敘叙]|前言|引言|凡例|[導导][讀读言論论]|[簡简][介表]|介[紹绍]|提要|大[綱纲]|梗概|回[顧顾]|(?:人物|角色).{0,3}|[設设]定|[關关][係系]|[表譜谱圖图]|目[錄录次]|版[權权].{0,2}|[說说]明|[聲声]明|推[薦荐].{0,2}|[好書书總总][評评]|文案|[訪访][談谈]|附[錄录]|[後后][記记]|跋|[註注][釋释解]|致[謝谢]|感言|的[話话]|[標标][籤签]|[關关][鍵键]字|主角|配角|精[彩采].{0,4}|片段|[試试][讀读閱阅]|[搶抢]先.{1,2}|[節节][錄录選选]|[書书]摘)$/
+const ROUND_ENGLISH = /^(?:cover|title ?page|copyright|(?:table of )?contents|preface|foreword|introduction|dedication|about|acknowledge?ments?|afterword|appendix|(?:end|foot)?notes|index|glossary|.{0,20}characters|.{0,12}[’']s? note|synopsis|excerpts?|map)$|project ?gutenberg/i
 /** What sets a part of a title apart: 〈導讀〉 一部奇書, 推薦序：… */
 const APART = /[\s:：—―─\-–·・‧.．、，,/／|｜()（）「」『』《》〈〉【】[\]［］〔〕»›]+/
 /** 附錄一, 推薦序二 */
