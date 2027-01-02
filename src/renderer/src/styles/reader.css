@@ -1922,6 +1922,80 @@
   margin-top: 8px;
 }
 
+/* the people met so far: a name, how much is told of them (a bar) and how often they are named */
+.people-order {
+  margin: 8px 8px 6px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--r-secondary);
+}
+.people-tab ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* (back from further on: what was known there, until it is known who has come by here) */
+.people-list.ahead ul {
+  opacity: 0;
+}
+/* (a long novel has hundreds: those out of view cost a page turn nothing) */
+.people-list li {
+  content-visibility: auto;
+  contain-intrinsic-height: auto 32px;
+}
+.people-list button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 32px;
+  padding: 3px 8px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--r-text);
+  text-align: left;
+}
+.people-list button:hover {
+  background: var(--tb-hover);
+}
+.people-list button:active,
+.people-list button[aria-expanded='true'] {
+  background: var(--tb-active);
+}
+.people-list button:focus-visible {
+  outline-offset: -2px;
+}
+.people-name {
+  flex: none;
+  width: calc(var(--longest) * 1em);
+  font-family: var(--book-font);
+  font-size: 16px;
+  line-height: 22px;
+}
+.people-bar {
+  flex: 1;
+  min-width: 0;
+}
+.people-bar i {
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--seal) 62%, transparent);
+}
+:root[data-appearance='dark'] .people-bar i {
+  background: color-mix(in srgb, var(--seal) 86%, transparent);
+}
+.people-times {
+  flex: none;
+  min-width: 3ch;
+  font-size: 12px;
+  line-height: 16px;
+  text-align: right;
+  color: var(--r-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
 /* -------------------------------------------------------------------- pdf */
 
 .pdf-scroller {
@@ -2795,6 +2869,10 @@
   }
   .person-line.later::before {
     background: GrayText;
+  }
+  .people-bar i {
+    forced-color-adjust: none;
+    background: CanvasText;
   }
   /* (the yellow is see-through, and the text on it black there) */
   .result-excerpt mark {
