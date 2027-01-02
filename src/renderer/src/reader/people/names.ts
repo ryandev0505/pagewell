@@ -386,7 +386,18 @@ function isPart({ word, n, next, last, starts, split, taken, called, listed, is,
   return kind === 'free' && word.length > 3 && [2, 3].some((length) => (words.get(word.slice(0, length))?.n ?? 0) > n * 1.3)
 }
 
-/** How sure a word is a name, by the places it stands in; 0 when something else explains it. */
+/**
+ * How sure a word is a name, by the places it stands in; 0 when something else explains it.
+ *
+ * None of the numbers, here and in the rules above, is from a theory or was fitted by a program.
+ * They were set by hand, one at a time, until the names of eight novels read best (紅樓夢, 西遊記,
+ * 三國, 水滸, 吶喊, 儒林外史, 老殘遊記, 鏡花緣), and those of some thirty pages written for it, a few
+ * of which are in tests/people-pages.ts: of each kind of novel one, and some that are no novels.
+ * To change one, write down what findNames() gives for all of them, change it, and compare. What
+ * counts first is that the forty named most are people; then that no main character is missing;
+ * and only then whether somebody named three times is found. A rule that mends one book and takes
+ * names from two others is a rule for that book.
+ */
 function sureness(w: Word, words: ReadonlyMap<string, Word>, japanese: boolean): number {
   const { word, n } = w
   if (!n) return 0
