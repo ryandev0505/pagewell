@@ -581,12 +581,18 @@ export function findNames(chapters: readonly string[]): Map<string, number> {
   }
 
   // the book says so itself: 曹操，字孟德，
-  for (const { index, 1: other } of s.matchAll(/(?:，|者，)表?字([\u3400-\u9fff]{2})[，。；」]/g)) {
+  const styles = new Map<string, number>()
+  for (const { index, 1: style } of s.matchAll(/(?:，|者，)表?字([\u3400-\u9fff]{2})[，。；」]/g)) {
     const name = [3, 2, 4].map((length) => s.slice(Math.max(0, index - length), index)).find((word) => names.has(word))
-    if (!name || names.has(familyOf(name) + other) || isCommon(other) || ORDINARY.has(other)) continue
-    let times = 0
-    for (let at = s.indexOf(other); at >= 0 && times < 3; at = s.indexOf(other, at + 2)) times++
-    if (times > 2) names.add(other)
+    if (name && !names.has(familyOf(name) + style) && !isCommon(style) && !ORDINARY.has(style)) styles.set(style, 0)
+  }
+  if (styles.size) {
+    const find = nameFinder(styles.keys())
+    for (let i = 0; i < s.length - 1; i++) {
+      const style = find(s, i)
+      if (style) styles.set(style, styles.get(style)! + 1)
+    }
+    for (const [style, times] of styles) if (times > 2) names.add(style)
   }
 
   // 二翠: 翠花 and 翠環
