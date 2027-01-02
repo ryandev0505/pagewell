@@ -107,6 +107,62 @@ describe('whose name it is', () => {
   })
 })
 
+describe('a place in the book', () => {
+  const PAGE = '林凡走進來，手裡提著蘇雪的頭。眾人都嚇得不敢出聲。'
+  const people = (sections: SectionText[]): People => new People(sections, { names: new Map([['林凡', 1], ['蘇雪', 90]]) })
+
+  it('is as far as a sentence is quoted', () => {
+    const sections = story('蘇雪笑了。', PAGE)
+    const until = { chapter: 1, at: PAGE.indexOf('手裡') }
+    expect(people(sections).card('林凡', until).first!.text).toBe('林凡走進來，')
+    expect(people(sections).card('走進來', until).first!.text).toBe('林凡走進來，')
+  })
+
+  it('is as far as anybody is counted, whoever the book has most of', () => {
+    const sections = story('林凡笑了。林凡坐下。林凡走了。蘇雪笑了。蘇雪坐下。' + PAGE)
+    expect(people(sections).met(end(sections)).map(({ name, times }) => [name, times])).toEqual([['林凡', 4], ['蘇雪', 3]])
+  })
+
+  it('has the last time somebody was met before the page it is on', () => {
+    const page = '天黑了，雨下個不停。'.repeat(39)
+    const sections = story('林凡是蘇家的管家。', '林凡送來一封信。', `${page}林凡打開了門。`)
+    expect(people(sections).card('林凡', end(sections)).last!.text).toBe('林凡送來一封信。')
+    expect(people(sections).card('林凡', { chapter: 2, at: 0 }).last!.text).toBe('林凡送來一封信。')
+  })
+})
+
+describe('what is quoted', () => {
+  const quoted = (text: string, words: string): Quote | undefined => {
+    const sections = story(text)
+    return new People(sections, { names: names('林凡') }).card(words, end(sections)).first
+  }
+
+  it('has all of the words asked about, and the mark on them', () => {
+    const text = '他是一個很好的人，' + '我們都喜歡他，'.repeat(40) + '好。'
+    for (const words of ['我們都喜歡他，'.repeat(6), '我們都喜歡他，'.repeat(30), text.slice(0, 53)]) {
+      const { text, name } = quoted('他是一個很好的人，' + '我們都喜歡他，'.repeat(40) + '好。', words)!
+      expect(text.slice(name[0], name[0] + name[1])).toBe(words)
+    }
+    const { text: two, name } = quoted('林凡來了。\n蘇雪走了。', '來了。\n蘇雪')!
+    expect(two.slice(name[0], name[0] + name[1])).toBe('來了。蘇雪')
+  })
+
+  it('is of a sensible length where nothing ends a sentence, and has no half letters', () => {
+    for (const filling of ['甲', '𠮷', '😀']) {
+      for (const odd of ['', '乙']) {
+        const { text } = quoted(filling.repeat(500) + odd + '林凡' + odd + filling.repeat(500), '林凡')!
+        expect(text.length).toBeLessThan(160)
+        expect(text.length).toBeGreaterThan(80)
+        expect(text.isWellFormed()).toBe(true)
+      }
+    }
+  })
+
+  it('is never empty', () => {
+    for (const words of ['\n', '\ud842', '\udfb7']) expect(quoted('𠮷林凡來了。\n好。', words)).toBeUndefined()
+  })
+})
+
 describe('what is not the story', () => {
   const PREFACE: SectionText = { text: '導讀：林凡最後死在蘇雪手裡。林凡，字長青。林凡是蘇雪的殺父仇人。', kind: 'other', headings: [] }
 
