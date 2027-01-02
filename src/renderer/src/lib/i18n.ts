@@ -100,6 +100,8 @@ const zh = {
   peopleRow: '{name}，提過 {n} 次',
   nobodyYet: '還沒有人出場',
   nobodyYetHint: '讀下去，提過兩次以上的人會列在這裡。',
+  /** on somebody's card: the way to the list */
+  peopleSoFar: '出場過的人',
   /** on somebody's card: the word was taken for a name by mistake */
   notAName: '這不是人名',
   notANameDone: '「{name}」不再當作人名',
@@ -844,7 +846,8 @@ const en: Record<I18nKey, string> = {
   peopleRow: '{name}, mentioned {n} times',
   nobodyYet: 'Nobody yet',
   nobodyYetHint: 'As you read on, anyone mentioned at least twice will be listed here.',
-  notAName: 'Not a name',
+  peopleSoFar: 'People so far',
+  notAName: 'This isn’t a name',
   notANameDone: '“{name}” is no longer taken for a name',
   undo: 'Undo',
   notNames: 'Not names',
@@ -1115,7 +1118,7 @@ const en: Record<I18nKey, string> = {
   personWith: 'Often with',
   personGo: 'Go to this sentence',
   personBack: 'Back to {name}',
-  personNoSpoilers: 'Only from what comes before this page: no spoilers',
+  personNoSpoilers: 'Only from before this page: no spoilers',
   noteWords: "Selected words",
   addedToFinished: "Added to Finished",
   editFinishedDate: "Edit finished date…",
