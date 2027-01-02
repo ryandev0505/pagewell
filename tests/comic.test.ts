@@ -13,6 +13,7 @@ import { bookExtension, formatOfFile } from '../src/shared/types'
 import { cleanComicName, comicMetadata, comicToEpub, madePages } from '../src/renderer/src/lib/comic'
 import type { ParseXml } from '../src/renderer/src/lib/xml'
 import { publishedLayout } from '../src/renderer/src/reader/published-layout'
+import { workSince } from './work'
 
 const FIXTURES = join(__dirname, '..', 'e2e', 'fixtures')
 const parse = ((text: string, type: string) => new DOMParser().parseFromString(text, type)) as unknown as ParseXml
@@ -179,9 +180,9 @@ describe('a comic’s file', () => {
     pages.forEach((a, i) => pages.slice(i + 1).forEach((b) => sorted([b, a])[0] !== a && wrong.push(`${a} ${b}`)))
     expect(wrong).toEqual([])
     // (names made to take long are put in order at once)
-    const started = performance.now()
+    const started = process.cpuUsage()
     expect(sorted(Array.from({ length: 250 }, (_, i) => `${'一1'.repeat(15_000)}${i}.png`))).toHaveLength(250)
-    expect(performance.now() - started).toBeLessThan(2000)
+    expect(workSince(started)).toBeLessThan(2000)
   })
 
   it('gives its pages with their sizes, and its ComicInfo.xml', async () => {
@@ -271,9 +272,8 @@ describe('a crafted zip', () => {
     const before = process.cpuUsage()
     await expect(comicContents(path)).rejects.toThrow('too much reading')
     expect(await isComic(path)).toBe(false)
-    const { user, system } = process.cpuUsage(before)
     // (the sizes of all 1,500 would take two gigabytes of inflating, twice)
-    expect((user + system) / 1000).toBeLessThan(5000)
+    expect(workSince(before)).toBeLessThan(5000)
   })
 
   it('is told from a long comic, whose pictures have previews in front of their sizes', async () => {

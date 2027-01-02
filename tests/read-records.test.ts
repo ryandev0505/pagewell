@@ -11,6 +11,7 @@ import { finishedTimeline, homeShelves } from '../src/renderer/src/library/filte
 import { importSummary } from '../src/renderer/src/library/import-summary'
 import { readingReview } from '../src/shared/review'
 import type { BookRecord, LibraryState } from '../src/shared/types'
+import { workSince } from './work'
 
 // A book read to its end and then removed was gone from the year's count, the goal and the review.
 
@@ -306,11 +307,11 @@ describe('records from a library.json', () => {
   it('are gone through once, however many books are removed: thousands at a time keep nobody waiting', () => {
     const books = (from: number): BookRecord[] => Array.from({ length: 3000 }, (_, i) => ({ id: `b${from + i}`, title: 'T', author: '', format: 'epub', hash: `h${i}`, finished: true, finishedAt: 5 + from, edited: { finished: 9 } }) as unknown as BookRecord)
     const records: ReadRecords = {}
-    const start = performance.now()
+    const start = process.cpuUsage()
     expect(noteRemoved(records, books(0))).toEqual([])
     // (the same ones, read again that year)
     expect(noteRemoved(records, books(3000))).toHaveLength(3000)
-    expect(performance.now() - start).toBeLessThan(500)
+    expect(workSince(start)).toBeLessThan(500)
     expect(removedRead(records, [])).toHaveLength(3000)
   })
 

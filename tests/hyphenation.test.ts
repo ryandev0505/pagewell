@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { hyphenationLanguage, loadHyphenator, rawOffset, SHY, stripSoftHyphens, tameHyphens, visibleOffset } from '../src/renderer/src/reader/engine/hyphenation'
+import { workSince } from './work'
 
 /** The opening of a chapter in English (Alice's Adventures in Wonderland), French (Les Misérables) and German (Die Verwandlung). */
 const ENGLISH =
@@ -53,7 +54,7 @@ describe('auto-hyphenation', () => {
 
   it('reads a word of any length in time in proportion to it, and breaks none longer than a word is', async () => {
     const hyphenate = (await loadHyphenator('en'))!
-    const start = performance.now()
+    const start = process.cpuUsage()
     // a broken or hostile book: one "word" of 100,000 characters, soft hyphens all through it...
     const shy = `ab${SHY}`.repeat(33_334)
     expect(tameHyphens(shy)).toBe('ab'.repeat(33_334))
@@ -61,7 +62,7 @@ describe('auto-hyphenation', () => {
     // ...or of 100,000 letters, which the patterns take seconds over
     const letters = 'abcdefghij'.repeat(10_000)
     expect(hyphenate(letters)).toBe(letters)
-    expect(performance.now() - start).toBeLessThan(1000)
+    expect(workSince(start)).toBeLessThan(1000)
     // the words around one are broken as before
     expect(hyphenate(`seriously ${letters} innumerable`).split(SHY).join('-')).toBe(`se-ri-ously ${letters} in-nu-mer-able`)
   })

@@ -13,6 +13,7 @@ import {
   unwrapLines,
   wrapWidth
 } from '../src/renderer/src/lib/txt'
+import { workSince } from './work'
 
 const partLabel = (n: number): string => `第 ${n} 部分`
 
@@ -355,9 +356,9 @@ describe('the chapters of web novels', () => {
       ...Array.from({ length: 60_000 }, (_, i) => `第${(i % 9) + 1}章一${' '.repeat(20)}：`),
       ...Array.from({ length: 60_000 }, (_, i) => `第${i}章 完`)
     ]
-    const started = performance.now()
+    const started = process.cpuUsage()
     splitChapters(plainText(lines.join('\n')), { bookTitle: '書', partLabel })
-    expect(performance.now() - started).toBeLessThan(3000)
+    expect(workSince(started)).toBeLessThan(3000)
   })
 })
 
@@ -374,9 +375,9 @@ describe('what a text says at its top, and what is left in it of where it was', 
   it('is told in time from long lines made to look like one', () => {
     const lines = [`《甲》${'('.repeat(18_000)}`, `《甲》\n作者：${'('.repeat(18_000)}`, `《甲》作${' '.repeat(18_000)}x`, `a${' '.repeat(18_000)}b`]
     for (const line of lines) {
-      const started = performance.now()
+      const started = process.cpuUsage()
       expect(titles(Array.from({ length: 8 }, () => line).join('\n'))).toHaveLength(3)
-      expect(performance.now() - started, line.slice(0, 5)).toBeLessThan(400)
+      expect(workSince(started), line.slice(0, 5)).toBeLessThan(400)
     }
     // (a rule may be long)
     expect(titles(`《青禾行》\n作者：雪落無聲\n${'='.repeat(300)}`)).toEqual(['第一章 甲', '第二章 乙'])
@@ -784,9 +785,9 @@ describe('text wrapped at a fixed width', () => {
   it('ends a paragraph that never ends: no line, and no part of the book, grows with the file', () => {
     // every line full, no blank line, no indent, no heading: by the lines alone, one paragraph
     const endless = Array.from({ length: 60_000 }, () => '道可道非常道名可名非常名無名天地之始有名萬物之母故常無欲以觀其妙常有欲')
-    const started = Date.now()
+    const started = process.cpuUsage()
     const lines = unwrapLines(endless)
-    expect(Date.now() - started).toBeLessThan(3000)
+    expect(workSince(started)).toBeLessThan(3000)
     expect(lines.join('')).toBe(endless.join(''))
     expect(Math.max(...lines.map((l) => l.length))).toBeLessThanOrEqual(8000 + 34)
     // ...so the parts a book without headings is cut into stay parts
