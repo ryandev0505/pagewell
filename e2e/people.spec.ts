@@ -78,12 +78,21 @@ async function novel(title: string, language: string): Promise<string> {
 const BOOK = '風雪夜歸人'
 /** (one whose file says it is in English: its dashes are held, its words hyphenated) */
 const MISNAMED = '無名的書'
+/** A novel as it is saved from the web: its blurb before chapter one, and a word of the author's after it. */
+const SAVED = '米行的女兒'
+function saved(): string {
+  const blurb = ['內容簡介：', '林婉蘭其實是失散多年的公主，最後嫁給了許文清。', '兇手是陳大山。']
+  const text = [`《${SAVED}》`, '作者：某人', '', ...blurb, '', '第一章 風', ...talk(40), 'PS：下一章林婉蘭要嫁給許文清，求月票！', '', '第二章 雨', ...talk(40, PEOPLE, 2), '', '第三章 雪', ...talk(40, PEOPLE, 4)]
+  const path = join(mkdtempSync(join(tmpdir(), 'pagewell-people-')), `${SAVED}.txt`)
+  writeFileSync(path, text.join('\n'))
+  return path
+}
 
 let ctx: Launched
 test.beforeAll(async () => {
   ctx = await launchApp()
-  await ctx.library.evaluate((p) => window.folio.importFiles(p), [await novel(BOOK, 'zh-TW'), await novel(MISNAMED, 'en')])
-  await expect.poll(() => ctx.library.evaluate(async () => (await window.folio.getLibrary()).books.filter((b) => b.metadataReady).length)).toBe(2)
+  await ctx.library.evaluate((p) => window.folio.importFiles(p), [await novel(BOOK, 'zh-TW'), await novel(MISNAMED, 'en'), saved()])
+  await expect.poll(() => ctx.library.evaluate(async () => (await window.folio.getLibrary()).books.filter((b) => b.metadataReady).length)).toBe(3)
 })
 test.afterAll(async () => {
   await ctx.app.close()
@@ -287,6 +296,25 @@ test('a name pressed has a card of what came before it, and nothing of the prefa
   await spot(page, '這位姑娘名叫林婉蘭')
   await page.locator('.jump-history button, .jump-btn, [class*="jump"] button').first().click()
   await expect.poll(async () => (await state(page)).place).toBe(was)
+  await done(page)
+})
+
+test('a card tells nothing of the blurb of a novel saved from the web, nor of what its author adds', async () => {
+  const page = await open({ title: SAVED })
+  const kinds = await page.evaluate(async () => {
+    const taken = await (window as any).__folioReader.getEngine().names.take(new AbortController().signal)
+    return taken.map(({ text, kind, headings }: any) => `${kind} ${headings.map(([from, to]: [number, number]) => text.slice(from, to).trim().slice(0, 8)).join(', ')}`)
+  })
+  expect(kinds).toEqual(['other 米行的女兒', 'story 第一章風, PS：下一章林婉', 'story 第二章雨', 'story 第三章雪'])
+  await page.evaluate(() => (window as any).__folioReader.getEngine().goTo('text/ch0003.xhtml'))
+  await restsAt(page)
+  await page.mouse.click(...(await spot(page, '林婉蘭')))
+  const card = page.locator('.person')
+  await expect(card).toContainText('第一章初次出現')
+  for (const told of ['公主', '嫁給', '兇手']) await expect(card).not.toContainText(told)
+  await page.click('.person-places-all')
+  await expect(page.locator('.person-places .person-line').first()).toBeVisible()
+  for (const told of ['公主', '嫁給', '兇手']) await expect(card).not.toContainText(told)
   await done(page)
 })
 
