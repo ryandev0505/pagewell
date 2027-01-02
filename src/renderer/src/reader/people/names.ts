@@ -424,8 +424,9 @@ function sureness(w: Word, words: ReadonlyMap<string, Word>, japanese: boolean):
   // (陰若花 is for 若花 to make a name: see findNames)
   const doubtful = grammar > 0 && !heard && !(strong && word.length > 2 && person + object > 0.3)
   if (n < 3 && (person < 0.3 || kind === 'free' || w.spoke + met < 1)) return 0
-  // what is done may follow any word of a clause, but nobody takes 忽然 along or talks to 高聲
-  if (!heard && !strong && !title && kind !== 'abroad' && (!family || word.length === 2) && n >= 8 && (met / n < 0.04 || (person < 0.1 && met / n < 0.1 && isWord(word)))) return 0
+  // what is done may follow any word of a clause, but nobody takes 忽然 along or talks to 高聲, and nothing is theirs
+  const people = met / n >= 0.04 || (n >= 20 && person > 0.25 && [met, w.owns, w.seen, w.is].filter(Boolean).length > 1 && (met + w.owns + w.seen + w.is) / n >= 0.08)
+  if (!heard && !strong && !title && kind !== 'abroad' && (!family || word.length === 2) && n >= 8 && (!people || (person < 0.1 && met / n < 0.1 && isWord(word)))) return 0
 
   // (how it is used says more the more often it is)
   const often = n >= 50
