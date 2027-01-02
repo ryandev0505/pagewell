@@ -45,9 +45,15 @@ function Telling({ about: { card, more }, onAll, onPick }: { about: About; onAll
         <h2>{name}</h2>
         {also.length > 0 && <span className="person-also">{t('personAlso', { names: also.slice(0, MOST_NAMES).join(t('personAnd')) })}</span>}
         <p>
-          {times
-            ? [from && t('personFirstIn', { chapter: from }), t(times === 1 ? 'personTimesOne' : 'personTimes', { n: times })].filter(Boolean).join(' · ')
-            : t('personFirstHere')}
+          {times > 0 && from && <span>{t('personFirstIn', { chapter: from })}</span>}
+          <span>{times ? t(times === 1 ? 'personTimesOne' : 'personTimes', { n: times }) : t('personFirstHere')}</span>
+          {/* (up here, where a card that scrolls has it in view) */}
+          {more && (
+            <button className="person-places-all" aria-label={t('personPlacesLabel')} onClick={onAll}>
+              {t('personPlaces')}
+              <IconChevronRight />
+            </button>
+          )}
         </p>
       </header>
       {!told.length && <p className="person-none">{t('personNone')}</p>}
@@ -55,12 +61,6 @@ function Telling({ about: { card, more }, onAll, onPick }: { about: About; onAll
         <Passage key={i} quote={quote} most={i ? MOST_OTHER : MOST_FIRST} className={i ? undefined : 'main'} chapter />
       ))}
       {last && <Passage quote={last} most={MOST_OTHER} label={t('personLast')} chapter />}
-      {more && (
-        <button className="person-places-all" onClick={onAll}>
-          {t('personPlaces', { n: times })}
-          <IconChevronRight />
-        </button>
-      )}
       {card.with.length > 0 && (
         <div className="person-with" role="group" aria-label={t('personWith')}>
           <span>{t('personWith')}</span>

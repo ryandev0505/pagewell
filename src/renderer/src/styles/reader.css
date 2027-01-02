@@ -2776,10 +2776,27 @@
   color: var(--person-quiet);
 }
 .person-head p {
-  margin: 4px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+  /* (a little past the words on either side: for what shows the button, and not for the dot before the first) */
+  overflow-x: clip;
+  margin: 4px -5px 0;
+  padding: 0 5px;
   font-size: 13px;
   line-height: 1.5;
   color: var(--person-quiet);
+}
+/* (a dot between two of them, and none at the start or the end of a line) */
+.person-head p > * {
+  position: relative;
+}
+.person-head p > ::before {
+  content: '·' / '';
+  position: absolute;
+  right: 100%;
+  width: 14px;
+  text-align: center;
 }
 .person-slip button.person-line {
   /* (the words stand under the name; what shows the button reaches past them) */
@@ -2846,11 +2863,15 @@
   align-items: center;
   gap: 2px;
   height: 26px;
-  margin: 4px -6px 0 auto;
-  padding: 0 4px 0 8px;
+  margin: -3px -5px;
+  padding: 0 5px;
   border-radius: 4px;
-  font-size: 13px;
   color: var(--person-seal);
+  white-space: nowrap;
+}
+.person-places-all::before {
+  margin-right: -5px;
+  color: var(--person-quiet);
 }
 .person-slip button.person-places-all:hover {
   background: var(--subtle-hover);
@@ -2977,6 +2998,9 @@
 .person-slip button:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--text) 55%, transparent);
   outline-offset: 0;
+}
+.person-slip button.person-places-all:focus-visible {
+  outline-offset: -2px;
 }
 
 /* Windows contrast themes (base.css): the papers and the highlight inks keep their own

@@ -365,8 +365,42 @@ test('a card has one to three passages and the last scene, and the way to the re
     expect(name).toContain('林婉蘭')
     expect(chapter).toMatch(/^第[一二三]章$/)
   }
-  const times = Number(/提過 (\d+) 次/.exec((await page.locator('.person-head').textContent())!)![1])
-  await expect(all).toHaveText(`看全部 ${times} 處`)
+  // how often is said once, with the way to all of them
+  const times = await page.evaluate(async () => {
+    const { useReader, getEngine } = (window as any).__folioReader
+    const { name, place } = useReader.getState().person
+    return (await getEngine().people.card(name, place)).times
+  })
+  await expect(page.locator('.person-head p > *')).toHaveText(['第一章初次出現', `提過 ${times} 次`, '看全部'])
+  await expect(page.locator('.person-body')).not.toContainText(new RegExp(`${times}.*${times}`))
+  await expect(all).toHaveAccessibleName('看全部提過的地方')
+  await done(page)
+})
+
+test('the way to all places goes to a line of its own as a whole, under the words', async () => {
+  const page = await open()
+  await chapter(page, 'c4')
+  await page.mouse.click(...(await spot(page, '林婉蘭')))
+  await expect(title(page)).toHaveText('林婉蘭')
+  const head = page.locator('.person-head p')
+  /** Where each part of the line stands, and how high it is. */
+  const parts = (): Promise<{ words: number; top: number; high: number }[]> =>
+    head.evaluate((p) =>
+      [...p.children].map((el) => {
+        const range = document.createRange()
+        range.selectNodeContents(el)
+        const [words, box] = [range.getClientRects()[0], el.getBoundingClientRect()]
+        return { words: Math.round(words.left), top: Math.round(words.top), high: Math.round(box.height) }
+      })
+    )
+  const [first, , one] = await parts()
+  expect(one.top).toBe(first.top)
+  // (as where the chapter has a long title, or in English)
+  await head.evaluate((p) => void (p.style.width = '200px'))
+  const [words, , own] = await parts()
+  expect(own.top).toBeGreaterThan(words.top)
+  expect(own.words).toBe(words.words)
+  expect(own.high).toBe(one.high)
   await done(page)
 })
 
@@ -747,6 +781,8 @@ test('any words selected can be asked about, with the mouse and with the keys', 
   await page.keyboard.press('Enter')
   await expect(title(page)).toHaveText('陳大山')
   await expect(page.locator('.person-body')).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(page.locator('.person-places-all')).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(page.locator('.person-line').first()).toBeFocused()
   await page.locator('.person-with button').first().focus()
