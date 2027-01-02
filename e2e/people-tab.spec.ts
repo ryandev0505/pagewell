@@ -212,6 +212,15 @@ test('a card opened on the page leads to the list, with them marked and in view'
   await card(page).getByRole('button', { name: '出場過的人' }).focus()
   await page.keyboard.press('Enter')
   await expect(row(page, main)).toBeFocused()
+  // in an interface of the other characters, the card's own words have a font that has them
+  const fonts = (): Promise<string[]> => card(page).evaluate((el) => ['.person-body h2', '.person-foot'].map((part) => getComputedStyle(el.querySelector(part)!).fontFamily))
+  await row(page, main).click()
+  await expect(card(page)).toBeVisible()
+  expect(new Set(await fonts()).size).toBe(1)
+  await ctx.library.evaluate(() => window.folio.updateSettings({ language: 'zh-CN' }))
+  await expect(card(page).locator('.person-foot')).toContainText('只看此处之前的内容')
+  expect(new Set(await fonts()).size).toBe(2)
+  await ctx.library.evaluate(() => window.folio.updateSettings({ language: 'zh-TW' }))
   await page.close()
 })
 

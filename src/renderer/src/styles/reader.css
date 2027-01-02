@@ -2714,6 +2714,13 @@
   text-align: inherit;
   cursor: pointer;
 }
+.person-head p,
+.person-label,
+.person-none,
+.person-with > span,
+.person-foot {
+  font-family: var(--words-font);
+}
 .person-body {
   min-height: 0;
   overflow-y: auto;
