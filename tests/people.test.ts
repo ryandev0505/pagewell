@@ -128,11 +128,11 @@ describe('what a card tells of somebody', () => {
 
   it('is not the same words again', () => {
     const [who, deed] = PAGES
-    const { told } = cardOf(who + SNOW, deed + SNOW, deed + SNOW, deed + SNOW)
-    expect(told).toHaveLength(2)
+    expect(cardOf(who + SNOW, deed + SNOW, deed + SNOW, deed + SNOW).told).toHaveLength(2)
+    expect(cardOf(who + SNOW, ...Array.from({ length: 6 }, () => deed + SNOW)).told).toHaveLength(2)
     // (a book with a chapter in it twice says who they are twice)
     const twice = '老魏的女婿，姓杜，名叫杜若，是城裏的郎中，今年五十歲。'
-    expect(cardOf(twice + SNOW, twice + SNOW, '杜若笑了。' + SNOW, '杜若笑了。' + SNOW).told.filter((text) => text.includes('女婿'))).toHaveLength(1)
+    expect(cardOf(twice + SNOW, twice + SNOW, ...Array.from({ length: 4 }, () => '杜若笑了。' + SNOW)).told.filter((text) => text.includes('女婿'))).toHaveLength(1)
     // (what comes right after is told all the same)
     expect(cardOf('老魏的女婿杜若在城裏當差，今年五十歲。杜若走了。' + deed + SNOW, '杜若笑了。' + SNOW).told.join()).toContain('連夜進山')
   })
@@ -374,15 +374,17 @@ describe('a place in the book', () => {
       story('林凡走進來，把濕透的雨傘放在門口，又低頭看了看自己的鞋。蘇雪笑了。'),
       // (the second tells as much as the first, and more with somebody else in it)
       story('林凡賣了三畝田，又把一匹馬送給了老魏。', '林凡賣了三畝田，又把一匹馬送給了葉清璇。'),
-      story('林凡從房裏走出來。他是城裏的郎中，身高八尺，今年五十歲。')
+      story('林凡從房裏走出來。他是城裏的郎中，身高八尺，今年五十歲。'),
+      // (they are one till they speak to each other)
+      story('杜九公笑了。林凡道：「杜九太爺在家麼？」杜九公出來。林凡道：「杜九太爺請。」杜九公道：「好。」杜九太爺道：「請坐。」')
     ]
     for (const sections of pages) {
-      const people = new People(sections, { names: names('林凡', '林浩', '林震天', '蘇雪', '葉清璇') })
+      const people = new People(sections, { names: names('林凡', '林浩', '林震天', '蘇雪', '葉清璇', '杜九公', '杜九太爺') })
       const { chapter, at: last } = end(sections)
       for (let at = 0; at <= last; at++) {
         const until = { chapter, at }
         const cut = new People(cutAt(sections, until), { names: people.names })
-        for (const name of ['林凡', '林浩', '天劍宗']) {
+        for (const name of ['林凡', '林浩', '天劍宗', '杜九公']) {
           expect(cut.card(name, until)).toEqual(people.card(name, until))
           expect(cut.places(name, until, 0, 9)).toEqual(people.places(name, until, 0, 9))
         }
@@ -607,7 +609,8 @@ describe('a text made to keep it busy', () => {
   it('the places of a name between lone marks, in a line of a million letters', () => {
     const sections = story('”林凡笑。'.repeat(LENGTH))
     const people = new People(sections, { names: names('林凡') })
-    expect(cpu(() => expect(people.places('林凡', end(sections), 0, 400)).toHaveLength(400))).toBeLessThan(500)
+    expect(people.places('林凡', end(sections), 0, 1)).toHaveLength(1)
+    expect(cpu(() => expect(people.places('林凡', end(sections), 1, 2000)).toHaveLength(2000))).toBeLessThan(1000)
   })
 
   it('a page of places after thousands of others, which are not looked for again', () => {
