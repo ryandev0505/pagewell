@@ -84,10 +84,10 @@ async function novel(title: string, language: string): Promise<string> {
 const BOOK = '風雪夜歸人'
 /** (one whose file says it is in English: its dashes are held, its words hyphenated) */
 const MISNAMED = '無名的書'
-/** A novel as it is saved from the web: its blurb before chapter one, and a word of the author's after it. */
+/** A novel as it is saved from the web: its blurb before chapter one, a scene with the end in it, and a word of the author's after it. */
 const SAVED = '米行的女兒'
 function saved(): string {
-  const blurb = ['內容簡介：', '林婉蘭其實是失散多年的公主，最後嫁給了許文清。', '兇手是陳大山。']
+  const blurb = [...talk(60), '林婉蘭其實是失散多年的公主，最後嫁給了許文清。', '兇手是陳大山。']
   const text = [`《${SAVED}》`, '作者：某人', '', ...blurb, '', '第一章 風', ...talk(40), 'PS：下一章林婉蘭要嫁給許文清，求月票！', '', '第二章 雨', ...talk(40, PEOPLE, 2), '', '第三章 雪', ...talk(40, PEOPLE, 4)]
   const path = join(mkdtempSync(join(tmpdir(), 'pagewell-people-')), `${SAVED}.txt`)
   writeFileSync(path, text.join('\n'))
@@ -325,12 +325,16 @@ test('a name pressed has a card of what came before it, and nothing of the prefa
 })
 
 test('a card tells nothing of the blurb of a novel saved from the web, nor of what its author adds', async () => {
+  const kindsIn = (page: Page): Promise<string[]> =>
+    page.evaluate(async () => {
+      const taken = await (window as any).__folioReader.getEngine().names.take(new AbortController().signal)
+      return taken.map(({ text, kind, headings }: any) => `${kind} ${headings.map(([from, to]: [number, number]) => text.slice(from, to).trim().slice(0, 8)).join(', ')}`)
+    })
+  const simplified = await open({ title: SAVED, chinese: { simplified: true } })
+  expect(await kindsIn(simplified)).toEqual(['other 米行的女儿', 'story 第一章风, PS：下一章林婉', 'story 第二章雨', 'story 第三章雪'])
+  await done(simplified)
   const page = await open({ title: SAVED })
-  const kinds = await page.evaluate(async () => {
-    const taken = await (window as any).__folioReader.getEngine().names.take(new AbortController().signal)
-    return taken.map(({ text, kind, headings }: any) => `${kind} ${headings.map(([from, to]: [number, number]) => text.slice(from, to).trim().slice(0, 8)).join(', ')}`)
-  })
-  expect(kinds).toEqual(['other 米行的女兒', 'story 第一章風, PS：下一章林婉', 'story 第二章雨', 'story 第三章雪'])
+  expect(await kindsIn(page)).toEqual(['other 米行的女兒', 'story 第一章風, PS：下一章林婉', 'story 第二章雨', 'story 第三章雪'])
   await page.evaluate(() => (window as any).__folioReader.getEngine().goTo('text/ch0003.xhtml'))
   await restsAt(page)
   await page.mouse.click(...(await spot(page, '林婉蘭')))
