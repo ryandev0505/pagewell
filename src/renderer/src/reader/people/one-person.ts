@@ -105,7 +105,8 @@ function shorterOf(name: string): string[] {
   const japanese = japaneseOf(read).length
   if (japanese) return [name.slice(0, japanese), name.slice(japanese)].filter((part) => part.length > 1)
   const given = name.slice(familyOf(read).length)
-  return given.length > 1 && given !== name ? [given] : []
+  // (老六 is the sixth in any family, and not 方老六)
+  return given.length > 1 && given !== name && !/^[老小阿][大二三四五六七八九十]$/.test(given) ? [given] : []
 }
 
 /**
