@@ -222,6 +222,7 @@ const dictionary = new Intl.Segmenter('zh', { granularity: 'word' })
 /** Whether the browser's own list has it as one word (许多, 东西; some famous names as well). */
 export const isWord = (name: string): boolean => [...dictionary.segment(name)].length === 1
 
+const KIN_ONE = '爸妈爹娘哥弟姐妹叔伯婶嫂姨姑舅公婆爷奶'
 const NAMELESS = new Set([...SOMEBODY, ...ONE_OF_MANY])
 const COMMON = new Set([...KIN, ...WORK, ...SOMEBODY, ...ADDRESS, ...TITLES, '人家'])
 
@@ -229,6 +230,8 @@ const COMMON = new Set([...KIN, ...WORK, ...SOMEBODY, ...ADDRESS, ...TITLES, '�
 export function isCommon(word: string): boolean {
   if (COMMON.has(word)) return true
   if (/^[众诸群各这那此某两几一二三四五六七八九十]/.test(word) && /[人个位名者]$/.test(word)) return true
+  // 阿叔, 彭府上, 虞兩家
+  if ((word.length === 2 && word[0] === '阿' && KIN_ONE.includes(word[1])) || (word.length > 2 && /府上$|两家$|^本/.test(word))) return true
   if (word.length > 2 && /^[老小大二三四五六七八九十众诸群各男女新旧假贼]/.test(word) && COMMON.has(word.slice(1))) return true
   if (/[们等辈贼]$|[二三两吴魏蜀汉]人$|^多[官人]/.test(word) || /^[众群]|^诸[^葛]/.test(word)) return true
   // 白衣少年, 黑袍老者
@@ -304,11 +307,17 @@ function isNoName({ word, n, taken, does, spoke }: Word, { family, strong, title
   if (!heard && !title && NOT_LAST.has(end) && !isAbroad(word) && (!strong || word.length === 2)) return true
   // 司徒王 of 司徒王允; 兩個婆子
   if (!strong && word.length > 2 && COMMON.has(word.slice(0, 2)) && !TITLE_SET.has(word.slice(2))) return true
+  // 上寫
+  if (NOT_FIRST.has(word[0]) && !family && FLAGS[end.charCodeAt(0)] & (DO1 | SAY | TAKE)) return true
   return /^[一二三四五六七八九十两几][个位名家]/.test(word)
 }
 
+/** What makes a place of the word before it. */
+const GROUND = '国城县州府村庄镇山洞河江湖海岛寺庙庵观塔桥关岭峰谷'
+/** Surnames that are as often what is done to somebody: 聞皇叔 */
+const VERBS = '闻谢许蒙向劳成任从同有费包管解应来别宿'
 /** Whether a word is only a part of others, or a name with what stands beside it: 王夫, 寶玉笑, 向寶玉. */
-function isPart({ word, n, next, last, starts, split, taken, called, listed, is, owns, seen }: Word, { kind, family, strong, title }: Shape, words: ReadonlyMap<string, Word>): boolean {
+function isPart({ word, n, next, last, starts, split, taken, called, listed, is, owns, seen, does, spoke }: Word, { kind, family, strong, title }: Shape, words: ReadonlyMap<string, Word>): boolean {
   const [after, afterN] = most(next)
   const [before, beforeN] = most(last)
   const [first, end] = [FLAGS[word.charCodeAt(0)], FLAGS[word.charCodeAt(word.length - 1)]]
@@ -320,7 +329,14 @@ function isPart({ word, n, next, last, starts, split, taken, called, listed, is,
   if (after === COLON && afterN / n > 0.5 && (end & SAY || word.endsWith('云'))) return true
   // 雲縱馬 of 趙雲縱馬
   if (word.length === 3 && (DOES_SET.has(word.slice(1)) || HOW.has(word.slice(1)))) return true
+  // 聶耳|國, 雷峰|塔
+  const places = [...next].reduce((sum, [letter, times]) => sum + (GROUND.includes(String.fromCharCode(letter)) ? times : 0), 0)
+  if (!title && places / n > (strong ? 0.35 : 0.2) && places > 1) return true
+  // 聶耳國|王, 聶耳國|人
+  if (word.endsWith('国') && ['王', '人', '里', '中'].reduce((sum, letter) => sum + (next.get(letter.charCodeAt(0)) ?? 0), 0) / n > 0.2) return true
   if (split / n > 0.25 || (n >= 10 && starts / n < 0.08)) return true
+  // 聞皇叔, 謝老爺
+  if (title && family.length === 1 && VERBS.includes(family) && (does + spoke) / n < 0.1) return true
 
   const met = taken + listed + called
   const object = (met + (owns + seen + is) / 2) / (n + 1)
@@ -329,6 +345,11 @@ function isPart({ word, n, next, last, starts, split, taken, called, listed, is,
     // 寶玉笑, 玄德從
     if (end & (DO1 | HOW1 | SAY | TAKE) && ((base && base.n > n * 1.3) || object < (word.length === 2 && n < 9 && !strong ? 0.1 : 0.05))) return true
     if (end & (AFTER | RARE) && base && base.n > n * 3) return true
+    if (end & GRAMMAR && base && base.n > n * 1.3 && (n < 8 || !(does + spoke))) return true
+    // 閨臣眾
+    if (kind === 'free' && word.length > 2 && base && base.n > n * 20) return true
+    // 楊老, 張兩
+    if (word.length === 2 && n < 8 && end & RARE && !(does + spoke)) return true
     if (base && base.n > n * 8 && met < 2 && !DOUBLE.includes(base.word)) return true
     // 向寶玉
     if (first & (DO1 | HOW1 | SAY | TAKE | RARE) && rest && rest.n > n && !/^[阿小老].$/.test(word) && (!family || met < 2)) return true
@@ -336,6 +357,9 @@ function isPart({ word, n, next, last, starts, split, taken, called, listed, is,
   if (word.length === 2 && end & AFTER && object < 0.06) return true
   // 求老爺 (but 端王)
   if (title && !family && (title.length > 1 || n < 10) && first & (word.length - title.length > 1 ? OPEN : OPEN | RARE | COUNT)) return true
+  // 張二 of 張二奎 and 張二禿子: what follows is hardly ever what follows somebody
+  const glued = [...next].reduce((sum, [letter, times]) => sum + (FLAGS[letter] & (HAN | LATIN) && !(FLAGS[letter] & (OPEN | AFTER | RARE | COUNT)) ? times : 0), 0)
+  if (!title && kind !== 'abroad' && n > 3 && n < 60 && glued / n > 0.7) return true
   // 微微, 暗暗 (but 翠翠); 赤淋淋
   if (word.length === 2 && word[0] === word[1] && (HOW.has(word) || taken + called + (starts / n > 0.5 ? is : 0) < (n < 20 ? 1 : 2))) return true
   if (!strong && !title && word.length === 3 && word[1] === word[2]) return true
@@ -367,10 +391,14 @@ function sureness(w: Word, words: ReadonlyMap<string, Word>): number {
   // (陰若花 is for 若花 to make a name: see findNames)
   const doubtful = grammar > 0 && !heard && !(strong && word.length > 2 && person + object > 0.3)
   if (doubtful && !(family && word.length === family.length + 2)) return 0
-  if (n < 3 && (person < 0.3 || kind === 'free')) return 0
+  if (n < 3 && (person < 0.3 || kind === 'free' || w.spoke + met < 1)) return 0
+  // 滿面|紅光|，
+  if (!heard && !strong && !title && kind !== 'abroad' && person < 0.05 && met / n < 0.1 && w.starts / n < 0.2) return 0
   if (kind === 'free' && word.length > 3 && met < 1 && (person < 0.3 || w.starts / n < 0.6 || rare > 0)) return 0
   // what is done may follow any word of a clause, but nobody takes 忽然 along or talks to 高聲
-  if (!heard && !strong && !title && kind !== 'abroad' && (!family || word.length === 2) && n >= 8 && met / n < 0.04) return 0
+  if (!heard && !strong && !title && kind !== 'abroad' && (!family || word.length === 2) && n >= 8 && (met / n < 0.04 || (person < 0.1 && met / n < 0.1 && isWord(word)))) return 0
+  // 惟恐先生, 原來小姐
+  if (title && !family && !heard && word.length > title.length + 1 && (n < 3 || (n < 5 && person < 0.15))) return 0
 
   // (how it is used says more the more often it is)
   const often = n >= 50
@@ -410,7 +438,7 @@ export function weigh(s: string, least: number): Map<string, Word & { sure: numb
 }
 
 /** 哈利・波特 wherever he is written so, and what his parts are. Few books have two words with that dot between them that aren't somebody's. */
-function dotted(s: string): { whole: Set<string>; parts: Set<string> } {
+function dotted(s: string, stops: boolean): { whole: Set<string>; parts: Set<string> } {
   const whole = new Set<string>()
   const parts = new Set<string>()
   const MOST = 9
@@ -432,19 +460,25 @@ function dotted(s: string): { whole: Set<string>; parts: Set<string> } {
     const names = s.slice(from, to).split(DOT)
     dot = to - 1
     // (《論語・子罕》 is a book)
-    if (names.some((name) => name.length < 2) || s.slice(Math.max(0, from - 12), from).lastIndexOf('《') > s.slice(Math.max(0, from - 12), from).lastIndexOf('》') || !names.some((name) => [...name].every((_, i) => isForeign(name, i)))) continue
+    if (names.some((name) => name.length < 2) || s.slice(Math.max(0, from - 12), from).lastIndexOf('《') > s.slice(Math.max(0, from - 12), from).lastIndexOf('》') || !isFromAbroad(names, stops)) continue
     whole.add(names.join(DOT))
     for (const name of names) parts.add(name)
   }
   return { whole, parts }
 }
 const DOT = '・'
+/** Whether one of the parts is written as foreign names are. Where the dot is a full stop, that has to be surer: 蘇珊．李, but not 山門．袖裏 */
+const isFromAbroad = (names: string[], stops: boolean): boolean => {
+  const foreign = names.filter((name) => [...name].every((_, i) => isForeign(name, i)))
+  return stops ? foreign.length === names.length || foreign.some((name) => [...name].some((c) => ABROAD_ONLY.has(c))) : foreign.length > 0
+}
 const isForeign = (s: string, i: number): boolean => i >= 0 && i < s.length && !!(FLAGS[s.charCodeAt(i)] & FOREIGN)
 
 /** The names in a book's chapters, as the book writes them, and how often, the most used first. */
 export function findNames(chapters: readonly string[]): Map<string, number> {
   const text = chapters.join('\n')
-  const s = plain(text, isDotted(text))
+  const stops = isDotted(text)
+  const s = plain(text, stops)
   const words = weigh(s, Math.max(2, Math.min(6, Math.round(s.length / 300_000) + 1)))
   // (余戲題其簽曰: in a book told by 余, that is no family name)
   const told = (s.match(/[。，；：「」\n]余[曰与以亦不之为谓乃则见闻笑问至既因遂甚欲知有尝始复]/g) ?? []).length
@@ -452,7 +486,7 @@ export function findNames(chapters: readonly string[]): Map<string, number> {
   const names = new Set<string>()
   for (const { word, n, sure } of words.values()) if (sure >= enough(s.length, n)) names.add(word)
   // both halves of 哈利・波特, where they do anything by themselves
-  const { whole, parts } = dotted(s)
+  const { whole, parts } = dotted(s, stops)
   for (const name of whole) names.add(name)
   for (const part of parts) {
     const w = words.get(part)
