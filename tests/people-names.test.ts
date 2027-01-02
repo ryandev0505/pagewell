@@ -111,6 +111,14 @@ describe('the people of a novel', () => {
     expect(namesIn(LONG + seen.replaceAll('綺蘅', '陸綺蘅'))).toContain('陸綺蘅')
   })
 
+  it('are somebody too where nobody is said to speak to them, in a book that does not tell it so', () => {
+    const page = '曉蘭走進房裏。曉蘭的手很冷。曉蘭叫道：「誰？」魯清看了曉蘭一眼，沒有說話。曉蘭坐下。曉蘭是個護士。'
+    expect(namesIn(LONG + page.repeat(6))).toContain('曉蘭')
+    expect(namesIn(LONG + '曉蘭走進房裏。曉蘭叫道：「誰？」魯清給曉蘭倒了茶。曉蘭坐下。'.repeat(6))).toContain('曉蘭')
+    // (忽然 does as much, but nothing is 忽然 or has it)
+    expect(namesIn(LONG + '忽兒走進房裏。忽兒坐下。忽兒叫道：「誰？」忽兒笑了。'.repeat(9))).not.toContain('忽兒')
+  })
+
   it('may be a place among brothers and sisters, which the story itself calls one of them by', () => {
     const page = '十三妹笑道：「好。」魯清對十三妹說：「走。」十三妹點了點頭。秦浩望著十三妹，沒有說話。'
     for (const name of ['十三妹', '三娘', '九姑娘', '七公']) expect(namesIn(LONG + page.replaceAll('十三妹', name).repeat(12))).toContain(name)
