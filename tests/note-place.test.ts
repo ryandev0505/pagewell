@@ -126,6 +126,13 @@ describe('placeNoteSlip, in vertical lines', () => {
     expect(place.maxWidth).toBeLessThan(slip.width)
   })
 
+  it('is made as short as its page where it is longer, and stays there as it is drawn so', () => {
+    const low = box(8, 8, 944, 400)
+    const place = placeNoteSlip({ mark: box(254, 380, 17, 8), line: box(240, 40, 30, 360), flow: 'vertical-rl', page: low, window: low, size: { width: 380, height: 566 } })
+    expect([place.top, place.maxHeight]).toEqual([low.top, 400])
+    expect(placeNoteSlip({ mark: box(254, 380, 17, 8), line: box(240, 40, 30, 360), flow: 'vertical-rl', page: low, window: low, size: { width: 380, height: 400 } })).toEqual(place)
+  })
+
   it('opens on the left of lines read left to right (Mongolian), over the ones read before', () => {
     const column = box(700, 160, 30, 620)
     const place = placeNoteSlip({ mark: box(714, 300, 17, 8), line: column, flow: 'vertical-lr', page: win, window: win, size: slip })
