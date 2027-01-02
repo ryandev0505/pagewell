@@ -12,6 +12,9 @@ describe('the people of a novel', () => {
   const talk = (a: string, b: string, c: string): string =>
     `${a}道：「昨夜的雨真大。」${b}笑道：「我倒睡得好。」${a}點了點頭。${c}對${b}說：「船還沒有來。」${b}看了看天，${a}卻不說話。${c}走到門口，${a}問道：「還早麼？」${a}和${b}一齊坐下。${c}說：「不早了。」眾人都看著${c}，${c}低頭一笑。${b}叫${c}等著，說：「我去問問。」${c}說道：「也好。」`
 
+  /** ...and a whole book of two of them. */
+  const LONG = '魯清笑道：「好。」魯清對秦浩說：「走。」秦浩點了點頭。'.repeat(2300)
+
   it('are found in a web novel', () => {
     const names = namesIn(WEB_NOVEL)
     expect(names).toEqual(expect.arrayContaining(['林凡', '蘇雪', '林浩', '林震天', '葉清璇', '林嘯', '歐陽烈', '小翠', '王胖子']))
@@ -89,6 +92,11 @@ describe('the people of a novel', () => {
     // two of them, somebody and his wife, and the neighbours
     const two = namesIn(talk('翠花', '翠環', '秦浩').repeat(3) + '二翠都笑了。二翠說道：「不去。」老魯對二翠說：「坐。」二翠坐下。店鄰說道：「請。」問了店鄰，店鄰笑道：「沒有。」' + '秦浩和娘子商議。娘子依了。秦浩和娘子走了。魯清和娘子說：「好。」'.repeat(3))
     expect(two.sort()).toEqual(['秦浩', '翠環', '翠花'].sort())
+  })
+
+  it('are two people where two are named together', () => {
+    const page = '黃、王二位笑道：「好。」秦浩對趙二位說：「請。」玉姊妹說道：「早。」秦浩見了玉姊妹。王二位坐下。趙二位笑道：「早。」'
+    for (const name of namesIn(LONG + page.repeat(4))) expect(name).not.toMatch(/二位|姊妹/)
   })
 
   it('are what the book says itself that somebody is called', () => {
