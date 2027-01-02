@@ -28,6 +28,11 @@ describe('the people of a novel', () => {
     expect(namesIn(MAGIC.replaceAll('・', '．'))).toEqual(expect.arrayContaining(['哈利．波特', '哈利']))
   })
 
+  it('may be a part of a longer name', () => {
+    const names = namesIn('伊凡・伊里奇・索羅金走進來。伊凡・伊里奇笑了。伊凡・伊里奇・索羅金坐下。伊凡・伊里奇說：「好。」')
+    expect(names).toEqual(expect.arrayContaining(['伊凡・伊里奇・索羅金', '伊凡・伊里奇']))
+  })
+
   it('are found in older prose, and in classical Chinese', () => {
     expect(namesIn(OFFICIALS)).toEqual(expect.arrayContaining(['沈伯安', '沈老太太', '胡師爺', '阿根', '費小舫', '邢觀察', '梅寶卿', '陸中丞']))
     expect(namesIn(CLASSICAL)).toEqual(expect.arrayContaining(['王生', '張誠', '張訥', '牛氏']))
