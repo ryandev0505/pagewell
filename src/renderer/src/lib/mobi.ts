@@ -12,6 +12,7 @@
 import JSZip from 'jszip'
 import type { MobiBook, MobiTocItem } from 'foliate-js/mobi.js'
 import { LOCKED_BOOK } from '@shared/drm'
+import { keepDom } from './keep-dom'
 import { escapeXml } from './txt'
 
 /** What the reader is told when a Kindle book is in a format Pagewell can't open (KFX, Topaz). */
@@ -215,6 +216,7 @@ async function loadParts(book: MobiBook): Promise<{ parts: Part[]; indexToPart: 
     const xhtml = (response.headers.get('content-type') ?? '').includes('xhtml')
     let doc = new DOMParser().parseFromString(text, xhtml ? 'application/xhtml+xml' : 'text/html')
     if (doc.querySelector('parsererror')) doc = new DOMParser().parseFromString(text, 'text/html')
+    keepDom(doc)
     const part: Part = { name: `part${String(parts.length + 1).padStart(4, '0')}.xhtml`, doc, spread: section.pageSpread }
     parts.push(part)
     indexToPart.set(index, part)
