@@ -1,4 +1,6 @@
 import type { Annotation, Bookmark, PageCounts, TextQuote } from '@shared/types'
+import type { Place } from '../people/types'
+import type { SlipAnchor } from '../slip'
 import type { EngineSettings, ThemeColors } from '../themes'
 import type { LineFlow, NoteNode } from './notes'
 
@@ -122,6 +124,19 @@ export interface BookNote {
   byKeyboard?: boolean
 }
 
+/** Somebody the reader asks about: a name pressed on the page, or words selected. */
+export interface AskedPerson {
+  name: string
+  /** where it stands: what comes before is told of them, and nothing after */
+  place: Place
+  /** the name and its line, in viewport coordinates: the card opens clear of it */
+  anchor: SlipAnchor
+  /** asked of words selected, from a menu: the card takes the focus if it was chosen with a key */
+  byKeyboard?: boolean
+  /** pressed with the mouse, when (performance.now): a second press soon after makes it a double-click, which selects a word */
+  pressedAt?: number
+}
+
 export interface EngineEvents {
   onRelocate(r: Relocation): void
   onSelection(sel: SelectionInfo | null): void
@@ -139,6 +154,12 @@ export interface EngineEvents {
   onExternalLink(url: string): void
   /** a link in the text points at a note: show it */
   onNote?(note: BookNote): void
+  /** somebody's name was pressed, or asked about */
+  onPerson?(asked: AskedPerson): void
+  /** whether a press on a name only puts away what was open over the page */
+  pressPutsAway?(place: Place): boolean
+  /** how many people the book has, once they are known (0: none, or they aren't told of any more) */
+  onPeople?(count: number): void
   /** a link in the text is about to take the reader elsewhere in the book */
   onLinkJump?(): void
   onLocationsReady?(serialized: string): void

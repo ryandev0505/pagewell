@@ -43,6 +43,7 @@ import { Hyphenator, hyphenateDocument, loadHyphenator, stripSoftHyphens } from 
 import { apostropheFont, bookApostrophes, showApostrophes, takenText, wideInPublishedFonts } from '../apostrophes'
 import { FixedPageManager } from './fixed-pages'
 import { InkPictures } from './ink-pictures'
+import { BookPeople, type Listed, nameCss } from './book-people'
 import { chapterStartAt, chapterStartFrom, DrawnThing, firstDrawn, leftAtTheEnd, PICTURES, sectionPage, targetIn } from './chapter-starts'
 import { lendFonts } from './lent-fonts'
 import { linkKind, markedLine, markNoteLinks, noteContent, noteElement, NoteNode } from './notes'
@@ -76,6 +77,7 @@ import { CREDIT_ATTR, HEADING_ATTR, markUnindented, prepareChineseChapter } from
 import { type Headings, pickHeadings, type TextHeading, textHeadings } from '../text-headings'
 import { markPage } from '../page-marks'
 import { followFinger } from '../touch'
+import type { PeopleIndex, Place } from '../people/types'
 import { PG_LICENCE_TITLE } from '../../lib/txt'
 import type {
   BookMetadata,
@@ -428,10 +430,9 @@ export class EpubEngine implements ReaderEngine {
     this.readFirst = null
     void this.seekStoryEnd()
     // (these read whole chapters, for which the first page would wait)
-    void this.firstPage().then(() => {
+    this.contentsKnown = this.firstPage().then(async () => {
       if (this.destroyed) return
-      void this.locateAnchors()
-      if (this.chaptersSought) void this.findChapters()
+      await Promise.all([this.locateAnchors(), this.chaptersSought ? this.findChapters() : undefined])
     })
 
     if (!this.locationsReady) {
@@ -457,6 +458,9 @@ export class EpubEngine implements ReaderEngine {
     this.resizeObserver = new ResizeObserver(() => this.scheduleResize())
     this.resizeObserver.observe(this.opts.container)
   }
+
+  /** resolves once the contents are as they stay: the chapters in the text found, and where entries into a file start */
+  private contentsKnown: Promise<void> = Promise.resolve()
 
   /** Resolves once the book's first page has been drawn. */
   async firstPage(): Promise<void> {
@@ -876,6 +880,7 @@ export class EpubEngine implements ReaderEngine {
 
     rendition.hooks.content.register((contents: Contents) => this.prepareContents(contents))
     rendition.on('relocated', (loc: EpubLocation) => {
+      this.names?.moved()
       this.location = loc
       if (this.goingTo && this.hasGone(this.goingTo)) this.goingTo = undefined
       this.place = this.placeOn(loc)
@@ -965,7 +970,7 @@ export class EpubEngine implements ReaderEngine {
   private readerCss(scrolled = this.settings.scrolled): string {
     const css = this.opts.fixedLayout
       ? buildFixedCss(this.theme)
-      : buildEpubCss(this.settings, this.theme, scrolled, this.chineseParagraphs(), this.chinese)
+      : buildEpubCss(this.settings, this.theme, scrolled, this.chineseParagraphs(), this.chinese) + nameCss(this.theme)
     // (a finger turns the pages: the browser, which would scroll, leaves it to the reader)
     return scrolled ? css : `${css}\n:root { touch-action: none; }`
   }
@@ -1105,6 +1110,7 @@ export class EpubEngine implements ReaderEngine {
   /** What the reader hears of a chapter: the wheel, the context menu, selections and links. */
   private listenTo(contents: Contents): void {
     const doc = contents.document
+    this.names?.attend(contents)
     this.heedMoves(doc)
     doc.addEventListener(
       'wheel',
@@ -2324,6 +2330,8 @@ export class EpubEngine implements ReaderEngine {
       await this.ensureConverter()
       this.buildToc(this.navItems)
       this.updateTocPages()
+      // (their names are in the other characters now)
+      this.names?.start()
     }
     const typographyChanged =
       chineseChanged ||
@@ -2657,13 +2665,7 @@ export class EpubEngine implements ReaderEngine {
   async placeMarks(items: PlaceRequest[], onPlaced: (placed: Map<string, Placed>) => void): Promise<void> {
     if (this.opts.fixedLayout || !items.length) return
     const spine = this.book.spine as unknown as { get(index: number): Section | null; spineItems: Section[] }
-    const pointsOf = (cfi: string, body: Node): Range | null => {
-      try {
-        return new EpubCFI(cfi).toRange(body.ownerDocument!)
-      } catch {
-        return null
-      }
-    }
+    const pointsOf = (cfi: string, body: Node): Range | null => this.pointOf(cfi, body.ownerDocument!)
     await placeMarks(
       {
         count: spine.spineItems.length,
@@ -2823,6 +2825,128 @@ export class EpubEngine implements ReaderEngine {
       )
     } catch {
       return bookmark.cfi === loc.start.cfi
+    }
+  }
+
+  // ---------------------------------------------------------------- people
+
+  /** the people of the book, while they are asked for (knowPeople) */
+  private names: BookPeople | null = null
+  private notNames: readonly string[] = []
+
+  /** The people of a Chinese novel, once its text has been read for them. */
+  get people(): PeopleIndex | null {
+    return this.names?.index ?? null
+  }
+
+  /**
+   * Whether the names on the pages can be pressed: has the book read for them, in the background.
+   * Without it nothing is read, and nothing listened to on the pages.
+   */
+  knowPeople(wanted: boolean): void {
+    if (wanted === !!this.names || this.opts.fixedLayout || this.destroyed) return
+    this.names?.stop()
+    this.names = null
+    if (!wanted) return
+    const { events } = this.opts
+    this.names = new BookPeople({
+      sections: () => ((this.book.spine as any).spineItems ?? []) as Section[],
+      contents: async () => {
+        await this.contentsKnown.catch(() => undefined)
+        return this.flatToc.filter((entry) => entry.spineIndex >= 0).map(({ item, spineIndex }): Listed => ({ label: item.label, target: item.target, level: item.level, spineIndex }))
+      },
+      sample: () => this.sampleText(),
+      read: (section) => this.asShown(section),
+      placeIn: (doc, target) => {
+        const at = this.cfiHelper.isCfiString(target) ? this.pointOf(target, doc) : undefined
+        if (at) return [at.startContainer, at.startOffset]
+        const el = targetIn(doc, target)
+        return el && [el, 0]
+      },
+      fileOf: (section, link) => {
+        const target = linkTarget(this.book, section.url, link)
+        const index = target ? this.spineIndexOf(target) : -1
+        return index < 0 ? null : { index, target: target! }
+      },
+      quiet: () => this.whenQuiet(),
+      shown: () => (this.rendition?.getContents() as unknown as Contents[]) ?? [],
+      highlighted: (contents, x, y) => !!this.annotationAt(contents, x, y),
+      movedAt: () => this.movedAt,
+      onPerson: (asked) => events.onPerson?.(asked),
+      putsAway: (place) => !!events.pressPutsAway?.(place),
+      onPeople: (count) => events.onPeople?.(count)
+    })
+    void this.names.exclude(this.notNames)
+    this.names.start()
+  }
+
+  /** The names the reader has said are none, in this book. */
+  async setNotNames(names: readonly string[]): Promise<void> {
+    this.notNames = names
+    await this.names?.exclude(names)
+  }
+
+  /** Asks who the words are that are selected on the page (onPerson). */
+  async whoIsSelected(): Promise<void> {
+    this.names?.askSelected()
+  }
+
+  /** Asks who it is that a finger has tapped; whether it was on somebody's name. */
+  askTapped(tap: MouseEvent): boolean {
+    return !!this.names?.tapped(tap)
+  }
+
+  /** Whether the name asked about last is where its card was opened beside it. */
+  askedStays(): boolean {
+    return !!this.names?.askedStays()
+  }
+
+  /** Where a place of the book's text is, to go there, and the chapter it is in. */
+  async whereIs(place: Place): Promise<{ cfi: string; label?: string } | undefined> {
+    return this.names?.whereIs(place)
+  }
+
+  /** The name of the chapter a place of the book's text is in. */
+  chapterOfPlace(place: Place): string | undefined {
+    return this.names?.labelOf(place)
+  }
+
+  /** Goes to a name at a place of the book's text, and shows it there. */
+  async goToName(place: Place, length: number): Promise<void> {
+    const to = await this.whereIs(place)
+    if (!to || this.destroyed) return
+    // (told of a frame after it is shown)
+    const relocated = this.nextRelocation()
+    await this.goTo(to.cfi)
+    await relocated
+    this.names?.showWords(place, length)
+  }
+
+  /** The place of the book's text where the pages in view end; undefined while it isn't known. */
+  endOfPage(): Place | undefined {
+    const end = this.location?.end
+    const contents = end && this.shownContents(end.index)
+    const range = contents && rangeOf(contents, end.cfi)
+    return range ? this.names?.placeOf(contents, range.endContainer, range.endOffset) : undefined
+  }
+
+  /** A chapter as its page shows it (prepareChapter), in a document of its own: its structure, its characters, its notes' marks known. */
+  private async asShown(item: Section): Promise<Document> {
+    const own = await this.ownDocument(item)
+    const doc = own.querySelector(OTHERWISE_ON_THE_PAGE) ? asOnThePage(own) : own
+    markNoteLinks(doc)
+    const { vertical, simplified } = this.settings
+    if (this.converter) convertDocument(doc, this.converter)
+    if (vertical || this.converter) convertDocument(doc, simplified && !vertical ? curlyQuotes : cornerQuotes)
+    return doc
+  }
+
+  /** Where a CFI points in a document that isn't on the page. */
+  private pointOf(cfi: string, doc: Document): Range | null {
+    try {
+      return new EpubCFI(cfi).toRange(doc)
+    } catch {
+      return null
     }
   }
 
@@ -3243,6 +3367,8 @@ export class EpubEngine implements ReaderEngine {
         if (cancelled || this.destroyed) return
         const counted = estimator.isMeasured(item.index)
         if (counted && !this.startsMissing(item.index)) continue
+        // (the book is read for its people first: a second's work, and this can be minutes')
+        await this.names?.taken
         await this.whenQuiet()
         if (cancelled || this.destroyed) return
         try {
@@ -3282,6 +3408,8 @@ export class EpubEngine implements ReaderEngine {
 
   destroy(): void {
     this.destroyed = true
+    this.names?.stop()
+    this.names = null
     this.inkPictures.dispose()
     this.paginator?.cancel()
     if (this.paginationTimer) clearTimeout(this.paginationTimer)
