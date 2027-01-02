@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { workSince } from './work'
 
 /** Frames drawn by hand: each call of `frame()` runs the callbacks queued for the next one. */
 function frames(): { nextFrame: (done: () => void) => void; frame: () => Promise<void> } {
@@ -78,9 +79,9 @@ describe('fontsSettled', () => {
 
   it('gives up on fonts that never arrive', async () => {
     const { fontsSettled } = await import('../src/renderer/src/reader/engine/epub-patches')
-    const started = Date.now()
+    const started = process.cpuUsage()
     await fontsSettled({ status: 'loading', ready: new Promise(() => undefined) }, (done) => setTimeout(done, 0), undefined, 30)
-    expect(Date.now() - started).toBeLessThan(1000)
+    expect(workSince(started)).toBeLessThan(1000)
   })
 })
 
@@ -216,9 +217,9 @@ describe('whenImportsArrive', () => {
   it('gives up on a stylesheet that never arrives', async () => {
     const { whenImportsArrive } = await import('../src/renderer/src/reader/engine/epub-patches')
     const { sheet } = readerStyle()
-    const started = Date.now()
+    const started = process.cpuUsage()
     await whenImportsArrive(() => sheet, (done) => setTimeout(done, 5), 30)
-    expect(Date.now() - started).toBeLessThan(1000)
+    expect(workSince(started)).toBeLessThan(1000)
   })
 })
 

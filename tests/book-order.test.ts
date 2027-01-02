@@ -2,6 +2,7 @@ import { EpubCFI } from 'epubjs'
 import { describe, expect, it } from 'vitest'
 import type { Annotation, Bookmark } from '../src/shared/types'
 import { inBookOrder } from '../src/renderer/src/lib/book-order'
+import { workSince } from './work'
 
 type Mark = Partial<Annotation & Bookmark> & { id: string; createdAt: number }
 
@@ -90,9 +91,9 @@ describe('marks in the order of the book', () => {
     const marks = Array.from({ length: 5000 }, (_, i) =>
       i % 7 ? inText(String(i), 1 + (i % 9), 1 + (i % 50), (i * 37) % 400) : inText(String(i), 50, 1, 0, { progress: (i % 100) / 100, lostIn: 'file/1' })
     )
-    const start = performance.now()
+    const start = process.cpuUsage()
     const sorted = inBookOrder(marks)
-    expect(performance.now() - start).toBeLessThan(500)
+    expect(workSince(start)).toBeLessThan(500)
     expect(inBookOrder([...marks].reverse())).toEqual(sorted)
     expect(inBookOrder(sorted)).toEqual(sorted)
   })

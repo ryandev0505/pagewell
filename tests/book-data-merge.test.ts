@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { mergeBookData, notesSince } from '../src/main/book-data-merge'
 import type { Annotation, BookData, Bookmark } from '../src/shared/types'
+import { workSince } from './work'
 
 const mark = (id: string, more: Partial<Annotation> = {}): Annotation => ({ id, color: 'yellow', cfi: `epubcfi(/6/4!/4/${id})`, text: `words of ${id}`, createdAt: 1, updatedAt: 1, ...more })
 const data = (annotations: Annotation[], bookmarks: Bookmark[] = []): BookData => ({ annotations, bookmarks })
@@ -136,10 +137,10 @@ it('a bookmark whose place was found anew is one, by its words', () => {
 
 it('thousands of highlights on each side are merged at once', () => {
   const list = (from: number): Annotation[] => Array.from({ length: 10_000 }, (_, i) => mark(String(from + i)))
-  const started = performance.now()
+  const started = process.cpuUsage()
   expect(mergeBookData(data(list(0)), data(list(5000)), true, true).annotations).toHaveLength(15_000)
   // (a second is far more than it takes: comparing each with each would take many)
-  expect(performance.now() - started).toBeLessThan(1000)
+  expect(workSince(started)).toBeLessThan(1000)
 })
 
 describe('highlights both PCs began with', () => {

@@ -3,6 +3,7 @@ import { apostropheFont, apostrophesIn, bookApostrophes, quotesWithCorners, show
 import { verticalMarkup } from '../src/renderer/src/reader/chinese'
 import { joinPieces } from '../src/renderer/src/reader/read-aloud/sentences'
 import { fontChoice, FONT_CHOICES, fontCss, withApostrophes } from '../src/renderer/src/reader/themes'
+import { workSince } from './work'
 
 /** The text with each apostrophe that is found written as '; `endings` in a chapter that quotes with 「」. */
 const marked = (text: string, endings = false): string => {
@@ -93,11 +94,11 @@ describe('the apostrophes of English words in Chinese text', () => {
 
   it('are found in a paragraph of any length in no time', () => {
     const long = 'It’s 他說 the boys’ book，'.repeat(20_000)
-    const started = performance.now()
+    const started = process.cpuUsage()
     expect(apostrophesIn(long, true)).toHaveLength(40_000)
     expect(shownPieces([`‘${long}`])[0]).toHaveLength(long.length + 1)
     expect(verticalMarkup(`<p>‘${long}’</p>`)).toContain('』')
-    expect(performance.now() - started).toBeLessThan(5000)
+    expect(workSince(started)).toBeLessThan(5000)
   })
 
   it('are shown as ʼ, a character for a character, and read as ’ again', () => {

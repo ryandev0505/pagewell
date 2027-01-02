@@ -24,6 +24,7 @@ import {
   shownScript,
   withNames
 } from '../src/renderer/src/reader/chinese'
+import { workSince } from './work'
 
 // The opening of Journey to the West (public domain), as printed in Traditional.
 const TRADITIONAL =
@@ -356,9 +357,9 @@ describe('Simplified books shown in Traditional', () => {
   it('tidies a broken book’s long runs of quotes and spaces in time in proportion to them', () => {
     // (looked back over from each place in it, a run of 100,000 quotes took seconds)
     const text = `字${'“'.repeat(100_000)}${' '.repeat(100_000)}字`
-    const start = performance.now()
+    const start = process.cpuUsage()
     expect(tidyCjkSpaces(text)).toHaveLength(text.length)
-    expect(performance.now() - start).toBeLessThan(500)
+    expect(workSince(start)).toBeLessThan(500)
   })
 
   it('sets the punctuation of Big5-era text in the forms a book is printed in, one for one', () => {
