@@ -48,6 +48,12 @@ describe('the people of a novel', () => {
     expect(namesIn(page).sort()).toEqual(['瑪麗・威爾斯', '路易斯・卡洛爾', '蘇珊・李'].sort())
   })
 
+  it('with a title after them have it all, and so do those that begin with a verb', () => {
+    const page = '德・拉蒙夫人笑了。市長拉蒙先生說：「早。」德・克魯瓦侯爵走進來，德・拉蒙夫人站起來。拉蒙先生看了看德・克魯瓦侯爵，說道：「請坐。」拉蒙先生坐下。'
+    const names = namesIn(page.repeat(2))
+    expect(names.sort()).toEqual(['德・克魯瓦侯爵', '德・拉蒙夫人', '拉蒙先生'].sort())
+  })
+
   it('may be a part of a longer name', () => {
     const names = namesIn('伊凡・伊里奇・索羅金走進來。伊凡・伊里奇笑了。伊凡・伊里奇・索羅金坐下。伊凡・伊里奇說：「好。」')
     expect(names).toEqual(expect.arrayContaining(['伊凡・伊里奇・索羅金', '伊凡・伊里奇']))
