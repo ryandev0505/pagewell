@@ -51,8 +51,6 @@ export interface PlainText {
   headings: [from: number, to: number][]
   /** its headings again, with how high each is: 1 for an <h1> */
   titles: [from: number, to: number, rank: number][]
-  /** where there is a blank stretch between two lines: a rule, a paragraph with nothing in it */
-  gaps: number[]
   nodes: Piece[]
   /** where each of those starts, once it has been asked */
   starts?: Map<Node, number>
@@ -100,7 +98,6 @@ export function plainText(root: Node, unseen?: ReadonlySet<Element>): PlainText 
   const parts: string[] = []
   const headings: PlainText['headings'] = []
   const titles: PlainText['titles'] = []
-  const gaps: number[] = []
   const nodes: Piece[] = []
   let length = 0
   /** whether the line has a letter yet */
@@ -117,11 +114,6 @@ export function plainText(root: Node, unseen?: ReadonlySet<Element>): PlainText 
     if (begun) add('\n')
     begun = gap = false
   }
-  const blank = (): void => {
-    if (length && gaps[gaps.length - 1] !== length) gaps.push(length)
-  }
-  /** the paragraph that is being read, and where it starts */
-  let paragraph: { el: Node; from: number } | undefined
   const letters = (node: Piece['node'], text: string): void => {
     // (an initial, or a drawing, at the start of a line is no gap in it)
     if (gap && begun) add(UNKNOWN)
@@ -147,9 +139,7 @@ export function plainText(root: Node, unseen?: ReadonlySet<Element>): PlainText 
       else if (letter) letters(el, letter)
       return false
     }
-    if (name === 'hr' || (name === 'br' && !begun)) blank()
     if (name === 'br' ? !el.hasAttribute(SOFT_BREAK_ATTR) : BLOCKS.has(name)) endLine()
-    if (name === 'p') paragraph = { el, from: length }
     if ((name === 'a' || name === 'sup') && isAside(el, name)) return false
     if (!apart && (HEADINGS.has(name) || el.hasAttribute(HEADING_ATTR) || el.hasAttribute(APART_ATTR))) apart = { el, from: length, part: parts.length }
     return true
@@ -158,7 +148,6 @@ export function plainText(root: Node, unseen?: ReadonlySet<Element>): PlainText 
     if (node.nodeType !== 1) return
     const name = (node as Element).localName.toLowerCase()
     if (BLOCKS.has(name)) endLine()
-    if (paragraph?.el === node && paragraph.from === length) blank()
     if (apart?.el !== node) return
     const rank = HEADINGS.has(name) ? Number(name[1]) : (node as Element).hasAttribute(HEADING_ATTR) ? 2 : 0
     if (length > apart.from && !(rank > 3 && isProse(parts.slice(apart.part).join('').trimEnd()))) {
@@ -181,7 +170,7 @@ export function plainText(root: Node, unseen?: ReadonlySet<Element>): PlainText 
       } else node = node.parentNode
     }
   }
-  return { text: parts.join(''), headings, titles, gaps, nodes }
+  return { text: parts.join(''), headings, titles, nodes }
 }
 
 /** Whether there is a letter at a place of a text, and no space. */
