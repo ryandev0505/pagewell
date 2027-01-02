@@ -505,15 +505,19 @@ function inOrder(headings: readonly [number, number][]): [number, number][] {
 }
 
 const CHAPTER = /^(?:第[〇○零一二三四五六七八九十百千两0-9０-９]{1,7}[回章节卷部篇集话幕折]|[卷部][一二三四五六七八九十]{1,3}(?![一-鿿]{24})|楔子|序幕|尾声|引子|番外)/
+/** ...with the book's title before it, and nothing that a sentence has */
+const TITLED = /^[^，。！？；：「」]{1,12}第[一二三四五六七八九十百零〇]{1,7}[回章节卷][^，。！？；：「」]*$/
 /** What a chapter of an old novel begins with after its heading, when both are in one line. */
 const BEGINS = /话说|且说|却说|再说|话表|话分两头|诗曰|词曰|诗云/
 
 /** How much of the start of a line is a heading; `whole`: the line doesn't go on. */
 function headingLength(line: string, whole: boolean): number {
   const MOST = 48
-  const read = plain(line.slice(0, MOST + 4))
+  const read = plain(line.slice(0, MOST + 16))
+  const story = read.search(BEGINS)
+  // (官場現形記第一回望成名學究訓頑兒…話說陝西同州府…)
+  if (story > 0 && TITLED.test(read.slice(0, story))) return story
   if (CHAPTER.test(read)) {
-    const story = read.search(BEGINS)
     if (story > 0) return story
     if (line.length <= MOST && !/[。；」]|[！？…]./.test(read)) return line.length
     const end = read.search(/[，。！？；：「]/)
