@@ -395,13 +395,15 @@ function isPart({ word, n, next, last, starts, ends, split, taken, called, liste
  * How sure a word is a name, by the places it stands in; 0 when something else explains it.
  *
  * None of the numbers, here and in the rules above, is from a theory or was fitted by a program.
- * They were set by hand, one at a time, until the names of eight novels read best (紅樓夢, 西遊記,
- * 三國, 水滸, 吶喊, 儒林外史, 老殘遊記, 鏡花緣), and those of some thirty pages written for it, a few
- * of which are in tests/people-pages.ts: of each kind of novel one, and some that are no novels.
- * To change one, write down what findNames() gives for all of them, change it, and compare. What
- * counts first is that the forty named most are people; then that no main character is missing;
- * and only then whether somebody named three times is found. A rule that mends one book and takes
- * names from two others is a rule for that book.
+ * They were set by hand, one at a time, until the names of ten novels read best (紅樓夢, 西遊記,
+ * 三國, 水滸, 吶喊, 儒林外史, 老殘遊記, 鏡花緣, 官場現形記, 兒女英雄傳), and those of some forty pages
+ * written for it, a few of which are in tests/people-pages.ts: of each kind of novel one, and some
+ * that are no novels. To change one, see what it makes of the books before and after, with
+ * scripts/print-people.mts. What counts first is that what is found are people: a wrong name costs
+ * a reader more than a missing one, and the seldomer a word is, the less is known of it. Then no
+ * main character may be missing; and only then counts whether somebody named three times is found.
+ * A rule that mends one book is a rule for that book: each of them was taken out by itself, and
+ * those that changed nothing, or a word or two of one book, are gone.
  */
 function sureness(w: Word, words: ReadonlyMap<string, Word>, japanese: boolean): number {
   const { word, n } = w
