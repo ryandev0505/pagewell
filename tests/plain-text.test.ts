@@ -2,6 +2,7 @@ import { DOMParser } from '@xmldom/xmldom'
 import { describe, expect, it } from 'vitest'
 import { placeOfLetter, plainText } from '../src/renderer/src/reader/engine/plain-text'
 import { kindOfTitle, namesChapter, namesContents, namesOpening } from '../src/renderer/src/reader/engine/story'
+import { workSince } from './work'
 
 const body = (markup: string): Element => {
   const doc = new DOMParser().parseFromString(`<html xmlns="http://www.w3.org/1999/xhtml"><body>${markup}</body></html>`, 'application/xhtml+xml')
@@ -81,9 +82,9 @@ describe('the text of a chapter, for the names in it', () => {
     let at: Element = root
     for (let i = 0; i < 50_000; i++) at = at.appendChild(doc.createElement(i % 2 ? 'a' : 'sup'))
     at.appendChild(doc.createTextNode('林若蘭'))
-    const began = process.cpuUsage().user
+    const began = process.cpuUsage()
     expect(plainText(root).text).toBe('')
-    expect((process.cpuUsage().user - began) / 1000).toBeLessThan(2000)
+    expect(workSince(began)).toBeLessThan(2000)
   })
 })
 
