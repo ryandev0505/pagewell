@@ -359,6 +359,12 @@ describe('whose name it is', () => {
     expect(people.met(end(sections)).map(({ name }) => name)).toEqual(['曹操'])
     people.exclude([])
     expect(people.met(end(sections)).map(({ name }) => name)).toEqual(['操大', '曹操'])
+    // (and the places already asked for are looked for again)
+    const kept = story('林凡笑了。老林凡坐下。林凡走了。')
+    const two = new People(kept, { names: names('林凡', '老林凡') })
+    expect(two.places('林凡', end(kept), 0, 9)).toHaveLength(2)
+    two.exclude(['老林凡'])
+    expect(two.places('林凡', end(kept), 0, 9)).toHaveLength(3)
   })
 
   it('any words can be asked about', () => {
