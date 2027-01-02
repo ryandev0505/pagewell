@@ -92,7 +92,7 @@ export function cjkWordAround(text: string, at: number): { start: number; end: n
 }
 
 /** The character of a text drawn under a point, in the document's own coordinates. */
-function characterAt(doc: Document, x: number, y: number): { node: Text; index: number } | undefined {
+export function characterAt(doc: Document, x: number, y: number): { node: Text; index: number } | undefined {
   const caret = doc.caretPositionFromPoint(x, y)
   if (caret?.offsetNode.nodeType !== 3) return undefined
   const node = caret.offsetNode as Text
