@@ -128,27 +128,33 @@ function speaks(s: string, i: number, before: number): boolean {
   return s[before] === '」' && said
 }
 
-/** Words by their first two letters, to be met in a text. */
-type Starts<T> = Map<number, T[]>
 const pairAt = (s: string, i: number): number => s.charCodeAt(i) * 65536 + s.charCodeAt(i + 1)
-function byStart<T>(items: Iterable<T>, wordOf: (item: T) => string): Starts<T> {
-  const starts: Starts<T> = new Map()
-  for (const item of items) {
-    const key = pairAt(wordOf(item), 0)
-    const same = starts.get(key)
-    if (same) same.push(item)
-    else starts.set(key, [item])
+/** How long the words are that begin with two letters, the longest first, for them to be met in a text. */
+function lengthsOf(words: Iterable<string>): Map<number, number[]> {
+  const starts = new Map<number, number[]>()
+  for (const word of words) {
+    const key = pairAt(word, 0)
+    const lengths = starts.get(key)
+    if (!lengths) starts.set(key, [word.length])
+    else if (!lengths.includes(word.length)) lengths.push(word.length)
   }
-  // the longest first
-  for (const same of starts.values()) same.sort((a, b) => wordOf(b).length - wordOf(a).length)
+  for (const lengths of starts.values()) lengths.sort((a, b) => b - a)
   return starts
 }
 
 /** What finds names in a text: the longest that begins at a letter. */
 export function nameFinder(names: Iterable<string>): (text: string, i: number) => string | undefined {
-  const starts = byStart([...names].filter((name) => name.length > 1), (name) => name)
-  return (text, i) => starts.get(pairAt(text, i))?.find((name) => text.startsWith(name, i))
+  const all = new Set([...names].filter((name) => name.length > 1))
+  const starts = lengthsOf(all)
+  return (text, i) => {
+    for (const length of starts.get(pairAt(text, i)) ?? NONE) {
+      const word = text.slice(i, i + length)
+      if (all.has(word)) return word
+    }
+    return undefined
+  }
 }
+const NONE: readonly number[] = []
 
 /** The words that stand where a name could, and now and then do what people do. */
 function candidates(s: string, least: number): Word[] {
@@ -186,16 +192,17 @@ const hasGrammar = (word: string): boolean => [...word].some((c) => FLAGS[c.char
 const newWord = (word: string): Word => ({ word, n: 0, starts: 0, ends: 0, does: 0, spoke: 0, taken: 0, seen: 0, is: 0, owns: 0, listed: 0, counted: 0, called: 0, split: 0, next: new Map(), last: new Map() })
 
 /** Looks at every place the words stand in; `covers` says that one is only part of a longer name there. */
-function look(s: string, words: Iterable<Word>, covers?: (from: number, to: number) => boolean): void {
-  const starts = byStart(words, ({ word }) => word)
+function look(s: string, words: ReadonlyMap<string, Word>, covers?: (from: number, to: number) => boolean): void {
+  const starts = lengthsOf(words.keys())
   for (let i = 0; i < s.length - 1; i++) {
     const here = starts.get(pairAt(s, i))
     if (!here) continue
     const last = i ? s.charCodeAt(i - 1) : 10
     const before = FLAGS[last]
-    for (const one of here) {
-      const end = i + one.word.length
-      if ((one.word.length > 2 && !s.startsWith(one.word, i)) || covers?.(i, end)) continue
+    for (const length of here) {
+      const end = i + length
+      const one = words.get(s.slice(i, end))
+      if (!one || covers?.(i, end)) continue
       const next = end < s.length ? s.charCodeAt(end) : 10
       const after = FLAGS[next]
       one.n++
@@ -431,7 +438,7 @@ const LIKELY = 1
 /** How sure each of the words of a text is a name; for the lists here to be looked at. */
 export function weigh(s: string, least: number): Map<string, Word & { sure: number }> {
   const words = new Map(candidates(s, least).map((w) => [w.word, w]))
-  look(s, words.values())
+  look(s, words)
   const weighed = new Map<string, Word & { sure: number }>()
   for (const w of words.values()) weighed.set(w.word, { ...w, sure: sureness(w, words) })
   return weighed
@@ -500,11 +507,11 @@ export function findNames(chapters: readonly string[]): Map<string, number> {
     names.delete(name)
     names.add(name + String.fromCharCode(more))
   }
-  const surest = [...names]
+  const givens = new Set([...names].filter(familyOf).map((name) => name.slice(familyOf(name).length)))
   for (const { word, sure } of words.values()) {
     if (names.has(word) || sure < LIKELY) continue
     const given = word.slice(familyOf(word).length)
-    if ((given.length > 1 && given !== word && names.has(given)) || (word.length === 2 && surest.some((name) => name.length === word.length + familyOf(name).length && name.endsWith(word) && familyOf(name)))) names.add(word)
+    if ((given.length > 1 && given !== word && names.has(given)) || (word.length === 2 && givens.has(word))) names.add(word)
   }
 
   // those that are part of longer ones are looked at again where they stand alone: 阮小 never does
@@ -513,7 +520,7 @@ export function findNames(chapters: readonly string[]): Map<string, number> {
   if (inside.size) {
     const ends = coverage(s, names)
     const again = new Map([...inside].map((word) => [word, newWord(word)]))
-    look(s, again.values(), (from, to) => ends[from] > to || (ends[from] === to && from > 0 && ends[from - 1] === to))
+    look(s, again, (from, to) => ends[from] > to || (ends[from] === to && from > 0 && ends[from - 1] === to))
     for (const w of again.values()) {
       if (whole.has(w.word) ? w.n : w.n > 1 && (parts.has(w.word) || sureness(w, words) >= ((words.get(w.word)?.n ?? 0) > w.n * 10 ? enough(s.length, w.n) : LIKELY))) continue
       names.delete(w.word)
