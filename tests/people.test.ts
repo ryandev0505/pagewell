@@ -88,6 +88,28 @@ describe('whose name it is', () => {
     expect(new People(verse, { names: names('彩雲', '彩霞') }).card('彩雲', end(verse))).toMatchObject({ times: 1, first: { place: { chapter: 1, at: 0 } } })
   })
 
+  it('what others call them to their face is theirs, where nobody else can be meant', () => {
+    const talk = (called: string, name: string): string => `沈舟道：「${called}請坐。」${name}坐下。沈舟又道：「${called}吃茶。」${name}接過茶來。沈舟道：「${called}幾時動身？」${name}道：「明日。」`
+    const sections = story(talk('杜先生', '杜若'), '魏青，號補山，是個畫師。' + talk('補翁', '魏青'), '杜先生的太太來了。')
+    const people = new People(sections, { names: names('杜先生', '杜若', '補翁', '魏青', '沈舟') })
+    expect(people.card('杜先生', end(sections)).also).toEqual(['杜若'])
+    expect(people.card('補翁', end(sections)).also).toEqual(['魏青'])
+    // not before it has been said twice, nor where there are two of the family
+    expect(people.card('杜先生', { chapter: 0, at: 20 }).also).toEqual([])
+    const two = story(talk('杜先生', '杜若').replaceAll('沈舟', '杜衡'))
+    expect(new People(two, { names: names('杜先生', '杜若', '杜衡') }).card('杜先生', end(two)).also).toEqual([])
+    // and not where the story itself calls them so: there it is somebody
+    const told = story('杜先生進來了，杜若跟在後面。杜先生坐下，杜若站著。杜先生笑道：「好。」')
+    expect(new People(told, { names: names('杜先生', '杜若') }).card('杜先生', end(told)).also).toEqual([])
+  })
+
+  it('a name of their own goes with the family name as well', () => {
+    const sections = story('那少年道：「小子叫杜衡，號若川。」眾人點頭。杜若川坐下。杜若川笑了。')
+    const people = new People(sections, { names: names('杜衡', '杜若川') })
+    expect(people.card('杜若川', end(sections)).also).toEqual(['杜衡'])
+    expect(people.card('杜若川', { chapter: 0, at: 12 }).also).toEqual([])
+  })
+
   it('the one of most is not the one seen first', () => {
     const sections = story('甄寶玉進來。賈寶玉笑道：「好。」賈寶玉坐下。寶玉去了。寶玉又來了。')
     const people = new People(sections, { names: names('賈寶玉', '甄寶玉', '寶玉') })
