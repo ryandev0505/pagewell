@@ -59,6 +59,8 @@ interface ReaderState {
   person: AskedPerson | null
   /** how many people the book has; 0 until they are known, and where they aren't told of */
   people: number
+  /** they were known, and are looked for again in the book's other characters */
+  peopleSought: boolean
   /** goes up when they are told of otherwise: a word was said to be no name, or to be one after all */
   peopleChanges: number
   /** somebody looked for in the list of them, by any of their names, and since when (performance.now); `byKeyboard`: the keys go there */
@@ -139,6 +141,7 @@ export const useReader = create<ReaderState>(() => ({
   lookup: null,
   person: null,
   people: 0,
+  peopleSought: false,
   peopleChanges: 0,
   peopleAt: null,
   searchQuery: '',
