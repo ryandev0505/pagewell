@@ -248,10 +248,10 @@ export function sortedOut(files: ReadFile[], listed: Listed[], title: string): S
   const parts = partsOf(files)
   number(parts)
   const name = letters(title.slice(0, 200))
-  /** whether a title is only the book's: 風雪夜歸人（精校版） */
+  /** whether a title is only the book's: 風雪夜歸人（精校版）, and not 風雪夜歸人第一章 */
   const isName = (title: string): boolean => {
     const words = letters(title.slice(0, 200))
-    return words === name || (words.length > 1 && name.length > 1 && (words.includes(name) || name.includes(words)))
+    return words === name || (words.length > 1 && name.length > 1 && (words.includes(name) || name.includes(words)) && !numbersIn(title).length)
   }
   const isNamed = (part: Part): boolean => part.titles.some((title) => !isName(title))
   const isRound = (part: Part): boolean => part.titles.some((title) => kindOfTitle(title) === 'other')
@@ -274,7 +274,7 @@ export function sortedOut(files: ReadFile[], listed: Listed[], title: string): S
   }
 
   // (the pieces of a text that has no chapters are none)
-  const isPiece = (part: Part): boolean => part.listed && !isNamed(part)
+  const isPiece = (part: Part): boolean => part.listed && !part.titles.length
   const long = [...parts.keys()].filter((i) => hasPlace(parts[i]) && !isRound(parts[i]) && (hasNames || !isPiece(parts[i])) && endOf(i) - parts[i].text >= SHORT)
   const counted = long.filter((i) => parts[i].numbered)
   const isNumbered = counted.length > 0 && counted.length * 2 >= long.length
@@ -327,7 +327,7 @@ export function sortedOut(files: ReadFile[], listed: Listed[], title: string): S
     let done = 0
     let here = 0
     // (a text without chapters may begin with its blurb, and nothing says so; and as somebody may speak in it, a tenth of the book goes in any case)
-    if (start && (chapters.length < 2 || !isNamed(start)) && !start.numbered) cuts.push([start.text, untilSpeech(text, start.text, start.to, lines, chapters.length < 2 ? Math.min(LONGEST, letterCount / 10) : 0)])
+    if (start && (chapters.length < 2 || !start.titles.length) && !start.numbered) cuts.push([start.text, untilSpeech(text, start.text, start.to, lines, chapters.length < 2 ? Math.min(LONGEST, letterCount / 10) : 0)])
     for (const { from, to, says } of lines) {
       if (from < done) continue
       done = to

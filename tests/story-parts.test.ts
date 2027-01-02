@@ -111,11 +111,18 @@ describe('what stands before the first chapter', () => {
       }
     }
     tellsNothing('in one file', storyOf([TELLS + talk(0) + chapter('第一章 風', 1) + chapter('第二章 雨', 2)], []), [1, 2])
+    // (and when each chapter has the book's name before its number)
+    for (const names of [['第一章', '第二章', '第三章'], ['1', '2', '3'], ['（一）', '（二）', '（三）']]) {
+      for (const label of [undefined, TITLE]) tellsNothing(names[0], bookWith(TELLS + talk(0) + TELLS, label, names.map((name) => TITLE + name)), [1, 2, 3])
+      const files = [`<h2>夜訪</h2>${inParagraphs(told(FRONTS['夜訪'], PEOPLE, TITLE))}`, talk(1), talk(2), talk(3)]
+      expect(storyOf(files, names.map((name, i) => [TITLE + name, i + 1]))[0], `${names[0]}, in the contents alone`).toBe('')
+    }
     // (and so has the title page of the next book)
     const next = storyOf([chapter('第一章 風', 1), chapter('第二章 雨', 2), `<h1>${TITLE} 續集</h1>${talk(0)}`, chapter('第一章 雪', 3)], [['第一章 風', 0], ['第二章 雨', 1], [`${TITLE} 續集`, 2], ['第一章 雪', 3]])
     expect(next[2]).toBe('')
     // (where no chapter has a number it may be the first of them)
     expect(has(bookWith(talk(0), undefined, NAMED)[0], 0)).toBe(true)
+    expect(bookWith(`<h2>${TITLE}</h2>${p('雪下了一整夜。')}${talk(0)}`, TITLE, NAMED)[0]).toContain('雪下了一整夜')
     for (const label of ['緣起', '雪']) expect(has(bookWith(talk(0), label, NUMBERED)[0], 0), label).toBe(true)
   })
 
