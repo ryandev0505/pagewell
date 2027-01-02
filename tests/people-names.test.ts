@@ -52,6 +52,8 @@ describe('the people of a novel', () => {
     const page = '德・拉蒙夫人笑了。市長拉蒙先生說：「早。」德・克魯瓦侯爵走進來，德・拉蒙夫人站起來。拉蒙先生看了看德・克魯瓦侯爵，說道：「請坐。」拉蒙先生坐下。'
     const names = namesIn(page.repeat(2))
     expect(names.sort()).toEqual(['德・克魯瓦侯爵', '德・拉蒙夫人', '拉蒙先生'].sort())
+    // (and no name is always followed by one and the same letter)
+    expect(namesIn(LONG + '比爾蘭大笑道：「好。」魯清對比爾蘭大說：「走。」比爾蘭大坐下。'.repeat(9))).not.toContain('比爾蘭')
   })
 
   it('may be a part of a longer name', () => {

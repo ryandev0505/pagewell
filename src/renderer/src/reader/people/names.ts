@@ -351,8 +351,8 @@ function isPart({ word, n, next, last, starts, ends, split, taken, called, liste
   const [after, afterN] = most(next)
   const [before, beforeN] = most(last)
   const [first, end] = [FLAGS[word.charCodeAt(0)], FLAGS[word.charCodeAt(word.length - 1)]]
-  // (明修棧|道, though many a name has 道 after it: then somebody's words follow)
-  const sticks = (letter: number, times: number): boolean => n > 2 && times / n > 0.7 && !!(FLAGS[letter] & HAN) && (!(FLAGS[letter] & OPEN) || (n < 10 && !spoke))
+  // (明修棧|道, though many a name has 道 after it: then somebody's words follow; 亞特蘭|大, always)
+  const sticks = (letter: number, times: number): boolean => n > 2 && times / n > 0.7 && !!(FLAGS[letter] & HAN) && (!(FLAGS[letter] & OPEN) || (n < 10 && !spoke) || (times / n > 0.9 && !(FLAGS[letter] & SAY) && letter !== OF && letter !== OF_OLD))
   // (蒙先生 of 拉蒙先生: 拉 is a verb as well)
   if (sticks(after, afterN) || sticks(before, beforeN) || (n > 2 && beforeN / n > 0.7 && FLAGS[before] & FOREIGN && words.has(String.fromCharCode(before) + word))) return true
   // (the letter next to it is rather of a word with that one: 王夫|人, 辛亥革|命; but 多九公|道, 隨緣兒|媳婦)
