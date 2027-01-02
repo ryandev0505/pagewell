@@ -19,6 +19,7 @@ import IframeView from 'epubjs/src/managers/views/iframe'
 import Locations from 'epubjs/src/locations'
 import Mapping from 'epubjs/src/mapping'
 import { Highlight, Underline } from 'marks-pane'
+import { keepDom } from '../../lib/keep-dom'
 import { setInHorizontalLines } from '../chinese'
 import { firstDrawn, targetIn } from './chapter-starts'
 import { insertedIn } from './dashes'
@@ -484,6 +485,7 @@ interface ViewProto {
   displayed: boolean
   element: HTMLElement
   document?: Document
+  iframe: HTMLIFrameElement
   /** the chapter's contents; the reader may ask to be told when its type is set (epub-engine.ts) */
   contents?: { onTypeSet?: () => void }
   display(request: unknown): Promise<ViewProto>
@@ -561,6 +563,8 @@ function patchPlaceAfterFonts(): void {
     return load.call(this, waits(this) ? heldFromTheStart(contents) : contents)
   }
   proto.onLoad = function (this: ViewProto, event, promise) {
+    // (the page is HTML made of the chapter's markup, and can have fields which that had as text)
+    if (this.iframe.contentDocument) keepDom(this.iframe.contentDocument)
     onLoad.call(this, event, promise)
     if (waits(this)) holdText(this.document)
   }

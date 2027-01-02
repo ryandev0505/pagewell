@@ -20,6 +20,7 @@ import {
 import { scriptLang } from '@shared/language'
 import { isGeneratedGutenbergCover } from '../../lib/covers'
 import { linkTarget, openEpub } from '../../lib/epub-files'
+import { keepDom } from '../../lib/keep-dom'
 import {
   Convert,
   convertDocument,
@@ -97,7 +98,7 @@ const CHARS_PER_LOCATION = 1024
  * HTML, and that puts a body in a table that has none, ends a paragraph where a block starts, and
  * drops the line break that starts a <pre>: a CFI of the page leads elsewhere in the XML.
  */
-const asOnThePage = (doc: Document): Document => new DOMParser().parseFromString(new XMLSerializer().serializeToString(doc), 'text/html')
+const asOnThePage = (doc: Document): Document => keepDom(new DOMParser().parseFromString(new XMLSerializer().serializeToString(doc), 'text/html'))
 /** What a chapter has when that structure may be another than its own (most have none of it). */
 const OTHERWISE_ON_THE_PAGE = 'table, pre, p :is(address, article, aside, blockquote, div, dl, figure, footer, form, h1, h2, h3, h4, h5, h6, header, hr, nav, ol, p, section, ul)'
 /** The background page count waits this long after the pages in view move (a turn, a jump). */

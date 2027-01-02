@@ -8,6 +8,7 @@ import Path from 'epubjs/src/utils/path'
 import type JSZip from 'jszip'
 import { type Readdress, readdress, readdressMarkup, readdressStyles } from './epub-addresses'
 import { closeEmptyElements, escapeAmpersands, forgivingZip } from './epub-repair'
+import { keepDom } from './keep-dom'
 import { svgAsPage } from './svg-page'
 
 /**
@@ -41,7 +42,12 @@ const isFaulty = (doc: unknown): boolean => doc instanceof Document && doc.getEl
 
 function patchArchive(): void {
   const proto = (Archive as unknown as { prototype: ArchiveProto }).prototype
-  const { open, request, createUrl, destroy, handleResponse } = proto
+  const { open, request, createUrl, destroy } = proto
+  const { handleResponse: read } = proto
+  const handleResponse = function (this: ArchiveProto, response: unknown, type: string): unknown {
+    const file = read.call(this, response, type)
+    return file instanceof Document ? keepDom(file) : file
+  }
   proto.open = async function (this: ArchiveProto, input, isBase64) {
     const opened = await open.call(this, input, isBase64)
     if (this.zip) this.zip = forgivingZip(this.zip)
