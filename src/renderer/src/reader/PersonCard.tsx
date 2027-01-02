@@ -181,6 +181,7 @@ function Slip({ asked }: { asked: AskedPerson }): React.JSX.Element | null {
  */
 export function PersonCard(): React.JSX.Element | null {
   const person = useReader((s) => s.person)
-  usePutAway(!!person, closePerson)
+  // (one opened from the list of people stands by its row: it goes with that, and not as the page moves beside the pane)
+  usePutAway(!!person && !person.fromList, closePerson)
   return person && <Slip key={`${person.place.chapter}.${person.place.at}.${person.name}`} asked={person} />
 }
