@@ -20,6 +20,7 @@ import { LOCKED_BOOK } from '@shared/drm'
 import type { AskedPerson, EngineEvents, ReaderEngine, Relocation } from './engine/types'
 import { PDF_PASSWORD_REFUSED } from './engine/types'
 import { NotesSidebar } from './NotesSidebar'
+import { PeopleHint, usePeopleHint } from './PeopleHint'
 import { tellNotNames } from './people/shown'
 import { pixelRatio, usePixelRatio } from './pixel-ratio'
 import {
@@ -643,7 +644,7 @@ function bookmarkInView(s: ReturnType<typeof useReader.getState>): boolean {
  * right one. Pointing at the page number spells out the page count and how much
  * of the chapter is left. A question about the book's characters takes the
  * chapter's place until it is answered; so does word of highlights not found in this copy, and
- * of the place another PC has read on to.
+ * of the place another PC has read on to, and, once, that a name can be pressed.
  */
 function Footer({ scrolled }: { scrolled: boolean }): React.JSX.Element | null {
   const t = useT()
@@ -652,6 +653,7 @@ function Footer({ scrolled }: { scrolled: boolean }): React.JSX.Element | null {
   const ask = useReader((s) => s.conversionPrompt)
   const lost = useLostNotice()
   const readOn = useReader((s) => s.readOn)
+  const hinted = usePeopleHint(!readOn && !ask && !lost && !r?.storyEnded)
   if (!r) return null
   const pct = Math.round(r.progress * 100)
   const chapter = readOn ? (
@@ -662,6 +664,8 @@ function Footer({ scrolled }: { scrolled: boolean }): React.JSX.Element | null {
     <LostNotice {...lost} />
   ) : r.storyEnded ? (
     <StoryEnd />
+  ) : hinted ? (
+    <PeopleHint onClose={hinted} />
   ) : (
     <span className="footer-chapter">{singleLine(r.chapterLabel)}</span>
   )
