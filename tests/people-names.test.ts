@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { findNames } from '../src/renderer/src/reader/people/names'
 import { book, hongloumeng, xiyouji } from './people-books'
-import { CITY_NOVEL, CLASSICAL, DETECTIVE, ESSAY, HISTORY, MAGIC, OFFICIALS, POEM, RECIPE, RUSSIAN, WEB_NOVEL } from './people-pages'
+import { CITY_NOVEL, CLASSICAL, DETECTIVE, ESSAY, HANDBOOK, HISTORY, MAGIC, OFFICIALS, POEM, RECIPE, RUSSIAN, WEB_NOVEL } from './people-pages'
 
 const namesIn = (text: string): string[] => [...findNames(book(text).map((section) => section.text)).keys()]
 /** What stands where a name could, and is none. */
@@ -95,6 +95,8 @@ describe('the people of a novel', () => {
 
   it('are not found where there are none', () => {
     for (const text of [ESSAY, POEM, RECIPE, HISTORY]) expect(namesIn(text).length).toBeLessThan(5)
+    // (however long it is)
+    expect(namesIn(HANDBOOK.repeat(6))).toEqual([])
     expect(namesIn('').length).toBe(0)
     expect(namesIn('It was a dark and stormy night. '.repeat(200)).length).toBe(0)
   })
