@@ -418,6 +418,11 @@ export interface BookData {
    * they aren't added again from what another PC saved without knowing of it
    */
   removedNotes?: Record<string, number>
+  /**
+   * the words taken for somebody's name that the reader has said are none, and when (`out`: that
+   * was taken back); of two PCs' the later counts, for each
+   */
+  notNames?: Record<string, { at: number; out?: true }>
 }
 
 /** A book's pages counted in one layout, so they aren't counted again when it is read so again. */

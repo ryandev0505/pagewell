@@ -83,6 +83,7 @@ import { type MarkAnchors, withAnchors, withPlaces } from '../shared/anchors'
 import { movedBefore } from '../shared/collection-order'
 import { storedFontKey } from '../shared/font-name'
 import { isLanguage } from '../shared/language'
+import { laterNotNames, notNamesFrom, withNotNames } from '../shared/not-names'
 import { PAPERS, TYPE_STYLE_TYPOGRAPHY, TYPE_STYLES } from '../shared/reader-themes'
 
 /** Tells the reader what there is to ask about folders of pictures. */
@@ -215,6 +216,9 @@ function bookDataFrom(value: unknown): BookData {
   const data = { ...EMPTY_BOOK_DATA(), ...(value as BookData) }
   data.annotations = data.annotations.filter((a) => !!a && typeof a === 'object')
   data.bookmarks = data.bookmarks.filter((b) => !!b && typeof b === 'object')
+  const notNames = notNamesFrom(data.notNames)
+  if (notNames) data.notNames = notNames
+  else delete data.notNames
   return data
 }
 
@@ -1016,13 +1020,13 @@ export class LibraryStore {
     const [theirs, base] = [parseJson(read.text), parseJson(known ?? '{}')].map((data) => (isBookDataShape(data) ? bookDataFrom(data) : null))
     if (!theirs || !base) return
     const mine = this.getBookData(id)
-    const { location, progress, placeAt, readAloud, removedNotes } = theirs
+    const { location, progress, placeAt, readAloud, removedNotes, notNames } = theirs
     const deleted = ({ id }: { id: string }): boolean => timeOf(removedNotes, id) > timeOf(mine.removedNotes, id)
     const notes = {
       annotations: notesSince(base.annotations, mine.annotations, theirs.annotations, deleted),
       bookmarks: notesSince(base.bookmarks, mine.bookmarks, theirs.bookmarks, deleted)
     }
-    const both = mergeBookData({ ...mine, ...notes }, { ...EMPTY_BOOK_DATA(), location, progress, placeAt, readAloud }, false, true)
+    const both = mergeBookData({ ...mine, ...notes }, { ...EMPTY_BOOK_DATA(), location, progress, placeAt, readAloud, notNames }, false, true)
     if (removedNotes) both.removedNotes = laterOf(mine.removedNotes, removedNotes)
     if (JSON.stringify(both) === JSON.stringify(mine)) return
     this.bookData.set(id, both)
@@ -1440,7 +1444,15 @@ export class LibraryStore {
       }
       if (json === this.written.get(file)) return false
       this.written.set(file, json)
+      const said = this.bookData.get(id)?.notNames
       this.bookData.delete(id)
+      // (an older version saves the book with the names it knew of as it read it: none said since is lost to that)
+      const data = this.getBookData(id)
+      const notNames = laterNotNames(data.notNames, said)
+      if (JSON.stringify(notNames) !== JSON.stringify(data.notNames)) {
+        data.notNames = notNames
+        this.scheduleDataSave(id)
+      }
     }
     const { progress } = this.getBookData(id)
     if (typeof progress === 'number') book.progress = Math.min(1, Math.max(0, progress))
@@ -2590,6 +2602,8 @@ export class LibraryStore {
     const data = { ...before, ...patch }
     if (this.shared && patch.removedNotes) data.removedNotes = notesRemoved(before.removedNotes, patch.removedNotes)
     else data.removedNotes = before.removedNotes
+    // (only of the names it was said of now: another PC may have said it of others meanwhile)
+    data.notNames = patch.notNames ? withNotNames(before.notNames, patch.notNames) : before.notNames
     // (the place a book is only opened at, the first time or again, is none the reader went to)
     if (data.location === before.location) data.placeAt = before.placeAt
     else data.placeAt = before.location === undefined ? 0 : laterThan(timeOf(before, 'placeAt'))
