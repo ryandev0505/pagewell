@@ -53,6 +53,7 @@ describe('the sentence that tells who somebody is', () => {
     // (not of whom they see there, nor of another who is named)
     expect(both('杜若', ['沈舟'], '杜若在巷口看見一個男人。他是個很高的軍官。', '杜若賣了田，帶著兩個弟弟進城去開藥鋪。', '杜若笑了。', '杜若笑了。')[0]).toContain('賣了田')
     expect(both('杜若', ['沈舟'], '杜若走出來。他看見沈舟。他是個很高的軍官。', '杜若賣了田，帶著兩個弟弟進城去開藥鋪。', '杜若笑了。', '杜若笑了。')[0]).toContain('賣了田')
+    expect(both('杜若', ['沈舟'], '杜若走出來，慢慢地向橋頭走去。他在橋頭看見一個男人。他是個很高的軍官。', '杜若笑了。', '杜若笑了。', '杜若笑了。', '杜若笑了。')[0]).not.toContain('軍官')
     const two = '他沒有兒子，只有一個女兒，就是杜若。\n杜若三十七八了還沒有出嫁。她長得虎頭虎腦，幫助父親辦事是一把好手。'
     expect(both('杜若', [], '馬車走遠了。' + two, '杜若笑了。', '杜若笑了。', '杜若笑了。')[0]).toBe(two.replace('\n', ''))
   })
@@ -291,6 +292,8 @@ describe('whose name it is', () => {
   it('what somebody calls another is not the one who says it', () => {
     expect(also('寶姐姐', ['寶玉'], '寶玉道：「寶姐姐在家作什麼呢？」' + '雨'.repeat(160) + '寶玉笑道：「寶姐姐也來了？」')).toEqual([])
     expect(also('王老爺', ['王胡子'], '王胡子道：「王老爺請坐。」眾人坐下。王胡子道：「王老爺請茶。」王胡子道：「王老爺慢走。」')).toEqual([])
+    // (nor is it clear whose words they are, or whether 杜若 is the one called)
+    expect(also('杜先生', ['杜若', '沈舟'], ('杜若坐下，沈舟道：「杜先生請。」' + '雨'.repeat(200)).repeat(3))).toEqual([])
     // (and where the words come first)
     expect(also('王老爺', ['王胡子'], '「王老爺請坐。」王胡子說。眾人坐下。「王老爺請茶。」王胡子說。眾人笑了。「王老爺慢走。」王胡子說。')).toEqual([])
   })
@@ -366,7 +369,14 @@ describe('a place in the book', () => {
 
   // (the place may be in the middle of a name, which is none there yet)
   it('is as far as anything is read, at every letter of a page', () => {
-    for (const sections of [book(WEB_NOVEL), story('林凡走進來，把濕透的雨傘放在門口，又低頭看了看自己的鞋。蘇雪笑了。')]) {
+    const pages = [
+      book(WEB_NOVEL),
+      story('林凡走進來，把濕透的雨傘放在門口，又低頭看了看自己的鞋。蘇雪笑了。'),
+      // (the second tells as much as the first, and more with somebody else in it)
+      story('林凡賣了三畝田，又把一匹馬送給了老魏。', '林凡賣了三畝田，又把一匹馬送給了葉清璇。'),
+      story('林凡從房裏走出來。他是城裏的郎中，身高八尺，今年五十歲。')
+    ]
+    for (const sections of pages) {
       const people = new People(sections, { names: names('林凡', '林浩', '林震天', '蘇雪', '葉清璇') })
       const { chapter, at: last } = end(sections)
       for (let at = 0; at <= last; at++) {
