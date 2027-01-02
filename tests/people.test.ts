@@ -152,6 +152,12 @@ describe('whose name it is', () => {
     const people = new People(sections, { names: names('杜衡', '杜若川') })
     expect(people.card('杜若川', end(sections)).also).toEqual(['杜衡'])
     expect(people.card('杜若川', { chapter: 0, at: 12 }).also).toEqual([])
+    // (whatever the family)
+    const other = story('那先生道：「賤姓遲，名均，字衡山。」眾人點頭。遲衡山坐下。')
+    expect(new People(other, { names: names('遲均', '遲衡山') }).card('遲衡山', end(other)).also).toEqual(['遲均'])
+    // and a name that could be a word is somebody's from where the book says so
+    const word = story('東造道：「這是舍弟，號子平。」子平坐下。')
+    expect(new People(word, { names: names('子平') }).card('子平', end(word)).first!.text).toContain('這是舍弟')
   })
 
   it('the one of most is not the one seen first', () => {

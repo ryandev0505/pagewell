@@ -237,8 +237,8 @@ const COMMON = new Set([...KIN, ...WORK, ...SOMEBODY, ...ADDRESS, ...TITLES, '�
 export function isCommon(word: string): boolean {
   if (COMMON.has(word)) return true
   if (/^[众诸群各这那此某两几一二三四五六七八九十]/.test(word) && /[人个位名者]$/.test(word)) return true
-  // 阿叔, 彭府上, 虞兩家
-  if ((word.length === 2 && word[0] === '阿' && KIN_ONE.includes(word[1])) || (word.length > 2 && /府上$|两家$|^本/.test(word))) return true
+  // 阿叔, 彭府上, 虞兩家, 卞幾家
+  if ((word.length === 2 && word[0] === '阿' && KIN_ONE.includes(word[1])) || (word.length > 2 && /府上$|[两几]家$|^本/.test(word))) return true
   if (word.length > 2 && /^[老小大二三四五六七八九十众诸群各男女新旧假贼]/.test(word) && COMMON.has(word.slice(1))) return true
   if (/[们等辈贼]$|[二三两吴魏蜀汉]人$|^多[官人]/.test(word) || /^[众群]|^诸[^葛]/.test(word)) return true
   // 白衣少年, 黑袍老者
@@ -354,6 +354,8 @@ function isPart({ word, n, next, last, starts, split, taken, called, listed, is,
   if (word.length === 2 && word[1] === '老' && [...'爷头太爹婆师大二三四五六七八九'].reduce((sum, letter) => sum + (next.get(letter.charCodeAt(0)) ?? 0), 0) / n > 0.5) return true
   // 聞皇叔, 謝老爺
   if (title && family.length === 1 && VERBS.includes(family) && (does + spoke) / n < 0.1) return true
+  // 杜少卿|和娘子|商議
+  if (title && '和同与向对'.includes(family || word[0]) && starts / n < 0.7) return true
 
   const met = taken + listed + called
   const object = (met + (owns + seen + is) / 2) / (n + 1)
@@ -581,6 +583,9 @@ export function findNames(chapters: readonly string[]): Map<string, number> {
     for (let at = s.indexOf(other); at >= 0 && times < 3; at = s.indexOf(other, at + 2)) times++
     if (times > 2) names.add(other)
   }
+
+  // 二翠: 翠花 and 翠環
+  for (const name of names) if (/^[二三四]..?$/.test(name) && [...names].filter((other) => other !== name && other.startsWith(name.slice(1))).length > 1) names.delete(name)
 
   // those that are part of longer ones are looked at again where they stand alone: 阮小 never does
   const inside = new Set<string>()
