@@ -154,6 +154,13 @@ interface GoingTo {
 interface LaidOutView {
   section?: Section
   contents?: Contents
+  /** the marks drawn on the chapter; the reader's highlights have an id */
+  highlights?: Record<string, DrawnMark>
+  underlines?: Record<string, DrawnMark>
+}
+
+interface DrawnMark {
+  mark?: { range?: Range | null; data?: { id?: string } }
 }
 
 /** A chapter heading found in the text of a book whose contents don't list its chapters. */
@@ -2577,6 +2584,20 @@ export class EpubEngine implements ReaderEngine {
     return null
   }
 
+  /** Whether a letter of a chapter is highlighted. (By the marks that are drawn: to read where all the highlights of a book are takes longer than a frame.) */
+  private isHighlighted(contents: Contents, node: Node, offset: number): boolean {
+    const views = (this.rendition?.manager?.views?.all?.() ?? []) as LaidOutView[]
+    const view = views.find((view) => view.contents === contents)
+    for (const marks of [view?.highlights, view?.underlines]) {
+      for (const cfi in marks) {
+        const { range, data } = marks[cfi].mark ?? {}
+        // (the letter itself: its start alone is at the end of what stands before it, too)
+        if (data?.id && range?.isPointInRange(node, offset) && range.isPointInRange(node, offset + 1)) return true
+      }
+    }
+    return false
+  }
+
   private handleContextMenu(e: MouseEvent, contents: Contents): void {
     e.preventDefault()
     const frame = contents.window.frameElement as HTMLElement | null
@@ -2872,7 +2893,7 @@ export class EpubEngine implements ReaderEngine {
       },
       quiet: () => this.whenQuiet(),
       shown: () => (this.rendition?.getContents() as unknown as Contents[]) ?? [],
-      highlighted: (contents, x, y) => !!this.annotationAt(contents, x, y),
+      highlighted: (contents, node, offset) => this.isHighlighted(contents, node, offset),
       movedAt: () => this.movedAt,
       onPerson: (asked) => events.onPerson?.(asked),
       putsAway: (place) => !!events.pressPutsAway?.(place),
