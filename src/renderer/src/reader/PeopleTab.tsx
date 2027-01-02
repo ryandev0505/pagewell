@@ -178,8 +178,26 @@ const People = memo(function People({ met, until, page, changes }: Shown): React
   const here = met.some(({ name }) => name === at) ? at : (sought ?? met[0].name)
   const last = met.length - 1
 
-  // (a row taken out of the list takes the focus with it: the one in its place has it then)
   const rows = (): HTMLElement[] => [...(list.current?.querySelectorAll('button') ?? [])]
+
+  // somebody looked for from their card has their row in the middle of the pane, once it is there.
+  // (Not one who is named a second time pages later: they are only marked. So they are for a reader
+  // who has gone on to another row meanwhile, and wherever else that is, the keys stay there.)
+  const found = useRef<typeof peopleAt>(null)
+  useLayoutEffect(() => {
+    if (!sought || found.current === peopleAt || performance.now() - peopleAt!.since > LOOKED_FOR) return
+    found.current = peopleAt
+    const goneOn = peopleAt!.goneOn?.()
+    if (goneOn && list.current!.contains(document.activeElement)) return
+    const row = rows().find((el) => el.dataset.name === sought)!
+    const pane = row.closest('.notes-scroll')!
+    const [a, b] = [row.getBoundingClientRect(), pane.getBoundingClientRect()]
+    pane.scrollTop += a.top + a.height / 2 - (b.top + b.height / 2)
+    setAt(sought)
+    if (goneOn === false) row.focus({ preventScroll: true })
+  }, [sought, peopleAt])
+
+  // (a row taken out of the list takes the focus with it: the one in its place has it then)
   const focused = list.current?.contains(document.activeElement) ? rows().indexOf(document.activeElement as HTMLElement) : -1
   useLayoutEffect(() => {
     if (focused >= 0 && document.activeElement === document.body) rows()[Math.min(focused, last)].focus({ preventScroll: true })
@@ -193,19 +211,6 @@ const People = memo(function People({ met, until, page, changes }: Shown): React
     []
   )
 
-  // somebody looked for from their card has their row in the middle of the pane, once it is there.
-  // (Not one who is named a second time pages later: they are only marked.)
-  const found = useRef<typeof peopleAt>(null)
-  useLayoutEffect(() => {
-    if (!sought || found.current === peopleAt || performance.now() - peopleAt!.since > LOOKED_FOR) return
-    found.current = peopleAt
-    const row = rows().find((el) => el.dataset.name === sought)!
-    const pane = row.closest('.notes-scroll')!
-    const [a, b] = [row.getBoundingClientRect(), pane.getBoundingClientRect()]
-    pane.scrollTop += a.top + a.height / 2 - (b.top + b.height / 2)
-    setAt(sought)
-    if (peopleAt!.byKeyboard) row.focus({ preventScroll: true })
-  }, [sought, peopleAt])
   useEffect(() => {
     if (open) useReader.setState({ peopleAt: null })
   }, [open])

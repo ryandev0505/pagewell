@@ -13,14 +13,36 @@ import { RefObject, useLayoutEffect, useState } from 'react'
 
 /** Whether the last input was a key rather than the pointer (a panel opened from the keyboard takes the focus). */
 let keyboardLast = false
+/** goes up with each key and each press; not with one held down, nor with Ctrl, Shift or Alt alone */
+let inputs = 0
 if (typeof window !== 'undefined') {
-  window.addEventListener('keydown', () => (keyboardLast = true), true)
+  window.addEventListener('keydown', noteKeyboardInput, true)
   window.addEventListener('pointerdown', () => (keyboardLast = false), true)
+  window.addEventListener('pointerdown', notePress, true)
 }
 
 /** For keys that reach the app another way (the reader hands on the book frame's keys). */
-export function noteKeyboardInput(): void {
+export function noteKeyboardInput(e: KeyboardEvent): void {
   keyboardLast = true
+  if (!e.repeat && !['Control', 'Shift', 'Alt', 'AltGraph', 'Meta'].includes(e.key)) inputs++
+}
+
+/** For presses that do (in the book's frames). */
+export function notePress(): void {
+  inputs++
+}
+
+/**
+ * For the focus to go to something that isn't there yet: tells later whether somebody has gone on
+ * to something else meanwhile, and the keys are to stay there. They have with a key or a press, or
+ * with the focus anywhere but where it was left just after this.
+ */
+export function goneOnSince(): () => boolean {
+  const since = inputs
+  let left: Element | null = null
+  // (once what this is part of is drawn, and before any other key: a timer could be later than that)
+  queueMicrotask(() => (left = document.activeElement))
+  return () => inputs !== since || (!!left && ![left, document.body].includes(document.activeElement ?? left))
 }
 
 /** Whether the button being pressed is with a key: what it leads to takes the focus. */

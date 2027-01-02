@@ -395,6 +395,110 @@ test('a name put back with the keys has them on its own row, or on that of who i
   await page.close()
 })
 
+test('the keys are left to a reader who has gone on before the list is there', async () => {
+  const page = await open()
+  await openTab(page)
+  await goTo(page, 0.3)
+  // (the list comes late, as from a long book on a slow PC)
+  const late = (ms: number): Promise<void> =>
+    page.evaluate((ms) => {
+      const { people } = (window as any).__folioReader.getEngine()
+      const met = ((window as any).met ??= people.met)
+      people.met = async (until: any) => {
+        if (ms) await new Promise((done) => setTimeout(done, ms))
+        return met(until)
+      }
+    }, ms)
+  const name = '三藏'
+  const marked = page.locator('.people-list:not(.ahead) [aria-current]')
+  const search = page.locator('.search-field input')
+  const notesTab = page.locator('.notes-tabs [data-tab="notes"]')
+  /** What leads to their row with the keys: a word put back, and the way from their card, to another tab and to a pane that is shut. */
+  const ways = {
+    undo: async () => {
+      await row(page, name).focus()
+      await page.keyboard.press('Enter')
+      await card(page).getByRole('button', { name: '更多' }).focus()
+      await page.keyboard.press('Enter')
+      await page.keyboard.press('ArrowDown')
+      await page.keyboard.press('Enter')
+      await expect(row(page, name)).toHaveCount(0)
+      await late(900)
+      await page.locator('.toast').getByRole('button', { name: '復原' }).focus()
+    },
+    card: async (from?: () => Promise<void>) => {
+      await page.locator('.notes-tabs [data-tab="bookmarks"]').click()
+      await late(900)
+      await from?.()
+      await askWho(page, name)
+      await card(page).getByRole('button', { name: '出場過的人' }).focus()
+    },
+    shut: async () => {
+      await page.evaluate(() => (window as any).__folioReader.useReader.setState({ notesOpen: false }))
+      await still(page)
+      await late(900)
+      await askWho(page, name)
+      await card(page).getByRole('button', { name: '出場過的人' }).focus()
+    }
+  }
+  /** What a reader does next, and where the keys are then. */
+  const next: [goOn: () => Promise<void>, keys: Locator][] = [
+    [() => page.keyboard.press('Control+f'), search],
+    [() => notesTab.focus(), notesTab],
+    // (one of the keys for two at a time is nothing yet)
+    [() => page.keyboard.press('Control'), row(page, name)],
+    [() => Promise.resolve(), row(page, name)]
+  ]
+  for (const lead of Object.values(ways))
+    for (const [goOn, keys] of next) {
+      await lead()
+      await page.keyboard.press('Enter')
+      await goOn()
+      await expect(marked).toHaveCount(0)
+      if (keys === search) await page.keyboard.type('ab')
+      // (they are marked, wherever the keys are)
+      await expect(marked).toHaveAttribute('data-name', name)
+      await expect(keys).toBeFocused()
+      if (keys === search) {
+        await page.keyboard.type('cd')
+        await expect(search).toHaveValue('abcd')
+        await search.fill('')
+        await page.keyboard.press('Escape')
+        await expect(search).toHaveCount(0)
+      }
+      await late(0)
+    }
+  // pressed with the mouse meanwhile, a place beside the list takes no keys, and gives none
+  await ways.undo()
+  await page.keyboard.press('Enter')
+  await page.locator('.people-order').click()
+  await expect(marked).toHaveAttribute('data-name', name)
+  expect(await page.evaluate(() => !!document.activeElement?.closest('.people-list [aria-current]'))).toBe(false)
+  // (on the book's page too, where the keys were already)
+  await late(0)
+  await ways.card(() => page.evaluate(() => document.querySelector<HTMLIFrameElement>('.reader-viewport iframe')!.focus()))
+  await page.keyboard.press('Enter')
+  const inPage = (): Promise<boolean> => page.evaluate(() => document.activeElement!.matches('.reader-viewport iframe'))
+  expect(await inPage()).toBe(true)
+  await page.evaluate(() => {
+    const { body } = document.querySelector<HTMLIFrameElement>('.reader-viewport iframe')!.contentDocument!
+    body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+  })
+  await expect(marked).toHaveAttribute('data-name', name)
+  expect(await inPage()).toBe(true)
+  // gone on to another row, with the keys: the list stays where they are
+  await late(0)
+  await ways.undo()
+  await page.keyboard.press('Enter')
+  await rows(page).first().focus()
+  await page.keyboard.press('End')
+  const there = await page.evaluate(() => (document.activeElement as HTMLElement).dataset.name!)
+  await expect(marked).toHaveAttribute('data-name', name)
+  await expect(row(page, there)).toBeFocused()
+  await expect(row(page, there)).toBeInViewport()
+  await page.close()
+})
+
 test('a page that is a picture has those met before it', async () => {
   const page = await open('六個人', {}, 6)
   await openTab(page)

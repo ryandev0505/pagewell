@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { pressedWithKey } from '../components/dialog-focus'
+import { goneOnSince, pressedWithKey } from '../components/dialog-focus'
 import { showToast } from '../components/Dialogs'
 import { IconChevronRight, IconEllipsis } from '../components/Icons'
 import { openMenuBelow } from '../components/Menu'
@@ -44,7 +44,7 @@ export function PersonFoot({ card: { name, also }, asked }: { card: Card; asked:
       // (the message goes with the focus: with the keys, and the list open, that is on their row again,
       // once it is there: until then, another of their names may have one of its own)
       const { notesOpen, notesTab, peopleChanges } = useReader.getState()
-      if (pressedWithKey() && notesOpen && notesTab === 'people') showAmongPeople([name, ...also], true, peopleChanges + 1)
+      if (pressedWithKey() && notesOpen && notesTab === 'people') showAmongPeople([name, ...also], goneOnSince, peopleChanges + 1)
     }
     showToast(t('notANameDone', { name }), UNDO_FOR, { label: t('undo'), run: undo })
   }
@@ -53,7 +53,7 @@ export function PersonFoot({ card: { name, also }, asked }: { card: Card; asked:
       <span>{t('personNoSpoilers')}</span>
       <div>
         {!asked.fromList && (
-          <button className="person-all" onClick={(e) => showAmongPeople([name, ...also], e.detail === 0)}>
+          <button className="person-all" onClick={(e) => showAmongPeople([name, ...also], e.detail === 0 ? goneOnSince : undefined)}>
             {t('peopleSoFar')}
             <IconChevronRight />
           </button>

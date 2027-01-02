@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { BookData, Bookmark, BookRecord, ChineseDisplay } from '@shared/types'
 import { bookSettings } from '@shared/reader-themes'
 import { withAppName } from '../components/AppName'
-import { noteKeyboardInput } from '../components/dialog-focus'
+import { noteKeyboardInput, notePress } from '../components/dialog-focus'
 import { DialogHost, promptDialog, showToast } from '../components/Dialogs'
 import { IconChevronLeft, IconChevronRight } from '../components/Icons'
 import { isMenuOpen, MenuHost, openMenu } from '../components/Menu'
@@ -384,7 +384,7 @@ function sideButton(e: MouseEvent): void {
 
 function handleKey(e: KeyboardEvent): void {
   readerGoesOn()
-  noteKeyboardInput()
+  noteKeyboardInput(e)
   if (isTyping(e)) return
   if (readAloudKey(e)) return
   const engine = getEngine()
@@ -602,6 +602,7 @@ function makeEvents(bookId: string): EngineEvents {
     onActivity: (e) => pointerMoved(e),
     onContentMouseDown: () => {
       readerGoesOn()
+      notePress()
       const s = useReader.getState()
       pressedAway = s.person ?? somethingOpen()
       if (s.panel || s.selection || s.activeAnnotation || s.bookNote || s.lookup || s.person) {
