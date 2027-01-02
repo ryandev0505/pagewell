@@ -7,7 +7,7 @@ import { useAppStore, useT } from '../lib/app-store'
 import type { Relocation } from './engine/types'
 import { peopleHere } from './people/shown'
 import type { Met, Place } from './people/types'
-import { getEngine, sayNotName, usePageScript, useReader } from './reader-store'
+import { closePerson, getEngine, sayNotName, usePageScript, useReader } from './reader-store'
 import { BOOK_FONT, fontCss } from './themes'
 
 /** Pages turned one after another are left to themselves; the list follows this much later, in ms. */
@@ -15,6 +15,9 @@ const REST = 120
 
 /** How long somebody looked for from their card is brought into view when their row comes, in ms: the pane opens meanwhile, and the page is laid out anew. */
 const LOOKED_FOR = 3000
+
+/** How soon the list of the page in view must come for a row pressed just before, in ms. */
+const SOON = 1000
 
 /** Between the pane and a card beside it, in px. */
 const CARD_GAP = 8
@@ -204,10 +207,22 @@ const People = memo(function People({ met, until, page }: Shown): React.JSX.Elem
     if (open) useReader.setState({ peopleAt: null })
   }, [open])
 
+  // pressed as the page has just moved, and the list is not of it yet: their card is opened from the
+  // one that is, a moment later, if they are in it
+  const pressed = useRef<{ name: string; at: number; byKeyboard: boolean } | null>(null)
+  useLayoutEffect(() => {
+    const was = pressed.current
+    pressed.current = null
+    const row = was && performance.now() - was.at < SOON && rows().find((el) => el.dataset.name === was.name)
+    if (row) openCard(was.name, row, until, was.byKeyboard)
+  }, [until, page])
   const press = (e: React.MouseEvent): void => {
     const row = (e.target as Element).closest('button')
     const now = useReader.getState().relocation
-    if (row && now && !mayBeBefore(now, page)) openCard(row.dataset.name!, row, until, e.detail === 0)
+    if (!row || !now) return
+    const [name, byKeyboard] = [row.dataset.name!, e.detail === 0]
+    if (mayBeBefore(now, page)) pressed.current = { name, at: performance.now(), byKeyboard }
+    else openCard(name, row, until, byKeyboard)
   }
   const keys = (e: React.KeyboardEvent): void => {
     const go = Object.hasOwn(KEYS, e.key) && !e.ctrlKey && !e.altKey && KEYS[e.key]
@@ -273,7 +288,13 @@ export function PeopleTab(): React.JSX.Element {
   const t = useT()
   const script = usePageScript()
   const { shown, ahead } = useMet()
-  useEffect(() => () => useReader.setState({ peopleAt: null }), [])
+  useEffect(
+    () => () => {
+      useReader.setState({ peopleAt: null })
+      if (useReader.getState().person?.fromList) closePerson()
+    },
+    []
+  )
   // (the tab goes as the people aren't told of any more: the notes are in its place)
   const tab = useRef<HTMLDivElement>(null)
   useLayoutEffect(

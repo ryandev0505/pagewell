@@ -252,7 +252,10 @@ test('a card opened on the page leads to the list, with them marked and in view'
   await expect(card(page)).toBeVisible()
   await still(page)
   await expect(card(page)).toBeVisible()
-  await page.keyboard.press('Escape')
+  // (it goes with the pane it was opened from)
+  await page.evaluate(() => (window as any).__folioReader.useReader.setState({ notesOpen: false }))
+  await expect(card(page)).toHaveCount(0)
+  await still(page)
   await askWho(page, main)
   await card(page).getByRole('button', { name: '出場過的人' }).click()
   // (with the mouse, the keys stay with the page)
@@ -369,24 +372,39 @@ test('a page that is a picture has those met before it', async () => {
   await page.close()
 })
 
-test('a row leads nowhere while the list is of a page further on', async () => {
+test('a row leads nowhere while the list is of a page further on, and to their card once it is of this one', async () => {
   const page = await open()
   await openTab(page)
-  await goTo(page, 0.5)
-  await page.evaluate(() => {
-    const { getEngine, useReader } = (window as any).__folioReader
-    // (the answer for the page gone back to takes its time)
-    const { people } = getEngine()
-    const met = people.met
-    people.met = (until: unknown) => new Promise((done) => setTimeout(() => done(met.call(people, until)), 2500))
-    ;(window as any).opened = 0
-    useReader.subscribe((s: any) => s.person && (window as any).opened++)
-    void getEngine().goToProgress(0.1)
-  })
-  await expect(page.locator('.people-list.ahead')).toHaveCount(1)
-  await page.evaluate(() => document.querySelector<HTMLElement>('.people-list li button')!.click())
-  expect(await page.evaluate(() => (window as any).opened)).toBe(0)
-  await expect(rows(page).first()).toBeVisible()
+  /** Goes back from the middle of the book, and presses a row before the list is of that page, which it is `ms` later; up to where a card then tells. */
+  const pressEarly = async (ms: number, who: (names: string[]) => string): Promise<unknown> => {
+    await goTo(page, 0.5)
+    const name = who(await names(page))
+    await page.evaluate((ms) => {
+      const { getEngine, useReader } = (window as any).__folioReader
+      const { people } = getEngine()
+      const met = ((window as any).met = people.met)
+      people.met = (until: unknown) => new Promise((done) => setTimeout(() => done(met(until)), ms))
+      useReader.setState({ person: null })
+      const opened = ((window as any).opened = [] as unknown[])
+      useReader.subscribe((s: any, was: any) => s.person && s.person !== was.person && opened.push(s.person.place))
+      void getEngine().goToProgress(0.1)
+    }, ms)
+    await expect(page.locator('.people-list.ahead')).toHaveCount(1)
+    await page.evaluate((name) => document.querySelector<HTMLElement>(`.people-list li button[data-name="${name}"]`)!.click(), name)
+    expect(await page.evaluate(() => (window as any).opened)).toEqual([])
+    await expect(rows(page).first()).toBeVisible()
+    await page.waitForTimeout(300)
+    const [opened, end] = await page.evaluate(() => [(window as any).opened, (window as any).__folioReader.getEngine().endOfPage()])
+    await page.evaluate(() => ((window as any).__folioReader.getEngine().people.met = (window as any).met))
+    expect(opened).toEqual(opened.length ? [end] : [])
+    return opened.length
+  }
+  expect(await pressEarly(2500, ([first]) => first)).toBe(0)
+  expect(await pressEarly(400, ([first]) => first)).toBe(1)
+  await expect(card(page)).toBeVisible()
+  // (somebody who hasn't come by here)
+  const here = await names(page)
+  expect(await pressEarly(400, (all) => all.find((name) => !here.includes(name))!)).toBe(0)
   await rows(page).first().click()
   await expect(card(page)).toBeVisible()
   // ...and only of somebody is there to say that the word is no name
