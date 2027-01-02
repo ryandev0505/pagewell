@@ -44,15 +44,15 @@ export class People {
   /** what was last asked of: one place is asked about many times, by a card and the list */
   private lately: { until: Place; known: Known } | undefined
 
-  constructor(
-    private readonly sections: SectionText[],
-    options: { names?: ReadonlyMap<string, number>; exclude?: readonly string[] } = {}
-  ) {
-    this.names = options.names ?? findNames(sections.map(storyOf))
+  private readonly sections: SectionText[]
+
+  constructor(sections: SectionText[], options: { names?: ReadonlyMap<string, number>; exclude?: readonly string[] } = {}) {
+    this.sections = sections.map(({ text, kind, headings }) => ({ text, kind, headings: inOrder(headings) }))
+    this.names = options.names ?? findNames(this.sections.map(storyOf))
     this.dotted = [...this.names.keys()].some((name) => name.includes('．'))
     this.exclude(options.exclude ?? [])
     // a book just opened is read through now, so that the first card waits for nothing
-    if (!options.names) sections.forEach((_, chapter) => this.toldIn(chapter))
+    if (!options.names) this.sections.forEach((_, chapter) => this.toldIn(chapter))
   }
 
   /** The names the reader has said are none. */
@@ -121,8 +121,7 @@ export class People {
 
   /** What is told between two letters of a file, the first of which begins a line. Each line is read by itself: what comes after it changes nothing. */
   private read(chapter: number, from: number, to: number): Told {
-    const { text, kind } = this.sections[chapter]
-    const headings = headingsOf(this.sections[chapter], to)
+    const { text, kind, headings } = this.sections[chapter]
     const told: Told = { mentions: [], story: [], links: [] }
     const met = new Set<string>()
     for (let start = from; start < to; ) {
@@ -133,10 +132,14 @@ export class People {
       const found = this.namesIn(line)
       if (found.length) {
         const story = kind === 'story' ? storyIn(line, start, headings, whole) : []
+        const named = story.map((): typeof found => [])
+        let part = 0
         for (const { name, at, length } of found) {
           const mention = { chapter, at: start + at, name, length }
           told.mentions.push(mention)
-          if (!story.some(([a, b]) => at >= a && at < b)) continue
+          while (part < story.length && story[part][1] <= at) part++
+          if (part === story.length || at < story[part][0]) continue
+          named[part].push({ name, at: at - story[part][0], length })
           told.story.push(mention)
           // (the first of them is enough: before())
           if (this.ambiguous.has(name) && !met.has(name)) {
@@ -149,7 +152,9 @@ export class People {
             }
           }
         }
-        for (const [a, b] of story) for (const link of linksIn(line.slice(a, b), found.filter(({ at }) => at >= a && at < b).map((m) => ({ ...m, at: m.at - a })))) told.links.push({ ...link, at: start + a + link.at })
+        story.forEach(([a, b], i) => {
+          if (named[i].length > 1) for (const link of linksIn(line.slice(a, b), named[i])) told.links.push({ ...link, at: start + a + link.at })
+        })
       }
       start = end + 1
     }
@@ -257,12 +262,11 @@ export class People {
     const found: Mention[] = []
     if (!words) return found
     for (let chapter = 0; chapter <= until.chapter && chapter < this.sections.length; chapter++) {
-      const { text, kind } = this.sections[chapter]
+      const { text, kind, headings } = this.sections[chapter]
       if (kind !== 'story') continue
-      const headings = headingsOf(this.sections[chapter])
       const end = chapter < until.chapter ? text.length : until.at
       for (let at = text.indexOf(words); at >= 0 && at + words.length <= end; at = text.indexOf(words, at + words.length)) {
-        if (!headings.some(([a, b]) => at >= a && at < b)) found.push({ chapter, at, name: words, length: words.length })
+        if (!(headings[firstFrom(headings, at + 1) - 1]?.[1] > at)) found.push({ chapter, at, name: words, length: words.length })
       }
     }
     return found
@@ -305,12 +309,13 @@ export class People {
 
   /** The sentence somebody is named in, and how much it tells of them. */
   private passage({ chapter, at, name, length }: Mention, until: Place): Passage {
-    const { text } = this.sections[chapter]
-    const end = chapter === until.chapter ? Math.min(until.at, text.length) : text.length
-    const line = text.lastIndexOf('\n', at - 1) + 1
-    const heading = headingLength(text.slice(line, Math.min(line + 60, end)).split('\n', 1)[0], false)
-    const marked = this.sections[chapter].headings.filter(([a, b]) => a >= line && b <= at).map(([, b]) => b)
-    const least = Math.max(heading && line + heading <= at ? line + heading : 0, ...marked)
+    const { text, headings } = this.sections[chapter]
+    // from the heading before it to the one after it, and to the place
+    const after = firstFrom(headings, at)
+    const end = Math.min(chapter === until.chapter ? until.at : text.length, headings[after]?.[0] ?? text.length)
+    const line = lineStart(text, at, LONGEST)
+    const heading = line < 0 ? 0 : headingLength(text.slice(line, Math.min(line + 60, end)).split('\n', 1)[0], false)
+    const least = Math.max(heading && line + heading <= at ? line + heading : 0, headings[after - 1]?.[1] ?? 0)
     let from = at
     while (from > least && at - from < LONGEST && !this.ends(text, from - 1, end)) from--
     const on = (i: number): number => {
@@ -390,22 +395,41 @@ const count = (text: string, letter: string): number => text.split(letter).lengt
 function endsSentence(text: string, i: number, end: number): boolean {
   if ('。！？．!?'.includes(text[i])) return true
   if (text[i] !== '\n') return false
-  const line = text.lastIndexOf('\n', i - 1) + 1
-  return !(i - line >= 28 && i + 1 < end && /[\u3400-\u9fff，、；]/.test(text[i - 1]) && !CHAPTER.test(plain(text.slice(line, line + 12))))
+  const line = lineStart(text, i, LONGEST)
+  return !(i - line >= 28 && i + 1 < end && /[\u3400-\u9fff，、；]/.test(text[i - 1]) && !(line >= 0 && CHAPTER.test(plain(text.slice(line, line + 12)))))
+}
+
+/** Where the line with a letter begins, or -1 when that is further back than it matters. */
+function lineStart(text: string, at: number, most: number): number {
+  const from = Math.max(0, at - most)
+  const line = text.slice(from, at).lastIndexOf('\n')
+  return line >= 0 ? from + line + 1 : from ? -1 : 0
 }
 
 /** 鳳姐 and 鳳姐兒 */
 const onlyEr = (a: string, b: string): boolean => a.length !== b.length && a.replace(/[兒儿]$/, '') === b.replace(/[兒儿]$/, '')
 
-/** The index of the first mention at a letter or after it. */
-function firstFrom(mentions: Mention[], at: number): number {
-  let [low, high] = [0, mentions.length]
+/** The index of the first of some places in order, mentions or headings, that is at a letter or after it. */
+function firstFrom(places: readonly (Mention | [number, number])[], at: number): number {
+  let [low, high] = [0, places.length]
   while (low < high) {
     const middle = (low + high) >> 1
-    if (mentions[middle].at < at) low = middle + 1
+    const place = places[middle]
+    if ((Array.isArray(place) ? place[0] : place.at) < at) low = middle + 1
     else high = middle
   }
   return low
+}
+
+/** Headings in order, none of them in another. */
+function inOrder(headings: readonly [number, number][]): [number, number][] {
+  const all: [number, number][] = []
+  for (const [from, to] of [...headings].sort((a, b) => a[0] - b[0])) {
+    const last = all.at(-1)
+    if (last && from <= last[1]) last[1] = Math.max(last[1], to)
+    else if (to > from) all.push([from, to])
+  }
+  return all
 }
 
 /**
@@ -471,38 +495,29 @@ function headingLength(line: string, whole: boolean): number {
   return whole && line.length <= 24 && !/[。，！？；：、」…]/.test(read) ? line.length : 0
 }
 
-/**
- * The headings of a file: those it marks as such. Some files mark every line of their text so
- * (Project Gutenberg's 吶喊): one with the marks of a sentence, among many others, is none.
- */
-function headingsOf({ text, headings }: SectionText, end = text.length): [number, number][] {
-  const FEW = 3
-  const NEAR = 500
-  return headings
-    .filter(([from]) => from < end)
-    .map(([from, to]): [number, number] => [from, Math.min(to, end)])
-    .filter(([from, to], i) => !(i >= FEW && from - headings[i - FEW][0] < NEAR && /[，。；、：“”「」]/.test(text.slice(from, to))))
-}
 
-/** The parts of a line that are of the story, a heading before it or after it left out. */
+
+/** The parts of a line that are of the story, the headings in it left out. */
 function storyIn(line: string, start: number, headings: [number, number][], whole: boolean): [number, number][] {
   let from = headingLength(line, whole)
   let to = line.length
   // (…且聽下回分解。第三回姬昌解圍進妲己)
   const late = /[。！？」』”]第[一二三四五六七八九十百]{1,5}[回章][^，。！？；：「」『』“”]{2,40}$/.exec(line.slice(-52))
   if (late) to -= late[0].length - 1
-  for (const [a, b] of headings) {
-    if (b <= start || a >= start + line.length) continue
-    if (a <= start + from) from = Math.max(from, b - start)
-    else to = Math.min(to, a - start)
+  const parts: [number, number][] = []
+  for (let i = Math.max(0, firstFrom(headings, start) - 1); headings[i]?.[0] < start + to; i++) {
+    const [a, b] = [headings[i][0] - start, headings[i][1] - start]
+    if (a > from) parts.push([from, a])
+    from = Math.max(from, b)
   }
-  return from < to ? [[from, to]] : []
+  if (from < to) parts.push([from, to])
+  return parts
 }
 
 /** A file's story, as names are looked for in it. */
 function storyOf(section: SectionText): string {
   if (section.kind !== 'story') return ''
-  const headings = headingsOf(section)
+  const { headings } = section
   let start = 0
   const lines: string[] = []
   for (const line of section.text.split('\n')) {
