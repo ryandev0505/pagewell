@@ -2,6 +2,7 @@ import { DOMParser } from '@xmldom/xmldom'
 import { describe, expect, it } from 'vitest'
 import { plainText } from '../src/renderer/src/reader/engine/plain-text'
 import { signsOf, sortedOut, startsAt } from '../src/renderer/src/reader/engine/story-parts'
+import { workSince } from './work'
 
 type Toc = [label: string, file: number, how?: { level?: number; at?: string }][]
 
@@ -171,10 +172,10 @@ describe('what a line of a book says is no story', () => {
   it('takes no longer than it should, however a book is made', () => {
     const many = (line: string, n = 60_000): string => `<p>${line}</p>`.repeat(n)
     for (const line of ['內容簡介：', 'PS：好', '第一章 風', '簡介</p><p/><p>雨', '主角：她']) {
-      const began = process.cpuUsage().user
+      const began = process.cpuUsage()
       storyOf([many(line)], [['第一章 風', 0], ['第二章 雨', 0]])
       // (most of it is this test's own parser)
-      expect((process.cpuUsage().user - began) / 1000, line).toBeLessThan(6000)
+      expect(workSince(began), line).toBeLessThan(6000)
     }
   })
 })

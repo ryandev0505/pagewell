@@ -6,6 +6,7 @@ import { mergeBookData } from '../src/main/book-data-merge'
 import { LibraryStore } from '../src/main/library-store'
 import { laterNotNames, notNamesFrom, withNotNames, wordsNotNames } from '../src/shared/not-names'
 import type { BookData } from '../src/shared/types'
+import { workSince } from './work'
 
 // What the reader says of the names found in a book (長老 is none) is saved with the book, and
 // shared by the PCs that share the library.
@@ -36,9 +37,9 @@ describe('the names a book’s data says are none', () => {
     expect(one['名799']).toBeDefined()
     expect(one['名0']).toBeUndefined()
     // (a file made to hold very many is read as fast as it is parsed)
-    const started = performance.now()
+    const started = process.cpuUsage()
     notNamesFrom(Object.fromEntries(Array.from({ length: 200_000 }, (_, i) => [`名${i}`, { at: i + 1 }])))
-    expect(performance.now() - started).toBeLessThan(1500)
+    expect(workSince(started)).toBeLessThan(1500)
   })
 
   it('of two PCs are, for each, what was said last', () => {
