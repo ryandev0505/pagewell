@@ -14,7 +14,7 @@ import { LOCATIONS_VERSION, namedPages } from './pages'
 import { isPlaceNow, type PlaceFinder } from './txt-places'
 
 export type ReaderPanel = 'toc' | 'appearance' | 'search' | null
-export type NotesTab = 'notes' | 'bookmarks'
+export type NotesTab = 'notes' | 'bookmarks' | 'people'
 
 /** A place to return to after a jump (Go Back / Return). */
 export interface JumpTarget {
@@ -45,7 +45,7 @@ interface ReaderState {
   relocation: Relocation | null
   panel: ReaderPanel
   notesOpen: boolean
-  /** the notes pane shows highlights and notes, or bookmarks */
+  /** the notes pane shows highlights and notes, bookmarks, or the people met so far */
   notesTab: NotesTab
   selection: SelectionInfo | null
   activeAnnotation: { id: string; rect: DOMRect } | null

@@ -8,6 +8,7 @@ import { exportMenuItems } from './export-notes'
 import { useAppStore, useT } from '../lib/app-store'
 import { inBookOrder } from '../lib/book-order'
 import { getEngine, isNotFound, openCard, recordJump, removeAnnotation, updateAnnotation, useReader } from './reader-store'
+import { PeopleTab, useHasPeople } from './PeopleTab'
 import { BookmarkList } from './TocPanel'
 import { HIGHLIGHT_COLORS, HIGHLIGHT_LABELS, MARK_STYLES } from './themes'
 
@@ -21,7 +22,9 @@ export function NotesSidebar(): React.JSX.Element {
   const annotations = useReader((s) => s.data.annotations)
   useReader((s) => s.unread) // drawn again when more of them can't be told of (isNotFound)
   const bookmarkCount = useReader((s) => s.data.bookmarks.length)
-  const tab = useReader((s) => s.notesTab)
+  const hasPeople = useHasPeople()
+  const wanted = useReader((s) => s.notesTab)
+  const tab = wanted === 'people' && !hasPeople ? 'notes' : wanted
   // a pane that stays open while you read: Tab goes on out of it to the page
   const paneRef = useRef<HTMLElement>(null)
   useDialogFocus(paneRef, { take: 'keyboard', trap: false, initial: '[role="tab"][aria-selected="true"]' })
@@ -83,8 +86,9 @@ export function NotesSidebar(): React.JSX.Element {
         <div className="segmented-pivot notes-tabs" role="tablist" aria-label={t('notesAndBookmarks')}>
           {(
             [
-              ['notes', t('highlightsAndNotes'), annotations.length],
-              ['bookmarks', t('bookmarks'), bookmarkCount]
+              ['notes', t(hasPeople ? 'notesTabShort' : 'highlightsAndNotes'), annotations.length],
+              ['bookmarks', t('bookmarks'), bookmarkCount],
+              ...(hasPeople ? [['people', t('people'), 0] as const] : [])
             ] as const
           ).map(([key, label, count]) => (
             <button
@@ -104,9 +108,9 @@ export function NotesSidebar(): React.JSX.Element {
           <IconX />
         </button>
       </div>
-      {tab === 'bookmarks' ? (
-        <div className="notes-scroll" role="tabpanel">
-          <BookmarkList />
+      {tab !== 'notes' ? (
+        <div className="notes-scroll" role="tabpanel" key={tab}>
+          {tab === 'people' ? <PeopleTab /> : <BookmarkList />}
         </div>
       ) : (
       <div className="notes-scroll" role="tabpanel">

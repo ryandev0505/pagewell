@@ -1,0 +1,216 @@
+import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { scriptLang } from '@shared/language'
+import { IconPerson } from '../components/Icons'
+import { useT } from '../lib/app-store'
+import type { Relocation } from './engine/types'
+import { peopleHere } from './people/shown'
+import type { Met, Place } from './people/types'
+import { getEngine, usePageScript, useReader } from './reader-store'
+import { BOOK_FONT, fontCss } from './themes'
+
+/** Pages turned one after another are left to themselves; the list follows this much later, in ms. */
+const REST = 120
+
+/** Between the pane and a card beside it, in px. */
+const CARD_GAP = 8
+
+/** Whether the notes pane has the people: of a novel whose names are known. */
+export const useHasPeople = (): boolean => useReader((s) => s.people > 0)
+
+interface Shown {
+  met: Met[]
+  until: Place
+  /** the pages in view then */
+  page: Relocation
+}
+
+/**
+ * Whether pages may come before others: where that can't be told, they may. (How far they are can
+ * be the same for two that follow each other, and a guess for one of them.)
+ */
+const mayBeBefore = (page: Relocation, other: Relocation): boolean =>
+  page.location !== other.location && (page.progress <= other.progress || !!page.progressGuessed !== !!other.progressGuessed)
+
+/**
+ * Those met up to the end of the page in view. It follows the page, in the time page turns leave.
+ * Back from further on, what was known there isn't to be shown until then (`ahead`).
+ */
+function useMet(): { shown: Shown | null; ahead: boolean } {
+  const [shown, setShown] = useState<Shown | null>(null)
+  const ahead = useReader((s) => !!shown && !!s.relocation && mayBeBefore(s.relocation, shown.page))
+  const people = useReader((s) => s.people)
+  /** the last question asked, and the one that waits for its turn */
+  const asked = useRef(0)
+  const waiting = useRef<object | null>(null)
+
+  const askIn = useCallback((ms: number): void => {
+    const turn = (waiting.current = {})
+    const ask = async (): Promise<void> => {
+      if (waiting.current !== turn) return
+      waiting.current = null
+      const question = ++asked.current
+      const page = useReader.getState().relocation
+      const here = page && peopleHere()
+      if (!here) return
+      const met = await here.people.met(here.until)
+      if (question === asked.current) startTransition(() => setShown({ met, until: here.until, page }))
+    }
+    const inTurn = (): void => void ask().catch((err: unknown) => console.warn('people: no answer', err))
+    setTimeout(() => waiting.current === turn && requestIdleCallback(inTurn, { timeout: 500 }), ms)
+  }, [])
+
+  useEffect(() => askIn(0), [people, askIn])
+  useEffect(() => {
+    let turnedAt = -REST
+    return useReader.subscribe(({ relocation: page }, { relocation: was }) => {
+      if (!page || page === was) return
+      // (told of again as the book's pages are counted: that puts nothing off)
+      if (page.location === was?.location) {
+        if (!waiting.current) askIn(REST)
+        return
+      }
+      // one page back is asked about at once, as nothing is shown until then
+      const alone = performance.now() - turnedAt > REST
+      turnedAt = performance.now()
+      askIn(alone && was && mayBeBefore(page, was) ? 0 : REST)
+    })
+  }, [askIn])
+  useEffect(
+    () => () => {
+      asked.current++
+      waiting.current = null
+    },
+    []
+  )
+  return { shown, ahead }
+}
+
+interface RowProps {
+  name: string
+  times: number
+  /** both, in words */
+  label: string
+  lang: string
+  /** the length of its bar, in percent */
+  share: number
+  /** the one Tab goes to, and the arrows go on from */
+  here: boolean
+  /** their card is open */
+  open: boolean
+}
+
+const Row = memo(function Row({ name, times, label, lang, share, here, open }: RowProps): React.JSX.Element {
+  return (
+    <li>
+      <button data-name={name} tabIndex={here ? 0 : -1} aria-label={label} aria-haspopup="dialog" aria-expanded={open}>
+        <span className="people-name" lang={lang}>
+          {name}
+        </span>
+        <span className="people-bar">
+          <i style={{ width: `${share}%` }} />
+        </span>
+        <span className="people-times">{times}</span>
+      </button>
+    </li>
+  )
+})
+
+/** Opens somebody's card beside their row, as far as the page in view goes. */
+function openCard(name: string, row: Element, place: Place, byKeyboard: boolean): void {
+  const rect = row.getBoundingClientRect()
+  const pane = row.closest('.notes-sidebar')!.getBoundingClientRect()
+  // (as beside a vertical line: the pane is the line, and the card goes to its right, over the page)
+  const line = new DOMRect(pane.left, rect.top, pane.width + CARD_GAP, rect.height)
+  getEngine()?.clearSelection()
+  useReader.setState({
+    person: { name, place, anchor: { rect, line, flow: 'vertical-rl' }, byKeyboard },
+    selection: null,
+    activeAnnotation: null,
+    bookNote: null,
+    lookup: null,
+    panel: null
+  })
+}
+
+const KEYS: Record<string, (at: number, last: number) => number> = {
+  ArrowDown: (at) => at + 1,
+  ArrowUp: (at) => at - 1,
+  PageDown: (at) => at + 10,
+  PageUp: (at) => at - 10,
+  Home: () => 0,
+  End: (_at, last) => last
+}
+
+/** Those met, each with a bar and a count; the arrows go from one to the next, and Enter opens their card. */
+const People = memo(function People({ met, until, page }: Shown): React.JSX.Element {
+  const t = useT()
+  const lang = scriptLang(usePageScript())
+  const open = useReader((s) => s.person?.name)
+  const list = useRef<HTMLUListElement>(null)
+  const [at, setAt] = useState<string>()
+  const here = met.some(({ name }) => name === at) ? at : met[0].name
+  const last = met.length - 1
+
+  // (a row that goes, a page back, takes the focus with it: the one in its place has it then)
+  const rows = (): HTMLElement[] => [...(list.current?.querySelectorAll('button') ?? [])]
+  const focused = list.current?.contains(document.activeElement) ? rows().indexOf(document.activeElement as HTMLElement) : -1
+  useLayoutEffect(() => {
+    if (focused >= 0 && document.activeElement === document.body) rows()[Math.min(focused, last)].focus({ preventScroll: true })
+  })
+
+  const press = (e: React.MouseEvent): void => {
+    const row = (e.target as Element).closest('button')
+    const now = useReader.getState().relocation
+    if (row && now && !mayBeBefore(now, page)) openCard(row.dataset.name!, row, until, e.detail === 0)
+  }
+  const keys = (e: React.KeyboardEvent): void => {
+    const go = Object.hasOwn(KEYS, e.key) && !e.ctrlKey && !e.altKey && KEYS[e.key]
+    const now = rows().indexOf(e.target as HTMLElement)
+    if (!go || now < 0) return
+    e.preventDefault()
+    rows()[Math.max(0, Math.min(go(now, last), last))].focus()
+  }
+
+  return (
+    <ul ref={list} aria-label={t('people')} onClick={press} onKeyDown={keys} onFocus={(e) => setAt((e.target as HTMLElement).dataset.name)}>
+      {met.map(({ name, times }) => (
+        <Row
+          key={name}
+          name={name}
+          times={times}
+          label={t('peopleRow', { name, n: times })}
+          lang={lang}
+          share={Math.max(2, Math.round(100 * Math.sqrt(times / met[0].times)))}
+          here={name === here}
+          open={name === open}
+        />
+      ))}
+    </ul>
+  )
+})
+
+/** 「人物」 in the notes pane: those met up to the page in view, the most mentioned first. */
+export function PeopleTab(): React.JSX.Element {
+  const t = useT()
+  const script = usePageScript()
+  const { shown, ahead } = useMet()
+  // (a Chinese character is an em wide: the bars begin under each other)
+  const longest = Math.min(8, Math.max(2, ...(shown?.met ?? []).map(({ name }) => name.length)))
+  return (
+    <div className="people-tab" style={{ '--book-font': fontCss(BOOK_FONT, script), '--longest': longest } as React.CSSProperties}>
+      {!!shown?.met.length && (
+        <div className={`people-list${ahead ? ' ahead' : ''}`} aria-busy={ahead}>
+          <p className="people-order">{t('peopleOrder')}</p>
+          <People {...shown} />
+        </div>
+      )}
+      {shown && !shown.met.length && (
+        <div className="panel-empty">
+          <IconPerson />
+          <strong>{t('nobodyYet')}</strong>
+          <span>{t('nobodyYetHint')}</span>
+        </div>
+      )}
+    </div>
+  )
+}
