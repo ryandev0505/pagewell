@@ -238,7 +238,7 @@ export function isCommon(word: string): boolean {
   if (COMMON.has(word)) return true
   if (/^[众诸群各这那此某两几一二三四五六七八九十]/.test(word) && /[人个位名者]$/.test(word)) return true
   // 阿叔, 彭府上, 虞兩家, 卞幾家
-  if ((word.length === 2 && word[0] === '阿' && KIN_ONE.includes(word[1])) || (word.length > 2 && /府上$|[两几]家$|^本/.test(word))) return true
+  if ((word.length === 2 && word[0] === '阿' && KIN_ONE.includes(word[1])) || (word.length > 2 && /府上$|[两几]家$|[二三两]公$|^本|^[魏吴蜀汉晋秦](?:兵|军(?!师))/.test(word))) return true
   if (word.length > 2 && /^[老小大二三四五六七八九十众诸群各男女新旧假贼]/.test(word) && COMMON.has(word.slice(1))) return true
   if (/[们等辈贼]$|[二三两吴魏蜀汉]人$|^多[官人]/.test(word) || /^[众群]|^诸[^葛]/.test(word)) return true
   // 白衣少年, 黑袍老者
@@ -332,7 +332,7 @@ const THING = /[草花木树石弦价光面纸书画衣刀剑枪酒茶饭药诗�
 /** Surnames that are as often what is done to somebody: 聞皇叔 */
 const VERBS = '闻谢许蒙向劳成任从同有费包管解应来别宿'
 /** Whether a word is only a part of others, or a name with what stands beside it: 王夫, 寶玉笑, 向寶玉. */
-function isPart({ word, n, next, last, starts, split, taken, called, listed, is, owns, seen, does, spoke }: Word, { kind, family, strong, title }: Shape, words: ReadonlyMap<string, Word>): boolean {
+function isPart({ word, n, next, last, starts, ends, split, taken, called, listed, is, owns, seen, does, spoke }: Word, { kind, family, strong, title }: Shape, words: ReadonlyMap<string, Word>): boolean {
   const [after, afterN] = most(next)
   const [before, beforeN] = most(last)
   const [first, end] = [FLAGS[word.charCodeAt(0)], FLAGS[word.charCodeAt(word.length - 1)]]
@@ -363,12 +363,16 @@ function isPart({ word, n, next, last, starts, split, taken, called, listed, is,
   if (!title && word.length === 2 && !spoke && ((PLACE.test(word) && (!met || does / n <= 0.1)) || (THING.test(word) && (!met || does / n <= 0.3)) || (!strong && /[礼席]$/.test(word)) || (!met && !does && isWord(word)))) return true
   const [base, rest] = [words.get(word.slice(0, -1)), words.get(word.slice(1))]
   if (!title) {
+    // 陳兵於
+    if (word.length === 3 && word.endsWith('于') && !ends) return true
     // 寶玉笑, 玄德從
     if (end & (DO1 | HOW1 | SAY | TAKE) && ((base && base.n > n * 1.3) || object < (word.length === 2 && n < 9 && !strong ? 0.1 : 0.05))) return true
     if (end & (AFTER | RARE) && base && base.n > n * 3 && !/老[大二三四五六七八九十]$/.test(word)) return true
     if (end & GRAMMAR && base && base.n > n * 1.3 && (n < 8 || !(does + spoke))) return true
     // 閨臣眾
     if (kind === 'free' && word.length > 2 && base && base.n > n * 20) return true
+    // 曹操爭, 呂蒙襲
+    if (strong && word.length === 3 && family.length === 1 && n < 8 && base && base.n > n * 20) return true
     // 楊老, 張兩
     if (word.length === 2 && n < 8 && end & RARE && !(does + spoke)) return true
     if (base && base.n > n * 8 && met < 2 && !DOUBLE.includes(base.word)) return true
