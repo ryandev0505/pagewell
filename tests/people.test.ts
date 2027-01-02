@@ -184,6 +184,9 @@ describe('every place somebody is named at', () => {
     expect(at({ chapter: 1, at: 0 }).join()).not.toContain('坐下')
     expect(at({ chapter: 0, at: 0 })).toEqual([])
     expect(people.places('雨下', end(sections), 0, 9)).toHaveLength(1)
+    // (twice in one sentence is one place)
+    const once = story('杜若走到門口，回頭又叫了杜若的弟弟一聲。')
+    expect(new People(once, { names: names('杜若') }).places('杜若', end(once), 0, 9)).toHaveLength(1)
   })
 })
 
