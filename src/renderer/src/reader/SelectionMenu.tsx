@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import type { HighlightColor } from '@shared/types'
 import { showToast } from '../components/Dialogs'
-import { IconCopy, IconDictionary, IconGlobe, IconHeadphones, IconNote, IconQuoteCard, IconSearch, IconTrash, IconUnderline } from '../components/Icons'
+import { IconCopy, IconDictionary, IconGlobe, IconHeadphones, IconNote, IconPerson, IconQuoteCard, IconSearch, IconTrash, IconUnderline } from '../components/Icons'
 import { Popover } from '../components/Popover'
 import { useT } from '../lib/app-store'
-import { readAloudFrom, searchWeb } from './reader-actions'
+import { askWho, canAskWho, readAloudFrom, searchWeb } from './reader-actions'
 import { runSearch } from './SearchPanel'
 import {
   addHighlight,
@@ -82,6 +82,12 @@ export function SelectionMenu(): React.JSX.Element | null {
             <button onClick={() => openLookup(selection)}>
               <IconDictionary />
               {t('lookUp')}
+            </button>
+          )}
+          {canAskWho(selection) && (
+            <button onClick={askWho}>
+              <IconPerson />
+              {t('whoIsThis')}
             </button>
           )}
           <button

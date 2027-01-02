@@ -2581,6 +2581,190 @@
   }
 }
 
+/* ------------------------------------------------------ somebody in the book */
+
+/* a slip like the dictionary's: the name as a title, then the book's own sentences, the one
+   that says who it is beside the red of seals, and those they are seen with */
+.person {
+  display: flex;
+  flex-direction: column;
+  width: min(400px, calc(100vw - 32px));
+  overflow: hidden;
+  /* (unseen until it is known that the press was no double-click: PersonCard) */
+  animation-fill-mode: backwards;
+  --person-quiet: color-mix(in srgb, var(--text) 35%, var(--text-secondary));
+  --person-line: color-mix(in srgb, var(--text) 11%, transparent);
+  --person-seal: var(--seal);
+}
+:root[data-appearance='dark'] .person {
+  /* (small type: the red of a seal is too dark to read on a dark slip) */
+  --person-seal: #e48a76;
+}
+.person-slip {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.person-slip button {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+.person-body {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 20px 16px;
+  overflow-wrap: anywhere;
+}
+.person-body:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--text) 55%, transparent);
+  outline-offset: -2px;
+  border-radius: 8px;
+}
+.person-body::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--text) 26%, transparent);
+  background-clip: content-box;
+}
+.person-slip button.person-back {
+  display: flex;
+  align-items: center;
+  align-self: flex-start;
+  flex: none;
+  gap: 2px;
+  max-width: calc(100% - 16px);
+  height: 28px;
+  margin: 8px 0 -8px 10px;
+  padding: 0 10px 0 4px;
+  border-radius: 4px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.person-back:hover {
+  background: var(--subtle-hover) !important;
+  color: var(--text) !important;
+}
+.person-back svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.person-head h2 {
+  display: inline;
+  margin: 0 12px 0 0;
+  font-family: inherit;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.35;
+}
+.person-also {
+  font-size: 14px;
+  color: var(--person-quiet);
+}
+.person-head p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--person-quiet);
+}
+.person-slip button.person-line {
+  display: block;
+  position: relative;
+  width: calc(100% + 16px);
+  margin: 12px -8px 0;
+  padding: 4px 8px 6px 23px;
+  border-radius: 6px;
+}
+.person-line::before {
+  content: '';
+  position: absolute;
+  inset: 8px auto 8px 8px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--person-seal);
+}
+.person-line.later::before {
+  background: color-mix(in srgb, var(--text) 18%, transparent);
+}
+.person-slip button.person-line.later {
+  margin-top: 6px;
+}
+.person-line:hover {
+  background: var(--subtle-hover) !important;
+}
+.person-words {
+  display: block;
+  font-size: 16.5px;
+  line-height: 1.75;
+}
+.person-line.later .person-words {
+  font-size: 15px;
+  line-height: 1.7;
+  color: color-mix(in srgb, var(--text) 80%, transparent);
+}
+.person-words b {
+  color: var(--person-seal);
+  font-weight: 700;
+}
+.person-label,
+.person-chapter {
+  display: block;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--person-quiet);
+}
+.person-chapter {
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.person-none {
+  margin: 14px 0 0;
+  font-size: 15px;
+  line-height: 1.7;
+}
+.person-with {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin-top: 14px;
+}
+.person-with > span {
+  flex-basis: 100%;
+  margin-bottom: -2px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--person-quiet);
+}
+.person-slip .person-with button {
+  padding: 1px 12px 2px;
+  border: 1px solid var(--person-line);
+  border-radius: 99px;
+  font-size: 15px;
+  line-height: 1.6;
+}
+.person-slip .person-with button:hover {
+  border-color: color-mix(in srgb, var(--text) 34%, transparent);
+  background: var(--subtle-hover);
+}
+.person-foot {
+  flex: none;
+  padding: 8px 20px 9px;
+  border-top: 1px solid var(--person-line);
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--person-quiet);
+}
+.person-slip button:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--text) 55%, transparent);
+  outline-offset: 0;
+}
+
 /* Windows contrast themes (base.css): the papers and the highlight inks keep their own
    colours, as they are what is chosen; the mark beside what is chosen is in Highlight */
 @media (forced-colors: active) {
@@ -2604,6 +2788,13 @@
   .sel-underline.current::after {
     forced-color-adjust: none;
     background: Highlight;
+  }
+  .person-line::before {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+  .person-line.later::before {
+    background: GrayText;
   }
   /* (the yellow is see-through, and the text on it black there) */
   .result-excerpt mark {
