@@ -195,7 +195,8 @@ export function tellingOf(around: Around): Telling {
 
   const who = score
   // somebody asked for, called, or one of a list, is not told of
-  const called = said && !named && !is && CALLS.test(lead) && CALL_ON.test(tail)
+  // (不瞞匡先生你說，小弟賤號叫做景蘭江)
+  const called = said && !named && !is && ((CALLS.test(lead) && CALL_ON.test(tail)) || /^[你您]/.test(tail))
   if (asked) score -= 3
   else if (called) score -= 2.5
 
