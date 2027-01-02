@@ -94,7 +94,7 @@ describe('what stands before the first chapter', () => {
   })
 
   it('is no story when it is called an excerpt, though it reads as the story does', () => {
-    for (const label of ['精彩片段', '精彩內容搶先看', '试读', '搶先讀', '內文試閱', '內文節錄', '書摘一', 'Excerpt']) {
+    for (const label of ['精彩片段', '精彩內容搶先看', '试读', '搶先讀', '內文試閱', '內文節錄', '內文片段', '書摘一', 'Excerpt']) {
       for (const names of [NUMBERED, NAMED]) {
         expect(bookWith(`<h2>${label}</h2>${talk(0)}`, label, names)[0], label).toBe('')
         expect(bookWith(talk(0), label, names)[0], label).toBe('')
@@ -116,16 +116,20 @@ describe('what stands before the first chapter', () => {
     expect(next[2]).toBe('')
     // (where no chapter has a number it may be the first of them)
     expect(has(bookWith(talk(0), undefined, NAMED)[0], 0)).toBe(true)
-    expect(has(bookWith(talk(0), '緣起', NUMBERED)[0], 0)).toBe(true)
+    for (const label of ['緣起', '雪']) expect(has(bookWith(talk(0), label, NUMBERED)[0], 0), label).toBe(true)
   })
 
   it('is no story with no title of its own, under a line that says what it is', () => {
     for (const line of ['文案：', '內容簡介', '【人物表】']) for (const label of [undefined, TITLE]) expect(bookWith(p('某人 著', line) + talk(0), label, NAMED)[0], `${line} ${label}`).toBe('')
+    // (not one further on)
+    expect(has(bookWith(talk(0) + p('目錄') + talk(5), undefined, NAMED)[0], 0)).toBe(true)
   })
 
   it('is told by the headings, when the contents name only the book and what stands round it', () => {
     const files = [`<h1>${TITLE}</h1>${p('某人 著')}`, `<h2>版權頁</h2>${p('某某出版社')}`, ...NAMED.map((name, i) => chapter(name, i + 1))]
     tellsNothing('the title and the copyright', storyOf(files, [[TITLE, 0], ['版權頁', 1]]), ALL)
+    tellsNothing('the cover too', storyOf([p('封面'), ...files], [['封面', 0], [TITLE, 1], ['版權頁', 2]]), ALL)
+    tellsNothing('the copyright and the contents', storyOf([...files, `<h2>目錄</h2>${p('雨夜')}`], [['版權頁', 1], ['目錄', 6]]), ALL)
   })
 
   it('is no story in a book half of whose chapters are short, with nobody who speaks', () => {
@@ -180,11 +184,22 @@ describe('what stands before the first chapter', () => {
     const piece = (n: number, text: string): string => `<h2>第 ${n} 部分</h2>${text}`
     const silent = p(...Array.from({ length: 30 }, (_, i) => `雪下了一整夜，鎮上一個人也沒有。這是第${i}次。`))
     for (const front of [TELLS, p('內容簡介：') + TELLS]) {
-      tellsNothing('one piece', storyOf([piece(1, front + talk(1))], [['第 1 部分', 0]]), [1])
-      const left = storyOf([piece(1, front + talk(1)), piece(2, silent), piece(3, talk(3))], [['第 1 部分', 0], ['第 2 部分', 1], ['第 3 部分', 2]])
-      tellsNothing('pieces', left, [1, 3])
-      expect(left[1]).toContain('這是第0次')
+      // (somebody speaks in this one before it tells the end)
+      for (const blurb of [front, p('「你是誰？」', '他們都叫她「小姐」。') + front]) {
+        const one = storyOf([piece(1, blurb + talk(1) + talk(2))], [['第 1 部分', 0]])
+        tellsNothing('one piece', one, [2])
+        expect(one[0]).toContain('這是1的第5次')
+        const left = storyOf([piece(1, blurb + talk(1)), piece(2, silent), piece(3, talk(3))], [['第 1 部分', 0], ['第 2 部分', 1], ['第 3 部分', 2]])
+        tellsNothing('pieces', left, [3])
+        expect(left[0]).toContain('這是1的第5次')
+        expect(left[1]).toContain('這是第0次')
+      }
     }
+    // (no more than a few pages of a long one)
+    const long = storyOf([piece(1, TELLS + Array.from({ length: 50 }, (_, n) => talk(n)).join(''))], [['第 1 部分', 0]])
+    expect(has(long[0], 4)).toBe(true)
+    // (正文: it is known where the story begins)
+    tellsNothing('正文', storyOf([piece(1, p('「你是誰？」') + TELLS + p('正文') + talk(1))], [['第 1 部分', 0]]), [1])
   })
 
   it('is no story when its file says so, and is asked when its file says that it is', () => {

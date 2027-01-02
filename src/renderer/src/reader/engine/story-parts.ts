@@ -319,14 +319,15 @@ export function sortedOut(files: ReadFile[], listed: Listed[], title: string): S
 
   const ends: number[][] = files.map(() => [])
   for (const { file, to } of parts) ends[file].push(to)
+  const letterCount = files.reduce((sum, { text }) => sum + text.length, 0)
   return files.map(({ text, apart, lines, entries }, file) => {
     const start = first !== undefined && parts[first].file === file ? parts[first] : undefined
     const cuts = out[file]
     /** where the last of these ends: what is in it is looked at no more */
     let done = 0
     let here = 0
-    // (a text without chapters may begin with its blurb, and nothing says so)
-    if (start && (chapters.length < 2 || !isNamed(start)) && !start.numbered) cuts.push([start.text, untilSpeech(text, start.text, start.to, lines)])
+    // (a text without chapters may begin with its blurb, and nothing says so; and as somebody may speak in it, a tenth of the book goes in any case)
+    if (start && (chapters.length < 2 || !isNamed(start)) && !start.numbered) cuts.push([start.text, untilSpeech(text, start.text, start.to, lines, chapters.length < 2 ? Math.min(LONGEST, letterCount / 10) : 0)])
     for (const { from, to, says } of lines) {
       if (from < done) continue
       done = to
@@ -351,11 +352,11 @@ export function sortedOut(files: ReadFile[], listed: Listed[], title: string): S
   })
 }
 
-/** Where a blurb at the start of the story ends: somebody speaks, or 正文 is said. */
-function untilSpeech(text: string, from: number, end: number, lines: Line[]): number {
+/** Where a blurb at the start of the story ends: somebody speaks, after the `least` it may have, or 正文 is said. */
+function untilSpeech(text: string, from: number, end: number, lines: Line[], least = 0): number {
   const begins = lines.find((line) => line.says === 'begins' && line.from >= from)?.from ?? Infinity
   const said = text.slice(from, from + FAR).search(/[「“『"]/)
-  const line = said < 0 ? from + LONGEST : text.lastIndexOf('\n', from + said) + 1
+  const line = said < 0 ? from + LONGEST : text.lastIndexOf('\n', from + Math.max(said, least)) + 1
   return Math.max(from, Math.min(end, begins, line))
 }
 
