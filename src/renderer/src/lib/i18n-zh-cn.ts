@@ -373,6 +373,8 @@ export const zhCN: Record<Exclude<I18nKey, ChineseDictionaryKey>, string> = {
   personNone: '前面还没有提到过。继续读下去，这里会记下来。',
   personLast: '上次出现',
   personWith: '常一起出现',
+  personPlaces: '查看全部 {n} 处',
+  personPlacesOrder: '此处之前的每一处，近的在前',
   personGo: '转到书中的这一句',
   personBack: '回到{name}',
   personNoSpoilers: '只看此处之前的内容，不会剧透后面',
