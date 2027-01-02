@@ -59,6 +59,7 @@ describe('the sentence that tells who somebody is', () => {
     expect(both('杜若', ['沈舟', '魏青', '陸平', '韓松', '許安', '秦浩', '魯清', '蘇雪', '方遠', '唐月', '林凡'], list, '杜若救了一個落水的孩子，把他送回家去。')[0]).toContain('救了一個落水的孩子')
     // ...unless the list says who each of them is
     expect(both('杜若', ['沈舟', '魏青', '陸平', '韓松'], '來的是大公子沈舟之妻魏青、二公子陸平之妻杜若、三公子韓松之妻蘇雪，都坐下了。', '杜若道：「好。」')[0]).toContain('二公子陸平之妻杜若')
+    expect(both('杜若', ['沈舟', '魏青'], '杜若救了一個落水的孩子，把他送回家去。', '員外有三個女兒，大小姐名沈舟，許與城東蔡家；二小姐名杜若，許與城西譚家；三小姐名魏青。')[0]).toContain('許與城西譚家')
   })
 
   it('is what they say of themselves, or whom they are spoken to as', () => {
