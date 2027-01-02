@@ -321,6 +321,8 @@ function isNoName({ word, n, taken, does, spoke }: Word, { family, strong, title
 
 /** What makes a place of the word before it. */
 const GROUND = '国城县州府村庄镇山洞河江湖海岛寺庙庵观塔桥关岭峰谷'
+/** What things end with, and people now and then. */
+const THING = /[草花木树石弦价光面纸书画衣刀剑枪酒茶饭药诗词钱银]$/
 /** Surnames that are as often what is done to somebody: 聞皇叔 */
 const VERBS = '闻谢许蒙向劳成任从同有费包管解应来别宿'
 /** Whether a word is only a part of others, or a name with what stands beside it: 王夫, 寶玉笑, 向寶玉. */
@@ -342,16 +344,20 @@ function isPart({ word, n, next, last, starts, split, taken, called, listed, is,
   // 聶耳國|王, 聶耳國|人
   if (word.endsWith('国') && ['王', '人', '里', '中'].reduce((sum, letter) => sum + (next.get(letter.charCodeAt(0)) ?? 0), 0) / n > 0.2) return true
   if (split / n > 0.25 || (n >= 10 && starts / n < 0.08)) return true
+  // 楊老|爺, 楊老|頭子, 楊老|六
+  if (word.length === 2 && word[1] === '老' && [...'爷头太爹婆师大二三四五六七八九'].reduce((sum, letter) => sum + (next.get(letter.charCodeAt(0)) ?? 0), 0) / n > 0.5) return true
   // 聞皇叔, 謝老爺
   if (title && family.length === 1 && VERBS.includes(family) && (does + spoke) / n < 0.1) return true
 
   const met = taken + listed + called
   const object = (met + (owns + seen + is) / 2) / (n + 1)
+  // 雷峰, 朱草, 封面: what nobody hears speak and that is no name for somebody
+  if (!title && word.length === 2 && !spoke && ((PLACE.test(word) && (!met || does / n <= 0.1)) || (THING.test(word) && (!met || does / n <= 0.3)) || (!strong && /[礼席]$/.test(word)) || (!met && !does && isWord(word)))) return true
   const [base, rest] = [words.get(word.slice(0, -1)), words.get(word.slice(1))]
   if (!title) {
     // 寶玉笑, 玄德從
     if (end & (DO1 | HOW1 | SAY | TAKE) && ((base && base.n > n * 1.3) || object < (word.length === 2 && n < 9 && !strong ? 0.1 : 0.05))) return true
-    if (end & (AFTER | RARE) && base && base.n > n * 3) return true
+    if (end & (AFTER | RARE) && base && base.n > n * 3 && !/老[大二三四五六七八九十]$/.test(word)) return true
     if (end & GRAMMAR && base && base.n > n * 1.3 && (n < 8 || !(does + spoke))) return true
     // 閨臣眾
     if (kind === 'free' && word.length > 2 && base && base.n > n * 20) return true
@@ -512,6 +518,15 @@ export function findNames(chapters: readonly string[]): Map<string, number> {
     if (names.has(word) || sure < LIKELY) continue
     const given = word.slice(familyOf(word).length)
     if ((given.length > 1 && given !== word && names.has(given)) || (word.length === 2 && givens.has(word))) names.add(word)
+  }
+
+  // the book says so itself: 曹操，字孟德，
+  for (const { index, 1: other } of s.matchAll(/(?:，|者，)表?字([\u3400-\u9fff]{2})[，。；」]/g)) {
+    const name = [3, 2, 4].map((length) => s.slice(Math.max(0, index - length), index)).find((word) => names.has(word))
+    if (!name || names.has(familyOf(name) + other) || isCommon(other) || ORDINARY.has(other)) continue
+    let times = 0
+    for (let at = s.indexOf(other); at >= 0 && times < 3; at = s.indexOf(other, at + 2)) times++
+    if (times > 2) names.add(other)
   }
 
   // those that are part of longer ones are looked at again where they stand alone: 阮小 never does
