@@ -568,7 +568,8 @@ function makeEvents(bookId: string): EngineEvents {
         relocation: r,
         ...(moved && (was.bookNote || was.lookup) ? { bookNote: null, lookup: null } : {}),
         // (the scrolling view is told of a while after: a name may have been pressed since it moved)
-        ...(moved && was.person && !(isEpub(engine) && engine.askedStays()) ? { person: null } : {})
+        // (one opened from the list of people stays as the page is only laid out anew beside the pane)
+        ...(moved && was.person && !(was.person.fromList ? r.place === was.relocation?.place : isEpub(engine) && engine.askedStays()) ? { person: null } : {})
       })
       // reading aloud, the place is where the sentence being read begins (perhaps a page back)
       scheduleSave(bookId, readAloud.place() ?? r.place, r.progress)
