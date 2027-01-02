@@ -41,6 +41,7 @@ import {
   Heart20Regular,
   Info20Filled,
   Info20Regular,
+  Person20Regular,
   PersonFeedback20Regular,
   PersonVoice20Regular,
   Library20Regular,
@@ -137,6 +138,7 @@ export const IconUnderline = (p: IconProps): React.JSX.Element => <TextUnderline
 export const IconQuoteCard = (p: IconProps): React.JSX.Element => <TextQuote20Regular {...p} />
 export const IconNotes = (p: IconProps): React.JSX.Element => <NoteEdit20Regular {...p} />
 export const IconNote = (p: IconProps): React.JSX.Element => <Note20Regular {...p} />
+export const IconPerson = (p: IconProps): React.JSX.Element => <Person20Regular {...p} />
 export const IconTextSizeAA = (p: IconProps): React.JSX.Element => <TextFont20Regular {...p} />
 export const IconShare = (p: IconProps): React.JSX.Element => <Share20Regular {...p} />
 export const IconCopy = (p: IconProps): React.JSX.Element => <Copy20Regular {...p} />

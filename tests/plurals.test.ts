@@ -18,7 +18,8 @@ const COUNTS: [one: I18nKey, many: I18nKey][] = [
   ['downloadsNOne', 'downloadsN'],
   ['nBooksOne', 'nBooksMany'],
   ['importAddedOne', 'importAddedMany'],
-  ['copiedNotesOne', 'copiedNotesMany']
+  ['copiedNotesOne', 'copiedNotesMany'],
+  ['personTimesOne', 'personTimes']
 ]
 // one of whatever is counted (minutesOfGoal and booksOfGoal count the goal, g)
 const ONE = { n: 1, m: 5, g: 1 }
