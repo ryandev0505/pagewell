@@ -19,6 +19,7 @@ import IframeView from 'epubjs/src/managers/views/iframe'
 import Locations from 'epubjs/src/locations'
 import Mapping from 'epubjs/src/mapping'
 import { Highlight, Underline } from 'marks-pane'
+import { keepDom, takenFrom } from '../../lib/keep-dom'
 import { setInHorizontalLines } from '../chinese'
 import { firstDrawn, targetIn } from './chapter-starts'
 import { insertedIn } from './dashes'
@@ -129,6 +130,17 @@ function patchVerticalMoveTo(): void {
 interface CfiProto {
   pathTo(node: Node, offset: number | null | undefined, ignoreClass?: string): unknown
   toRange(doc?: Document, ignoreClass?: string): Range | null
+  findNode(steps: { id?: string }[], doc: Document, ignoreClass?: string): Node | null
+}
+
+/** A place is found by the way to it where an id on it was taken from its element (keep-dom.ts). */
+function patchTakenIds(): void {
+  const proto = (EpubCFI as unknown as { prototype: CfiProto }).prototype
+  const { findNode } = proto
+  proto.findNode = function (this: CfiProto, steps, doc, ignoreClass) {
+    const known = steps.map((step) => (takenFrom(doc, step.id) ? { ...step, id: undefined } : step))
+    return findNode.call(this, known, doc, ignoreClass)
+  }
 }
 
 function patchSoftHyphenOffsets(): void {
@@ -484,6 +496,7 @@ interface ViewProto {
   displayed: boolean
   element: HTMLElement
   document?: Document
+  iframe: HTMLIFrameElement
   /** the chapter's contents; the reader may ask to be told when its type is set (epub-engine.ts) */
   contents?: { onTypeSet?: () => void }
   display(request: unknown): Promise<ViewProto>
@@ -561,6 +574,8 @@ function patchPlaceAfterFonts(): void {
     return load.call(this, waits(this) ? heldFromTheStart(contents) : contents)
   }
   proto.onLoad = function (this: ViewProto, event, promise) {
+    // (the page is HTML made of the chapter's markup, and can have fields which that had as text)
+    if (this.iframe.contentDocument) keepDom(this.iframe.contentDocument)
     onLoad.call(this, event, promise)
     if (waits(this)) holdText(this.document)
   }
@@ -1253,6 +1268,7 @@ export function applyEpubPatches(): void {
   patchNextSpread()
   patchVerticalMoveTo()
   patchSoftHyphenOffsets()
+  patchTakenIds()
   patchMarkedWords()
   patchUnderline()
   patchPlaceAfterFonts()

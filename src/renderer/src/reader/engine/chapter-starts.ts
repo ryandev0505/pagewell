@@ -4,6 +4,7 @@
  * its first picture or letter is set on. Worked out from its share of the section's text
  * instead, it could be pages off.
  */
+import { takenFrom } from '../../lib/keep-dom'
 
 /** A box on the laid-out section, in its own coordinates. */
 export interface Drawn {
@@ -61,7 +62,7 @@ export function targetIn(doc: Document, target: string): Element | null {
   for (const name of names) {
     if (!name) continue
     // (what a page says of itself, <meta name="author">, is no place in it)
-    const found = doc.getElementById(name) ?? Array.from(doc.getElementsByName?.(name) ?? []).find((el) => el.localName !== 'meta')
+    const found = doc.getElementById(name) ?? Array.from(doc.getElementsByName?.(name) ?? []).find((el) => el.localName !== 'meta') ?? takenFrom(doc, name)
     if (found) return found
   }
   return null
