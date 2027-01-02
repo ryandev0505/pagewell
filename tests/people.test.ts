@@ -205,7 +205,7 @@ describe('a text made to keep it busy', () => {
     return (user + system) / 1000
   }
 
-  it.each(['」趙' + '忙笑'.repeat(2000), '。趙' + '笑忙笑'.repeat(50), '姓姓', '。王王王王', '趙', '」', '姓趙，名', '姓林名凡字林凡，', '哈利・', '克・斯', '「林凡，', '林凡說：「', '林凡。他是', '第一回', '林凡\n', '林凡、王平、李四'])('%.12s…', (unit) => {
+  it.each(['」趙' + '忙笑'.repeat(2000), '。趙' + '笑忙笑'.repeat(50), '姓姓', '。王王王王', '趙', '」', '姓趙，名', '姓林名凡字林凡，', '哈利・', '克・斯', '「林凡，', '林凡說：「', '林凡。他是', '林凡笑道：「好。」姓林名凡，', '第一回', '林凡\n', '林凡、王平、李四'])('%.12s…', (unit) => {
     const sections = story(unit.repeat(Math.ceil(LENGTH / unit.length)).slice(0, LENGTH))
     let people!: People
     expect(cpu(() => (people = new People(sections)))).toBeLessThan(2000)

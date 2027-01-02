@@ -164,20 +164,20 @@ export class People {
       found.push({ name, at: i, length: name.length })
       i += name.length - 1
     }
+    if (!line.includes('姓')) return found
     // 姓楊名志
-    if (line.includes('姓')) {
-      for (const m of line.matchAll(/姓([\u3400-\u9fff]{1,2})，?(?:雙|双|單|单)?[名諱讳]([\u3400-\u9fff]{1,2})/g)) {
-        for (const given of [m[2], m[2].slice(0, 1)]) {
-          if (!this.isName(m[1] + given)) continue
-          const length = m[0].length - (m[2].length - given.length)
-          const rest = found.filter(({ at }) => at < m.index || at >= m.index + length)
-          found.splice(0, found.length, ...rest, { name: m[1] + given, at: m.index, length })
-          break
-        }
-      }
-      found.sort((a, b) => a.at - b.at)
+    const all: typeof found = []
+    let i = 0
+    for (const m of line.matchAll(/姓([\u3400-\u9fff]{1,2})，?(?:雙|双|單|单)?[名諱讳]([\u3400-\u9fff]{1,2})/g)) {
+      const given = [m[2], m[2].slice(0, 1)].find((given) => this.isName(m[1] + given))
+      if (!given) continue
+      const length = m[0].length - (m[2].length - given.length)
+      while (i < found.length && found[i].at < m.index) all.push(found[i++])
+      while (i < found.length && found[i].at < m.index + length) i++
+      all.push({ name: m[1] + given, at: m.index, length })
     }
-    return found
+    while (i < found.length) all.push(found[i++])
+    return all
   }
 
   /** All that the story has told before a place. */
@@ -235,9 +235,15 @@ export class People {
     const fulls = new Map<string, string[]>()
     for (const name of seen) {
       if (/[兒儿]$/.test(name) && isSeen.has(name.slice(0, -1))) join(name.slice(0, -1), name)
-      for (const short of shorterOf(name)) if (isSeen.has(short)) fulls.set(short, [...(fulls.get(short) ?? []), name])
+      for (const short of shorterOf(name)) {
+        if (!isSeen.has(short)) continue
+        const whole = fulls.get(short)
+        if (whole) whole.push(name)
+        else fulls.set(short, [name])
+      }
     }
-    for (const [short, whole] of fulls) join(whole.length > 1 ? mostlyMeant(short, whole, story) : whole[0], short)
+    const meant = mostlyMeant(fulls, story)
+    for (const [short, whole] of fulls) join(meant.get(short) ?? whole[0], short)
     for (const { one, other } of links) if (this.isName(one) && this.isName(other)) join(one, other)
 
     const groups = new Map<string, string[]>()
@@ -406,22 +412,34 @@ function firstFrom(mentions: Mention[], at: number): number {
  * Of those with one given name, the one it stands for when it stands alone: who has been told of
  * most, by either. (甄寶玉 is always called so, to tell him from 寶玉: his full name is used more.)
  */
-function mostlyMeant(short: string, whole: string[], story: Mention[]): string {
-  const told = new Map(whole.map((name) => [name, 0]))
-  let most = ''
-  let alone = 0
+function mostlyMeant(fulls: ReadonlyMap<string, string[]>, story: Mention[]): Map<string, string> {
+  const shared = new Map<string, { told: Map<string, number>; alone: number }>()
+  const shorts = new Map<string, string[]>()
+  for (const [short, whole] of fulls) {
+    if (whole.length < 2) continue
+    shared.set(short, { told: new Map(whole.map((name) => [name, 0])), alone: 0 })
+    for (const name of whole) shorts.set(name, [...(shorts.get(name) ?? []), short])
+  }
+  const meant = new Map<string, string>()
+  if (!shared.size) return meant
   for (const { name } of story) {
-    if (name === short) {
-      if (most) told.set(most, told.get(most)! + 1)
-      else alone++
-    } else if (told.has(name)) {
+    const own = shared.get(name)
+    if (own) {
+      const most = meant.get(name)
+      if (most) own.told.set(most, own.told.get(most)! + 1)
+      else own.alone++
+    }
+    for (const short of shorts.get(name) ?? NONE) {
+      const { told, alone } = shared.get(short)!
       told.set(name, told.get(name)! + 1 + alone)
-      alone = 0
-      if (!most || told.get(name)! > told.get(most)!) most = name
+      shared.get(short)!.alone = 0
+      const most = meant.get(short)
+      if (!most || told.get(name)! > told.get(most)!) meant.set(short, name)
     }
   }
-  return most || whole[0]
+  return meant
 }
+const NONE: readonly string[] = []
 
 /** The shorter names a name says by itself are the same person's: 湘云 of 史湘云, 哈利 and 波特 of 哈利・波特, 福爾摩斯 of 福爾摩斯先生. */
 function shorterOf(name: string): string[] {
