@@ -74,7 +74,10 @@ function shorterNames(seen: readonly string[], story: readonly Mention[]): [name
     for (const short of shorterOf(name)) if (isSeen.has(short)) add(short, name)
   }
   const meant = mostlyMeant(fulls, story)
-  for (const [short, whole] of fulls) found.push([meant.get(short) ?? whole[0], short])
+  for (const [short, whole] of fulls) {
+    const name = whole.length > 1 ? meant.get(short) : whole[0]
+    if (name) found.push([name, short])
+  }
   // 玉鳳姑娘 is 何玉鳳; but 達西小姐 is a sister of 達西
   const givens = new Map<string, string[]>()
   for (const name of seen) {
@@ -108,6 +111,8 @@ function shorterOf(name: string): string[] {
 /**
  * Of those with one given name, the one it stands for when it stands alone: who has been told of
  * most, by either. (甄寶玉 is always called so, to tell him from 寶玉: his full name is used more.)
+ * A first name or a family name from abroad is many people's, though: of 約翰・哈特利 and 約翰・史密斯,
+ * one must have been told of far more, or 約翰 is nobody's name but his own.
  */
 function mostlyMeant(fulls: ReadonlyMap<string, string[]>, story: readonly Mention[]): Map<string, string> {
   const shared = new Map<string, { told: Map<string, number>; alone: number }>()
@@ -133,6 +138,10 @@ function mostlyMeant(fulls: ReadonlyMap<string, string[]>, story: readonly Menti
       const most = meant.get(short)
       if (!most || told.get(name)! > told.get(most)!) meant.set(short, name)
     }
+  }
+  for (const [short, { told }] of shared) {
+    const [most, next] = [...told.values()].sort((a, b) => b - a)
+    if (most < 3 * next && [...told.keys()].some((name) => name.length > short.length + 2)) meant.delete(short)
   }
   return meant
 }
