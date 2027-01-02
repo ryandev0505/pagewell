@@ -43,7 +43,7 @@ import { Hyphenator, hyphenateDocument, loadHyphenator, stripSoftHyphens } from 
 import { apostropheFont, bookApostrophes, showApostrophes, takenText, wideInPublishedFonts } from '../apostrophes'
 import { FixedPageManager } from './fixed-pages'
 import { InkPictures } from './ink-pictures'
-import { BookPeople, type Listed, nameCss } from './book-people'
+import { BookPeople, nameCss } from './book-people'
 import { chapterStartAt, chapterStartFrom, DrawnThing, firstDrawn, leftAtTheEnd, PICTURES, sectionPage, targetIn } from './chapter-starts'
 import { lendFonts } from './lent-fonts'
 import { linkKind, markedLine, markNoteLinks, noteContent, noteElement, NoteNode } from './notes'
@@ -52,6 +52,7 @@ import { ShownText } from './search-text'
 import { placeMarks } from './placing'
 import { drawing, loadBlanks, neverSeen } from './stand-in'
 import { type ChapterText, pointAt } from './quotes'
+import type { Listed } from './story-parts'
 import { scaleTypeSizes } from './type-sizes'
 import {
   bookFontCss,
@@ -2855,6 +2856,7 @@ export class EpubEngine implements ReaderEngine {
         await this.contentsKnown.catch(() => undefined)
         return this.flatToc.filter((entry) => entry.spineIndex >= 0).map(({ item, spineIndex }): Listed => ({ label: item.label, target: item.target, level: item.level, spineIndex }))
       },
+      title: () => this.metadata.title ?? '',
       sample: () => this.sampleText(),
       read: (section) => this.asShown(section),
       placeIn: (doc, target) => {

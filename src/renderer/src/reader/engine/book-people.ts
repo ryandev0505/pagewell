@@ -15,7 +15,8 @@ import type { Mention, PeopleIndex, Place, SectionText } from '../people/types'
 import { madeForTouch } from '../touch'
 import type { ThemeColors } from '../themes'
 import { isLetter, type PlainText, placeOfLetter, placeOfPoint, plainText, rangeOfWords } from './plain-text'
-import { type Kind, kindOfFile, kindOfTitle, markApart, namesChapter, namesContents, noteLinks } from './story'
+import { kindOfFile, markApart, noteLinks } from './story'
+import { type Entry, type Listed, type ReadFile, signsOf, sortedOut, startsAt } from './story-parts'
 import { aroundRange, characterAt } from './text-ranges'
 import type { AskedPerson } from './types'
 
@@ -25,6 +26,8 @@ const FEWEST = 5
 const SLICE_MS = 16
 /** How long a file's notes are looked for, ms: an edition with a thousand takes ten, a book made to keep the reader waiting has no end of them. */
 const NOTES_MS = 100
+/** Of how many entries of the contents that name only the same file it is looked for where they start in it. */
+const MOST_UNPLACED = 50
 /** How often what is under the mouse is looked for, ms. */
 const LOOK_MS = 40
 /**
@@ -39,19 +42,12 @@ const PRESSED_ITSELF = 'a[href], area[href], button, input, select, textarea, la
 const UNDER_MOUSE = 'folio-name'
 const GONE_TO = 'folio-name-there'
 
-/** An entry of the contents, and the file it is in. */
-export interface Listed {
-  label: string
-  target: string
-  level: number
-  spineIndex: number
-}
-
 /** What the book gives for it. */
 export interface PeopleHost {
   sections(): Section[]
   /** the contents once they are all known, in reading order */
   contents(): Promise<Listed[]>
+  title(): string
   /** the opening text of the book */
   sample(): Promise<string>
   /** a chapter in a document of its own, its text as the page shows it */
@@ -75,13 +71,6 @@ export interface PeopleHost {
 }
 
 const indexOf = (contents: Contents): number => (contents as unknown as { sectionIndex: number }).sectionIndex
-
-/** A part of a file, from a letter on: an entry of the contents, or what stands before the first (without a label). */
-interface Part {
-  at: number
-  label: string
-  kind: Kind
-}
 
 interface HighlightWindow {
   CSS: { highlights: Map<string, unknown> }
@@ -119,8 +108,8 @@ function stays({ contents, range, box }: Drawn): boolean {
 
 export class BookPeople {
   index: PeopleIndex | null = null
-  /** the parts of each file, once its text was taken */
-  private parts: Part[][] = []
+  /** the entries of the contents in each file, once its text was taken */
+  private parts: Entry[][] = []
   /** the names in the chapters shown */
   private names = new Map<number, Mention[]>()
   private plain = new WeakMap<Document, PlainText>()
@@ -201,15 +190,15 @@ export class BookPeople {
   private async take(signal: AbortSignal): Promise<SectionText[] | undefined> {
     if (!isChineseText(await this.book.sample())) return undefined
     const listed = await this.book.contents()
-    const other = othersOf(listed)
-    const entries = new Map<number, { entry: Listed; other: boolean }[]>()
-    for (const [i, entry] of listed.entries()) entries.set(entry.spineIndex, [...(entries.get(entry.spineIndex) ?? []), { entry, other: other[i] }])
-    /** what a file without an entry is: what stands before the first, where they list a story, is a cover, a blurb, a page of rights */
-    let on: Kind = listed.length > 1 && other.includes(false) ? 'other' : 'story'
+    const inFile = new Map<number, Listed[]>()
+    for (const entry of listed) {
+      const there = inFile.get(entry.spineIndex)
+      if (there) there.push(entry)
+      else inFile.set(entry.spineIndex, [entry])
+    }
     /** the notes of each file that marks in the text lead to */
     const notes = new Map<number, Set<string>>()
-    const taken: SectionText[] = []
-    this.parts = []
+    const files: ReadFile[] = []
     let began = -Infinity
     let moved = NaN
     for (const file of this.book.sections()) {
@@ -223,8 +212,7 @@ export class BookPeople {
       const doc = await this.book.read(file).catch(() => null)
       if (signal.aborted) return undefined
       if (!doc) {
-        taken.push({ text: '', kind: 'other', headings: [] })
-        this.parts.push([])
+        files.push({ text: '', apart: [], signs: [], gaps: [], entries: [], linear: false })
         continue
       }
       const until = performance.now() + NOTES_MS
@@ -235,34 +223,26 @@ export class BookPeople {
       }
       markApart(doc, notes.get(file.index) ?? [], until)
       const plain = plainText(doc.body ?? doc.documentElement)
-      const said = kindOfFile(doc)
-      const parts = (entries.get(file.index) ?? [])
-        .map(({ entry, other }): Part => {
-          const isOther = other || (said === 'other' && !namesChapter(entry.label))
-          return { at: this.startOf(doc, plain, entry), label: entry.label, kind: isOther ? 'other' : 'story' }
-        })
-        .sort((a, b) => a.at - b.at)
-      // (notes at the end of a book, out of its reading order, are no chapter, and say nothing of what comes after them)
-      const unlisted = !file.linear ? 'other' : parts.length ? on : (said ?? kindOfHeading(plain) ?? on)
-      if (!parts.length || parts[0].at > 0) parts.unshift({ at: 0, label: '', kind: unlisted })
-      if (file.linear) on = parts[parts.length - 1].kind
-      taken.push(sortedOut(plain, parts))
-      this.parts.push(parts)
+      const entries = (inFile.get(file.index) ?? []).map((entry, i): Entry => this.entryIn(doc, plain, entry, i)).sort((a, b) => a.starts - b.starts)
+      files.push({ text: plain.text, apart: plain.headings, ...signsOf(plain), entries, said: kindOfFile(doc), linear: !!file.linear })
     }
-    return taken
+    this.parts = files.map(({ entries }) => [...entries].sort((a, b) => a.at - b.at))
+    return sortedOut(files, listed, this.book.title())
   }
 
-  /** The letter of a file's text an entry of the contents starts at. */
-  private startOf(doc: Document, plain: PlainText, { target }: Listed): number {
-    const place = this.book.placeIn(doc, target)
-    return place ? placeOfPoint(plain, ...place) : 0
+  /** Where in a file's text an entry of the contents is, the `nth` in it. */
+  private entryIn(doc: Document, plain: PlainText, entry: Listed, nth: number): Entry {
+    const place = this.book.placeIn(doc, entry.target)
+    const at = place ? placeOfPoint(plain, ...place) : 0
+    // (contents that name a file again and again don't mean its start)
+    return { entry, at, starts: place || nth >= MOST_UNPLACED ? at : startsAt(plain, entry.label) }
   }
 
   /** What the contents call the chapter a place is in. */
   labelOf({ chapter, at }: Place): string | undefined {
     for (let i = Math.min(chapter, this.parts.length - 1); i >= 0; i--) {
-      const part = this.parts[i].filter((part) => part.label && (i < chapter || part.at <= at)).pop()
-      if (part) return part.label
+      const part = this.parts[i].filter((part) => part.entry.label && (i < chapter || part.at <= at)).pop()
+      if (part) return part.entry.label
     }
     return undefined
   }
@@ -446,50 +426,6 @@ export class BookPeople {
   moved(): void {
     for (const [name, was] of [...this.marked]) if (!stays(was)) this.unmark(name)
   }
-}
-
-/** Which entries of the contents aren't of the story: by their titles, and with those all that is under them. */
-function othersOf(listed: Listed[]): boolean[] {
-  const above: { level: number; other: boolean }[] = []
-  return listed.map(({ label, level }) => {
-    while (above.length && above[above.length - 1].level >= level) above.pop()
-    const own = kindOfTitle(label) === 'other'
-    const other = own || (!!above[above.length - 1]?.other && !namesChapter(label))
-    // (some contents have themselves above all of the chapters)
-    above.push({ level, other: other && !namesContents(label) })
-    return other
-  })
-}
-
-/** A file's text with what of it is no story: its headings, titles of the contents that it has as they are, and whole parts. */
-function sortedOut({ text, headings }: PlainText, parts: Part[]): SectionText {
-  const whole = parts.every(({ kind }) => kind === 'other')
-  const apart = [...headings]
-  for (const [i, { at, label, kind }] of parts.entries()) {
-    const title = label.replace(/\s+/g, '')
-    if (kind === 'other' && !whole) apart.push([at, parts[i + 1]?.at ?? text.length])
-    else if (title && text.startsWith(title, at)) apart.push([at, at + title.length])
-  }
-  return { text, kind: whole ? 'other' : 'story', headings: joined(apart) }
-}
-
-/** What a file that the contents don't have says it is, when a heading begins it. */
-function kindOfHeading({ text, headings }: PlainText): Kind | undefined {
-  const [first] = headings
-  if (!first || first[0] > 0) return undefined
-  const words = text.slice(...first).split('\n')[0]
-  return namesChapter(words) ? 'story' : kindOfTitle(words) === 'other' ? 'other' : undefined
-}
-
-/** Parts of a text in order, those that touch or overlap as one. */
-function joined(parts: [number, number][]): [number, number][] {
-  const out: [number, number][] = []
-  for (const [from, to] of [...parts].sort((a, b) => a[0] - b[0])) {
-    const last = out[out.length - 1]
-    if (last && from <= last[1]) last[1] = Math.max(last[1], to)
-    else if (to > from) out.push([from, to])
-  }
-  return out
 }
 
 /** The name that stands at a letter of a chapter, by halves. */
