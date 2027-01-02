@@ -38,6 +38,20 @@ describe('the people of a novel', () => {
     expect(namesIn(CLASSICAL)).toEqual(expect.arrayContaining(['王生', '張誠', '張訥', '牛氏']))
   })
 
+  /** What goes on among three people on every page of a book. */
+  const talk = (a: string, b: string, c: string): string =>
+    `${a}道：「昨夜的雨真大。」${b}笑道：「我倒睡得好。」${a}點了點頭。${c}對${b}說：「船還沒有來。」${b}看了看天，${a}卻不說話。${c}走到門口，${a}問道：「還早麼？」${a}和${b}一齊坐下。${c}說：「不早了。」眾人都看著${c}，${c}低頭一笑。${b}叫${c}等著，說：「我去問問。」${c}說道：「也好。」`
+
+  it('may have a letter that is seldom in a name, where the book leaves no doubt', () => {
+    const names = namesIn(talk('杜之衡', '若蘅', '可均').repeat(4) + '若是不來，之後再說。若是來了，可以走了。'.repeat(4))
+    expect(names.sort()).toEqual(['杜之衡', '若蘅', '可均'].sort())
+  })
+
+  it('may be one that begins with a family name, and is known without it', () => {
+    const names = namesIn(talk('若蘅', '秦浩', '老魯').repeat(6) + '陰若蘅、秦浩、老魯都在。陰若蘅沒有說話。那是陰若蘅，秦浩認得。')
+    expect(names).toEqual(expect.arrayContaining(['若蘅', '陰若蘅']))
+  })
+
   it('do not take their family name from the one who tells the book', () => {
     const page = '余戲題其簽曰：「好。」余與素雲同飲。素雲笑曰：「善。」余亦笑。余嘗至其家。余戲曰：「何如？」素雲曰：「可。」余曰：「諾。」余見素雲來，余以酒與之。余不飲。余始知素雲善飲，余嘗問素雲。余戲之。余始悔，余顧素雲而笑。'
     expect(namesIn(page.repeat(2))).toEqual(['素雲'])
