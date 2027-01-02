@@ -147,10 +147,10 @@ export class People {
 
   /** How much of what a passage tells another has told already. */
   private alike(one: Passage, other: Passage): number {
-    const near = one.of.chapter === other.of.chapter && one.to > other.from - SHORT && one.from < other.to + SHORT
+    const overlap = one.of.chapter === other.of.chapter && one.to > other.from && one.from < other.to
     const [words, known] = [one, other].map(({ of: { chapter }, from, to }) => pairsOf(this.sections[chapter].text.slice(from, to)))
     const same = [...words].filter((pair) => known.has(pair)).length / Math.max(1, words.size)
-    if (near || same > 0.5) return Infinity
+    if (overlap || same > 0.5) return Infinity
     return 0.5 * Math.min(one.who, other.who) + 3 * same + (one.of.chapter === other.of.chapter && Math.abs(one.of.at - other.of.at) < SCENE ? 1 : 0)
   }
 

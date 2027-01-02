@@ -121,14 +121,15 @@ describe('what a card tells of somebody', () => {
     expect(told.slice(1).sort()).toEqual([expect.stringContaining('把賣田的銀子都給了弟弟'), expect.stringContaining('連夜進山去救')].sort())
   })
 
-  it('is not the same words again, nor what follows one of them', () => {
+  it('is not the same words again', () => {
     const [who, deed] = PAGES
     const { told } = cardOf(who + SNOW, deed + SNOW, deed + SNOW, deed + SNOW)
     expect(told).toHaveLength(2)
     // (a book with a chapter in it twice says who they are twice)
     const twice = '老魏的女婿，姓杜，名叫杜若，是城裏的郎中，今年五十歲。'
     expect(cardOf(twice + SNOW, twice + SNOW, '杜若笑了。' + SNOW, '杜若笑了。' + SNOW).told.filter((text) => text.includes('女婿'))).toHaveLength(1)
-    expect(cardOf(who + deed + SNOW, '杜若笑了。' + SNOW, '杜若笑了。' + SNOW).told.join().split('連夜進山').length).toBeLessThan(3)
+    // (what comes right after is told all the same)
+    expect(cardOf('老魏的女婿杜若在城裏當差，今年五十歲。杜若走了。' + deed + SNOW, '杜若笑了。' + SNOW).told.join()).toContain('連夜進山')
   })
 
   it('has their last scene besides, when none of them is of it', () => {
@@ -158,6 +159,7 @@ describe('what a card tells of somebody', () => {
     }
     // (lines of a book with many of them, up to the heading before)
     expect(cardOf('第一章　歸來\n「你是誰？」\n「我是杜若。」\n沒有人說話。\n第二章　雨\n沈舟走了。').told).toEqual(['「你是誰？」「我是杜若。」沒有人說話。'])
+    expect(cardOf('杜若走了。\n雨夜\n沈舟笑了。').told).toEqual(['杜若走了。'])
   })
 })
 
