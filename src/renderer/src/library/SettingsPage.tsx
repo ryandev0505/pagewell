@@ -17,6 +17,7 @@ import {
   IconLanguage,
   IconLicense,
   IconNotices,
+  IconPerson,
   IconSourceCode,
   IconSync,
   IconTrash,
@@ -148,6 +149,9 @@ export function SettingsPage(): React.JSX.Element {
       </SettingsCard>
       <SettingsCard icon={<IconKeepAwake />} title={t('keepAwake')} description={t('keepAwakeHint')}>
         <ToggleSwitch on={settings.reader.keepAwake} label={t('keepAwake')} onChange={(v) => void updateReaderSettings({ keepAwake: v })} />
+      </SettingsCard>
+      <SettingsCard icon={<IconPerson />} title={t('whoIsThisOn')} description={t('whoIsThisOnDesc')}>
+        <ToggleSwitch on={!!settings.reader.whoIsThis} label={t('whoIsThisOn')} onChange={(v) => void updateReaderSettings({ whoIsThis: v })} />
       </SettingsCard>
 
       <DictionarySettings />
