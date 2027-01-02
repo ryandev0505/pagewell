@@ -31,7 +31,7 @@ export function isChapterHeading(line: string): boolean {
 }
 
 /** 十二 → 12, 一百零八 → 108, 一○八 → 108, ００４ → 4 */
-function numberOf(text: string): number {
+export function numberOf(text: string): number {
   const s = text.normalize('NFKC').replace(/[零○]/g, '〇').replace(/[兩两]/g, '二').replace(/廿/g, '二十').replace(/卅/g, '三十')
   let total = 0
   let digits = 0
