@@ -6,7 +6,7 @@ import type { Annotation, BookData, Bookmark, BookRecord, ChineseDisplay, Highli
 import { useAppStore } from '../lib/app-store'
 import { getLanguage } from '../lib/i18n'
 import { shownScript } from './chinese'
-import type { BookNote, Placed, PlaceRequest, ReaderEngine, Relocation, SearchResult, SelectionInfo, TocItem } from './engine/types'
+import type { AskedPerson, BookNote, Placed, PlaceRequest, ReaderEngine, Relocation, SearchResult, SelectionInfo, TocItem } from './engine/types'
 import type { EpubEngine } from './engine/epub-engine'
 import type { PdfEngine } from './engine/pdf-engine'
 import { dictionaryFor } from './lookup'
@@ -54,6 +54,10 @@ interface ReaderState {
   bookNote: BookNote | null
   /** a word looked up in a dictionary, shown beside its line */
   lookup: Lookup | null
+  /** somebody of the book the reader has asked about, whose card is shown beside their name */
+  person: AskedPerson | null
+  /** how many people the book has; 0 until they are known, and where they aren't told of */
+  people: number
   searchQuery: string
   searchResults: SearchResult[]
   searching: boolean
@@ -128,6 +132,8 @@ export const useReader = create<ReaderState>(() => ({
   noteEditor: null,
   bookNote: null,
   lookup: null,
+  person: null,
+  people: 0,
   searchQuery: '',
   searchResults: [],
   searching: false,
@@ -274,13 +280,19 @@ export function openLookup(sel: SelectionInfo, inNote = false): void {
   if (!dictionary) return
   const { before = '', after = '', rect = sel.clientRect, line = rect, flow = 'horizontal' } = sel.around ?? {}
   const lookup: Lookup = { id: ++lookups, dictionary, text: sel.text, before, after, anchor: { rect, line, flow } }
-  useReader.setState((s) => ({ lookup, selection: null, activeAnnotation: null, bookNote: inNote ? s.bookNote : null, panel: null }))
+  useReader.setState((s) => ({ lookup, selection: null, activeAnnotation: null, bookNote: inNote ? s.bookNote : null, person: null, panel: null }))
 }
 
 /** Puts a word's entry away; the note it was looked up in shows again. */
 export function closeLookup(): void {
   engine?.clearSelection()
   useReader.setState({ lookup: null })
+}
+
+/** Puts away the card of somebody in the book. */
+export function closePerson(): void {
+  engine?.clearSelection()
+  useReader.setState({ person: null })
 }
 
 export function closeCard(): void {

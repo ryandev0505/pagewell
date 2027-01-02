@@ -162,6 +162,23 @@ export function readAloudKey(e: KeyboardEvent): boolean {
   return false
 }
 
+// ---------------------------------------------------------------- people
+
+/** The longest name asked about, in letters: 安德烈・尼古拉耶維奇 */
+const LONGEST_NAME = 12
+
+/** Whether the words selected may be somebody's name, in a book whose people are known. */
+export function canAskWho(sel: SelectionInfo): boolean {
+  const name = sel.text.replace(/\s+/g, '')
+  return useReader.getState().people > 0 && name.length <= LONGEST_NAME && /\p{Script=Han}/u.test(name) && !/[，。！？；：、「」『』“”（）…]/.test(name)
+}
+
+/** Shows who it is that is selected on the page. */
+export function askWho(): void {
+  const engine = getEngine()
+  if (isEpub(engine)) void engine.whoIsSelected()
+}
+
 // ------------------------------------------------------------- utilities
 
 export async function copyText(text: string, t: Translate): Promise<void> {
@@ -248,6 +265,7 @@ export function contextMenuItems(info: ContextInfo, t: Translate): MenuItem[] {
       },
       { separator: true },
       ...(canLookUp(sel) ? [{ label: t('lookUp'), onSelect: () => openLookup(sel) }] : []),
+      ...(canAskWho(sel) ? [{ label: t('whoIsThis'), onSelect: askWho }] : []),
       ...textItems(sel.text, t, sel.cfi)
     ]
   }
