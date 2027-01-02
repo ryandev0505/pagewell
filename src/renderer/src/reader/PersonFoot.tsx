@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { pressedWithKey } from '../components/dialog-focus'
 import { showToast } from '../components/Dialogs'
 import { IconChevronRight, IconEllipsis } from '../components/Icons'
 import { openMenuBelow } from '../components/Menu'
@@ -6,7 +7,7 @@ import { useT } from '../lib/app-store'
 import type { AskedPerson } from './engine/types'
 import { isName } from './people/shown'
 import type { Card } from './people/types'
-import { closePerson, sayNotName, showAmongPeople } from './reader-store'
+import { closePerson, sayNotName, showAmongPeople, useReader } from './reader-store'
 
 /** How long the message with the way back stays, in ms. */
 const UNDO_FOR = 8000
@@ -38,7 +39,13 @@ export function PersonFoot({ card: { name, also }, asked }: { card: Card; asked:
   const takeOut = (): void => {
     closePerson()
     sayNotName(name)
-    showToast(t('notANameDone', { name }), UNDO_FOR, { label: t('undo'), run: () => sayNotName(name, true) })
+    const undo = (): void => {
+      sayNotName(name, true)
+      // (the message goes with the focus: with the keys, and the list open, that is on their row again)
+      const { notesOpen, notesTab } = useReader.getState()
+      if (pressedWithKey() && notesOpen && notesTab === 'people') showAmongPeople([name, ...also], true)
+    }
+    showToast(t('notANameDone', { name }), UNDO_FOR, { label: t('undo'), run: undo })
   }
   return (
     <footer className="person-foot">
