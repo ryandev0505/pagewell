@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { findNames } from '../src/renderer/src/reader/people/names'
 import { book, hongloumeng, xiyouji } from './people-books'
-import { CITY_NOVEL, CLASSICAL, DETECTIVE, ESSAY, HANDBOOK, HISTORY, MAGIC, OFFICIALS, POEM, RECIPE, RUSSIAN, WEB_NOVEL } from './people-pages'
+import { CITY_NOVEL, CLASSICAL, DETECTIVE, ENGLISH, ESSAY, FRENCH, HANDBOOK, HISTORY, JAPANESE, MAGIC, OFFICIALS, POEM, RECIPE, RUSSIAN, WEB_NOVEL } from './people-pages'
 
 const namesIn = (text: string): string[] => [...findNames(book(text).map((section) => section.text)).keys()]
 /** What stands where a name could, and is none. */
 const NOBODY = ['點頭', '点头', '商議', '三人', '眾人', '众人', '起身', '大家', '東西', '东西', '許多', '许多', '周圍', '周围', '忽然', '老人', '少年', '少女', '沉默', '不知']
 
 describe('the people of a novel', () => {
+  /** What goes on among three people on every page of a book. */
+  const talk = (a: string, b: string, c: string): string =>
+    `${a}道：「昨夜的雨真大。」${b}笑道：「我倒睡得好。」${a}點了點頭。${c}對${b}說：「船還沒有來。」${b}看了看天，${a}卻不說話。${c}走到門口，${a}問道：「還早麼？」${a}和${b}一齊坐下。${c}說：「不早了。」眾人都看著${c}，${c}低頭一笑。${b}叫${c}等著，說：「我去問問。」${c}說道：「也好。」`
+
   it('are found in a web novel', () => {
     const names = namesIn(WEB_NOVEL)
     expect(names).toEqual(expect.arrayContaining(['林凡', '蘇雪', '林浩', '林震天', '葉清璇', '林嘯', '歐陽烈', '小翠', '王胖子']))
@@ -28,6 +32,19 @@ describe('the people of a novel', () => {
     expect(namesIn(MAGIC.replaceAll('・', '．'))).toEqual(expect.arrayContaining(['哈利．波特', '哈利']))
   })
 
+  it('are found in translations from English, French and Japanese', () => {
+    expect(namesIn(ENGLISH)).toEqual(expect.arrayContaining(['約翰', '約翰・哈特利', '瑪格麗特', '希爾頓太太', '夏洛特', '夏洛特・布萊克伍德']))
+    expect(namesIn(FRENCH)).toEqual(expect.arrayContaining(['皮埃尔', '皮埃尔·杜瓦尔', '露易丝', '让·莫罗', '杜邦先生', '于勒神父']))
+    expect(namesIn(JAPANESE)).toEqual(expect.arrayContaining(['渡邊', '田中', '早川', '綾子', '松本課長']))
+    // (山口 is a mountain pass and 田中 a field where nobody else is Japanese)
+    expect(namesIn(talk('秦浩', '魯清', '蘇雪').repeat(3) + '山口的風很大。到了山口，秦浩停下來。山口沒有人。田中有水。田中的稻子黃了。')).not.toEqual(expect.arrayContaining([expect.stringMatching(/山口|田中/)]))
+  })
+
+  it('with a dot in them end where they end', () => {
+    const page = '他記得瑪麗・威爾斯。瑪麗・威爾斯連忙站起來。「瑪麗・威爾斯！」他叫道。路易斯・卡洛爾笑了。他看見蘇珊・李。蘇珊・李說：「早。」路易斯・卡洛爾說：「早。」'
+    expect(namesIn(page).sort()).toEqual(['瑪麗・威爾斯', '路易斯・卡洛爾', '蘇珊・李'].sort())
+  })
+
   it('may be a part of a longer name', () => {
     const names = namesIn('伊凡・伊里奇・索羅金走進來。伊凡・伊里奇笑了。伊凡・伊里奇・索羅金坐下。伊凡・伊里奇說：「好。」')
     expect(names).toEqual(expect.arrayContaining(['伊凡・伊里奇・索羅金', '伊凡・伊里奇']))
@@ -37,10 +54,6 @@ describe('the people of a novel', () => {
     expect(namesIn(OFFICIALS)).toEqual(expect.arrayContaining(['沈伯安', '沈老太太', '胡師爺', '阿根', '費小舫', '邢觀察', '梅寶卿', '陸中丞']))
     expect(namesIn(CLASSICAL)).toEqual(expect.arrayContaining(['王生', '張誠', '張訥', '牛氏']))
   })
-
-  /** What goes on among three people on every page of a book. */
-  const talk = (a: string, b: string, c: string): string =>
-    `${a}道：「昨夜的雨真大。」${b}笑道：「我倒睡得好。」${a}點了點頭。${c}對${b}說：「船還沒有來。」${b}看了看天，${a}卻不說話。${c}走到門口，${a}問道：「還早麼？」${a}和${b}一齊坐下。${c}說：「不早了。」眾人都看著${c}，${c}低頭一笑。${b}叫${c}等著，說：「我去問問。」${c}說道：「也好。」`
 
   it('may have a letter that is seldom in a name, where the book leaves no doubt', () => {
     const names = namesIn(talk('杜之衡', '若蘅', '可均').repeat(4) + '若是不來，之後再說。若是來了，可以走了。'.repeat(4))

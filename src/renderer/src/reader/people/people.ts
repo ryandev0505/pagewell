@@ -1,7 +1,7 @@
 // Who is who in a Chinese novel, in its own words and from its own text, up to a place and no
 // further. Pure: no page, no Worker.
 
-import { familyOf, findNames, isInVerse, isObjectAt, isSomebodyAt, isWord, nameFinder, titleOf } from './names'
+import { familyOf, findNames, isInVerse, japaneseOf, isObjectAt, isSomebodyAt, isWord, nameFinder, titleOf } from './names'
 import { plain } from './plain'
 import { isNamedAfter, tellingOf } from './telling'
 import type { Card, Mention, Met, Place, Quote, SectionText } from './types'
@@ -639,6 +639,9 @@ function shorterOf(name: string): string[] {
   if (read.includes('・')) return read.split('・').flatMap((part, i, parts) => (i && i < parts.length - 1 ? [] : [name.slice(i ? -part.length : 0, i ? undefined : part.length)]))
   const title = titleOf(read)
   const own = name.slice(0, name.length - title.length)
+  // 田中 and 美咲 of 田中美咲
+  const japanese = japaneseOf(read).length
+  if (japanese && !title) return [name.slice(0, japanese), ...(name.length - japanese > 1 ? [name.slice(japanese)] : [])]
   // (林沖娘子 and 達西小姐 are others; 文章伯 is 章伯, and no uncle)
   if (title && !(title.length === 1 && familyOf(read).length === 1 && name.length === 3)) return title.length > 1 && own.length > 1 && !/太太|夫人|奶奶|娘子|小姐|妈妈|姑娘/.test(title) ? [own] : []
   // (掌浦珠: three letters are a family name and a given one, whatever the family)
