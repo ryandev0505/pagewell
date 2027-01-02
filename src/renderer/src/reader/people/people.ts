@@ -736,7 +736,8 @@ function linksIn(line: string, names: { name: string; at: number; length: number
     if (!also || (next && next.at < end + also[0].length - 3)) return
     const from = end + also[0].length - 3
     const given = line.slice(from, from + 2)
-    const full = name.slice(0, familyOf(plain(name)).length) + given
+    // (遲均，字衡山: two letters are a family name and a given one, whatever the family)
+    const full = name.slice(0, familyOf(plain(name)).length || (name.length === 2 ? 1 : 0)) + given
     links.push({ one: name, other: isName(full) ? full : given, at: from + 3 })
   })
   return links
