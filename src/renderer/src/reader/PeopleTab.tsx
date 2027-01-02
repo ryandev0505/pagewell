@@ -179,6 +179,14 @@ const People = memo(function People({ met, until, page }: Shown): React.JSX.Elem
     if (focused >= 0 && document.activeElement === document.body) rows()[Math.min(focused, last)].focus({ preventScroll: true })
   })
 
+  // (...and with the last one the keys go on among the words under the list)
+  useLayoutEffect(
+    () => () => {
+      if (list.current?.contains(document.activeElement)) focusFirst(document.querySelector('.people-not button'), document.querySelector('.notes-tabs [aria-selected="true"]'))
+    },
+    []
+  )
+
   // somebody looked for from their card has their row in the middle of the pane, once it is there.
   // (Not one who is named a second time pages later: they are only marked.)
   const found = useRef<typeof peopleAt>(null)
@@ -266,10 +274,18 @@ export function PeopleTab(): React.JSX.Element {
   const script = usePageScript()
   const { shown, ahead } = useMet()
   useEffect(() => () => useReader.setState({ peopleAt: null }), [])
+  // (the tab goes as the people aren't told of any more: the notes are in its place)
+  const tab = useRef<HTMLDivElement>(null)
+  useLayoutEffect(
+    () => () => {
+      if (tab.current?.contains(document.activeElement)) focusFirst(document.querySelector('.notes-tabs [data-tab="notes"]'))
+    },
+    []
+  )
   // (a Chinese character is an em wide: the bars begin under each other)
   const longest = Math.min(8, Math.max(2, ...(shown?.met ?? []).map(({ name }) => name.length)))
   return (
-    <div className="people-tab" style={{ '--book-font': fontCss(BOOK_FONT, script), '--longest': longest } as React.CSSProperties}>
+    <div ref={tab} className="people-tab" style={{ '--book-font': fontCss(BOOK_FONT, script), '--longest': longest } as React.CSSProperties}>
       {!!shown?.met.length && (
         <div className={`people-list${ahead ? ' ahead' : ''}`} aria-busy={ahead}>
           <p className="people-order">{t('peopleOrder')}</p>

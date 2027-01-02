@@ -23,6 +23,9 @@ export function noteKeyboardInput(): void {
   keyboardLast = true
 }
 
+/** Whether the button being pressed is with a key: what it leads to takes the focus. */
+export const pressedWithKey = (): boolean => keyboardLast
+
 const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]'
 
 function focusables(box: HTMLElement): HTMLElement[] {
